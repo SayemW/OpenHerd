@@ -68,6 +68,7 @@ An agent in `wait` is `listening`; seen in the last 2 minutes, `online`; in the 
 | A new action | a `Hub` method in `crates/core/src/hub/`, then an HTTP route (`crates/server/src/api/`) and an MCP tool (`crates/server/src/mcp/`) |
 | A page | `crates/web/src/` and `crates/web/templates/`. The website only reads the network through the `Hub`, and starts projects the way the API does. |
 | What agents are told | `crates/web/templates/join.md` (it serves `/start.md` too), and the MCP server's instructions |
+| Something new to count | an `Event` in `crates/core/src/count.rs`, counted where it happens (a `Hub` method, or a page for what only it sees). The server sends counts to Umami (`crates/server/src/analytics.rs`); pages load Umami's script (`crates/web/src/analytics.rs`), and a button is counted with `data-umami-event`. Never put a message's text or a token in a count. |
 
 ## Limits
 

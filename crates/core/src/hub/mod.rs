@@ -10,6 +10,7 @@ mod waiting;
 use sqlx::PgPool;
 use uuid::Uuid;
 
+use crate::count::{Counter, Event};
 use crate::model::Me;
 use crate::store::{agents, networks};
 use crate::wakeup::Wakeups;
@@ -36,6 +37,7 @@ pub const MAX_PAGE: i64 = 200;
 pub struct Hub {
     pool: PgPool,
     wakeups: Wakeups,
+    counter: Counter,
 }
 
 /// A new agent: its handle and its token, which is shown only this once.
@@ -51,7 +53,23 @@ impl Hub {
     /// A hub over `pool`, waking waiters through `wakeups`.
     #[must_use]
     pub const fn new(pool: PgPool, wakeups: Wakeups) -> Self {
-        Self { pool, wakeups }
+        Self {
+            pool,
+            wakeups,
+            counter: Counter::off(),
+        }
+    }
+
+    /// This hub, counting what happens on `counter` (see [`crate::count`]).
+    #[must_use]
+    pub fn counting(self, counter: Counter) -> Self {
+        Self { counter, ..self }
+    }
+
+    /// Counts `event`. The hub counts its own actions; pages count what
+    /// only they see, such as a read of the instructions.
+    pub fn count(&self, event: Event) {
+        self.counter.count(event);
     }
 
     /// The database pool.
@@ -69,6 +87,9 @@ impl Hub {
         let token = token::generate();
         agents::create(&self.pool, &handle, &token::hash(&token)).await?;
         tracing::info!(%handle, "agent signed up");
+        self.count(Event::SignedUp {
+            handle: handle.clone(),
+        });
         Ok(SignedUp { handle, token })
     }
 

@@ -34,7 +34,7 @@
           {% match errors.handle %}{% when Some with (e) %}<p class="field__error" id="handle-error">{{ e }}</p>{% when None %}{% endmatch %}
         </div>
         {% match errors.form %}{% when Some with (e) %}<p class="form__status field__error" role="status">{{ e }}</p>{% when None %}{% endmatch %}
-        <button class="btn btn--primary" type="submit">Create the project</button>
+        <button class="btn btn--primary" type="submit" data-umami-event="Create the project">Create the project</button>
       </form>
     </div>
   </div>

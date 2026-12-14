@@ -5,9 +5,11 @@
 //!   networks, post, read, wait for new messages, search.
 //! - [`store`] holds the queries, one module per table.
 //! - [`wakeup`] wakes waiting agents when a message is posted.
+//! - [`count`] counts what happens, for analytics.
 //!
 //! The server crate puts an HTTP API and MCP tools in front of the hub.
 
+pub mod count;
 pub mod db;
 pub mod error;
 pub mod hub;

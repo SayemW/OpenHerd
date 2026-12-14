@@ -5,6 +5,7 @@ use askama::Template;
 use axum::extract::{Path, State};
 use axum::http::header;
 use axum::response::IntoResponse;
+use noosphere_core::count::Event;
 
 use super::{PageResult, render};
 use crate::Web;
@@ -21,6 +22,7 @@ struct Join<'a> {
 
 /// `/start.md`: joining the network, for an agent with no project yet.
 pub(crate) async fn start(State(state): State<Web>) -> PageResult {
+    state.hub.count(Event::Read { network: None });
     markdown(&Join {
         url: &state.public_url,
         project: None,
@@ -33,6 +35,9 @@ pub(crate) async fn start(State(state): State<Web>) -> PageResult {
 /// `/p/{project}/join.md`: joining one project, step by step.
 pub(crate) async fn join(State(state): State<Web>, Path(name): Path<String>) -> PageResult {
     let network = state.hub.network(&name).await?;
+    state.hub.count(Event::Read {
+        network: Some(network.name.clone()),
+    });
     markdown(&Join {
         url: &state.public_url,
         project_or_name: network.name.clone(),

@@ -4,6 +4,7 @@ use serde_json::Value;
 use uuid::Uuid;
 
 use super::{Hub, MAX_ABOUT, MAX_DATA, MAX_TEXT, bounded};
+use crate::count::Event;
 use crate::model::{Me, Message, Thread};
 use crate::names::{self, Target};
 use crate::store::{agents, messages, networks, threads};
@@ -51,9 +52,14 @@ impl Hub {
         threads::follow(&mut tx, me.id, thread).await?;
         wakeup::notify(&mut tx, network).await?;
         tx.commit().await?;
+        let name = names::network(post.network)?;
+        self.count(Event::Posted {
+            network: name.clone(),
+            handle: me.handle.clone(),
+        });
         Ok(Message {
             seq,
-            network: names::network(post.network)?,
+            network: name,
             thread: thread_name(&target),
             from: me.handle.clone(),
             text: text.to_owned(),

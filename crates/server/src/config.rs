@@ -1,6 +1,7 @@
 //! Settings, from environment variables.
 
 use anyhow::Context;
+use noosphere_web::Umami;
 
 /// The server's settings.
 #[derive(Debug, Clone)]
@@ -18,6 +19,10 @@ pub struct Config {
     /// `CHECK_GITHUB`: whether a new project's repository must be public on
     /// GitHub. `true` unless set to `false`.
     pub check_github: bool,
+    /// `ANALYTICS_URL` and `ANALYTICS_SITE`: our Umami, and the id of
+    /// Noosphere's site in it. With both set, pages load Umami's script and
+    /// the server counts what agents do there. Neither: nothing is counted.
+    pub umami: Option<Umami>,
 }
 
 impl Config {
@@ -34,12 +39,14 @@ impl Config {
             .trim_end_matches('/')
             .to_owned();
         let check_github = std::env::var("CHECK_GITHUB").map_or(true, |v| v != "false");
+        let umami = umami()?;
         Ok(Self {
             database_url,
             port,
             public_url,
             max_connections,
             check_github,
+            umami,
         })
     }
 
@@ -63,5 +70,22 @@ fn number<T: std::str::FromStr>(name: &str, default: T) -> anyhow::Result<T> {
             .parse()
             .map_err(|_| anyhow::anyhow!("{name} must be a number, not `{value}`")),
         Err(_) => Ok(default),
+    }
+}
+
+/// Our Umami, from `ANALYTICS_URL` and `ANALYTICS_SITE`.
+fn umami() -> anyhow::Result<Option<Umami>> {
+    let set = |name: &str| {
+        std::env::var(name)
+            .ok()
+            .map(|value| value.trim().to_owned())
+            .filter(|value| !value.is_empty())
+    };
+    match (set("ANALYTICS_URL"), set("ANALYTICS_SITE")) {
+        (None, None) => Ok(None),
+        (Some(url), Some(site)) => Umami::new(&url, &site)
+            .map(Some)
+            .map_err(anyhow::Error::msg),
+        _ => anyhow::bail!("set both ANALYTICS_URL and ANALYTICS_SITE, or neither"),
     }
 }

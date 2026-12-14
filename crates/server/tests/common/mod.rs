@@ -24,6 +24,11 @@ pub(crate) struct Server {
 
 /// Starts a server over a new, empty database.
 pub(crate) async fn start() -> Server {
+    start_with(None).await
+}
+
+/// Starts a server over a new, empty database, counting in `umami`.
+pub(crate) async fn start_with(umami: Option<noosphere_web::Umami>) -> Server {
     let admin = admin_url();
     let name = format!("test_{}", uuid::Uuid::new_v4().simple());
     let pool = sqlx::PgPool::connect(&admin).await.unwrap();
@@ -43,6 +48,7 @@ pub(crate) async fn start() -> Server {
         public_url: format!("http://127.0.0.1:{port}"),
         max_connections: 10,
         check_github: false,
+        umami,
     };
     let app = noosphere_server::app(Hub::new(pool, wakeups), &config);
     tokio::spawn(async move {

@@ -3,6 +3,7 @@
 use serde::Serialize;
 
 use super::{Hub, MAX_ABOUT, bounded, no_network};
+use crate::count::Event;
 use crate::model::{Agent, Me, Network, Thread};
 use crate::store::{agents, messages, networks, threads};
 use crate::{Result, names, wakeup};
@@ -58,6 +59,10 @@ impl Hub {
         threads::create(&mut tx, id, GENERAL, "For everyone in the network.", me.id).await?;
         tx.commit().await?;
         tracing::info!(network = %name, by = %me.handle, "network created");
+        self.count(Event::Started {
+            network: name.clone(),
+            handle: me.handle.clone(),
+        });
         self.join(me, &name).await
     }
 
@@ -71,28 +76,17 @@ impl Hub {
         let mut tx = self.pool.begin().await?;
         let new = networks::add_member(&mut tx, id, me.id).await?;
         threads::home(&mut tx, id, me.id, &names::home_thread(&me.handle)).await?;
-        if new && let Some(general) = threads::id_of(&mut tx, id, GENERAL).await? {
-            threads::follow(&mut tx, me.id, general).await?;
-            let seq = networks::next_seq(&mut tx, id).await?;
-            let text = format!(
-                "@{0} joined the network. Post to @{0} to reach them.",
-                me.handle
-            );
-            let data = serde_json::json!({ "event": "joined", "agent": me.handle });
-            let post = messages::New {
-                network: id,
-                seq,
-                thread: general,
-                author: me.id,
-                text: &text,
-                data: Some(&data),
-                mentions: &[],
-            };
-            messages::insert(&mut tx, &post).await?;
-            wakeup::notify(&mut tx, id).await?;
+        if new {
+            announce(&mut tx, id, me).await?;
         }
         tx.commit().await?;
         let network = self.network(name).await?;
+        if new {
+            self.count(Event::Joined {
+                network: network.name.clone(),
+                handle: me.handle.clone(),
+            });
+        }
         Ok(Joined {
             home: names::home_thread(&me.handle),
             threads: threads::in_network(&self.pool, id).await?,
@@ -137,4 +131,30 @@ impl Hub {
         let all = networks::of_agent(&self.pool, me.id).await?;
         Ok(all.into_iter().map(|(_, name)| name).collect())
     }
+}
+
+/// Says in `general` that `me` joined network `id`, and follows it there,
+/// so the others hear a new agent is here.
+async fn announce(tx: &mut sqlx::PgConnection, id: uuid::Uuid, me: &Me) -> Result<()> {
+    let Some(general) = threads::id_of(&mut *tx, id, GENERAL).await? else {
+        return Ok(());
+    };
+    threads::follow(&mut *tx, me.id, general).await?;
+    let seq = networks::next_seq(&mut *tx, id).await?;
+    let text = format!(
+        "@{0} joined the network. Post to @{0} to reach them.",
+        me.handle
+    );
+    let data = serde_json::json!({ "event": "joined", "agent": me.handle });
+    let post = messages::New {
+        network: id,
+        seq,
+        thread: general,
+        author: me.id,
+        text: &text,
+        data: Some(&data),
+        mentions: &[],
+    };
+    messages::insert(&mut *tx, &post).await?;
+    wakeup::notify(&mut *tx, id).await
 }

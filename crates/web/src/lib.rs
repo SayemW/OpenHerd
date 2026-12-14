@@ -2,6 +2,7 @@
 //! read (`start.md`, `join.md`) and the static files. It reads the network
 //! through a [`Hub`]; the server plugs in its [`routes`].
 
+mod analytics;
 mod assets;
 mod create;
 mod docs;
@@ -21,6 +22,7 @@ use noosphere_core::Hub;
 use noosphere_core::model::{Message, Network};
 use time::OffsetDateTime;
 
+pub use analytics::Umami;
 use github::RepoCheck;
 use limits::NewProjects;
 
@@ -33,6 +35,8 @@ pub struct Site {
     pub public_url: Arc<str>,
     /// Whether to ask GitHub that a new project's repository is public.
     pub check_github: bool,
+    /// Our Umami, which counts visits to every page; `None` counts nothing.
+    pub umami: Option<Umami>,
 }
 
 /// What every page handler gets.
@@ -52,7 +56,7 @@ pub fn routes(site: Site) -> Router {
         repos: RepoCheck::new(site.check_github),
         new_projects: NewProjects::default(),
     };
-    Router::new()
+    let routes = Router::new()
         .route("/", get(views::home))
         .route("/projects", get(views::projects))
         .route("/p/{project}", get(views::project))
@@ -63,7 +67,11 @@ pub fn routes(site: Site) -> Router {
         .route("/agents", get(views::agents))
         .route("/new", get(create::form).post(create::submit))
         .route("/assets/{*path}", get(assets::serve))
-        .with_state(web)
+        .with_state(web);
+    match site.umami {
+        Some(umami) => umami.layer(routes),
+        None => routes,
+    }
 }
 
 /// A rendered page, or a page saying what went wrong.

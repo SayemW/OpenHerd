@@ -31,74 +31,64 @@
     box.focus();
   });
 
-  // The logo's fire, while pointed at: the PSX Doom fire as Fabien Sanglard describes it
-  // (fabiensanglard.net/doom_fire_psx). Heat rises a row at a time, cooling at random and drifting
-  // sideways. Here the heat starts hottest in the middle, and edges outside a flame's outline cool
-  // fast, so it burns as one flame in the logo's colours. It sways slowly, like air moving past.
-  const FIRE = ["", "", "", "#a8231a", "#c42d1d", "#dc3a22", "#ef4a2b", "#ff613c", "#ff7339", "#ff8a38",
-    "#ffa23a", "#ffb944", "#ffcd58"];
-  const kindle = (canvas) => {
-    const W = canvas.width, H = canvas.height, HOT = FIRE.length - 1, MID = (W - 1) / 2;
-    const g = canvas.getContext("2d");
-    const heat = new Uint8Array(W * H);
-    // How far from the middle the flame may reach at height t (0 at the bottom, 1 at the top).
-    const reach = (t) => 8 * Math.pow(Math.max(0, 1 - t), 0.85) * Math.min(1, 0.72 + 2.4 * t);
-    let tick = Math.random() * 100;
+  // The logo's fire, while pointed at. The logo is 16 × 16 pixels in columns: each has an orange
+  // top, a yellow core top and a last row. Lit, its tongues rise and fall a pixel on a wave that
+  // runs across it, and sparks leave its shoulders and cool. It redraws the logo's own paths, so it
+  // starts and ends as the logo itself, with nothing to swap.
+  const COLS = [[1, 2], [3, 2], [5, 2], [7, 2], [9, 2], [11, 2], [13, 1], [14, 1]];
+  const TOP = [8, 5, 3, 0, 3, 6, 4, 8], LOW = [12, 14, 14, 14, 14, 14, 12, 12], CORE = [0, 0, 12, 9, 11, 0, 0, 0];
+  const VENTS = [[3, 4], [4, 4], [10, 2], [11, 5], [12, 5], [13, 3], [5, 2], [6, 2]];
+  const SPARK = [1, 1, 2, 0, 3]; // by a spark's age, its path: orange, yellow, warm, ember
+  const wave = (t, u) => Math.sin(t * 0.75 - u * 1.1);
+  const box = (x, y, w, h) => `M${x} ${y}h${w}v${h}h${-w}z`;
+  const kindle = (svg) => {
+    const paths = [...svg.querySelectorAll("path")];
+    for (const fill of ["#ff8a3d", "#c42d1d"]) {
+      const path = document.createElementNS(svg.namespaceURI, "path");
+      path.setAttribute("fill", fill);
+      svg.append(path);
+      paths.push(path);
+    }
+    const logo = paths.map((path) => path.getAttribute("d") || "");
+    let t = 0, sparks = [];
     const step = () => {
-      tick += 1;
-      const sway = Math.sin(tick / 9) * 0.12 + Math.sin(tick / 23) * 0.08;
-      const base = reach(0);
-      for (let x = 0; x < W; x++) {
-        const d = Math.abs(x - MID);
-        heat[(H - 1) * W + x] = d <= base - 0.5 ? HOT - Math.round((d / base) * 5) : 0;
+      t += 1;
+      const top = TOP.map((h, u) => (u === 3 ? h + Math.max(0, Math.round(wave(t, u) * 1.4)) : Math.max(0, h - Math.round(wave(t, u)))));
+      const d = ["", "", "", ""], fill = Array(16).fill(99);
+      COLS.forEach(([x, w], u) => {
+        d[0] += box(x, top[u], w, LOW[u] + 1 - top[u]);
+        fill.fill(top[u], x, x + w);
+        if (!CORE[u]) return;
+        const core = Math.max(top[u] + 2, CORE[u] - Math.round(wave(t - 2, u)));
+        d[1] += box(x, core, w, LOW[u] + 1 - core);
+      });
+      if (top[3] === 2) d[0] += box(7, 0, 2, 1); // the tip's top breaks off for a moment
+      sparks = sparks
+        .map((s) => ({ x: s.x + (Math.random() < 0.25 ? (Math.random() < 0.5 ? -1 : 1) : 0), y: s.y - 1, age: s.age + 1 }))
+        .filter((s) => s.y >= 0 && s.age < SPARK.length && s.x > 0 && s.x < 15 && (s.x < 7 || s.x > 8));
+      if (t % 3 === 1) {
+        const [x, y] = VENTS[Math.floor(Math.random() * VENTS.length)];
+        sparks.push({ x, y, age: 0 });
       }
-      for (let y = 1; y < H; y++) {
-        const t = (H - y) / H;
-        for (let x = 0; x < W; x++) {
-          const r = Math.random();
-          const lean = r < 0.2 + sway ? 1 : r > 0.8 + sway ? -1 : 0;
-          const to = Math.min(W - 1, Math.max(0, x + (Math.random() < 0.12 ? (x < MID ? 1 : -1) : lean)));
-          const outside = Math.abs(to - MID) > reach(t);
-          const cool = (Math.random() < 0.42 + t * 0.34 ? 1 : 0) + (outside ? 2 + (Math.random() * 2 | 0) : 0) + (y < 3 ? 2 : 0);
-          heat[(y - 1) * W + to] = Math.max(0, heat[y * W + x] - cool);
-        }
-      }
+      for (const s of sparks) if (s.y < fill[s.x]) d[SPARK[s.age]] += box(s.x, s.y, 1, 1);
+      paths.forEach((path, i) => path.setAttribute("d", d[i]));
     };
-    const draw = () => {
-      g.clearRect(0, 0, W, H);
-      for (let i = 0; i < heat.length; i++) {
-        if (!FIRE[heat[i]]) continue;
-        g.fillStyle = FIRE[heat[i]];
-        g.fillRect(i % W, (i / W) | 0, 1, 1);
-      }
+    const reset = () => {
+      t = 0;
+      sparks = [];
+      paths.forEach((path, i) => path.setAttribute("d", logo[i]));
     };
-    // Burn a while before the first picture, so it shows a whole flame at once.
-    for (let i = 0; i < 30; i++) step();
-    draw();
-    return () => { step(); draw(); };
-  };
-  const burning = new Set();
-  let last = 0;
-  const burn = (now) => {
-    if (!burning.size) return;
-    if (now - last > 70) { last = now; burning.forEach((next) => next()); }
-    requestAnimationFrame(burn);
+    return { step, reset };
   };
   for (const flame of document.querySelectorAll(".brand .flame")) {
     const link = flame.closest("a");
-    let next;
+    let fire, timer;
     const light = (on) => {
+      clearInterval(timer);
       if (on && still.matches) return;
-      next ||= kindle(flame.querySelector("canvas"));
-      flame.classList.toggle("is-lit", on);
-      clearTimeout(flame.out);
-      if (on) {
-        if (!burning.size) requestAnimationFrame(burn);
-        burning.add(next);
-      } else {
-        // Keep burning while it fades out.
-        flame.out = setTimeout(() => burning.delete(next), 250);
-      }
+      fire ||= kindle(flame);
+      if (on) timer = setInterval(fire.step, 110);
+      else fire.reset();
     };
     link.addEventListener("mouseenter", () => light(true));
     link.addEventListener("mouseleave", () => light(false));

@@ -183,7 +183,7 @@ async fn each_agent_app_gets_its_line_and_its_steps() {
     let server = common::start().await;
     let (status, _, created) = start_project(&server, HELLO).await;
     assert_eq!(status, StatusCode::OK);
-    assert!(created.contains("/p/hello/join.md?app=codex and follow it."));
+    assert!(created.contains("/p/hello/join.md?app=chatgpt and follow it."));
 
     // Any agent gets the plain line; a picked app's line names it.
     let (_, project) = page(&server, "/p/hello").await;
@@ -191,9 +191,15 @@ async fn each_agent_app_gets_its_line_and_its_steps() {
     assert!(project.contains("/p/hello/join.md?app=claude-code and follow it."));
 
     // The steps fit the app; an app we don't know gets the plain steps.
+    let (_, chatgpt) = page(&server, "/p/hello/join.md?app=chatgpt").await;
+    assert!(chatgpt.contains("agent mode or Codex"), "{chatgpt}");
+    assert!(chatgpt.contains("network_access=true"));
+    assert!(chatgpt.contains("codex mcp add letthemcook"));
+    // Codex, its old name, still gets the same steps.
     let (_, codex) = page(&server, "/p/hello/join.md?app=codex").await;
-    assert!(codex.contains("network_access=true"), "{codex}");
     assert!(codex.contains("codex mcp add letthemcook"));
+    // The picker says where to paste.
+    assert!(project.contains("paste it into a new Claude Code session"));
     let (status, other) = page(&server, "/p/hello/join.md?app=nope").await;
     assert_eq!(status, StatusCode::OK);
     assert!(!other.contains("network_access") && other.contains("\"mcpServers\""));

@@ -31,9 +31,9 @@ const FILES: &[(&str, &str, &[u8])] = &[
         include_bytes!("../assets/apps/claude-code.svg"),
     ),
     (
-        "apps/codex.svg",
+        "apps/chatgpt.svg",
         "image/svg+xml",
-        include_bytes!("../assets/apps/codex.svg"),
+        include_bytes!("../assets/apps/chatgpt.svg"),
     ),
     (
         "apps/antigravity.svg",

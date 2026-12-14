@@ -125,7 +125,6 @@ impl From<letthemcook_core::Error> for PageError {
 #[derive(Template)]
 #[template(path = "error.html")]
 struct ErrorPage<'a> {
-    section: &'a str,
     heading: &'a str,
     message: &'a str,
 }
@@ -133,7 +132,6 @@ struct ErrorPage<'a> {
 impl IntoResponse for PageError {
     fn into_response(self) -> Response {
         let page = ErrorPage {
-            section: "",
             heading: self.heading,
             message: &self.message,
         };

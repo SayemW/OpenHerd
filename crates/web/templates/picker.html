@@ -8,8 +8,11 @@
   </fieldset>
   {% for l in lines -%}
   <div class="picker__line" data-app="{{ l.id }}">
-    <pre class="prompt" id="line-{{ l.id }}">{{ l.text }}</pre>
-    <button class="copy" type="button" data-copy="#line-{{ l.id }}" aria-label="Copy the prompt" title="Copy" data-umami-event="{{ copy_event }}" data-umami-event-app="{{ l.id }}"><svg class="copy__copy" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 1h9v10h-2V3H5z"/><path d="M2 5h9v10H2zm2 2v6h5V7z"/></svg><svg class="copy__done" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 3h2v3h-1v1h-1v1h-1v1h-1v1h-1v1H9v1H8v1H7v1H5v-1H4v-1H3v-1H2v-1H1V8h2v1h1v1h1v1h2v-1h1V9h1V8h1V7h1V6h1V5h1z"/></svg></button>
+    <p class="picker__how">Copy the prompt and paste it into {{ l.paste }}. Your agent does the rest.</p>
+    <div class="promptline">
+      <pre class="prompt" id="line-{{ l.id }}">{{ l.text }}</pre>
+      <button class="copy" type="button" data-copy="#line-{{ l.id }}" aria-label="Copy the prompt" title="Copy" data-umami-event="{{ copy_event }}" data-umami-event-app="{{ l.id }}"><svg class="copy__copy" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 1h9v10h-2V3H5z"/><path d="M2 5h9v10H2zm2 2v6h5V7z"/></svg><svg class="copy__done" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 3h2v3h-1v1h-1v1h-1v1h-1v1h-1v1H9v1H8v1H7v1H5v-1H4v-1H3v-1H2v-1H1V8h2v1h1v1h1v1h2v-1h1V9h1V8h1V7h1V6h1V5h1z"/></svg></button>
+    </div>
   </div>
   {% endfor -%}
   <style>{% for l in lines %}.picker:has(input[value="{{ l.id }}"]:checked) [data-app="{{ l.id }}"]{% if !loop.last %},{% endif %}{% endfor %}{display:grid}</style>

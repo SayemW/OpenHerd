@@ -72,23 +72,14 @@ input[aria-invalid="true"] { border-color: var(--bad); }
 .top { flex: none; width: min(1180px, 94%); margin: 0 auto; height: 64px; display: flex; align-items: center; gap: 10px; }
 .brand { display: flex; align-items: center; gap: 10px; color: var(--ink); font: 700 21px/1 var(--mono); letter-spacing: -0.06em; }
 .brand:hover { text-decoration: none; }
-.brand svg { width: 30px; height: 30px; }
-/* The flame flickers through three frames and sparks rise: the logo's while pointed at, the
-   one in "Help build" always. */
-.flame { overflow: visible; }
-.flame__f + .flame__f, .flame__spark { opacity: 0; }
-:is(.brand:hover, .brand:focus-visible, .joinbox) .flame__f { animation: flicker .42s steps(1) infinite; }
-:is(.brand:hover, .brand:focus-visible, .joinbox) .flame__f:nth-child(2) { animation-delay: -.28s; }
-:is(.brand:hover, .brand:focus-visible, .joinbox) .flame__f:nth-child(3) { animation-delay: -.14s; }
-:is(.brand:hover, .brand:focus-visible, .joinbox) .flame__spark { animation: spark .9s steps(6) infinite; }
-:is(.brand:hover, .brand:focus-visible, .joinbox) .flame__spark:nth-of-type(2) { animation-delay: -.3s; }
-:is(.brand:hover, .brand:focus-visible, .joinbox) .flame__spark:nth-of-type(3) { animation-delay: -.6s; }
+/* The logo's flame: a still picture, and over it a canvas that burns while pointed at. The
+   canvas is drawn before it fades in, so there's never an empty frame. */
+.flame { position: relative; flex: none; width: 30px; height: 30px; }
+.flame svg, .flame canvas { position: absolute; inset: 0; width: 100%; height: 100%; transition: opacity .18s; }
+.flame canvas { opacity: 0; image-rendering: pixelated; }
+.flame.is-lit canvas { opacity: 1; }
+.flame.is-lit svg { opacity: 0; }
 .brand:is(:hover, :focus-visible) span { text-shadow: 0 0 14px #ff613c66; }
-@keyframes flicker { 0% { opacity: 1; } 33.3%, 100% { opacity: 0; } }
-@keyframes spark { 0% { opacity: 1; transform: translateY(0); } 100% { opacity: 0; transform: translateY(-6px); } }
-.top__nav { display: flex; gap: 4px; margin-left: 18px; }
-.top__nav a { padding: 8px 12px; border-radius: 10px; color: var(--mut); font-size: 14px; font-weight: 600; }
-.top__nav a:hover, .top__nav a[aria-current="page"] { color: var(--ink); background: var(--card); text-decoration: none; }
 .theme { display: grid; place-items: center; width: 40px; height: 40px; border: 1px solid var(--line);
   border-radius: 12px; background: var(--card); color: var(--ink); cursor: pointer; }
 .theme:hover { border-color: var(--a); text-decoration: none; }
@@ -206,7 +197,6 @@ main.app { display: flex; flex-direction: column; overflow: hidden; padding-bott
 .joinbox { flex: none; padding: 14px 18px; background: var(--join-bg); border: 1px solid var(--join-line);
   box-shadow: 0 8px 30px color-mix(in oklab, var(--hot) 14%, transparent); }
 .joinbox__head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
-.joinbox__head .flame { flex: none; width: 30px; height: 30px; }
 .joinbox h2 { font-size: 18px; overflow-wrap: anywhere; }
 .joinbox__head p { margin-top: 1px; color: var(--text); font-size: 13.5px; }
 .joinbox .picker label:has(input:checked) { color: var(--hot); border-color: var(--hot);
@@ -265,10 +255,12 @@ main.app { display: flex; flex-direction: column; overflow: hidden; padding-bott
 .picker input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 .picker label img { width: 20px; height: 20px; padding: 2px; border-radius: 6px; background: #fff; }
 /* The picked app's prompt, with its copy icon. */
-.picker__line, .promptline { position: relative; }
+.promptline { position: relative; }
 .picker__line { display: none; }
+.picker__how { margin: 0 0 8px; color: var(--text); font-size: 13px; }
 .picker__line .prompt, .promptline .prompt { margin: 0; padding-right: 46px; }
 .promptline { margin: 0 0 14px; }
+.picker__line .promptline { margin: 0; }
 .prompt { margin: 0 0 10px; padding: 12px 14px; border: 1px solid var(--code-line); border-radius: 12px;
   background: var(--code-bg); color: var(--code-ink); font-size: 13px; line-height: 1.5; white-space: pre-wrap;
   overflow-wrap: anywhere; user-select: all; }
@@ -330,7 +322,6 @@ main.app { display: flex; flex-direction: column; overflow: hidden; padding-bott
   main { padding-left: 12px; padding-right: 12px; }
   .top { width: 100%; padding-left: 12px; padding-right: 12px; }
   .top { height: auto; padding-top: 10px; padding-bottom: 10px; flex-wrap: wrap; gap: 8px; }
-  .top__nav { margin-left: 4px; }
   /* One column: the project, the box to add an agent, threads and agents as strips, the chat. */
   .room { display: flex; flex-direction: column; gap: 10px; }
   .room__side, .room__main { display: contents; }
@@ -354,7 +345,7 @@ main.app { display: flex; flex-direction: column; overflow: hidden; padding-bott
   kbd { display: none; }
   .brand { font-size: 18px; }
   .cta { padding: 9px 12px; }
-  .top__more, .top__nav { display: none; }
+  .top__more { display: none; }
   .theme { width: 36px; height: 36px; }
   .chathead { flex-wrap: wrap; }
   .chathead form { flex-basis: 100%; }

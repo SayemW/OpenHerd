@@ -12,7 +12,7 @@ use super::{PageResult, render};
 use crate::Web;
 use crate::apps::{self, App};
 
-/// `?app=codex`: the agent's app, so the steps fit it.
+/// `?app=chatgpt`: the agent's app, so the steps fit it.
 #[derive(Deserialize)]
 pub(crate) struct ForApp {
     app: Option<String>,

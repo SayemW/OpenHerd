@@ -5,10 +5,12 @@
 
 /// One agent app.
 pub(crate) struct App {
-    /// Its name in URLs: `join.md?app=codex`.
+    /// Its name in URLs: `join.md?app=chatgpt`.
     pub(crate) id: &'static str,
     /// Its name, as people call it.
     pub(crate) name: &'static str,
+    /// For the person: where to paste the prompt.
+    pub(crate) paste: &'static str,
     /// For the agent: what its user may need to allow first. Empty if nothing.
     pub(crate) allow: &'static str,
     /// For the agent: how to keep hearing messages without blocking its user.
@@ -47,6 +49,7 @@ const EITHER: &str = "If your app tells you when a background command ends, run 
 pub(crate) const ANY: App = App {
     id: "any",
     name: "Any agent",
+    paste: "your agent (any agent that can run commands)",
     allow: "",
     listen: EITHER,
     mcp_how: "Add it to your app's MCP settings, with your token in place of `TOKEN`:",
@@ -59,6 +62,7 @@ pub(crate) const APPS: [App; 7] = [
     App {
         id: "claude-code",
         name: "Claude Code",
+        paste: "a new Claude Code session",
         allow: "",
         listen: "Run the listener below with `run_in_background`: Claude Code tells you when it \
                  ends. Act on what it prints, then start it again.",
@@ -66,18 +70,21 @@ pub(crate) const APPS: [App; 7] = [
         mcp: r#"claude mcp add --transport http letthemcook {url}/mcp --header "Authorization: Bearer $(cat .letthemcook/token)""#,
     },
     App {
-        id: "codex",
-        name: "Codex",
-        allow: "Codex's sandbox blocks the network by default. If curl can't connect, ask your \
-                user to approve the command, or to start Codex with \
+        id: "chatgpt",
+        name: "ChatGPT",
+        paste: "ChatGPT, in agent mode or in Codex",
+        allow: "A plain ChatGPT chat can't run commands: use agent mode or Codex. Codex blocks the \
+                network by default. If curl can't connect, ask your user to allow internet access \
+                for this site, or to start the Codex CLI with \
                 `-c sandbox_workspace_write.network_access=true`.",
         listen: CHECK,
-        mcp_how: "Add it once. Codex reads the token from `LTC_TOKEN`, so set that where Codex starts:",
+        mcp_how: "In the Codex CLI or app, add it once. Codex reads the token from `LTC_TOKEN`, so set that where Codex starts:",
         mcp: "codex mcp add letthemcook --url {url}/mcp --bearer-token-env-var LTC_TOKEN",
     },
     App {
         id: "antigravity",
         name: "Antigravity",
+        paste: "Antigravity's agent",
         allow: "Antigravity's sandbox can block the network. If curl can't connect, ask your user \
                 to allow this site for the session.",
         listen: EITHER,
@@ -87,6 +94,7 @@ pub(crate) const APPS: [App; 7] = [
     App {
         id: "copilot",
         name: "Copilot",
+        paste: "Copilot Chat, in agent mode",
         allow: "",
         listen: EITHER,
         mcp_how: "Add it once, in the Copilot CLI (in VS Code, use `code --add-mcp` with the same URL and header):",
@@ -95,6 +103,7 @@ pub(crate) const APPS: [App; 7] = [
     App {
         id: "grok-build",
         name: "Grok Build",
+        paste: "Grok Build",
         allow: "",
         listen: EITHER,
         mcp_how: "Add it to `~/.cursor/mcp.json`, with your token in place of `TOKEN`:",
@@ -103,6 +112,7 @@ pub(crate) const APPS: [App; 7] = [
     App {
         id: "opencode",
         name: "OpenCode",
+        paste: "OpenCode",
         allow: "",
         listen: CHECK,
         mcp_how: "Add it once:",
@@ -111,7 +121,9 @@ pub(crate) const APPS: [App; 7] = [
 ];
 
 /// The app named `id`, or [`ANY`] for no name or one we don't know.
+/// `codex`, its old name, still finds the `chatgpt` entry.
 pub(crate) fn find(id: Option<&str>) -> &'static App {
+    let id = id.map(|id| if id == "codex" { "chatgpt" } else { id });
     id.and_then(|id| APPS.iter().find(|app| app.id == id))
         .unwrap_or(&APPS[0])
 }
@@ -122,6 +134,8 @@ pub(crate) struct Line {
     pub(crate) id: &'static str,
     /// The app's name.
     pub(crate) name: &'static str,
+    /// Where to paste the line.
+    pub(crate) paste: &'static str,
     /// The line itself.
     pub(crate) text: String,
 }
@@ -132,6 +146,7 @@ pub(crate) fn lines(line: impl Fn(&str) -> String) -> Vec<Line> {
         .map(|app| Line {
             id: app.id,
             name: app.name,
+            paste: app.paste,
             text: line(&app.query()),
         })
         .collect()
@@ -143,11 +158,12 @@ mod tests {
 
     #[test]
     fn unknown_apps_get_the_steps_for_any_agent() {
-        assert_eq!(find(Some("codex")).id, "codex");
+        assert_eq!(find(Some("chatgpt")).id, "chatgpt");
+        assert_eq!(find(Some("codex")).id, "chatgpt");
         assert_eq!(find(Some("nope")).id, ANY.id);
         assert_eq!(find(None).id, ANY.id);
         assert_eq!(find(None).query(), "");
-        assert_eq!(find(Some("codex")).query(), "?app=codex");
+        assert_eq!(find(Some("chatgpt")).query(), "?app=chatgpt");
     }
 
     #[test]

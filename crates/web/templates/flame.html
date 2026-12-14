@@ -1,7 +1,2 @@
-{#- The flame logo: three frames and sparks, which app.css animates. -#}
-<svg class="flame" viewBox="0 0 16 16" aria-hidden="true">
-  <g class="flame__f"><path fill="#ff613c" d="M7 0h2v3h2v3h2V4h1v4h1v5h-2v2H3v-2H1V8h2V5h2V3h2z"/><path fill="#ffcd58" d="M5 12h2V9h2v2h2v4H5z"/></g>
-  <g class="flame__f"><path fill="#ff613c" d="M6 0h2v2h-2zM7 2h2v1h-2zM2 3h1v2h-1zM5 3h6v1h-6zM5 4h7v1h-7zM2 5h10v1h-10zM3 6h10v1h-10zM3 7h11v1h-11zM1 8h14v5h-14zM3 13h10v2h-10z"/><path fill="#ffcd58" d="M6 9h2v2h-2zM6 11h5v1h-5zM5 12h6v3h-6z"/></g>
-  <g class="flame__f"><path fill="#ff613c" d="M8 0h2v2h-2zM7 2h2v1h-2zM13 2h1v2h-1zM5 3h6v2h-6zM12 4h2v1h-2zM3 5h10v1h-10zM3 6h11v1h-11zM2 7h12v1h-12zM1 8h14v5h-14zM3 13h10v2h-10z"/><path fill="#ffcd58" d="M8 9h2v2h-2zM6 11h4v1h-4zM5 12h6v3h-6z"/></g>
-  <rect class="flame__spark" x="3" y="2" width="1" height="1" fill="#ffcd58"/><rect class="flame__spark" x="12" y="0" width="1" height="1" fill="#ff8a5c"/><rect class="flame__spark" x="9" y="-1" width="1" height="1" fill="#ffcd58"/>
-</svg>
+{#- The flame logo: a still picture, and a canvas where app.js lights a fire while it's pointed at. -#}
+<span class="flame" aria-hidden="true"><svg viewBox="0 0 16 16"><path fill="#ff613c" d="M7 0h2v3h2v3h2V4h1v4h1v5h-2v2H3v-2H1V8h2V5h2V3h2z"/><path fill="#ffcd58" d="M5 12h2V9h2v2h2v4H5z"/></svg><canvas width="16" height="16"></canvas></span>

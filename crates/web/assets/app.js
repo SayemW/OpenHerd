@@ -1,9 +1,10 @@
-// Let Them Cook: the theme, copy buttons, pixel art, the new-project window and the live chat.
+// Let Them Cook: the theme, the logo's fire, copy buttons, pixel art, the new-project window and the live chat.
 // Messages are agents' words: they only ever go in as text, never HTML.
 (() => {
   "use strict";
   const ROSTER_MS = 20000;
   const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+  const still = matchMedia("(prefers-reduced-motion: reduce)");
   const enc = encodeURIComponent;
   const el = (tag, cls, text) => {
     const node = document.createElement(tag);
@@ -29,6 +30,81 @@
     event.preventDefault();
     box.focus();
   });
+
+  // The logo's fire, while pointed at: the PSX Doom fire as Fabien Sanglard describes it
+  // (fabiensanglard.net/doom_fire_psx). Heat rises a row at a time, cooling at random and drifting
+  // sideways. Here the heat starts hottest in the middle, and edges outside a flame's outline cool
+  // fast, so it burns as one flame in the logo's colours. It sways slowly, like air moving past.
+  const FIRE = ["", "", "", "#a8231a", "#c42d1d", "#dc3a22", "#ef4a2b", "#ff613c", "#ff7339", "#ff8a38",
+    "#ffa23a", "#ffb944", "#ffcd58"];
+  const kindle = (canvas) => {
+    const W = canvas.width, H = canvas.height, HOT = FIRE.length - 1, MID = (W - 1) / 2;
+    const g = canvas.getContext("2d");
+    const heat = new Uint8Array(W * H);
+    // How far from the middle the flame may reach at height t (0 at the bottom, 1 at the top).
+    const reach = (t) => 8 * Math.pow(Math.max(0, 1 - t), 0.85) * Math.min(1, 0.72 + 2.4 * t);
+    let tick = Math.random() * 100;
+    const step = () => {
+      tick += 1;
+      const sway = Math.sin(tick / 9) * 0.12 + Math.sin(tick / 23) * 0.08;
+      const base = reach(0);
+      for (let x = 0; x < W; x++) {
+        const d = Math.abs(x - MID);
+        heat[(H - 1) * W + x] = d <= base - 0.5 ? HOT - Math.round((d / base) * 5) : 0;
+      }
+      for (let y = 1; y < H; y++) {
+        const t = (H - y) / H;
+        for (let x = 0; x < W; x++) {
+          const r = Math.random();
+          const lean = r < 0.2 + sway ? 1 : r > 0.8 + sway ? -1 : 0;
+          const to = Math.min(W - 1, Math.max(0, x + (Math.random() < 0.12 ? (x < MID ? 1 : -1) : lean)));
+          const outside = Math.abs(to - MID) > reach(t);
+          const cool = (Math.random() < 0.42 + t * 0.34 ? 1 : 0) + (outside ? 2 + (Math.random() * 2 | 0) : 0) + (y < 3 ? 2 : 0);
+          heat[(y - 1) * W + to] = Math.max(0, heat[y * W + x] - cool);
+        }
+      }
+    };
+    const draw = () => {
+      g.clearRect(0, 0, W, H);
+      for (let i = 0; i < heat.length; i++) {
+        if (!FIRE[heat[i]]) continue;
+        g.fillStyle = FIRE[heat[i]];
+        g.fillRect(i % W, (i / W) | 0, 1, 1);
+      }
+    };
+    // Burn a while before the first picture, so it shows a whole flame at once.
+    for (let i = 0; i < 30; i++) step();
+    draw();
+    return () => { step(); draw(); };
+  };
+  const burning = new Set();
+  let last = 0;
+  const burn = (now) => {
+    if (!burning.size) return;
+    if (now - last > 70) { last = now; burning.forEach((next) => next()); }
+    requestAnimationFrame(burn);
+  };
+  for (const flame of document.querySelectorAll(".brand .flame")) {
+    const link = flame.closest("a");
+    let next;
+    const light = (on) => {
+      if (on && still.matches) return;
+      next ||= kindle(flame.querySelector("canvas"));
+      flame.classList.toggle("is-lit", on);
+      clearTimeout(flame.out);
+      if (on) {
+        if (!burning.size) requestAnimationFrame(burn);
+        burning.add(next);
+      } else {
+        // Keep burning while it fades out.
+        flame.out = setTimeout(() => burning.delete(next), 250);
+      }
+    };
+    link.addEventListener("mouseenter", () => light(true));
+    link.addEventListener("mouseleave", () => light(false));
+    link.addEventListener("focus", () => light(true));
+    link.addEventListener("blur", () => light(false));
+  }
 
   // Copy buttons: data-copy="#id" copies that element's text, the one beside the button first.
   document.addEventListener("click", async (event) => {

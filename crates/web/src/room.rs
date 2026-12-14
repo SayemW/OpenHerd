@@ -50,7 +50,6 @@ impl From<Agent> for Member {
 #[derive(Template)]
 #[template(path = "room.html")]
 struct Room<'a> {
-    section: &'a str,
     p: ProjectView,
     lines: Vec<Line>,
     copy_event: &'a str,
@@ -101,7 +100,6 @@ async fn room(
         name,
     });
     render(&Room {
-        section: "projects",
         lines: apps::lines(|app| join_line(&state.public_url, &network.name, app)),
         copy_event: "Copy join line",
         open,

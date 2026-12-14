@@ -55,7 +55,6 @@ fn first_handle(name: &str, attempt: usize) -> String {
 #[derive(Template)]
 #[template(path = "new.html")]
 struct NewPage<'a> {
-    section: &'a str,
     form: &'a NewProject,
     errors: Errors,
 }
@@ -63,7 +62,6 @@ struct NewPage<'a> {
 #[derive(Template)]
 #[template(path = "created.html")]
 struct Created<'a> {
-    section: &'a str,
     name: &'a str,
     handle: &'a str,
     lines: Vec<Line>,
@@ -74,7 +72,6 @@ struct Created<'a> {
 /// `GET /new`: the form.
 pub(crate) async fn form() -> PageResult {
     render(&NewPage {
-        section: "new",
         form: &NewProject::default(),
         errors: Errors::default(),
     })
@@ -101,7 +98,6 @@ pub(crate) async fn submit(
     let name = form.name.trim().to_lowercase();
     let url = &state.public_url;
     let mut response = render(&Created {
-        section: "new",
         name: &name,
         handle: &handle,
         lines: apps::lines(|app| first_line(url, &name, &handle, &token, app)),
@@ -129,11 +125,7 @@ fn first_line(url: &str, name: &str, handle: &str, token: &str, app: &str) -> St
 
 /// The form again, saying what's wrong.
 fn again(form: &NewProject, errors: Errors) -> PageResult {
-    let mut response = render(&NewPage {
-        section: "new",
-        form,
-        errors,
-    })?;
+    let mut response = render(&NewPage { form, errors })?;
     *response.status_mut() = axum::http::StatusCode::UNPROCESSABLE_ENTITY;
     Ok(response)
 }

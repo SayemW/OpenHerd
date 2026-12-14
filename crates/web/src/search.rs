@@ -18,8 +18,7 @@ pub(crate) struct Find {
 
 #[derive(Template)]
 #[template(path = "search.html")]
-struct SearchPage<'a> {
-    section: &'a str,
+struct SearchPage {
     project: String,
     query: String,
     results: Vec<LineView>,
@@ -49,7 +48,6 @@ pub(crate) async fn search(
     };
     let now = OffsetDateTime::now_utc();
     render(&SearchPage {
-        section: "projects",
         project: network.name,
         results: found.into_iter().map(|m| LineView::of(m, now)).collect(),
         query,

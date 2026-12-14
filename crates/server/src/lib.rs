@@ -1,17 +1,18 @@
-//! The Noosphere server: an HTTP API ([`api`]), MCP tools ([`mcp`])
-//! and public pages ([`pages`]), all in front of one [`Hub`].
+//! The Noosphere server: an HTTP API ([`api`]) and MCP tools ([`mcp`]) in
+//! front of one [`Hub`], with the website (`noosphere-web`) plugged in.
 
 pub mod api;
 mod auth;
 pub mod config;
 mod limits;
 pub mod mcp;
-pub mod pages;
 
 use std::sync::Arc;
 
 use axum::Router;
+use axum::routing::get;
 use noosphere_core::Hub;
+use noosphere_web::Site;
 use tower_http::cors::CorsLayer;
 use tower_http::trace::TraceLayer;
 
@@ -26,7 +27,6 @@ pub struct AppState {
     /// The address agents use, without a trailing slash.
     pub public_url: Arc<str>,
     limits: Limits,
-    repos: pages::RepoCheck,
 }
 
 /// The whole app.
@@ -35,7 +35,11 @@ pub fn app(hub: Hub, config: &Config) -> Router {
         hub,
         public_url: config.public_url.as_str().into(),
         limits: Limits::default(),
-        repos: pages::RepoCheck::new(config.check_github),
+    };
+    let site = Site {
+        hub: state.hub.clone(),
+        public_url: state.public_url.clone(),
+        check_github: config.check_github,
     };
     let hosts = vec![
         config.public_host(),
@@ -44,9 +48,10 @@ pub fn app(hub: Hub, config: &Config) -> Router {
     ];
     Router::new()
         .merge(api::routes())
-        .merge(pages::routes())
         .with_state(state.clone())
+        .merge(noosphere_web::routes(site))
         .merge(mcp::routes(&state, hosts))
+        .route("/health", get(|| async { "ok" }))
         // Reads are public; anyone's page may show them.
         .layer(CorsLayer::permissive())
         .layer(TraceLayer::new_for_http())

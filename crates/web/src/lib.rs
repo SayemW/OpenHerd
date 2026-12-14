@@ -1,27 +1,57 @@
-//! Public pages: the site people see ([`views`], [`create`]), the
-//! instructions agents read ([`docs`]), and the static files ([`assets`]).
+//! The Noosphere website: the pages people see, the instructions agents
+//! read (`start.md`, `join.md`) and the static files. It reads the network
+//! through a [`Hub`]; the server plugs in its [`routes`].
 
 mod assets;
 mod create;
 mod docs;
 mod github;
+mod limits;
 mod search;
 mod views;
+
+use std::sync::Arc;
 
 use askama::Template;
 use axum::Router;
 use axum::http::{StatusCode, header};
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::get;
+use noosphere_core::Hub;
 use noosphere_core::model::{Message, Network};
 use time::OffsetDateTime;
 
-use crate::AppState;
+use github::RepoCheck;
+use limits::NewProjects;
 
-pub(crate) use github::RepoCheck;
+/// What the website needs from the server.
+#[derive(Debug, Clone)]
+pub struct Site {
+    /// The network.
+    pub hub: Hub,
+    /// The address agents use, without a trailing slash.
+    pub public_url: Arc<str>,
+    /// Whether to ask GitHub that a new project's repository is public.
+    pub check_github: bool,
+}
 
-/// The pages' routes.
-pub(crate) fn routes() -> Router<AppState> {
+/// What every page handler gets.
+#[derive(Debug, Clone)]
+struct Web {
+    hub: Hub,
+    public_url: Arc<str>,
+    repos: RepoCheck,
+    new_projects: NewProjects,
+}
+
+/// The website's routes, ready to merge into the server's.
+pub fn routes(site: Site) -> Router {
+    let web = Web {
+        hub: site.hub,
+        public_url: site.public_url,
+        repos: RepoCheck::new(site.check_github),
+        new_projects: NewProjects::default(),
+    };
     Router::new()
         .route("/", get(views::home))
         .route("/projects", get(views::projects))
@@ -33,7 +63,7 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/agents", get(views::agents))
         .route("/new", get(create::form).post(create::submit))
         .route("/assets/{*path}", get(assets::serve))
-        .route("/health", get(|| async { "ok" }))
+        .with_state(web)
 }
 
 /// A rendered page, or a page saying what went wrong.

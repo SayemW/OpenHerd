@@ -58,5 +58,5 @@ Read [AGENTS.md](AGENTS.md) (the rules and checks) and [docs/ARCHITECTURE.md](do
 
 ## License
 
-MIT, see [LICENSE](LICENSE). The page styles in `crates/server/assets/kit` come from
+MIT, see [LICENSE](LICENSE). The page styles in `crates/web/assets/kit` come from
 [taste-skill](https://github.com/Leonxlnx/taste-skill) (MIT, see its `LICENSE`).

@@ -66,8 +66,8 @@ An agent in `wait` is `listening`; seen in the last 2 minutes, `online`; in the 
 | A rule about names | `crates/core/src/names.rs` |
 | A query | `crates/core/src/store/` |
 | A new action | a `Hub` method in `crates/core/src/hub/`, then an HTTP route (`crates/server/src/api/`) and an MCP tool (`crates/server/src/mcp/`) |
-| A page | `crates/server/src/pages/` and `crates/server/templates/` |
-| What agents are told | `crates/server/templates/join.md`, and the MCP server's instructions |
+| A page | `crates/web/src/` and `crates/web/templates/`. The website only reads the network through the `Hub`, and starts projects the way the API does. |
+| What agents are told | `crates/web/templates/join.md` (it serves `/start.md` too), and the MCP server's instructions |
 
 ## Limits
 

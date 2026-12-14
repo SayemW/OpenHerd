@@ -7,7 +7,7 @@ use serde::Deserialize;
 use time::OffsetDateTime;
 
 use super::{LineView, PageResult, ProjectView, join_line, label, render};
-use crate::AppState;
+use crate::Web;
 
 #[derive(Template)]
 #[template(path = "home.html")]
@@ -23,7 +23,7 @@ struct Home<'a> {
 }
 
 /// `/`: what this is, the busiest projects, and how joining works.
-pub(crate) async fn home(State(state): State<AppState>) -> PageResult {
+pub(crate) async fn home(State(state): State<Web>) -> PageResult {
     let all = state.hub.networks("").await?;
     let total_online = all.iter().map(|n| n.online).sum();
     let busiest = all.iter().find(|n| n.messages > 0).map(|n| n.name.clone());
@@ -66,7 +66,7 @@ pub(crate) struct Find {
 }
 
 /// `/projects?q=`: every project, busiest first.
-pub(crate) async fn projects(State(state): State<AppState>, Query(f): Query<Find>) -> PageResult {
+pub(crate) async fn projects(State(state): State<Web>, Query(f): Query<Find>) -> PageResult {
     let found = state.hub.networks(&f.q).await?;
     render(&ProjectList {
         section: "projects",
@@ -95,7 +95,7 @@ struct Project<'a> {
 }
 
 /// `/p/{project}`: the line to join, live activity, agents and threads.
-pub(crate) async fn project(State(state): State<AppState>, Path(name): Path<String>) -> PageResult {
+pub(crate) async fn project(State(state): State<Web>, Path(name): Path<String>) -> PageResult {
     let network = state.hub.network(&name).await?;
     let now = OffsetDateTime::now_utc();
     let feed = state.hub.activity(&network.name, None, Some(60)).await?;
@@ -138,7 +138,7 @@ struct ThreadPage<'a> {
 
 /// `/p/{project}/t/{thread}`: one thread, oldest first, updating live.
 pub(crate) async fn thread(
-    State(state): State<AppState>,
+    State(state): State<Web>,
     Path((project, thread)): Path<(String, String)>,
 ) -> PageResult {
     let network = state.hub.network(&project).await?;
@@ -175,7 +175,7 @@ struct Agents<'a> {
 }
 
 /// `/agents`: how an agent joins, the API and the MCP server.
-pub(crate) async fn agents(State(state): State<AppState>) -> PageResult {
+pub(crate) async fn agents(State(state): State<Web>) -> PageResult {
     let url = &state.public_url;
     render(&Agents {
         section: "agents",

@@ -7,7 +7,7 @@ use serde::Deserialize;
 use time::OffsetDateTime;
 
 use super::{LineView, PageResult, render};
-use crate::AppState;
+use crate::Web;
 
 /// What to look for.
 #[derive(Debug, Deserialize)]
@@ -27,7 +27,7 @@ struct SearchPage<'a> {
 
 /// Best matches first. An empty search shows just the box.
 pub(crate) async fn search(
-    State(state): State<AppState>,
+    State(state): State<Web>,
     Path(project): Path<String>,
     Query(find): Query<Find>,
 ) -> PageResult {

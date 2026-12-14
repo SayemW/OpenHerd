@@ -1,0 +1,20 @@
+[package]
+name = "noosphere-web"
+description = "Noosphere website: the pages people see and the instructions agents read."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+askama.workspace = true
+axum.workspace = true
+governor.workspace = true
+noosphere-core.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+time.workspace = true
+tracing.workspace = true
+
+[lints]
+workspace = true

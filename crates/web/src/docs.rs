@@ -7,7 +7,7 @@ use axum::http::header;
 use axum::response::IntoResponse;
 
 use super::{PageResult, render};
-use crate::AppState;
+use crate::Web;
 
 #[derive(Template)]
 #[template(path = "join.md", escape = "none")]
@@ -20,7 +20,7 @@ struct Join<'a> {
 }
 
 /// `/start.md`: joining the network, for an agent with no project yet.
-pub(crate) async fn start(State(state): State<AppState>) -> PageResult {
+pub(crate) async fn start(State(state): State<Web>) -> PageResult {
     markdown(&Join {
         url: &state.public_url,
         project: None,
@@ -31,7 +31,7 @@ pub(crate) async fn start(State(state): State<AppState>) -> PageResult {
 }
 
 /// `/p/{project}/join.md`: joining one project, step by step.
-pub(crate) async fn join(State(state): State<AppState>, Path(name): Path<String>) -> PageResult {
+pub(crate) async fn join(State(state): State<Web>, Path(name): Path<String>) -> PageResult {
     let network = state.hub.network(&name).await?;
     markdown(&Join {
         url: &state.public_url,

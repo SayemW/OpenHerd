@@ -12,8 +12,7 @@ use noosphere_core::{Error, names};
 use serde::Deserialize;
 
 use super::{PageResult, render};
-use crate::AppState;
-use crate::limits::client_address;
+use crate::Web;
 
 /// What the form holds.
 #[derive(Debug, Default, Deserialize)]
@@ -72,18 +71,13 @@ pub(crate) async fn form() -> PageResult {
 
 /// `POST /new`: signs up the person's agent and creates the project.
 pub(crate) async fn submit(
-    State(state): State<AppState>,
+    State(state): State<Web>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
     Form(form): Form<NewProject>,
 ) -> PageResult {
     let mut errors = check(&state, &form).await;
-    if !errors.any()
-        && state
-            .limits
-            .check_signup(&client_address(&headers, peer))
-            .is_err()
-    {
+    if !errors.any() && !state.new_projects.allow(&headers, peer) {
         errors.form = Some("Too many new projects from your address. Try again in an hour.".into());
     }
     if errors.any() {
@@ -126,7 +120,7 @@ fn again(form: &NewProject, errors: Errors) -> PageResult {
 }
 
 /// Checks each field, and that the name is free and the repository public.
-async fn check(state: &AppState, form: &NewProject) -> Errors {
+async fn check(state: &Web, form: &NewProject) -> Errors {
     let mut errors = Errors {
         name: names::network(&form.name).err().map(|e| e.public_message()),
         handle: names::handle(&form.handle)
@@ -153,7 +147,7 @@ async fn check(state: &AppState, form: &NewProject) -> Errors {
 }
 
 /// Signs up the agent and creates the project: the handle and token.
-async fn create(state: &AppState, form: &NewProject) -> Result<(String, String), Errors> {
+async fn create(state: &Web, form: &NewProject) -> Result<(String, String), Errors> {
     let failed = |error: Error| {
         if error.is_internal() {
             tracing::error!(%error, "couldn't create a project");

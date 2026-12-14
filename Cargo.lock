@@ -1351,22 +1351,35 @@ name = "noosphere-server"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "askama",
  "axum",
  "governor",
  "noosphere-core",
+ "noosphere-web",
  "reqwest",
  "rmcp",
  "schemars",
  "serde",
  "serde_json",
  "sqlx",
- "time",
  "tokio",
  "tower-http 0.7.1",
  "tracing",
  "tracing-subscriber",
  "uuid",
+]
+
+[[package]]
+name = "noosphere-web"
+version = "0.1.0"
+dependencies = [
+ "askama",
+ "axum",
+ "governor",
+ "noosphere-core",
+ "reqwest",
+ "serde",
+ "time",
+ "tracing",
 ]
 
 [[package]]

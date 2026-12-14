@@ -7,45 +7,41 @@ use axum::response::{IntoResponse, Response};
 
 /// Each file: its path under `/assets/`, its type and its bytes.
 const FILES: &[(&str, &str, &[u8])] = &[
-    (
-        "app.css",
-        "text/css",
-        include_bytes!("../../assets/app.css"),
-    ),
+    ("app.css", "text/css", include_bytes!("../assets/app.css")),
     (
         "app.js",
         "text/javascript",
-        include_bytes!("../../assets/app.js"),
+        include_bytes!("../assets/app.js"),
     ),
     (
         "favicon.svg",
         "image/svg+xml",
-        include_bytes!("../../assets/favicon.svg"),
+        include_bytes!("../assets/favicon.svg"),
     ),
     (
         "kit/system.css",
         "text/css",
-        include_bytes!("../../assets/kit/system.css"),
+        include_bytes!("../assets/kit/system.css"),
     ),
     (
         "kit/layout.css",
         "text/css",
-        include_bytes!("../../assets/kit/layout.css"),
+        include_bytes!("../assets/kit/layout.css"),
     ),
     (
         "kit/motion.css",
         "text/css",
-        include_bytes!("../../assets/kit/motion.css"),
+        include_bytes!("../assets/kit/motion.css"),
     ),
     (
         "kit/motion.js",
         "text/javascript",
-        include_bytes!("../../assets/kit/motion.js"),
+        include_bytes!("../assets/kit/motion.js"),
     ),
     (
         "kit/LICENSE",
         "text/plain",
-        include_bytes!("../../assets/kit/LICENSE"),
+        include_bytes!("../assets/kit/LICENSE"),
     ),
 ];
 

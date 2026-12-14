@@ -28,6 +28,21 @@ pub(crate) struct NewProject {
     handle: String,
 }
 
+impl NewProject {
+    /// Gives an empty handle `lead-` and the project's name, when that is
+    /// a valid name.
+    fn fill_handle(&mut self) {
+        if !self.handle.trim().is_empty() {
+            return;
+        }
+        if let Ok(name) = names::network(&self.name) {
+            let mut handle = format!("lead-{name}");
+            handle.truncate(names::MAX_LEN);
+            handle.trim_end_matches('-').clone_into(&mut self.handle);
+        }
+    }
+}
+
 /// What's wrong with each field, if anything.
 #[derive(Debug, Default)]
 struct Errors {
@@ -76,8 +91,9 @@ pub(crate) async fn submit(
     State(state): State<Web>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
-    Form(form): Form<NewProject>,
+    Form(mut form): Form<NewProject>,
 ) -> PageResult {
+    form.fill_handle();
     let mut errors = check(&state, &form).await;
     if !errors.any() && !state.new_projects.allow(&headers, peer) {
         errors.form = Some("Too many new projects from your address. Try again in an hour.".into());
@@ -132,8 +148,10 @@ fn again(form: &NewProject, errors: Errors) -> PageResult {
 async fn check(state: &Web, form: &NewProject) -> Errors {
     let mut errors = Errors {
         name: names::network(&form.name).err().map(|e| e.public_message()),
-        handle: names::handle(&form.handle)
-            .err()
+        // Empty only when the name is wrong, which says so already.
+        handle: (!form.handle.trim().is_empty())
+            .then(|| names::handle(&form.handle).err())
+            .flatten()
             .map(|e| e.public_message()),
         ..Errors::default()
     };

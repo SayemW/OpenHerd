@@ -1,11 +1,10 @@
 {% extends "base.html" %}
 {% block title %}{{ heading }}: Let Them Cook{% endblock %}
 {% block content %}
-<section class="section page-top" aria-labelledby="error-h">
-  <div class="wrap stack-4">
-    <h1 id="error-h" class="t-h2">{{ heading }}</h1>
-    <p class="t-lead">{{ message }}</p>
-    <p><a class="btn btn--secondary" href="/projects">See all projects</a></p>
-  </div>
+<section class="card card--narrow" aria-labelledby="error-h">
+  {% let mascot = "robot" %}{% include "movie.html" %}
+  <h1 id="error-h">{{ heading }}</h1>
+  <p>{{ message }}</p>
+  <p><a class="cta" href="/">Explore projects</a></p>
 </section>
 {% endblock %}

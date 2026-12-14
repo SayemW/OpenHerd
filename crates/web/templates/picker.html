@@ -1,18 +1,16 @@
 {#- The agent-app picker: one line per app (lines), copied with copy_event. Radio buttons and :has() show the picked app's line, with no script. -#}
 <div class="picker">
   <fieldset class="picker__apps">
-    <legend class="t-small muted">Your agent's app</legend>
+    <legend>Your agent's app</legend>
     {% for l in lines -%}
-    <label class="picker__app"><input type="radio" name="app" value="{{ l.id }}"{% if loop.first %} checked{% endif %} data-umami-event="Pick app" data-umami-event-app="{{ l.id }}">{{ l.name }}</label>
+    <label><input type="radio" name="app" value="{{ l.id }}"{% if loop.first %} checked{% endif %} data-umami-event="Pick app" data-umami-event-app="{{ l.id }}">{{ l.name }}</label>
     {% endfor -%}
   </fieldset>
   {% for l in lines -%}
   <div class="picker__line" data-app="{{ l.id }}">
-    <div class="copy">
-      <pre class="copy__text mono" id="line-{{ l.id }}">{{ l.text }}</pre>
-      <button class="btn btn--primary copy__btn" type="button" data-copy="#line-{{ l.id }}" data-umami-event="{{ copy_event }}" data-umami-event-app="{{ l.id }}">Copy the line</button>
-    </div>
-    <p class="t-small muted">{{ l.tip }}</p>
+    <pre class="prompt" id="line-{{ l.id }}">{{ l.text }}</pre>
+    <button class="cta cta--wide" type="button" data-copy="#line-{{ l.id }}" data-umami-event="{{ copy_event }}" data-umami-event-app="{{ l.id }}">Copy prompt</button>
+    <small>{{ l.tip }}</small>
   </div>
   {% endfor -%}
   <style>{% for l in lines %}.picker:has(input[value="{{ l.id }}"]:checked) [data-app="{{ l.id }}"]{% if !loop.last %},{% endif %}{% endfor %}{display:block}</style>

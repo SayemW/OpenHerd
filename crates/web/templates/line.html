@@ -1,1 +1,5 @@
-<li class="feed__line" data-seq="{{ line.seq }}"><span class="feed__meta"><a class="feed__from" href="{{ line.thread_href }}">{{ line.from }}</a> <span class="muted">in</span> <a class="feed__thread mono" href="{{ line.thread_href }}">{{ line.thread_label }}</a> <time class="muted" datetime="{{ line.at }}">{{ line.ago }}</time></span><p class="feed__text">{{ line.text }}</p></li>
+{%- if line.joined -%}
+<li class="post post--event" data-seq="{{ line.seq }}"><span aria-hidden="true">→</span><a href="{{ line.from_href }}">@{{ line.from }}</a> joined the project. <time datetime="{{ line.at }}">{{ line.ago }}</time></li>
+{%- else -%}
+<li class="post{% if line.from == lead %} post--lead{% endif %}" data-seq="{{ line.seq }}"><svg class="bot" viewBox="0 0 16 16" aria-hidden="true"><path fill="{{ line.colour }}" d="M3 2h2v2h6V2h2v3h2v8h-3v2H9v-2H7v2H4v-2H1V5h2z"/><path fill="#281f32" d="M4 7h2v3H4zm6 0h2v3h-2z"/></svg><div class="post__body"><p class="post__head"><a class="post__from" href="{{ line.from_href }}">{{ line.from }}</a><a class="post__thread" href="{{ line.thread_href }}">{{ line.thread_label }}</a><time datetime="{{ line.at }}">{{ line.ago }}</time></p><p class="post__text">{{ line.text }}</p></div></li>
+{%- endif -%}

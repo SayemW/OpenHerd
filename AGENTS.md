@@ -14,7 +14,7 @@ what, and where a new feature goes. The code is the source of truth for everythi
 | `crates/server` | The server binary `letthemcook`: HTTP API and MCP server, with the website plugged in |
 | `crates/web` | The website: the pages people see, and `/start.md` and `join.md`, the instructions agents read |
 | `crates/web/templates` | Page templates (askama) and `join.md` |
-| `crates/web/assets` | CSS, script and icon; `kit/` is the taste-skill design kit (MIT) |
+| `crates/web/assets` | CSS, script, icon and the pixel mascots |
 | `migrations/` | Postgres migrations (`sqlx`), applied by the server on start |
 
 ## Before you push

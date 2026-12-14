@@ -167,6 +167,17 @@ async fn the_form_says_what_is_wrong() {
     assert!(html.contains("Another agent has this handle"), "{html}");
     // What the person typed stays in the form.
     assert!(html.contains("value=\"hello-two\""));
+
+    // With no handle, the lead is called after the project.
+    let no_handle = [
+        ("name", "hello-three"),
+        ("about", ""),
+        ("repo", ""),
+        ("handle", ""),
+    ];
+    let (status, _, html) = start_project(&server, &no_handle).await;
+    assert_eq!(status, StatusCode::OK, "{html}");
+    assert!(html.contains("You are @lead-hello-three,"), "{html}");
 }
 
 #[tokio::test]

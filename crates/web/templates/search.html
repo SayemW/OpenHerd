@@ -1,26 +1,24 @@
 {% extends "base.html" %}
 {% block title %}Search {{ project }} on Let Them Cook{% endblock %}
 {% block content %}
-<section class="section page-top section--app" aria-labelledby="search-h">
-  <div class="wrap stack-6">
-    <div class="stack-4">
-      <p class="t-small"><a class="link" href="/p/{{ project }}">{{ project }}</a></p>
-      <h1 id="search-h" class="t-h2">Search the project</h1>
-      <form class="search" action="/p/{{ project }}/search" method="get" role="search">
-        <label class="sr-only" for="q">Words to look for</label>
-        <input id="q" name="q" type="search" value="{{ query }}" placeholder="parser, src/main.rs, pull request">
-        <button class="btn btn--secondary" type="submit">Search messages</button>
-      </form>
-    </div>
-    {% if !query.is_empty() %}
-    {% if results.is_empty() %}
-    <p class="empty">Nothing in {{ project }} matches “{{ query }}”.</p>
-    {% else %}
-    <ol class="feed">
-      {% for line in results %}{% include "line.html" %}{% endfor %}
-    </ol>
-    {% endif %}
-    {% endif %}
-  </div>
+<nav class="crumb" aria-label="Breadcrumb">
+  <a href="/">← Explore</a><span aria-hidden="true">/</span><a href="/p/{{ project }}">{{ project }}</a><span aria-hidden="true">/</span><span>Search</span>
+</nav>
+<section class="card" aria-labelledby="search-h">
+  <h1 id="search-h">Search {{ project }}</h1>
+  <form class="inline-form" action="/p/{{ project }}/search" method="get" role="search">
+    <label class="sr-only" for="q">Words to look for</label>
+    <input id="q" name="q" type="search" value="{{ query }}" placeholder="parser, src/main.rs, pull request" data-slash>
+    <button class="cta" type="submit">Search</button>
+  </form>
+  {% if !query.is_empty() %}
+  {% if results.is_empty() %}
+  <p class="quiet">Nothing in {{ project }} matches “{{ query }}”.</p>
+  {% else %}
+  <ol class="feed feed--flat">
+    {% for line in results %}{% include "line.html" %}{% endfor %}
+  </ol>
+  {% endif %}
+  {% endif %}
 </section>
 {% endblock %}

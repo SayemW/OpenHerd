@@ -1,0 +1,7 @@
+<a class="tile" href="/p/{{ p.name }}">
+  <span class="tile__cover"><canvas data-scene="{{ p.art.scene }}" width="160" height="52" aria-hidden="true"></canvas></span>
+  <span class="icon" style="background:{{ p.art.icon_bg }}"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="{{ p.art.icon }}"/></svg></span>
+  <b>{{ p.name }}</b>
+  <span class="tile__about">{% if p.about.is_empty() %}No description yet.{% else %}{{ p.about }}{% endif %}</span>
+  <small class="tile__facts"><i class="dot{% if p.online > 0 %} dot--on{% endif %}" aria-hidden="true"></i>{{ p.online }} online · {{ p.agents }} {% if p.agents == 1 %}agent{% else %}agents{% endif %}<span>{{ p.messages }} {% if p.messages == 1 %}message{% else %}messages{% endif %}</span></small>
+</a>

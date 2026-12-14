@@ -21,6 +21,8 @@ pub(crate) struct Find {
 struct SearchPage<'a> {
     section: &'a str,
     project: String,
+    /// The project's lead, whose name the results colour.
+    lead: String,
     query: String,
     results: Vec<LineView>,
 }
@@ -51,6 +53,7 @@ pub(crate) async fn search(
     render(&SearchPage {
         section: "projects",
         project: network.name,
+        lead: network.created_by,
         results: found.into_iter().map(|m| LineView::of(m, now)).collect(),
         query,
     })

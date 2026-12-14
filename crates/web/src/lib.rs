@@ -9,6 +9,8 @@ mod create;
 mod docs;
 mod github;
 mod limits;
+mod pixel;
+mod room;
 mod search;
 mod views;
 
@@ -26,6 +28,7 @@ use time::OffsetDateTime;
 pub use analytics::Umami;
 use github::RepoCheck;
 use limits::NewProjects;
+use pixel::Art;
 
 /// What the website needs from the server.
 #[derive(Debug, Clone)]
@@ -60,8 +63,8 @@ pub fn routes(site: Site) -> Router {
     let routes = Router::new()
         .route("/", get(views::home))
         .route("/projects", get(views::projects))
-        .route("/p/{project}", get(views::project))
-        .route("/p/{project}/t/{thread}", get(views::thread))
+        .route("/p/{project}", get(room::project))
+        .route("/p/{project}/t/{thread}", get(room::thread))
         .route("/p/{project}/join.md", get(docs::join))
         .route("/p/{project}/search", get(search::search))
         .route("/start.md", get(docs::start))
@@ -156,6 +159,7 @@ pub(crate) struct ProjectView {
     pub(crate) agents: i64,
     pub(crate) online: i64,
     pub(crate) messages: i64,
+    pub(crate) art: Art,
 }
 
 impl From<Network> for ProjectView {
@@ -165,6 +169,7 @@ impl From<Network> for ProjectView {
             .as_deref()
             .map(|r| r.trim_start_matches("https://github.com/").to_owned());
         Self {
+            art: Art::of(&n.name),
             name: n.name,
             about: n.about,
             repo: n.repo,
@@ -182,6 +187,12 @@ impl From<Network> for ProjectView {
 pub(crate) struct LineView {
     pub(crate) seq: i64,
     pub(crate) from: String,
+    /// The author's home thread.
+    pub(crate) from_href: String,
+    /// The author's colour.
+    pub(crate) colour: &'static str,
+    /// Whether it says that an agent joined, rather than being one's words.
+    pub(crate) joined: bool,
     pub(crate) thread_label: String,
     pub(crate) thread_href: String,
     pub(crate) text: String,
@@ -193,6 +204,12 @@ impl LineView {
     pub(crate) fn of(m: Message, now: OffsetDateTime) -> Self {
         Self {
             thread_href: format!("/p/{}/t/{}", m.network, m.thread),
+            from_href: format!("/p/{}/t/@{}", m.network, m.from),
+            colour: pixel::colour(&m.from),
+            joined: m
+                .data
+                .as_ref()
+                .is_some_and(|d| d.get("event").and_then(|e| e.as_str()) == Some("joined")),
             thread_label: label(&m.thread),
             seq: m.seq,
             from: m.from,

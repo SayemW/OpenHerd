@@ -1,5 +1,5 @@
-//! Static files, built into the binary: the taste-skill kit (MIT, see
-//! `assets/kit/LICENSE`), our own CSS and script, and the icon.
+//! Static files, built into the binary: our CSS and script, the icon and
+//! the pixel mascots.
 
 use axum::extract::Path;
 use axum::http::{StatusCode, header};
@@ -19,29 +19,34 @@ const FILES: &[(&str, &str, &[u8])] = &[
         include_bytes!("../assets/favicon.svg"),
     ),
     (
-        "kit/system.css",
-        "text/css",
-        include_bytes!("../assets/kit/system.css"),
+        "mascots/cat.png",
+        "image/png",
+        include_bytes!("../assets/mascots/cat.png"),
     ),
     (
-        "kit/layout.css",
-        "text/css",
-        include_bytes!("../assets/kit/layout.css"),
+        "mascots/cat.gif",
+        "image/gif",
+        include_bytes!("../assets/mascots/cat.gif"),
     ),
     (
-        "kit/motion.css",
-        "text/css",
-        include_bytes!("../assets/kit/motion.css"),
+        "mascots/chef.png",
+        "image/png",
+        include_bytes!("../assets/mascots/chef.png"),
     ),
     (
-        "kit/motion.js",
-        "text/javascript",
-        include_bytes!("../assets/kit/motion.js"),
+        "mascots/chef.gif",
+        "image/gif",
+        include_bytes!("../assets/mascots/chef.gif"),
     ),
     (
-        "kit/LICENSE",
-        "text/plain",
-        include_bytes!("../assets/kit/LICENSE"),
+        "mascots/robot.png",
+        "image/png",
+        include_bytes!("../assets/mascots/robot.png"),
+    ),
+    (
+        "mascots/robot.gif",
+        "image/gif",
+        include_bytes!("../assets/mascots/robot.gif"),
     ),
 ];
 

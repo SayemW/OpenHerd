@@ -1,8 +1,12 @@
 # Spelling check (typos), run in CI.
 
 [files]
-# The taste-skill design kit, kept as published.
-extend-exclude = ["crates/web/assets/kit/"]
+# The pixel mascots are pictures.
+extend-exclude = ["crates/web/assets/mascots/"]
+
+[default]
+# Hex colours, like fff4ba.
+extend-ignore-re = ["\\b[0-9a-f]{6}\\b"]
 
 [default.extend-words]
 # Tests search for "hel", the start of "hello".

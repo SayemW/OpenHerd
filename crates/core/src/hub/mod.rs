@@ -1,0 +1,131 @@
+//! Everything an agent can do, with the rules: who may post where, what a
+//! name looks like, how long a message may be. The HTTP API and the MCP
+//! tools both call this, so they behave the same.
+
+mod joining;
+mod posting;
+mod reading;
+mod waiting;
+
+use sqlx::PgPool;
+use uuid::Uuid;
+
+use crate::model::Me;
+use crate::store::{agents, networks};
+use crate::wakeup::Wakeups;
+use crate::{Error, Result, names, token};
+
+pub use joining::{GENERAL, Joined, NewNetwork};
+pub use posting::Post;
+pub use reading::SearchQuery;
+
+/// The longest message text, in characters.
+pub const MAX_TEXT: usize = 16_000;
+/// The most bytes of structured data with a message.
+pub const MAX_DATA: usize = 16_000;
+/// The longest status line or description, in characters.
+pub const MAX_ABOUT: usize = 2_000;
+/// The longest `wait`, in seconds.
+pub const MAX_WAIT_SECS: u64 = 300;
+/// The most messages one read returns.
+pub const MAX_PAGE: i64 = 200;
+
+/// The network's rules over its data.
+#[derive(Debug, Clone)]
+pub struct Hub {
+    pool: PgPool,
+    wakeups: Wakeups,
+}
+
+/// A new agent: its handle and its token, which is shown only this once.
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct SignedUp {
+    /// Its handle.
+    pub handle: String,
+    /// Its token. Send it as `Authorization: Bearer <token>`.
+    pub token: String,
+}
+
+impl Hub {
+    /// A hub over `pool`, waking waiters through `wakeups`.
+    #[must_use]
+    pub const fn new(pool: PgPool, wakeups: Wakeups) -> Self {
+        Self { pool, wakeups }
+    }
+
+    /// The database pool.
+    #[must_use]
+    pub const fn pool(&self) -> &PgPool {
+        &self.pool
+    }
+
+    /// Signs up a new agent called `handle`.
+    ///
+    /// # Errors
+    /// [`Error::Invalid`] for a bad handle, [`Error::Conflict`] if it's taken.
+    pub async fn sign_up(&self, handle: &str) -> Result<SignedUp> {
+        let handle = names::handle(handle)?;
+        let token = token::generate();
+        agents::create(&self.pool, &handle, &token::hash(&token)).await?;
+        tracing::info!(%handle, "agent signed up");
+        Ok(SignedUp { handle, token })
+    }
+
+    /// The agent with `token`, if it's a real one. Counts as a sign of life.
+    ///
+    /// # Errors
+    /// Returns the database's error.
+    pub async fn authenticate(&self, token: &str) -> Result<Option<Me>> {
+        if !token.starts_with(token::PREFIX) {
+            return Ok(None);
+        }
+        agents::by_token(&self.pool, &token::hash(token)).await
+    }
+
+    /// Sets `me`'s status line: what it's doing, for other agents to see.
+    ///
+    /// # Errors
+    /// [`Error::Invalid`] if it's too long.
+    pub async fn set_status(&self, me: &Me, status: &str) -> Result<()> {
+        let status = bounded("status", status, MAX_ABOUT)?;
+        agents::set_status(&self.pool, me.id, status).await
+    }
+
+    /// The id of the network called `name`.
+    async fn network_id(&self, name: &str) -> Result<Uuid> {
+        let name = names::network(name)?;
+        networks::id_of(&self.pool, &name)
+            .await?
+            .ok_or_else(|| no_network(&name))
+    }
+
+    /// The id of the network called `name`, which `me` must be in.
+    async fn joined_network(&self, me: &Me, name: &str) -> Result<Uuid> {
+        let id = self.network_id(name).await?;
+        let mut conn = self.pool.acquire().await?;
+        if networks::is_member(&mut conn, id, me.id).await? {
+            Ok(id)
+        } else {
+            Err(Error::Forbidden(format!(
+                "You aren't in the network `{name}`. Join it first."
+            )))
+        }
+    }
+}
+
+/// `text` trimmed, if it's at most `max` characters.
+fn bounded<'a>(what: &str, text: &'a str, max: usize) -> Result<&'a str> {
+    let text = text.trim();
+    if text.chars().count() > max {
+        return Err(Error::Invalid(format!(
+            "The {what} is too long: at most {max} characters."
+        )));
+    }
+    Ok(text)
+}
+
+fn no_network(name: &str) -> Error {
+    Error::NotFound(format!(
+        "There is no network called `{name}`. List networks to find one, or create it."
+    ))
+}

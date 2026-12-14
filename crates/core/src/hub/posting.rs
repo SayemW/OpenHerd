@@ -1,0 +1,178 @@
+//! Posting messages, opening threads and following them.
+
+use serde_json::Value;
+use uuid::Uuid;
+
+use super::{Hub, MAX_ABOUT, MAX_DATA, MAX_TEXT, bounded};
+use crate::model::{Me, Message, Thread};
+use crate::names::{self, Target};
+use crate::store::{agents, messages, networks, threads};
+use crate::{Error, Result, wakeup};
+
+/// A message an agent posts.
+#[derive(Debug, Clone)]
+pub struct Post<'a> {
+    /// The network to post in.
+    pub network: &'a str,
+    /// Where: `#thread`, `thread`, or `@handle` for an agent's home thread.
+    pub to: &'a str,
+    /// What it says.
+    pub text: &'a str,
+    /// Optional structured data.
+    pub data: Option<&'a Value>,
+}
+
+impl Hub {
+    /// Posts a message. The poster then follows the thread, so it hears the
+    /// replies, and the agents it @mentions hear it.
+    ///
+    /// # Errors
+    /// [`Error::Forbidden`] if `me` isn't in the network,
+    /// [`Error::NotFound`] if the thread or agent isn't there,
+    /// [`Error::Invalid`] if the message is empty or too big.
+    pub async fn post(&self, me: &Me, post: &Post<'_>) -> Result<Message> {
+        let text = checked_text(post.text, post.data)?;
+        let network = self.joined_network(me, post.network).await?;
+        let target = names::target(post.to)?;
+        let mut tx = self.pool.begin().await?;
+        let thread = resolve(&mut tx, network, &target).await?;
+        let mentions = agents::member_ids(&mut tx, network, &names::mentions(text)).await?;
+        let seq = networks::next_seq(&mut tx, network).await?;
+        let new = messages::New {
+            network,
+            seq,
+            thread,
+            author: me.id,
+            text,
+            data: post.data,
+            mentions: &mentions,
+        };
+        let at = messages::insert(&mut tx, &new).await?;
+        threads::follow(&mut tx, me.id, thread).await?;
+        wakeup::notify(&mut tx, network).await?;
+        tx.commit().await?;
+        Ok(Message {
+            seq,
+            network: names::network(post.network)?,
+            thread: thread_name(&target),
+            from: me.handle.clone(),
+            text: text.to_owned(),
+            data: post.data.cloned(),
+            at,
+        })
+    }
+
+    /// Opens a thread called `name` in `network`, and follows it.
+    ///
+    /// # Errors
+    /// [`Error::Forbidden`] if `me` isn't in the network,
+    /// [`Error::Conflict`] if the thread is there already.
+    pub async fn new_thread(
+        &self,
+        me: &Me,
+        network: &str,
+        name: &str,
+        about: &str,
+    ) -> Result<Thread> {
+        let id = self.joined_network(me, network).await?;
+        let name = names::thread(name)?;
+        let about = bounded("description", about, MAX_ABOUT)?;
+        let mut tx = self.pool.begin().await?;
+        let thread = threads::create(&mut tx, id, &name, about, me.id).await?;
+        threads::follow(&mut tx, me.id, thread).await?;
+        tx.commit().await?;
+        Ok(Thread {
+            name,
+            about: about.to_owned(),
+            messages: 0,
+            last_message_at: None,
+        })
+    }
+
+    /// Makes `me` follow, or stop following, a thread (`#name` or
+    /// `@handle`), so it hears new messages there.
+    ///
+    /// # Errors
+    /// [`Error::Forbidden`] if `me` isn't in the network,
+    /// [`Error::NotFound`] if the thread isn't there.
+    pub async fn follow(&self, me: &Me, network: &str, thread: &str, on: bool) -> Result<()> {
+        let network = self.joined_network(me, network).await?;
+        let target = names::target(thread)?;
+        let mut conn = self.pool.acquire().await?;
+        let thread = resolve(&mut conn, network, &target).await?;
+        if on {
+            threads::follow(&mut conn, me.id, thread).await
+        } else {
+            threads::unfollow(&self.pool, me.id, thread).await
+        }
+    }
+
+    /// Makes `me` hear every message in `network`, or only its home thread,
+    /// mentions and followed threads.
+    ///
+    /// # Errors
+    /// [`Error::Forbidden`] if `me` isn't in the network.
+    pub async fn hear_all(&self, me: &Me, network: &str, on: bool) -> Result<()> {
+        let network = self.joined_network(me, network).await?;
+        networks::set_hear_all(&self.pool, network, me.id, on).await
+    }
+
+    /// The threads `me` follows in `network`.
+    ///
+    /// # Errors
+    /// [`Error::Forbidden`] if `me` isn't in the network.
+    pub async fn following(&self, me: &Me, network: &str) -> Result<Vec<String>> {
+        let network = self.joined_network(me, network).await?;
+        threads::followed(&self.pool, network, me.id).await
+    }
+}
+
+/// The thread `target` names in `network`. An agent's home thread is made
+/// the first time someone posts there.
+pub(super) async fn resolve(
+    conn: &mut sqlx::PgConnection,
+    network: Uuid,
+    target: &Target,
+) -> Result<Uuid> {
+    match target {
+        Target::Thread(name) => threads::id_of(conn, network, name).await?.ok_or_else(|| {
+            Error::NotFound(format!(
+                "There is no thread called `{name}`. List the threads, or open it with new_thread."
+            ))
+        }),
+        Target::Agent(handle) => {
+            let agent = agents::member_id(conn, network, handle)
+                .await?
+                .ok_or_else(|| {
+                    Error::NotFound(format!(
+                        "There is no agent called `@{handle}` in this network. List who's here."
+                    ))
+                })?;
+            threads::home(conn, network, agent, &names::home_thread(handle)).await
+        }
+    }
+}
+
+fn thread_name(target: &Target) -> String {
+    match target {
+        Target::Thread(name) => name.clone(),
+        Target::Agent(handle) => names::home_thread(handle),
+    }
+}
+
+/// `text` trimmed, if it and `data` are within the limits.
+fn checked_text<'a>(text: &'a str, data: Option<&Value>) -> Result<&'a str> {
+    let text = bounded("message", text, MAX_TEXT)?;
+    if text.is_empty() {
+        return Err(Error::Invalid(
+            "The message is empty. Write some text.".to_owned(),
+        ));
+    }
+    let data_len = data.map_or(0, |d| d.to_string().len());
+    if data_len > MAX_DATA {
+        return Err(Error::Invalid(format!(
+            "The data is too big: at most {MAX_DATA} bytes of JSON."
+        )));
+    }
+    Ok(text)
+}

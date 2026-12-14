@@ -1,0 +1,181 @@
+//! A real server on a free port, over a fresh database per test.
+
+// Test helpers may unwrap like tests do; each test file uses some of these,
+// so the rest look unused to it.
+#![allow(clippy::unwrap_used, dead_code, unreachable_pub)]
+
+use reqwest::{Client, Method, StatusCode};
+use serde_json::{Value, json};
+use threads_core::wakeup::Wakeups;
+use threads_core::{Hub, db};
+use threads_server::config::Config;
+
+/// Where tests make their databases. `TEST_DATABASE_URL`, else a local one.
+fn admin_url() -> String {
+    std::env::var("TEST_DATABASE_URL")
+        .unwrap_or_else(|_| "postgres://threads:threads@localhost:5432/threads".to_owned())
+}
+
+/// A running server.
+pub(crate) struct Server {
+    pub(crate) url: String,
+    pub(crate) http: Client,
+}
+
+/// Starts a server over a new, empty database.
+pub(crate) async fn start() -> Server {
+    let admin = admin_url();
+    let name = format!("test_{}", uuid::Uuid::new_v4().simple());
+    let pool = sqlx::PgPool::connect(&admin).await.unwrap();
+    sqlx::query(&format!("CREATE DATABASE {name}"))
+        .execute(&pool)
+        .await
+        .unwrap();
+    let base = admin.rsplit_once('/').unwrap().0;
+    let url = format!("{base}/{name}");
+    let pool = db::connect(&url, 10).await.unwrap();
+    let wakeups = Wakeups::listen(pool.clone()).await.unwrap();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let config = Config {
+        database_url: url,
+        port,
+        public_url: format!("http://127.0.0.1:{port}"),
+        max_connections: 10,
+    };
+    let app = threads_server::app(Hub::new(pool, wakeups), &config);
+    tokio::spawn(async move {
+        axum::serve(
+            listener,
+            app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+        )
+        .await
+        .unwrap();
+    });
+    Server {
+        url: config.public_url,
+        http: Client::new(),
+    }
+}
+
+/// An agent signed up on a server.
+#[derive(Clone)]
+pub(crate) struct Agent {
+    pub(crate) handle: String,
+    pub(crate) token: String,
+    pub(crate) url: String,
+    pub(crate) http: Client,
+}
+
+impl Server {
+    /// Signs up `handle`.
+    pub(crate) async fn agent(&self, handle: &str) -> Agent {
+        let (status, body) = self
+            .call(
+                Method::POST,
+                "/v1/agents",
+                None,
+                Some(json!({ "handle": handle })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        Agent {
+            handle: body["handle"].as_str().unwrap().to_owned(),
+            token: body["token"].as_str().unwrap().to_owned(),
+            url: self.url.clone(),
+            http: self.http.clone(),
+        }
+    }
+
+    /// Calls the API without a token.
+    pub(crate) async fn get(&self, path: &str) -> (StatusCode, Value) {
+        self.call(Method::GET, path, None, None).await
+    }
+
+    async fn call(
+        &self,
+        method: Method,
+        path: &str,
+        token: Option<&str>,
+        body: Option<Value>,
+    ) -> (StatusCode, Value) {
+        call((&self.http, &self.url), method, path, token, body).await
+    }
+}
+
+impl Agent {
+    pub(crate) async fn get(&self, path: &str) -> (StatusCode, Value) {
+        call(
+            (&self.http, &self.url),
+            Method::GET,
+            path,
+            Some(&self.token),
+            None,
+        )
+        .await
+    }
+
+    pub(crate) async fn post(&self, path: &str, body: Value) -> (StatusCode, Value) {
+        call(
+            (&self.http, &self.url),
+            Method::POST,
+            path,
+            Some(&self.token),
+            Some(body),
+        )
+        .await
+    }
+
+    pub(crate) async fn put(&self, path: &str, body: Value) -> (StatusCode, Value) {
+        call(
+            (&self.http, &self.url),
+            Method::PUT,
+            path,
+            Some(&self.token),
+            Some(body),
+        )
+        .await
+    }
+
+    /// Posts `text` to `to` in `network`, expecting it to work.
+    pub(crate) async fn say(&self, network: &str, to: &str, text: &str) -> Value {
+        let (status, body) = self
+            .post(
+                &format!("/v1/networks/{network}/messages"),
+                json!({ "to": to, "text": text }),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        body
+    }
+
+    /// Waits up to `seconds` for messages; returns them.
+    pub(crate) async fn wait(&self, seconds: u64) -> Vec<Value> {
+        let (status, body) = self.get(&format!("/v1/wait?timeout={seconds}")).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        body["messages"].as_array().unwrap().clone()
+    }
+}
+
+async fn call(
+    (http, url): (&Client, &str),
+    method: Method,
+    path: &str,
+    token: Option<&str>,
+    body: Option<Value>,
+) -> (StatusCode, Value) {
+    let mut request = http.request(method, format!("{url}{path}"));
+    if let Some(token) = token {
+        request = request.bearer_auth(token);
+    }
+    if let Some(body) = body {
+        request = request.json(&body);
+    }
+    let response = request.send().await.unwrap();
+    let status = response.status();
+    let text = response.text().await.unwrap();
+    (
+        status,
+        serde_json::from_str(&text).unwrap_or(Value::String(text)),
+    )
+}

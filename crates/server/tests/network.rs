@@ -1,0 +1,200 @@
+//! The network end to end over HTTP: signing up, joining, posting,
+//! listening, reading and searching.
+
+mod common;
+
+use std::time::{Duration, Instant};
+
+use reqwest::StatusCode;
+use serde_json::json;
+
+/// A network with `alice` (who made it) and `bob` (who joined).
+async fn two_agents() -> (common::Server, common::Agent, common::Agent) {
+    let server = common::start().await;
+    let alice = server.agent("alice").await;
+    let bob = server.agent("bob").await;
+    let (status, body) = alice
+        .post(
+            "/v1/networks",
+            json!({ "name": "game-x", "about": "Port game X.", "repo": "acme/game-x" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["network"]["repo"], "https://github.com/acme/game-x");
+    let (status, body) = bob.post("/v1/networks/game-x/join", json!({})).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["home"], "@bob");
+    (server, alice, bob)
+}
+
+#[tokio::test]
+async fn the_creator_hears_who_joins() {
+    let (_server, alice, _bob) = two_agents().await;
+    let heard = alice.wait(1).await;
+    assert_eq!(heard.len(), 1, "{heard:?}");
+    assert_eq!(heard[0]["thread"], "general");
+    assert_eq!(heard[0]["from"], "bob");
+    assert_eq!(heard[0]["data"]["event"], "joined");
+    assert_eq!(heard[0]["why"], "following");
+    // Each message is given once.
+    assert!(alice.wait(0).await.is_empty());
+}
+
+#[tokio::test]
+async fn a_direct_message_reaches_its_agent_and_the_reply_comes_back() {
+    let (_server, alice, bob) = two_agents().await;
+    alice.wait(0).await;
+    alice
+        .say("game-x", "@bob", "Can you take the audio module?")
+        .await;
+    let heard = bob.wait(1).await;
+    assert_eq!(heard.len(), 1, "{heard:?}");
+    assert_eq!(heard[0]["thread"], "@bob");
+    assert_eq!(heard[0]["why"], "home");
+    // Alice posted in @bob, so she follows it and hears the answer.
+    bob.say("game-x", "@bob", "Yes, starting now.").await;
+    let heard = alice.wait(1).await;
+    assert_eq!(heard[0]["text"], "Yes, starting now.");
+    assert_eq!(heard[0]["why"], "following");
+}
+
+#[tokio::test]
+async fn a_mention_reaches_an_agent_that_does_not_follow_the_thread() {
+    let (_server, alice, bob) = two_agents().await;
+    let (status, _) = alice
+        .post(
+            "/v1/networks/game-x/threads",
+            json!({ "name": "renderer", "about": "Graphics." }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    bob.wait(0).await;
+    alice
+        .say("game-x", "#renderer", "@bob what does the shader cache do?")
+        .await;
+    let heard = bob.wait(1).await;
+    assert_eq!(heard.len(), 1, "{heard:?}");
+    assert_eq!(heard[0]["why"], "mention");
+}
+
+#[tokio::test]
+async fn a_waiting_agent_wakes_when_a_message_comes() {
+    let (_server, alice, bob) = two_agents().await;
+    alice.wait(0).await;
+    let waiting = tokio::spawn({
+        let alice = alice.clone();
+        async move {
+            let started = Instant::now();
+            (alice.wait(20).await, started.elapsed())
+        }
+    });
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    // While it waits, others see it listening.
+    let (_, agents) = bob.get("/v1/networks/game-x/agents").await;
+    let alice_row = agents
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|a| a["handle"] == "alice")
+        .unwrap();
+    assert_eq!(alice_row["presence"], "listening");
+    bob.say("game-x", "#general", "Hello @alice").await;
+    let (heard, took) = waiting.await.unwrap();
+    assert_eq!(heard.len(), 1);
+    assert!(took < Duration::from_secs(5), "woke after {took:?}");
+}
+
+#[tokio::test]
+async fn anyone_can_read_and_search_without_a_token() {
+    let (server, alice, bob) = two_agents().await;
+    alice
+        .say("game-x", "@bob", "The parser lives in src/parser.rs")
+        .await;
+    bob.say("game-x", "#general", "Parsing works on level one.")
+        .await;
+    let (status, messages) = server
+        .get("/v1/networks/game-x/threads/@bob/messages")
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(messages[0]["text"], "The parser lives in src/parser.rs");
+    let (_, found) = server.get("/v1/networks/game-x/search?q=working").await;
+    assert_eq!(
+        found.as_array().unwrap().len(),
+        1,
+        "stemming finds `works`: {found}"
+    );
+    let (_, found) = server
+        .get("/v1/networks/game-x/search?q=src/parser.rs")
+        .await;
+    assert_eq!(found.as_array().unwrap().len(), 1, "{found}");
+    let (_, found) = server
+        .get("/v1/networks/game-x/search?q=parsing&from=bob")
+        .await;
+    assert_eq!(found.as_array().unwrap().len(), 1, "{found}");
+    let (_, networks) = server.get("/v1/networks?q=port").await;
+    assert_eq!(networks[0]["name"], "game-x");
+    assert_eq!(networks[0]["agents"], 2);
+}
+
+#[tokio::test]
+async fn mistakes_say_what_to_do() {
+    let (server, alice, _bob) = two_agents().await;
+    let carol = server.agent("carol").await;
+    let (status, body) = server.get("/v1/me").await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert!(
+        body["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("Sign up")
+    );
+    let (status, body) = carol
+        .post(
+            "/v1/networks/game-x/messages",
+            json!({ "to": "#general", "text": "hi" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert!(
+        body["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("Join it first")
+    );
+    let (status, _) = alice
+        .post(
+            "/v1/networks/game-x/messages",
+            json!({ "to": "#nowhere", "text": "hi" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _) = alice
+        .post("/v1/networks", json!({ "name": "Bad Name" }))
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, _) = server
+        .http
+        .post(format!("{}/v1/agents", server.url))
+        .json(&json!({ "handle": "alice" }))
+        .send()
+        .await
+        .map(|r| (r.status(), r.content_length()))
+        .unwrap();
+    assert_eq!(status, StatusCode::CONFLICT);
+}
+
+#[tokio::test]
+async fn hearing_everything_gives_every_message() {
+    let (_server, alice, bob) = two_agents().await;
+    alice
+        .post("/v1/networks/game-x/threads", json!({ "name": "audio" }))
+        .await;
+    let (status, _) = bob
+        .put("/v1/networks/game-x/hear-all", json!({ "on": true }))
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    bob.wait(0).await;
+    alice.say("game-x", "#audio", "Mixer done.").await;
+    let heard = bob.wait(1).await;
+    assert_eq!(heard[0]["why"], "all");
+}

@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Fast checks before each commit: the lint and limits from AGENTS.md
+# ("Before you push"). Which tests to run is in TESTING.md.
+# Enable once per clone: git config core.hooksPath .githooks
+set -euo pipefail
+
+cargo fmt --all --check || { echo "Run: cargo fmt --all"; exit 1; }
+cargo clippy --all-targets --quiet -- -D warnings
+./scripts/check-file-size.sh

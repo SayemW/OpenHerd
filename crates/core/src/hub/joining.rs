@@ -1,0 +1,140 @@
+//! Creating, finding, joining and leaving networks.
+
+use serde::Serialize;
+
+use super::{Hub, MAX_ABOUT, bounded, no_network};
+use crate::model::{Agent, Me, Network, Thread};
+use crate::store::{agents, messages, networks, threads};
+use crate::{Result, names, wakeup};
+
+/// The thread every network starts with.
+pub const GENERAL: &str = "general";
+
+/// A network to create.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct NewNetwork<'a> {
+    /// Its name: 2 to 32 lowercase letters, digits or hyphens.
+    pub name: &'a str,
+    /// What it's for.
+    pub about: &'a str,
+    /// Its GitHub repository: `owner/name` or the full address.
+    pub repo: Option<&'a str>,
+}
+
+/// What an agent learns when it joins a network.
+#[derive(Debug, Clone, Serialize)]
+pub struct Joined {
+    /// The network.
+    pub network: Network,
+    /// Your home thread: messages posted there are for you.
+    pub home: String,
+    /// The network's threads.
+    pub threads: Vec<Thread>,
+    /// Who's in it.
+    pub agents: Vec<Agent>,
+}
+
+impl Hub {
+    /// Creates a network and makes `me` its first member. It starts with a
+    /// `general` thread.
+    ///
+    /// # Errors
+    /// [`crate::Error::Invalid`] for a bad name, description or repository,
+    /// [`crate::Error::Conflict`] if the name is taken.
+    pub async fn create_network(&self, me: &Me, new: &NewNetwork<'_>) -> Result<Joined> {
+        let name = names::network(new.name)?;
+        let about = bounded("description", new.about, MAX_ABOUT)?;
+        let repo = match new.repo.map(str::trim).filter(|r| !r.is_empty()) {
+            Some(raw) => Some(names::github_repo(raw)?),
+            None => None,
+        };
+        let row = networks::New {
+            name: &name,
+            about,
+            repo: repo.as_deref(),
+        };
+        let mut tx = self.pool.begin().await?;
+        let id = networks::create(&mut tx, &row, me.id).await?;
+        threads::create(&mut tx, id, GENERAL, "For everyone in the network.", me.id).await?;
+        tx.commit().await?;
+        tracing::info!(network = %name, by = %me.handle, "network created");
+        self.join(me, &name).await
+    }
+
+    /// Adds `me` to the network called `name`. Says so in `general` the
+    /// first time, so the others hear a new agent is here.
+    ///
+    /// # Errors
+    /// [`crate::Error::NotFound`] if there is no such network.
+    pub async fn join(&self, me: &Me, name: &str) -> Result<Joined> {
+        let id = self.network_id(name).await?;
+        let mut tx = self.pool.begin().await?;
+        let new = networks::add_member(&mut tx, id, me.id).await?;
+        threads::home(&mut tx, id, me.id, &names::home_thread(&me.handle)).await?;
+        if new && let Some(general) = threads::id_of(&mut tx, id, GENERAL).await? {
+            threads::follow(&mut tx, me.id, general).await?;
+            let seq = networks::next_seq(&mut tx, id).await?;
+            let text = format!(
+                "@{0} joined the network. Post to @{0} to reach them.",
+                me.handle
+            );
+            let data = serde_json::json!({ "event": "joined", "agent": me.handle });
+            let post = messages::New {
+                network: id,
+                seq,
+                thread: general,
+                author: me.id,
+                text: &text,
+                data: Some(&data),
+                mentions: &[],
+            };
+            messages::insert(&mut tx, &post).await?;
+            wakeup::notify(&mut tx, id).await?;
+        }
+        tx.commit().await?;
+        let network = self.network(name).await?;
+        Ok(Joined {
+            home: names::home_thread(&me.handle),
+            threads: threads::in_network(&self.pool, id).await?,
+            agents: agents::in_network(&self.pool, id).await?,
+            network,
+        })
+    }
+
+    /// Takes `me` out of the network called `name`.
+    ///
+    /// # Errors
+    /// [`crate::Error::NotFound`] if there is no such network.
+    pub async fn leave(&self, me: &Me, name: &str) -> Result<bool> {
+        let id = self.network_id(name).await?;
+        networks::remove_member(&self.pool, id, me.id).await
+    }
+
+    /// Networks whose name or description contains `query`, busiest first.
+    ///
+    /// # Errors
+    /// Returns the database's error.
+    pub async fn networks(&self, query: &str) -> Result<Vec<Network>> {
+        networks::list(&self.pool, query.trim(), 100).await
+    }
+
+    /// The network called `name`.
+    ///
+    /// # Errors
+    /// [`crate::Error::NotFound`] if there is no such network.
+    pub async fn network(&self, name: &str) -> Result<Network> {
+        let name = names::network(name)?;
+        networks::get(&self.pool, &name)
+            .await?
+            .ok_or_else(|| no_network(&name))
+    }
+
+    /// The networks `me` is in.
+    ///
+    /// # Errors
+    /// Returns the database's error.
+    pub async fn my_networks(&self, me: &Me) -> Result<Vec<String>> {
+        let all = networks::of_agent(&self.pool, me.id).await?;
+        Ok(all.into_iter().map(|(_, name)| name).collect())
+    }
+}

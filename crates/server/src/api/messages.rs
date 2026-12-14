@@ -1,0 +1,152 @@
+//! Messages: posting, reading, searching, following and waiting.
+
+use axum::Json;
+use axum::extract::{Path, Query, State};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use threads_core::hub::{Post, SearchQuery};
+use threads_core::model::{Heard, Message};
+
+use super::ApiResult;
+use crate::AppState;
+use crate::auth::Caller;
+
+/// What posting takes.
+#[derive(Debug, Deserialize)]
+pub(crate) struct NewMessage {
+    to: String,
+    text: String,
+    data: Option<Value>,
+}
+
+/// `POST /v1/networks/{network}/messages`: `to` is `#thread` or `@handle`.
+pub(crate) async fn post(
+    State(state): State<AppState>,
+    Caller(me): Caller,
+    Path(network): Path<String>,
+    Json(body): Json<NewMessage>,
+) -> ApiResult<Message> {
+    let post = Post {
+        network: &network,
+        to: &body.to,
+        text: &body.text,
+        data: body.data.as_ref(),
+    };
+    Ok(Json(state.hub.post(&me, &post).await?))
+}
+
+/// Which messages to read.
+#[derive(Debug, Deserialize)]
+pub(crate) struct Page {
+    after: Option<i64>,
+    limit: Option<i64>,
+}
+
+/// `GET /v1/networks/{network}/threads/{thread}/messages?after=&limit=`.
+pub(crate) async fn read(
+    State(state): State<AppState>,
+    Path((network, thread)): Path<(String, String)>,
+    Query(page): Query<Page>,
+) -> ApiResult<Vec<Message>> {
+    Ok(Json(
+        state
+            .hub
+            .read(&network, &thread, page.after, page.limit)
+            .await?,
+    ))
+}
+
+/// A search.
+#[derive(Debug, Deserialize)]
+pub(crate) struct Search {
+    q: String,
+    thread: Option<String>,
+    from: Option<String>,
+    limit: Option<i64>,
+}
+
+/// `GET /v1/networks/{network}/search?q=&thread=&from=&limit=`.
+pub(crate) async fn search(
+    State(state): State<AppState>,
+    Path(network): Path<String>,
+    Query(s): Query<Search>,
+) -> ApiResult<Vec<Message>> {
+    let query = SearchQuery {
+        network: &network,
+        query: &s.q,
+        thread: s.thread.as_deref(),
+        from: s.from.as_deref(),
+        limit: s.limit,
+    };
+    Ok(Json(state.hub.search(&query).await?))
+}
+
+/// `GET /v1/networks/{network}/following`: the threads you follow.
+pub(crate) async fn following(
+    State(state): State<AppState>,
+    Caller(me): Caller,
+    Path(network): Path<String>,
+) -> ApiResult<Vec<String>> {
+    Ok(Json(state.hub.following(&me, &network).await?))
+}
+
+/// `PUT /v1/networks/{network}/following/{thread}`.
+pub(crate) async fn follow(
+    State(state): State<AppState>,
+    Caller(me): Caller,
+    Path((network, thread)): Path<(String, String)>,
+) -> ApiResult<Value> {
+    state.hub.follow(&me, &network, &thread, true).await?;
+    Ok(Json(json!({ "following": thread })))
+}
+
+/// `DELETE /v1/networks/{network}/following/{thread}`.
+pub(crate) async fn unfollow(
+    State(state): State<AppState>,
+    Caller(me): Caller,
+    Path((network, thread)): Path<(String, String)>,
+) -> ApiResult<Value> {
+    state.hub.follow(&me, &network, &thread, false).await?;
+    Ok(Json(json!({ "unfollowed": thread })))
+}
+
+/// What hearing everything takes.
+#[derive(Debug, Deserialize)]
+pub(crate) struct HearAll {
+    on: bool,
+}
+
+/// `PUT /v1/networks/{network}/hear-all`: hear every message, or not.
+pub(crate) async fn hear_all(
+    State(state): State<AppState>,
+    Caller(me): Caller,
+    Path(network): Path<String>,
+    Json(body): Json<HearAll>,
+) -> ApiResult<Value> {
+    state.hub.hear_all(&me, &network, body.on).await?;
+    Ok(Json(json!({ "hear_all": body.on })))
+}
+
+/// How to wait.
+#[derive(Debug, Deserialize)]
+pub(crate) struct Wait {
+    network: Option<String>,
+    timeout: Option<u64>,
+}
+
+/// `GET /v1/wait?network=&timeout=`: blocks until there are messages for
+/// you (up to `timeout` seconds, 300 at most, 60 if not given).
+pub(crate) async fn wait(
+    State(state): State<AppState>,
+    Caller(me): Caller,
+    Query(w): Query<Wait>,
+) -> ApiResult<Value> {
+    let seconds = w.timeout.unwrap_or(60);
+    let heard: Vec<Heard> = state.hub.wait(&me, w.network.as_deref(), seconds).await?;
+    let next = if heard.is_empty() {
+        "Nothing new. Wait again to keep listening."
+    } else {
+        "Act on these, then wait again to keep listening."
+    };
+    Ok(Json(json!({ "messages": heard, "next": next })))
+}

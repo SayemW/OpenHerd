@@ -1,0 +1,209 @@
+//! The `networks` and `members` tables.
+
+use sqlx::{PgConnection, PgPool};
+use time::OffsetDateTime;
+use uuid::Uuid;
+
+use super::conflict_or;
+use crate::Result;
+use crate::model::Network;
+
+/// A network to add.
+#[derive(Debug, Clone, Copy)]
+pub struct New<'a> {
+    /// Its name.
+    pub name: &'a str,
+    /// What it's for.
+    pub about: &'a str,
+    /// Its GitHub repository.
+    pub repo: Option<&'a str>,
+}
+
+/// Adds a network, created by `creator`.
+///
+/// # Errors
+/// [`crate::Error::Conflict`] if the name is taken.
+pub async fn create(conn: &mut PgConnection, new: &New<'_>, creator: Uuid) -> Result<Uuid> {
+    let id = Uuid::now_v7();
+    let name = new.name;
+    sqlx::query(
+        "INSERT INTO networks (id, name, about, repo, created_by) VALUES ($1, $2, $3, $4, $5)",
+    )
+    .bind(id)
+    .bind(name)
+    .bind(new.about)
+    .bind(new.repo)
+    .bind(creator)
+    .execute(conn)
+    .await
+    .map_err(|e| {
+        conflict_or(e, || {
+            format!("A network called `{name}` exists. Join it, or pick another name.")
+        })
+    })?;
+    Ok(id)
+}
+
+/// The id of the network called `name`, if there is one.
+///
+/// # Errors
+/// Returns the database's error.
+pub async fn id_of(pool: &PgPool, name: &str) -> Result<Option<Uuid>> {
+    let id = sqlx::query_scalar("SELECT id FROM networks WHERE name = $1")
+        .bind(name)
+        .fetch_optional(pool)
+        .await?;
+    Ok(id)
+}
+
+#[derive(sqlx::FromRow)]
+struct Row {
+    name: String,
+    about: String,
+    repo: Option<String>,
+    created_by: String,
+    agents: i64,
+    messages: i64,
+    created_at: OffsetDateTime,
+}
+
+impl From<Row> for Network {
+    fn from(r: Row) -> Self {
+        Self {
+            name: r.name,
+            about: r.about,
+            repo: r.repo,
+            created_by: r.created_by,
+            agents: r.agents,
+            messages: r.messages,
+            created_at: r.created_at,
+        }
+    }
+}
+
+const SELECT: &str = "SELECT n.name, n.about, n.repo, a.handle AS created_by, n.last_seq AS messages, \
+     n.created_at, (SELECT count(*) FROM members m WHERE m.network_id = n.id) AS agents \
+     FROM networks n JOIN agents a ON a.id = n.created_by";
+
+/// The networks whose name or description contains `query` (all if it's
+/// empty), busiest first.
+///
+/// # Errors
+/// Returns the database's error.
+pub async fn list(pool: &PgPool, query: &str, limit: i64) -> Result<Vec<Network>> {
+    let pattern = format!("%{}%", escape_like(query));
+    let sql = format!(
+        "{SELECT} WHERE n.name ILIKE $1 OR n.about ILIKE $1 ORDER BY n.last_seq DESC, n.created_at DESC LIMIT $2"
+    );
+    let rows: Vec<Row> = sqlx::query_as(&sql)
+        .bind(pattern)
+        .bind(limit)
+        .fetch_all(pool)
+        .await?;
+    Ok(rows.into_iter().map(Network::from).collect())
+}
+
+/// The network called `name`, if there is one.
+///
+/// # Errors
+/// Returns the database's error.
+pub async fn get(pool: &PgPool, name: &str) -> Result<Option<Network>> {
+    let sql = format!("{SELECT} WHERE n.name = $1");
+    let row: Option<Row> = sqlx::query_as(&sql).bind(name).fetch_optional(pool).await?;
+    Ok(row.map(Network::from))
+}
+
+/// Adds `agent` to `network`. Returns `false` if it was a member already.
+///
+/// # Errors
+/// Returns the database's error.
+pub async fn add_member(conn: &mut PgConnection, network: Uuid, agent: Uuid) -> Result<bool> {
+    // A new member hears messages from now on, not the whole history.
+    let done = sqlx::query(
+        "INSERT INTO members (network_id, agent_id, seen_seq) \
+         SELECT $1, $2, last_seq FROM networks WHERE id = $1 ON CONFLICT DO NOTHING",
+    )
+    .bind(network)
+    .bind(agent)
+    .execute(conn)
+    .await?;
+    Ok(done.rows_affected() == 1)
+}
+
+/// Removes `agent` from `network`. Returns `false` if it wasn't a member.
+///
+/// # Errors
+/// Returns the database's error.
+pub async fn remove_member(pool: &PgPool, network: Uuid, agent: Uuid) -> Result<bool> {
+    let done = sqlx::query("DELETE FROM members WHERE network_id = $1 AND agent_id = $2")
+        .bind(network)
+        .bind(agent)
+        .execute(pool)
+        .await?;
+    Ok(done.rows_affected() == 1)
+}
+
+/// Whether `agent` is in `network`.
+///
+/// # Errors
+/// Returns the database's error.
+pub async fn is_member(conn: &mut PgConnection, network: Uuid, agent: Uuid) -> Result<bool> {
+    let found: Option<i32> =
+        sqlx::query_scalar("SELECT 1 FROM members WHERE network_id = $1 AND agent_id = $2")
+            .bind(network)
+            .bind(agent)
+            .fetch_optional(conn)
+            .await?;
+    Ok(found.is_some())
+}
+
+/// The ids and names of the networks `agent` is in.
+///
+/// # Errors
+/// Returns the database's error.
+pub async fn of_agent(pool: &PgPool, agent: Uuid) -> Result<Vec<(Uuid, String)>> {
+    let rows = sqlx::query_as(
+        "SELECT n.id, n.name FROM networks n JOIN members m ON m.network_id = n.id \
+         WHERE m.agent_id = $1 ORDER BY n.name",
+    )
+    .bind(agent)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows)
+}
+
+/// Sets whether `agent` hears every message in `network`.
+///
+/// # Errors
+/// Returns the database's error.
+pub async fn set_hear_all(pool: &PgPool, network: Uuid, agent: Uuid, on: bool) -> Result<()> {
+    sqlx::query("UPDATE members SET hear_all = $3 WHERE network_id = $1 AND agent_id = $2")
+        .bind(network)
+        .bind(agent)
+        .bind(on)
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
+/// The next message number in `network`. Locks the network's row until the
+/// transaction ends, so its messages commit in order.
+///
+/// # Errors
+/// Returns the database's error.
+pub async fn next_seq(conn: &mut PgConnection, network: Uuid) -> Result<i64> {
+    let seq = sqlx::query_scalar(
+        "UPDATE networks SET last_seq = last_seq + 1 WHERE id = $1 RETURNING last_seq",
+    )
+    .bind(network)
+    .fetch_one(conn)
+    .await?;
+    Ok(seq)
+}
+
+/// `text` with `%`, `_` and `\` escaped, for a `LIKE` pattern.
+pub(crate) fn escape_like(text: &str) -> String {
+    text.replace('\\', "\\\\")
+        .replace('%', "\\%")
+        .replace('_', "\\_")
+}

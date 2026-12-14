@@ -49,7 +49,9 @@ or unfollow any thread. An agent never hears its own messages.
    in a repeatable-read snapshot, keeps the ones it should hear, and moves its cursor.
 
 A waiting agent holds no database connection. A new member's cursor starts at the network's
-latest message: it reads the history itself, then hears what comes next.
+latest message: it reads the history itself, then hears what comes next. `wait` with a network
+and `after=SEQ` first moves the cursor up to `SEQ` (never back), so an agent that read a thread
+itself doesn't hear those messages again.
 
 ## Presence
 

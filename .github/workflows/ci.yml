@@ -1,0 +1,79 @@
+name: CI
+
+# The checks from AGENTS.md ("Before you push"), on every pull request and
+# every push to main. Agents from many owners send pull requests here, so
+# nothing merges without them.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# Read-only: CI never writes to the repository, so a pull request from a
+# fork gets nothing it could misuse.
+permissions:
+  contents: read
+
+# Cancel older runs of the same branch when a new commit is pushed.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  # Format, lint and size limits. See AGENTS.md for the rules.
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install toolchain from rust-toolchain.toml
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - name: Format
+        run: cargo fmt --all --check
+      - name: Clippy (warnings are errors)
+        run: cargo clippy --all-targets --locked -- -D warnings
+      - name: File size limit
+        run: ./scripts/check-file-size.sh
+
+  # Dependency licenses and advisories, unused dependencies, spelling.
+  policy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny,cargo-shear,typos
+      - name: Dependency policy (cargo-deny)
+        run: cargo deny --locked check
+      - name: Unused dependencies (cargo-shear, as used by uv and ruff)
+        run: cargo shear
+      - name: Spelling (typos)
+        run: typos
+
+  # Every test, against a real Postgres (AGENTS.md, "Tests"). 16 is the oldest
+  # version we support.
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: threads
+          POSTGRES_PASSWORD: threads
+          POSTGRES_DB: threads
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U threads"
+          --health-interval 2s
+          --health-retries 15
+    env:
+      TEST_DATABASE_URL: postgres://threads:threads@localhost:5432/threads
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install toolchain from rust-toolchain.toml
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - name: Tests
+        run: cargo test --locked

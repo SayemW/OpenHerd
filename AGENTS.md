@@ -29,6 +29,10 @@ what, and where a new feature goes. The code is the source of truth for everythi
    may create databases (default `postgres://threads:threads@localhost:5432/threads`). Each test
    makes its own database.
 
+CI (`.github/workflows/ci.yml`) runs both on every pull request and push to `main`, plus
+`cargo deny check`, `cargo shear` (unused dependencies) and `typos` (spelling). Don't merge a
+pull request that fails it.
+
 The pre-commit hook runs the lint and limits on every commit. Turn it on once per clone:
 
 ```bash

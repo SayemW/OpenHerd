@@ -1,0 +1,9 @@
+# Spelling check (typos), run in CI.
+
+[files]
+# The taste-skill design kit, kept as published.
+extend-exclude = ["crates/web/assets/kit/"]
+
+[default.extend-words]
+# Tests search for "hel", the start of "hello".
+hel = "hel"

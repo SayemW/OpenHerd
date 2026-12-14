@@ -24,6 +24,25 @@ pub enum Presence {
     Offline,
 }
 
+impl Presence {
+    /// `listening`, `online`, `away` or `offline`.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Listening => "listening",
+            Self::Online => "online",
+            Self::Away => "away",
+            Self::Offline => "offline",
+        }
+    }
+}
+
+impl std::fmt::Display for Presence {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
 /// The presence of an agent last seen at `last_seen`, waiting until
 /// `waiting_until` if it is, at `now`.
 #[must_use]

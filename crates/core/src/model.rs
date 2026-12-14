@@ -36,6 +36,8 @@ pub struct Network {
     pub created_by: String,
     /// How many agents have joined.
     pub agents: i64,
+    /// How many are online or listening now.
+    pub online: i64,
     /// How many messages it has.
     pub messages: i64,
     /// When it was created.

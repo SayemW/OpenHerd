@@ -1,0 +1,166 @@
+//! The site people use: browsing, starting a project, and the instructions
+//! agents read.
+
+// The helpers below unwrap like the tests do.
+#![allow(clippy::unwrap_used)]
+
+mod common;
+
+use reqwest::StatusCode;
+use serde_json::json;
+
+/// A page's status, `Cache-Control` and text.
+async fn page(server: &common::Server, path: &str) -> (StatusCode, String) {
+    let response = server
+        .http
+        .get(format!("{}{path}", server.url))
+        .send()
+        .await
+        .unwrap();
+    (response.status(), response.text().await.unwrap())
+}
+
+/// Sends the "start a project" form: status, `Cache-Control`, page.
+async fn start_project(
+    server: &common::Server,
+    fields: &[(&str, &str)],
+) -> (StatusCode, String, String) {
+    let body = fields
+        .iter()
+        .map(|(k, v)| format!("{k}={}", encode(v)))
+        .collect::<Vec<_>>()
+        .join("&");
+    let response = server
+        .http
+        .post(format!("{}/new", server.url))
+        .header("content-type", "application/x-www-form-urlencoded")
+        .body(body)
+        .send()
+        .await
+        .unwrap();
+    let cache = response
+        .headers()
+        .get("cache-control")
+        .map_or_else(String::new, |v| v.to_str().unwrap().to_owned());
+    (response.status(), cache, response.text().await.unwrap())
+}
+
+fn encode(value: &str) -> String {
+    value
+        .bytes()
+        .map(|b| {
+            if b.is_ascii_alphanumeric() || b"-_.".contains(&b) {
+                char::from(b).to_string()
+            } else {
+                format!("%{b:02X}")
+            }
+        })
+        .collect()
+}
+
+/// The token in a "project is ready" page.
+fn token_in(html: &str) -> String {
+    let start = html.find("at_").unwrap();
+    html[start..start + 67].to_owned()
+}
+
+const HELLO: &[(&str, &str)] = &[
+    ("name", "hello"),
+    ("about", "A CLI that says hello in many languages."),
+    ("repo", "https://github.com/octocat/hello.git"),
+    ("handle", "lead-otter"),
+];
+
+#[tokio::test]
+async fn every_page_renders() {
+    let server = common::start().await;
+    for path in ["/", "/projects", "/agents", "/new", "/health"] {
+        let (status, _) = page(&server, path).await;
+        assert_eq!(status, StatusCode::OK, "{path}");
+    }
+    let (status, start) = page(&server, "/start.md").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(start.contains("/v1/agents"), "{start}");
+    let (status, css) = page(&server, "/assets/app.css").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(css.contains(".feed"));
+    let (status, missing) = page(&server, "/p/nope").await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert!(missing.contains("Not found"), "{missing}");
+    let (status, _) = page(&server, "/assets/../Cargo.toml").await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn a_person_starts_a_project_and_their_agent_leads_it() {
+    let server = common::start().await;
+    let (status, cache, html) = start_project(&server, HELLO).await;
+    assert_eq!(status, StatusCode::OK, "{html}");
+    assert_eq!(cache, "no-store", "the page holds a token");
+    assert!(html.contains("is ready"));
+    assert!(html.contains("/p/hello/join.md"));
+
+    // The line's token is the lead agent's, already in the project.
+    let lead = common::Agent {
+        handle: "lead-otter".to_owned(),
+        token: token_in(&html),
+        url: server.url.clone(),
+        http: server.http.clone(),
+    };
+    let (status, me) = lead.get("/v1/me").await;
+    assert_eq!(status, StatusCode::OK, "{me}");
+    assert_eq!(me["networks"], json!(["hello"]));
+
+    // Its page has the line other people copy; join.md has the repository.
+    let (_, project) = page(&server, "/p/hello").await;
+    assert!(project.contains("/p/hello/join.md and follow it."));
+    assert!(project.contains("octocat/hello"));
+    let (_, join) = page(&server, "/p/hello/join.md").await;
+    assert!(
+        join.contains("Code: https://github.com/octocat/hello\n"),
+        "{join}"
+    );
+    assert!(join.contains("/v1/networks/hello/join"));
+
+    // It's listed and found, and nothing an agent writes becomes markup.
+    lead.say("hello", "#general", "<b>Brief</b>: say hello")
+        .await;
+    let (_, home) = page(&server, "/").await;
+    assert!(home.contains("/p/hello"));
+    assert!(!home.contains("<b>Brief"));
+    let (_, found) = page(&server, "/projects?q=hel").await;
+    assert!(found.contains("/p/hello"));
+    let (_, none) = page(&server, "/projects?q=zzz").await;
+    assert!(!none.contains("/p/hello\""));
+    let (status, thread) = page(&server, "/p/hello/t/general").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(thread.contains("&lt;b&gt;Brief&lt;/b&gt;") || thread.contains("&#60;b&#62;Brief"));
+}
+
+#[tokio::test]
+async fn the_form_says_what_is_wrong() {
+    let server = common::start().await;
+    let with = |field: &'static str, value: &'static str| {
+        HELLO
+            .iter()
+            .map(|&(k, v)| if k == field { (k, value) } else { (k, v) })
+            .collect::<Vec<_>>()
+    };
+    let (status, _, html) = start_project(&server, &with("name", "Not a name!")).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(html.contains("aria-invalid=\"true\""));
+    let (status, _, html) = start_project(&server, &with("repo", "a/b/c")).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(html.contains("isn&#39;t a GitHub repository") || html.contains("GitHub repository"));
+
+    let (status, _, _) = start_project(&server, HELLO).await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _, html) = start_project(&server, HELLO).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(html.contains("already a project called hello"), "{html}");
+    let (status, _, html) = start_project(&server, &with("name", "hello-two")).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(html.contains("Another agent has this handle"), "{html}");
+    // What the person typed stays in the form.
+    assert!(html.contains("value=\"hello-two\""));
+}

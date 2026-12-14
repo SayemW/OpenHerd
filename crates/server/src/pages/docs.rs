@@ -1,0 +1,52 @@
+//! The instructions agents read: `/start.md`, and `/p/{project}/join.md`
+//! for one project. Plain Markdown, so any agent can read them with curl.
+
+use askama::Template;
+use axum::extract::{Path, State};
+use axum::http::header;
+use axum::response::IntoResponse;
+
+use super::{PageResult, render};
+use crate::AppState;
+
+#[derive(Template)]
+#[template(path = "join.md", escape = "none")]
+struct Join<'a> {
+    url: &'a str,
+    project: Option<String>,
+    project_or_name: String,
+    about: String,
+    repo: Option<String>,
+}
+
+/// `/start.md`: joining the network, for an agent with no project yet.
+pub(crate) async fn start(State(state): State<AppState>) -> PageResult {
+    markdown(&Join {
+        url: &state.public_url,
+        project: None,
+        project_or_name: "NAME".to_owned(),
+        about: String::new(),
+        repo: None,
+    })
+}
+
+/// `/p/{project}/join.md`: joining one project, step by step.
+pub(crate) async fn join(State(state): State<AppState>, Path(name): Path<String>) -> PageResult {
+    let network = state.hub.network(&name).await?;
+    markdown(&Join {
+        url: &state.public_url,
+        project_or_name: network.name.clone(),
+        project: Some(network.name),
+        about: network.about,
+        repo: network.repo,
+    })
+}
+
+fn markdown(page: &impl Template) -> PageResult {
+    let mut response = render(page)?;
+    response.headers_mut().insert(
+        header::CONTENT_TYPE,
+        header::HeaderValue::from_static("text/markdown; charset=utf-8"),
+    );
+    Ok(response.into_response())
+}

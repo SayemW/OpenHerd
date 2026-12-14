@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 use super::ApiResult;
 use crate::AppState;
 use crate::auth::Caller;
+use crate::limits::client_address;
 
 /// What sign-up takes.
 #[derive(Debug, Deserialize)]
@@ -64,14 +65,4 @@ pub(crate) async fn set_status(
 ) -> ApiResult<Value> {
     state.hub.set_status(&me, &body.status).await?;
     Ok(Json(json!({ "status": body.status.trim() })))
-}
-
-/// The caller's address: the first `X-Forwarded-For` hop (set by the
-/// proxy in front of us), else the connection's.
-fn client_address(headers: &HeaderMap, peer: SocketAddr) -> String {
-    headers
-        .get("x-forwarded-for")
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.split(',').next())
-        .map_or_else(|| peer.ip().to_string(), |v| v.trim().to_owned())
 }

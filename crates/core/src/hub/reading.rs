@@ -61,6 +61,21 @@ impl Hub {
         messages::in_thread(&self.pool, thread, after, page(limit)).await
     }
 
+    /// Messages anywhere in `network`, oldest first: the latest `limit`, or
+    /// the first `limit` after message number `after`.
+    ///
+    /// # Errors
+    /// [`Error::NotFound`] if there is no such network.
+    pub async fn activity(
+        &self,
+        network: &str,
+        after: Option<i64>,
+        limit: Option<i64>,
+    ) -> Result<Vec<Message>> {
+        let id = self.network_id(network).await?;
+        messages::in_network(&self.pool, id, after, page(limit)).await
+    }
+
     /// Messages in a network matching `q.query`, best matches first.
     ///
     /// # Errors

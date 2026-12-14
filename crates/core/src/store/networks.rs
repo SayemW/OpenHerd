@@ -63,6 +63,7 @@ struct Row {
     repo: Option<String>,
     created_by: String,
     agents: i64,
+    online: i64,
     messages: i64,
     created_at: OffsetDateTime,
 }
@@ -75,6 +76,7 @@ impl From<Row> for Network {
             repo: r.repo,
             created_by: r.created_by,
             agents: r.agents,
+            online: r.online,
             messages: r.messages,
             created_at: r.created_at,
         }
@@ -82,7 +84,9 @@ impl From<Row> for Network {
 }
 
 const SELECT: &str = "SELECT n.name, n.about, n.repo, a.handle AS created_by, n.last_seq AS messages, \
-     n.created_at, (SELECT count(*) FROM members m WHERE m.network_id = n.id) AS agents \
+     n.created_at, (SELECT count(*) FROM members m WHERE m.network_id = n.id) AS agents, \
+     (SELECT count(*) FROM members m JOIN agents x ON x.id = m.agent_id WHERE m.network_id = n.id \
+      AND (x.last_seen > now() - interval '2 minutes' OR x.waiting_until > now())) AS online \
      FROM networks n JOIN agents a ON a.id = n.created_by";
 
 /// The networks whose name or description contains `query` (all if it's

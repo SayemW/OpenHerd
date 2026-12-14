@@ -1,9 +1,11 @@
 //! Rate limits: how often one agent may call, and how often one address
 //! may sign up. Kept in memory, per process.
 
+use std::net::SocketAddr;
 use std::num::NonZeroU32;
 use std::sync::Arc;
 
+use axum::http::HeaderMap;
 use governor::{DefaultKeyedRateLimiter, Quota, RateLimiter};
 
 use crate::api::ApiError;
@@ -51,4 +53,14 @@ impl Limits {
             ApiError::too_many("Too many sign-ups from your address. Try again in an hour.")
         })
     }
+}
+
+/// Where a request came from: the first `X-Forwarded-For` address (set by
+/// the proxy in front of us), or the peer's.
+pub(crate) fn client_address(headers: &HeaderMap, peer: SocketAddr) -> String {
+    headers
+        .get("x-forwarded-for")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.split(',').next())
+        .map_or_else(|| peer.ip().to_string(), |v| v.trim().to_owned())
 }

@@ -114,6 +114,35 @@ pub async fn in_thread(
     Ok(rows.into_iter().map(Message::from).collect())
 }
 
+/// Messages anywhere in `network`: the latest `limit`, or the first
+/// `limit` after number `after`. Oldest first.
+///
+/// # Errors
+/// Returns the database's error.
+pub async fn in_network(
+    pool: &PgPool,
+    network: Uuid,
+    after: Option<i64>,
+    limit: i64,
+) -> Result<Vec<Message>> {
+    let sql = match after {
+        Some(_) => {
+            format!("{SELECT} WHERE m.network_id = $1 AND m.seq > $2 ORDER BY m.seq LIMIT $3")
+        }
+        None => format!(
+            "SELECT * FROM ({SELECT} WHERE m.network_id = $1 AND $2::bigint IS NULL \
+             ORDER BY m.seq DESC LIMIT $3) last ORDER BY seq"
+        ),
+    };
+    let rows: Vec<Row> = sqlx::query_as(&sql)
+        .bind(network)
+        .bind(after)
+        .bind(limit)
+        .fetch_all(pool)
+        .await?;
+    Ok(rows.into_iter().map(Message::from).collect())
+}
+
 /// What to search for.
 #[derive(Debug)]
 pub struct Search<'a> {

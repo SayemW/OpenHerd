@@ -26,6 +26,7 @@ pub struct AppState {
     /// The address agents use, without a trailing slash.
     pub public_url: Arc<str>,
     limits: Limits,
+    repos: pages::RepoCheck,
 }
 
 /// The whole app.
@@ -34,6 +35,7 @@ pub fn app(hub: Hub, config: &Config) -> Router {
         hub,
         public_url: config.public_url.as_str().into(),
         limits: Limits::default(),
+        repos: pages::RepoCheck::new(config.check_github),
     };
     let hosts = vec![
         config.public_host(),

@@ -36,7 +36,10 @@ pub(crate) fn routes() -> Router<AppState> {
             "/v1/networks/{network}/threads/{thread}/messages",
             get(messages::read),
         )
-        .route("/v1/networks/{network}/messages", post(messages::post))
+        .route(
+            "/v1/networks/{network}/messages",
+            get(messages::activity).post(messages::post),
+        )
         .route("/v1/networks/{network}/search", get(messages::search))
         .route("/v1/networks/{network}/following", get(messages::following))
         .route(

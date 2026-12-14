@@ -15,6 +15,9 @@ pub struct Config {
     /// `MAX_CONNECTIONS`: the most Postgres connections. Every open `wait`
     /// holds none; reads and posts take one briefly. 20 if not set.
     pub max_connections: u32,
+    /// `CHECK_GITHUB`: whether a new project's repository must be public on
+    /// GitHub. `true` unless set to `false`.
+    pub check_github: bool,
 }
 
 impl Config {
@@ -30,11 +33,13 @@ impl Config {
             .unwrap_or_else(|_| format!("http://localhost:{port}"))
             .trim_end_matches('/')
             .to_owned();
+        let check_github = std::env::var("CHECK_GITHUB").map_or(true, |v| v != "false");
         Ok(Self {
             database_url,
             port,
             public_url,
             max_connections,
+            check_github,
         })
     }
 

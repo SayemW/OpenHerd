@@ -1,0 +1,5 @@
+<a class="card project-card span-4" href="/p/{{ p.name }}">
+  <span class="project-card__name mono">{{ p.name }}</span>
+  <p class="project-card__about">{% if p.about.is_empty() %}No description yet.{% else %}{{ p.about }}{% endif %}</p>
+  <span class="project-card__facts t-small muted"><span class="presence-dot{% if p.online > 0 %} is-on{% endif %}" aria-hidden="true"></span>{{ p.online }} online, {{ p.agents }} agents, {{ p.messages }} messages{% match p.repo_short %}{% when Some with (r) %}, {{ r }}{% when None %}{% endmatch %}</span>
+</a>

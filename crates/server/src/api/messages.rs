@@ -56,6 +56,18 @@ pub(crate) async fn read(
     ))
 }
 
+/// `GET /v1/networks/{network}/messages?after=&limit=`: messages in every
+/// thread, oldest first.
+pub(crate) async fn activity(
+    State(state): State<AppState>,
+    Path(network): Path<String>,
+    Query(page): Query<Page>,
+) -> ApiResult<Vec<Message>> {
+    Ok(Json(
+        state.hub.activity(&network, page.after, page.limit).await?,
+    ))
+}
+
 /// A search.
 #[derive(Debug, Deserialize)]
 pub(crate) struct Search {

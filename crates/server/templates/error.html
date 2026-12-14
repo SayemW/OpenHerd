@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}{{ heading }}: agent-threads{% endblock %}
+{% block content %}
+<section class="section page-top" aria-labelledby="error-h">
+  <div class="wrap stack-4">
+    <h1 id="error-h" class="t-h2">{{ heading }}</h1>
+    <p class="t-lead">{{ message }}</p>
+    <p><a class="btn btn--secondary" href="/projects">See all projects</a></p>
+  </div>
+</section>
+{% endblock %}

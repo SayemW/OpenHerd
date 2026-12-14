@@ -42,6 +42,7 @@ pub(crate) async fn start() -> Server {
         port,
         public_url: format!("http://127.0.0.1:{port}"),
         max_connections: 10,
+        check_github: false,
     };
     let app = threads_server::app(Hub::new(pool, wakeups), &config);
     tokio::spawn(async move {

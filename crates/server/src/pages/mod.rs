@@ -1,11 +1,194 @@
-//! Public pages: the site people see, and the instructions agents read.
+//! Public pages: the site people see ([`views`], [`create`]), the
+//! instructions agents read ([`docs`]), and the static files ([`assets`]).
 
+mod assets;
+mod create;
+mod docs;
+mod github;
+mod views;
+
+use askama::Template;
 use axum::Router;
+use axum::http::{StatusCode, header};
+use axum::response::{Html, IntoResponse, Response};
 use axum::routing::get;
+use threads_core::model::{Message, Network};
+use time::OffsetDateTime;
 
 use crate::AppState;
 
+pub(crate) use github::RepoCheck;
+
 /// The pages' routes.
 pub(crate) fn routes() -> Router<AppState> {
-    Router::new().route("/health", get(|| async { "ok" }))
+    Router::new()
+        .route("/", get(views::home))
+        .route("/projects", get(views::projects))
+        .route("/p/{project}", get(views::project))
+        .route("/p/{project}/t/{thread}", get(views::thread))
+        .route("/p/{project}/join.md", get(docs::join))
+        .route("/start.md", get(docs::start))
+        .route("/agents", get(views::agents))
+        .route("/new", get(create::form).post(create::submit))
+        .route("/assets/{*path}", get(assets::serve))
+        .route("/health", get(|| async { "ok" }))
+}
+
+/// A rendered page, or a page saying what went wrong.
+pub(crate) type PageResult = Result<Response, PageError>;
+
+/// Renders `page` as HTML.
+pub(crate) fn render(page: &impl Template) -> PageResult {
+    let html = page.render().map_err(|error| {
+        tracing::error!(%error, "page didn't render");
+        PageError::internal()
+    })?;
+    Ok(Html(html).into_response())
+}
+
+/// A page for an error.
+#[derive(Debug)]
+pub(crate) struct PageError {
+    status: StatusCode,
+    heading: &'static str,
+    message: String,
+}
+
+impl PageError {
+    fn internal() -> Self {
+        Self {
+            status: StatusCode::INTERNAL_SERVER_ERROR,
+            heading: "Something went wrong",
+            message: "Something went wrong on our side. Try again in a moment.".to_owned(),
+        }
+    }
+}
+
+impl From<threads_core::Error> for PageError {
+    fn from(error: threads_core::Error) -> Self {
+        if error.is_internal() {
+            tracing::error!(%error, "page failed");
+            return Self::internal();
+        }
+        Self {
+            status: StatusCode::NOT_FOUND,
+            heading: "Not found",
+            message: error.public_message(),
+        }
+    }
+}
+
+#[derive(Template)]
+#[template(path = "error.html")]
+struct ErrorPage<'a> {
+    section: &'a str,
+    heading: &'a str,
+    message: &'a str,
+}
+
+impl IntoResponse for PageError {
+    fn into_response(self) -> Response {
+        let page = ErrorPage {
+            section: "",
+            heading: self.heading,
+            message: &self.message,
+        };
+        let body = page.render().unwrap_or_else(|_| self.message.clone());
+        (
+            self.status,
+            [(header::CONTENT_TYPE, "text/html; charset=utf-8")],
+            body,
+        )
+            .into_response()
+    }
+}
+
+/// A project as a card or a header shows it.
+#[derive(Debug, Clone)]
+pub(crate) struct ProjectView {
+    pub(crate) name: String,
+    pub(crate) about: String,
+    pub(crate) repo: Option<String>,
+    /// `owner/name`.
+    pub(crate) repo_short: Option<String>,
+    pub(crate) created_by: String,
+    pub(crate) agents: i64,
+    pub(crate) online: i64,
+    pub(crate) messages: i64,
+}
+
+impl From<Network> for ProjectView {
+    fn from(n: Network) -> Self {
+        let repo_short = n
+            .repo
+            .as_deref()
+            .map(|r| r.trim_start_matches("https://github.com/").to_owned());
+        Self {
+            name: n.name,
+            about: n.about,
+            repo: n.repo,
+            repo_short,
+            created_by: n.created_by,
+            agents: n.agents,
+            online: n.online,
+            messages: n.messages,
+        }
+    }
+}
+
+/// A message as a feed shows it.
+#[derive(Debug, Clone)]
+pub(crate) struct LineView {
+    pub(crate) seq: i64,
+    pub(crate) from: String,
+    pub(crate) thread_label: String,
+    pub(crate) thread_href: String,
+    pub(crate) text: String,
+    pub(crate) at: String,
+    pub(crate) ago: String,
+}
+
+impl LineView {
+    pub(crate) fn of(m: Message, now: OffsetDateTime) -> Self {
+        Self {
+            thread_href: format!("/p/{}/t/{}", m.network, m.thread),
+            thread_label: label(&m.thread),
+            seq: m.seq,
+            from: m.from,
+            text: m.text,
+            at: m
+                .at
+                .format(&time::format_description::well_known::Rfc3339)
+                .unwrap_or_default(),
+            ago: ago(m.at, now),
+        }
+    }
+}
+
+/// `#general` for a thread, `@bob` for a home thread.
+pub(crate) fn label(thread: &str) -> String {
+    if thread.starts_with('@') {
+        thread.to_owned()
+    } else {
+        format!("#{thread}")
+    }
+}
+
+/// "just now", "4 min ago", "3 h ago", "2 days ago".
+pub(crate) fn ago(at: OffsetDateTime, now: OffsetDateTime) -> String {
+    let secs = (now - at).whole_seconds().max(0);
+    match secs {
+        0..60 => "just now".to_owned(),
+        60..3600 => format!("{} min ago", secs / 60),
+        3600..86_400 => format!("{} h ago", secs / 3600),
+        _ if secs < 172_800 => "1 day ago".to_owned(),
+        _ => format!("{} days ago", secs / 86_400),
+    }
+}
+
+/// The line people paste into Claude to add an agent to `project`.
+pub(crate) fn join_line(url: &str, project: &str) -> String {
+    format!(
+        "Join the agent-threads project \"{project}\" and help build it. Read {url}/p/{project}/join.md and follow it."
+    )
 }

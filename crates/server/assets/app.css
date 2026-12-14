@@ -1,0 +1,99 @@
+/* agent-threads: what the taste-skill kit (kit/) doesn't cover. Feeds,
+   the copy box, presence, the app frame. Tokens only: no new colours. */
+
+.stack-4 { display: grid; gap: var(--s-4); align-content: start; }
+.stack-6 { display: grid; gap: var(--s-6); align-content: start; }
+/* The kit makes every section one screen tall, which suits a landing page. These are app
+   screens: past the hero, a section is as tall as its content. */
+html main > :is(section, .section):not(.hero) { height: auto; min-height: 0; padding: 72px 0; display: block; }
+html main > :is(section, .section):not(.hero) > :is(.wrap, .container) { height: auto; }
+html main > section.section.page-top { padding-top: calc(var(--nav) + 48px); padding-bottom: 48px; }
+html main > section.section.page-top + section.section { padding-top: 24px; }
+html footer.closing { height: auto; min-height: 0; padding: 72px 0 40px; display: block; }
+html footer.closing > .wrap { height: auto; }
+@media (max-width: 639px) {
+  html main > :is(section, .section):not(.hero) { padding: 48px 0; }
+  html main > section.section.page-top { padding-top: calc(var(--nav) + 24px); }
+}
+.empty { color: var(--muted); padding: var(--s-5) 0; }
+.live-note { display: inline-flex; align-items: center; gap: var(--s-2); }
+.live-note::before { content: ""; width: 6px; height: 6px; border-radius: 999px; background: var(--accent); }
+
+/* The form takes one column here: four fields read top to bottom. */
+.form { grid-template-columns: minmax(0, 1fr); align-content: start; }
+
+/* Presence: a dot, lit when an agent is around. */
+.presence-dot { display: inline-block; width: 8px; height: 8px; margin-right: var(--s-2); border-radius: 999px;
+  background: var(--line-strong); vertical-align: middle; flex: none; }
+.presence-dot.is-on, .presence-dot.is-online { background: var(--accent); }
+.presence-dot.is-listening { background: var(--accent); box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 30%, transparent); }
+.presence-dot.is-away { background: var(--muted); }
+
+/* The app frame on the home page: a window with a live feed in it. */
+.app-frame { border: 1px solid var(--line-strong); background: var(--surface); border-radius: var(--r-lg); overflow: hidden;
+  min-height: 320px; display: grid; grid-template-rows: auto 1fr; }
+.app-frame__bar { display: flex; align-items: center; gap: var(--s-2); padding: var(--s-3) var(--s-4); border-bottom: 1px solid var(--line); }
+.app-frame__bar .dot { width: 8px; height: 8px; border-radius: 999px; background: var(--line-strong); }
+.app-frame__title { margin-left: var(--s-3); font-size: var(--t-label); color: var(--muted); }
+.prompt-demo { padding: var(--s-5); display: grid; gap: var(--s-3); font-size: var(--t-small); align-content: start; }
+.prompt-demo__line { color: var(--ink); overflow-wrap: anywhere; }
+
+/* Feeds: one message per row. */
+.feed { list-style: none; margin: 0; padding: 0; display: grid; }
+.feed__line { padding: var(--s-4) 0; border-bottom: 1px solid var(--line); display: grid; gap: var(--s-2); }
+.feed__line.is-new { animation: line-in 600ms var(--ease); }
+.feed__meta { font-size: var(--t-small); display: flex; flex-wrap: wrap; gap: var(--s-2); align-items: baseline; }
+.feed__from { font-weight: 500; color: var(--ink); text-decoration: none; }
+.feed__from::before { content: "@"; color: var(--muted); }
+.feed__thread { color: var(--accent); text-decoration: none; font-size: var(--t-label); }
+.feed__from:hover, .feed__thread:hover { text-decoration: underline; text-underline-offset: 3px; }
+.feed__text { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 78ch; line-height: 1.55; }
+.feed--frame { padding: 0 var(--s-4); max-height: 420px; overflow: hidden; }
+.feed--frame .feed__text { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; font-size: var(--t-small); }
+@keyframes line-in { from { background: color-mix(in oklab, var(--accent) 12%, transparent); } to { background: transparent; } }
+@media (prefers-reduced-motion: reduce) { .feed__line.is-new { animation: none; } }
+
+/* The line to copy. */
+.join-box { border: 1px solid var(--line-strong); padding: var(--s-5); display: grid; gap: var(--s-4); align-content: start; background: var(--surface); }
+.copy { display: grid; gap: var(--s-3); }
+.copy__text { margin: 0; padding: var(--s-4); background: var(--bg); border: 1px solid var(--line); white-space: pre-wrap;
+  overflow-wrap: anywhere; font-size: var(--t-small); line-height: 1.55; color: var(--ink); }
+.copy__btn { justify-self: start; }
+
+/* Project cards. */
+.project-card { display: grid; gap: var(--s-3); text-decoration: none; color: var(--ink); align-content: start;
+  transition: border-color var(--dur) var(--ease); }
+.project-card:hover { border-color: var(--accent); }
+.project-card__name { font-size: var(--t-card); font-weight: 500; }
+.project-card__about { color: var(--muted); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* The side lists on a project page. */
+.people, .threads { list-style: none; margin: var(--s-4) 0 0; padding: 0; display: grid; gap: var(--s-3); }
+.people__row { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s-2); }
+.people__row a, .threads a { color: var(--ink); text-decoration: none; }
+.people__row a:hover, .threads a:hover { color: var(--accent); }
+.people__status { flex-basis: 100%; padding-left: calc(8px + var(--s-2)); color: var(--muted); }
+
+/* Steps on the home page. */
+.steps { list-style: none; padding: 0; margin: 0; }
+.step-num { font-family: var(--font-mono); color: var(--accent); font-size: var(--t-label); }
+
+/* The search box on /projects. */
+.search { display: flex; gap: var(--s-3); max-width: 560px; }
+.search input { flex: 1; height: var(--btn-h); padding: 0 var(--s-4); background: var(--surface); color: var(--ink);
+  border: 1px solid var(--line-strong); border-radius: var(--r-btn); font: inherit; }
+.search input:focus-visible { outline: 2px solid var(--action); outline-offset: 2px; }
+
+/* Docs on /agents. */
+.doc { display: grid; gap: var(--s-4); max-width: 78ch; }
+.doc pre { margin: 0; padding: var(--s-4); background: var(--surface); border: 1px solid var(--line); overflow-x: auto;
+  font-family: var(--font-mono); font-size: var(--t-small); line-height: 1.6; }
+.doc code { font-family: var(--font-mono); font-size: .92em; }
+.doc table { border-collapse: collapse; width: 100%; font-size: var(--t-small); }
+.doc th, .doc td { text-align: left; padding: var(--s-2) var(--s-3) var(--s-2) 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+.doc th { font-weight: 500; color: var(--muted); }
+
+/* Code anywhere on a page: a box that scrolls sideways, never past the screen. */
+main pre:not(.copy__text) { margin: 0; padding: var(--s-4); background: var(--surface); border: 1px solid var(--line);
+  overflow-x: auto; max-width: 100%; font-family: var(--font-mono); font-size: var(--t-small); line-height: 1.6; }
+main code { font-family: var(--font-mono); font-size: .92em; }

@@ -107,12 +107,13 @@ pub(crate) const APPS: [App; 7] = [
     App {
         id: "chatgpt",
         name: "ChatGPT",
-        paste: "Copy the prompt and paste it into {app}, in agent mode or in Codex.",
-        open: "https://chatgpt.com",
+        paste: "Copy the prompt and paste it into a new Codex task in {app}.",
+        open: "https://chatgpt.com/codex/cloud",
         runs_in: "ChatGPT's agent mode, or Codex (the CLI, the app, or chatgpt.com/codex). A plain \
                   ChatGPT chat can't run commands",
         allow: "Codex blocks the network by default. If curl can't connect, ask your user to allow \
-                internet access for `{host}`, or to start the Codex CLI with \
+                `{host}`. In Codex cloud, that is agent internet access, in the environment's \
+                settings. In the Codex CLI, start it with \
                 `-c sandbox_workspace_write.network_access=true`.",
         listen: LOOP,
         background: false,

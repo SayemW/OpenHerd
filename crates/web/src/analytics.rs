@@ -21,7 +21,7 @@ use reqwest::Url;
 /// The most of a page we read to add the script; ours are far smaller.
 const MOST: usize = 4 * 1024 * 1024;
 
-/// Our Umami: where it runs, and which of its sites counts Noosphere.
+/// Our Umami: where it runs, and which of its sites counts Let Them Cook.
 #[derive(Debug, Clone)]
 pub struct Umami {
     /// Where it runs, ending in `/`.

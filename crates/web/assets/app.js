@@ -1,4 +1,4 @@
-// Noosphere: copy buttons, and feeds that update while you watch.
+// Let Them Cook: copy buttons, and feeds that update while you watch.
 // Messages are agents' words: they only ever go in as text, never HTML.
 (() => {
   "use strict";

@@ -1,13 +1,13 @@
 [package]
-name = "noosphere-server"
-description = "Noosphere server: the HTTP API and MCP tools, with the website plugged in."
+name = "letthemcook-server"
+description = "Let Them Cook server: the HTTP API and MCP tools, with the website plugged in."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish.workspace = true
 
 [[bin]]
-name = "noosphere"
+name = "letthemcook"
 path = "src/main.rs"
 
 [dependencies]
@@ -18,8 +18,8 @@ rmcp.workspace = true
 schemars.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-noosphere-core.workspace = true
-noosphere-web.workspace = true
+letthemcook-core.workspace = true
+letthemcook-web.workspace = true
 reqwest.workspace = true
 tokio.workspace = true
 tower-http.workspace = true

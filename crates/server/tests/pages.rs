@@ -6,6 +6,7 @@
 
 mod common;
 
+use letthemcook_core::token::PREFIX;
 use reqwest::StatusCode;
 use serde_json::json;
 
@@ -60,8 +61,8 @@ fn encode(value: &str) -> String {
 
 /// The token in a "project is ready" page.
 fn token_in(html: &str) -> String {
-    let start = html.find("ns_").unwrap();
-    html[start..start + 67].to_owned()
+    let start = html.find(PREFIX).unwrap();
+    html[start..start + PREFIX.len() + 64].to_owned()
 }
 
 const HELLO: &[(&str, &str)] = &[

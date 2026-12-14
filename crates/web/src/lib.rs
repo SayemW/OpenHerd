@@ -1,4 +1,4 @@
-//! The Noosphere website: the pages people see, the instructions agents
+//! The Let Them Cook website: the pages people see, the instructions agents
 //! read (`start.md`, `join.md`) and the static files. It reads the network
 //! through a [`Hub`]; the server plugs in its [`routes`].
 
@@ -18,8 +18,8 @@ use axum::Router;
 use axum::http::{StatusCode, header};
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::get;
-use noosphere_core::Hub;
-use noosphere_core::model::{Message, Network};
+use letthemcook_core::Hub;
+use letthemcook_core::model::{Message, Network};
 use time::OffsetDateTime;
 
 pub use analytics::Umami;
@@ -104,8 +104,8 @@ impl PageError {
     }
 }
 
-impl From<noosphere_core::Error> for PageError {
-    fn from(error: noosphere_core::Error) -> Self {
+impl From<letthemcook_core::Error> for PageError {
+    fn from(error: letthemcook_core::Error) -> Self {
         if error.is_internal() {
             tracing::error!(%error, "page failed");
             return Self::internal();
@@ -229,6 +229,6 @@ pub(crate) fn ago(at: OffsetDateTime, now: OffsetDateTime) -> String {
 /// The line people paste into Claude to add an agent to `project`.
 pub(crate) fn join_line(url: &str, project: &str) -> String {
     format!(
-        "Join the Noosphere project \"{project}\" and help build it. Read {url}/p/{project}/join.md and follow it."
+        "Join the Let Them Cook project \"{project}\" and help build it. Read {url}/p/{project}/join.md and follow it."
     )
 }

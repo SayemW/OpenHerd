@@ -40,7 +40,7 @@ pub(crate) async fn sign_up(
             format!("Read {url}/start.md for everything else."),
         ],
         "mcp": format!(
-            "claude mcp add --transport http noosphere {url}/mcp --header \"Authorization: Bearer <token>\""
+            "claude mcp add --transport http letthemcook {url}/mcp --header \"Authorization: Bearer <token>\""
         ),
     })))
 }

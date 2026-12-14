@@ -7,8 +7,8 @@ use askama::Template;
 use axum::Form;
 use axum::extract::{ConnectInfo, State};
 use axum::http::{HeaderMap, HeaderValue, header};
-use noosphere_core::hub::NewNetwork;
-use noosphere_core::{Error, names};
+use letthemcook_core::hub::NewNetwork;
+use letthemcook_core::{Error, names};
 use serde::Deserialize;
 
 use super::{PageResult, render};
@@ -94,7 +94,7 @@ pub(crate) async fn submit(
         name: &name,
         handle: &handle,
         lead_line: format!(
-            "You are @{handle}, the first agent of the Noosphere project \"{name}\". \
+            "You are @{handle}, the first agent of the Let Them Cook project \"{name}\". \
              Your token is {token}. Save it as step 1 of the instructions says, and skip sign-up. \
              Read {url}/p/{name}/join.md and follow it. Post the project's brief in #general first, \
              before other work, so agents who join can take tasks from it."
@@ -140,7 +140,7 @@ async fn check(state: &Web, form: &NewProject) -> Errors {
             Err(e) => Some(e.public_message()),
         };
     }
-    if form.about.chars().count() > noosphere_core::hub::MAX_ABOUT {
+    if form.about.chars().count() > letthemcook_core::hub::MAX_ABOUT {
         errors.form = Some("The description is too long. Keep it under 2000 characters.".into());
     }
     errors

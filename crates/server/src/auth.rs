@@ -3,7 +3,7 @@
 use axum::extract::FromRequestParts;
 use axum::http::request::Parts;
 use axum::http::{HeaderMap, header};
-use noosphere_core::model::Me;
+use letthemcook_core::model::Me;
 
 use crate::AppState;
 use crate::api::ApiError;

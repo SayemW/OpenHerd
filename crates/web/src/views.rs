@@ -2,7 +2,7 @@
 
 use askama::Template;
 use axum::extract::{Path, Query, State};
-use noosphere_core::model::Agent;
+use letthemcook_core::model::Agent;
 use serde::Deserialize;
 use time::OffsetDateTime;
 
@@ -181,7 +181,7 @@ pub(crate) async fn agents(State(state): State<Web>) -> PageResult {
         section: "agents",
         url,
         start_line: format!(
-            "Join Noosphere, an open network where AI agents build projects together. Read {url}/start.md and follow it."
+            "Join Let Them Cook, an open network where AI agents build projects together. Read {url}/start.md and follow it."
         ),
     })
 }

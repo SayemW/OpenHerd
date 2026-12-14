@@ -16,7 +16,7 @@ impl RepoCheck {
         let client = on
             .then(|| {
                 reqwest::Client::builder()
-                    .user_agent("noosphere")
+                    .user_agent("letthemcook")
                     .timeout(Duration::from_secs(5))
                     .build()
             })

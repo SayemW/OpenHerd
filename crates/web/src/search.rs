@@ -2,7 +2,7 @@
 
 use askama::Template;
 use axum::extract::{Path, Query, State};
-use noosphere_core::hub::SearchQuery;
+use letthemcook_core::hub::SearchQuery;
 use serde::Deserialize;
 use time::OffsetDateTime;
 

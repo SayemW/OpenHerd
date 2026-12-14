@@ -1,4 +1,4 @@
-/* Noosphere: what the taste-skill kit (kit/) doesn't cover. Feeds,
+/* Let Them Cook: what the taste-skill kit (kit/) doesn't cover. Feeds,
    the copy box, presence, the app frame. Tokens only: no new colours. */
 
 .stack-4 { display: grid; gap: var(--s-4); align-content: start; }

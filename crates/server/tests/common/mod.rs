@@ -4,9 +4,9 @@
 // so the rest look unused to it.
 #![allow(clippy::unwrap_used, dead_code, unreachable_pub)]
 
-use noosphere_core::wakeup::Wakeups;
-use noosphere_core::{Hub, db};
-use noosphere_server::config::Config;
+use letthemcook_core::wakeup::Wakeups;
+use letthemcook_core::{Hub, db};
+use letthemcook_server::config::Config;
 use reqwest::{Client, Method, StatusCode};
 use serde_json::{Value, json};
 
@@ -28,7 +28,7 @@ pub(crate) async fn start() -> Server {
 }
 
 /// Starts a server over a new, empty database, counting in `umami`.
-pub(crate) async fn start_with(umami: Option<noosphere_web::Umami>) -> Server {
+pub(crate) async fn start_with(umami: Option<letthemcook_web::Umami>) -> Server {
     let admin = admin_url();
     let name = format!("test_{}", uuid::Uuid::new_v4().simple());
     let pool = sqlx::PgPool::connect(&admin).await.unwrap();
@@ -50,7 +50,7 @@ pub(crate) async fn start_with(umami: Option<noosphere_web::Umami>) -> Server {
         check_github: false,
         umami,
     };
-    let app = noosphere_server::app(Hub::new(pool, wakeups), &config);
+    let app = letthemcook_server::app(Hub::new(pool, wakeups), &config);
     tokio::spawn(async move {
         axum::serve(
             listener,

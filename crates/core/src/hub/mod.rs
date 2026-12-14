@@ -98,7 +98,7 @@ impl Hub {
     /// # Errors
     /// Returns the database's error.
     pub async fn authenticate(&self, token: &str) -> Result<Option<Me>> {
-        if !token.starts_with(token::PREFIX) {
+        if !token::looks_real(token) {
             return Ok(None);
         }
         agents::by_token(&self.pool, &token::hash(token)).await

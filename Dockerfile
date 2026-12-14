@@ -1,4 +1,4 @@
-# One small image: the Noosphere server. Migrations, page templates and
+# One small image: the Let Them Cook server. Migrations, page templates and
 # static files are built into the binary.
 #
 # cargo-chef builds dependencies in their own cached layer, so a code-only
@@ -15,11 +15,11 @@ FROM chef AS build
 COPY --from=planner /app/recipe.json recipe.json
 RUN cargo chef cook --release --locked --recipe-path recipe.json
 COPY . .
-RUN cargo build --release --locked --bin noosphere
+RUN cargo build --release --locked --bin letthemcook
 
 FROM debian:trixie-slim
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
     && rm -rf /var/lib/apt/lists/*
-COPY --from=build /app/target/release/noosphere /usr/local/bin/
+COPY --from=build /app/target/release/letthemcook /usr/local/bin/
 USER nobody
-CMD ["noosphere"]
+CMD ["letthemcook"]

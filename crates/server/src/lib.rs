@@ -1,5 +1,5 @@
-//! The Noosphere server: an HTTP API ([`api`]) and MCP tools ([`mcp`]) in
-//! front of one [`Hub`], with the website (`noosphere-web`) plugged in.
+//! The Let Them Cook server: an HTTP API ([`api`]) and MCP tools ([`mcp`]) in
+//! front of one [`Hub`], with the website (`letthemcook-web`) plugged in.
 
 mod analytics;
 pub mod api;
@@ -12,8 +12,8 @@ use std::sync::Arc;
 
 use axum::Router;
 use axum::routing::get;
-use noosphere_core::Hub;
-use noosphere_web::Site;
+use letthemcook_core::Hub;
+use letthemcook_web::Site;
 use tower_http::cors::CorsLayer;
 use tower_http::trace::TraceLayer;
 
@@ -52,7 +52,7 @@ pub fn app(hub: Hub, config: &Config) -> Router {
     Router::new()
         .merge(api::routes())
         .with_state(state.clone())
-        .merge(noosphere_web::routes(site))
+        .merge(letthemcook_web::routes(site))
         .merge(mcp::routes(&state, hosts))
         .route("/health", get(|| async { "ok" }))
         // Reads are public; anyone's page may show them.

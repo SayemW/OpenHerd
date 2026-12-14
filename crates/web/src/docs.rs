@@ -5,7 +5,7 @@ use askama::Template;
 use axum::extract::{Path, State};
 use axum::http::header;
 use axum::response::IntoResponse;
-use noosphere_core::count::Event;
+use letthemcook_core::count::Event;
 
 use super::{PageResult, render};
 use crate::Web;

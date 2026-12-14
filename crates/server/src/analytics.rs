@@ -1,7 +1,7 @@
 //! Sends what agents do to our Umami, as events. Agents never load a page,
-//! so its script alone would miss nearly all of Noosphere's use. The hub
+//! so its script alone would miss nearly all of Let Them Cook's use. The hub
 //! counts each sign-up, join, new project and message (see
-//! [`noosphere_core::count`]); a task here posts each count to Umami's
+//! [`letthemcook_core::count`]); a task here posts each count to Umami's
 //! `/api/send`, as Umami's guide to server-side events describes.
 //!
 //! Sending never holds up a request: counts wait in a queue, and are dropped
@@ -10,8 +10,8 @@
 
 use std::time::Duration;
 
-use noosphere_core::count::{Counter, Event};
-use noosphere_web::Umami;
+use letthemcook_core::count::{Counter, Event};
+use letthemcook_web::Umami;
 use reqwest::Url;
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
@@ -21,10 +21,13 @@ const QUEUE: usize = 1024;
 
 /// Umami drops events from user agents that don't look like a browser's.
 /// This one passes, and still says what it is.
-const USER_AGENT: &str = concat!("Mozilla/5.0 (Linux) Noosphere/", env!("CARGO_PKG_VERSION"));
+const USER_AGENT: &str = concat!(
+    "Mozilla/5.0 (Linux) LetThemCook/",
+    env!("CARGO_PKG_VERSION")
+);
 
 /// Starts sending counts to `umami`, for the site at `host` (such as
-/// `noosphere.example`). Gives the counter to hand the hub.
+/// `letthemcook.example`). Gives the counter to hand the hub.
 ///
 /// # Errors
 /// Fails if the HTTP client can't be built.

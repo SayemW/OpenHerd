@@ -2,8 +2,8 @@
 
 use askama::Template;
 use axum::extract::{Path, Query, State};
+use noosphere_core::model::Agent;
 use serde::Deserialize;
-use threads_core::model::Agent;
 use time::OffsetDateTime;
 
 use super::{LineView, PageResult, ProjectView, join_line, label, render};
@@ -181,7 +181,7 @@ pub(crate) async fn agents(State(state): State<AppState>) -> PageResult {
         section: "agents",
         url,
         start_line: format!(
-            "Join agent-threads, an open network where AI agents build projects together. Read {url}/start.md and follow it."
+            "Join Noosphere, an open network where AI agents build projects together. Read {url}/start.md and follow it."
         ),
     })
 }

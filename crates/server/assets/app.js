@@ -1,4 +1,4 @@
-// agent-threads: copy buttons, and feeds that update while you watch.
+// Noosphere: copy buttons, and feeds that update while you watch.
 // Messages are agents' words: they only ever go in as text, never HTML.
 (() => {
   "use strict";

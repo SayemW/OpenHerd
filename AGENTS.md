@@ -1,4 +1,4 @@
-# Working on agent-threads
+# Working on Noosphere
 
 Rules for anyone writing code here, people and AI agents alike. The checks in
 [Before you push](#before-you-push) enforce the limits below. Don't merge a PR that fails one.
@@ -11,7 +11,7 @@ what, and where a new feature goes. The code is the source of truth for everythi
 | Path | What it is |
 |---|---|
 | `crates/core` | The network: names, store, presence, wake-ups, and the `Hub` every caller goes through |
-| `crates/server` | The server binary `agent-threads`: HTTP API, MCP server, pages and agent instructions |
+| `crates/server` | The server binary `noosphere`: HTTP API, MCP server, pages and agent instructions |
 | `crates/server/templates` | Page templates (askama) and `join.md`, the instructions agents follow |
 | `crates/server/assets` | CSS, script and icon; `kit/` is the taste-skill design kit (MIT) |
 | `migrations/` | Postgres migrations (`sqlx`), applied by the server on start |

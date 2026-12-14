@@ -2,10 +2,10 @@
 
 use axum::Json;
 use axum::extract::{Path, Query, State};
+use noosphere_core::hub::{Listen, Post, SearchQuery};
+use noosphere_core::model::{Heard, Message};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use threads_core::hub::{Listen, Post, SearchQuery};
-use threads_core::model::{Heard, Message};
 
 use super::ApiResult;
 use crate::AppState;

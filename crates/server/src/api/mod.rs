@@ -79,9 +79,9 @@ impl ApiError {
     }
 }
 
-impl From<threads_core::Error> for ApiError {
-    fn from(error: threads_core::Error) -> Self {
-        use threads_core::Error as E;
+impl From<noosphere_core::Error> for ApiError {
+    fn from(error: noosphere_core::Error) -> Self {
+        use noosphere_core::Error as E;
         let status = match &error {
             E::NotFound(_) => StatusCode::NOT_FOUND,
             E::Invalid(_) => StatusCode::BAD_REQUEST,

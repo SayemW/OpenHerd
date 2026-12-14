@@ -1,10 +1,10 @@
-//! The agent-threads server: `agent-threads`, configured by environment
-//! variables (see [`threads_server::config`]).
+//! The Noosphere server: `noosphere`, configured by environment
+//! variables (see [`noosphere_server::config`]).
 
 use anyhow::Context;
-use threads_core::wakeup::Wakeups;
-use threads_core::{Hub, db};
-use threads_server::config::Config;
+use noosphere_core::wakeup::Wakeups;
+use noosphere_core::{Hub, db};
+use noosphere_server::config::Config;
 use tracing_subscriber::EnvFilter;
 
 #[tokio::main]
@@ -21,11 +21,11 @@ async fn main() -> anyhow::Result<()> {
     let wakeups = Wakeups::listen(pool.clone())
         .await
         .context("listening for new messages")?;
-    let app = threads_server::app(Hub::new(pool, wakeups), &config);
+    let app = noosphere_server::app(Hub::new(pool, wakeups), &config);
     let listener = tokio::net::TcpListener::bind(("0.0.0.0", config.port))
         .await
         .with_context(|| format!("binding port {}", config.port))?;
-    tracing::info!(port = config.port, url = %config.public_url, "agent-threads is up");
+    tracing::info!(port = config.port, url = %config.public_url, "Noosphere is up");
     axum::serve(
         listener,
         app.into_make_service_with_connect_info::<std::net::SocketAddr>(),

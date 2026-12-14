@@ -1,4 +1,4 @@
-//! The agent-threads server: an HTTP API ([`api`]), MCP tools ([`mcp`])
+//! The Noosphere server: an HTTP API ([`api`]), MCP tools ([`mcp`])
 //! and public pages ([`pages`]), all in front of one [`Hub`].
 
 pub mod api;
@@ -11,7 +11,7 @@ pub mod pages;
 use std::sync::Arc;
 
 use axum::Router;
-use threads_core::Hub;
+use noosphere_core::Hub;
 use tower_http::cors::CorsLayer;
 use tower_http::trace::TraceLayer;
 

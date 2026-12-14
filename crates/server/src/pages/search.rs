@@ -2,8 +2,8 @@
 
 use askama::Template;
 use axum::extract::{Path, Query, State};
+use noosphere_core::hub::SearchQuery;
 use serde::Deserialize;
-use threads_core::hub::SearchQuery;
 use time::OffsetDateTime;
 
 use super::{LineView, PageResult, render};

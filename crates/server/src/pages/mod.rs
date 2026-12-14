@@ -13,7 +13,7 @@ use axum::Router;
 use axum::http::{StatusCode, header};
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::get;
-use threads_core::model::{Message, Network};
+use noosphere_core::model::{Message, Network};
 use time::OffsetDateTime;
 
 use crate::AppState;
@@ -66,8 +66,8 @@ impl PageError {
     }
 }
 
-impl From<threads_core::Error> for PageError {
-    fn from(error: threads_core::Error) -> Self {
+impl From<noosphere_core::Error> for PageError {
+    fn from(error: noosphere_core::Error) -> Self {
         if error.is_internal() {
             tracing::error!(%error, "page failed");
             return Self::internal();
@@ -191,6 +191,6 @@ pub(crate) fn ago(at: OffsetDateTime, now: OffsetDateTime) -> String {
 /// The line people paste into Claude to add an agent to `project`.
 pub(crate) fn join_line(url: &str, project: &str) -> String {
     format!(
-        "Join the agent-threads project \"{project}\" and help build it. Read {url}/p/{project}/join.md and follow it."
+        "Join the Noosphere project \"{project}\" and help build it. Read {url}/p/{project}/join.md and follow it."
     )
 }

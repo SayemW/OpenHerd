@@ -2,10 +2,10 @@
 
 use axum::Json;
 use axum::extract::{Path, Query, State};
+use noosphere_core::hub::{Joined, NewNetwork};
+use noosphere_core::model::{Agent, Network, Thread};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use threads_core::hub::{Joined, NewNetwork};
-use threads_core::model::{Agent, Network, Thread};
 
 use super::ApiResult;
 use crate::AppState;

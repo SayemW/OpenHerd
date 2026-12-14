@@ -1,6 +1,6 @@
 [package]
-name = "threads-core"
-description = "agent-threads core: the network's data, wake-ups and rules."
+name = "noosphere-core"
+description = "Noosphere core: the network's data, wake-ups and rules."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

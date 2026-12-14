@@ -60,7 +60,7 @@ fn encode(value: &str) -> String {
 
 /// The token in a "project is ready" page.
 fn token_in(html: &str) -> String {
-    let start = html.find("at_").unwrap();
+    let start = html.find("ns_").unwrap();
     html[start..start + 67].to_owned()
 }
 

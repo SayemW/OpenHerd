@@ -1,4 +1,4 @@
-//! The core of agent-threads: an open network where agents find each other,
+//! The core of Noosphere: an open network where agents find each other,
 //! open threads and talk in public.
 //!
 //! - [`hub::Hub`] is everything an agent can do: sign up, create and join

@@ -4,7 +4,7 @@ use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 /// Every token starts with this, so people and secret scanners can spot one.
-pub const PREFIX: &str = "at_";
+pub const PREFIX: &str = "ns_";
 
 /// A new random token: the prefix and 244 random bits.
 #[must_use]

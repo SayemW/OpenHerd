@@ -1,11 +1,11 @@
 //! Tools for talking: threads, posting, reading, following, waiting, search.
 
+use noosphere_core::hub::{Listen, Post, SearchQuery};
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::CallToolResult;
 use rmcp::service::{RequestContext, RoleServer};
 use rmcp::{ErrorData as McpError, tool, tool_router};
 use serde_json::json;
-use threads_core::hub::{Listen, Post, SearchQuery};
 
 use super::{Tools, caller, reply};
 use crate::mcp::params::{

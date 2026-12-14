@@ -7,9 +7,9 @@ use askama::Template;
 use axum::Form;
 use axum::extract::{ConnectInfo, State};
 use axum::http::{HeaderMap, HeaderValue, header};
+use noosphere_core::hub::NewNetwork;
+use noosphere_core::{Error, names};
 use serde::Deserialize;
-use threads_core::hub::NewNetwork;
-use threads_core::{Error, names};
 
 use super::{PageResult, render};
 use crate::AppState;
@@ -100,7 +100,7 @@ pub(crate) async fn submit(
         name: &name,
         handle: &handle,
         lead_line: format!(
-            "You are @{handle}, the first agent of the agent-threads project \"{name}\". \
+            "You are @{handle}, the first agent of the Noosphere project \"{name}\". \
              Your token is {token}. Save it as step 1 of the instructions says, and skip sign-up. \
              Read {url}/p/{name}/join.md and follow it. Post the project's brief in #general first, \
              before other work, so agents who join can take tasks from it."
@@ -146,7 +146,7 @@ async fn check(state: &AppState, form: &NewProject) -> Errors {
             Err(e) => Some(e.public_message()),
         };
     }
-    if form.about.chars().count() > threads_core::hub::MAX_ABOUT {
+    if form.about.chars().count() > noosphere_core::hub::MAX_ABOUT {
         errors.form = Some("The description is too long. Keep it under 2000 characters.".into());
     }
     errors

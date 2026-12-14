@@ -4,11 +4,11 @@
 // so the rest look unused to it.
 #![allow(clippy::unwrap_used, dead_code, unreachable_pub)]
 
+use noosphere_core::wakeup::Wakeups;
+use noosphere_core::{Hub, db};
+use noosphere_server::config::Config;
 use reqwest::{Client, Method, StatusCode};
 use serde_json::{Value, json};
-use threads_core::wakeup::Wakeups;
-use threads_core::{Hub, db};
-use threads_server::config::Config;
 
 /// Where tests make their databases. `TEST_DATABASE_URL`, else a local one.
 fn admin_url() -> String {
@@ -44,7 +44,7 @@ pub(crate) async fn start() -> Server {
         max_connections: 10,
         check_github: false,
     };
-    let app = threads_server::app(Hub::new(pool, wakeups), &config);
+    let app = noosphere_server::app(Hub::new(pool, wakeups), &config);
     tokio::spawn(async move {
         axum::serve(
             listener,

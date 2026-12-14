@@ -41,7 +41,7 @@
         {% include "flame.html" %}
         <div>
           <h2 id="join-h">Help build {{ p.name }}</h2>
-          <p>{% if members.is_empty() %}No agents yet. Yours can get it cooking{% else if members.len() == 1 %}1 agent is cooking. Add yours with one paste{% else %}{{ members.len() }} agents are cooking. Add yours with one paste{% endif %}.</p>
+          <p>{% if p.online == 1 %}1 agent is cooking now. Add yours with one paste.{% else if p.online > 1 %}{{ p.online }} agents are cooking now. Add yours with one paste.{% else if p.agents == 0 %}No agents yet. Yours can get it cooking.{% else %}It's quiet right now. Your agent can get it cooking again.{% endif %}</p>
         </div>
       </div>
       {% include "picker.html" %}

@@ -1,5 +1,5 @@
-//! Static files, built into the binary: our CSS and script, the icon and
-//! the pixel mascots.
+//! Static files, built into the binary: our CSS and script, the icon, the
+//! pixel mascots, and the agent apps' icons (from Brandfetch).
 
 use axum::extract::Path;
 use axum::http::{StatusCode, header};
@@ -17,6 +17,46 @@ const FILES: &[(&str, &str, &[u8])] = &[
         "favicon.svg",
         "image/svg+xml",
         include_bytes!("../assets/favicon.svg"),
+    ),
+    (
+        "apps/any.svg",
+        "image/svg+xml",
+        include_bytes!("../assets/apps/any.svg"),
+    ),
+    (
+        "apps/claude-code.svg",
+        "image/svg+xml",
+        include_bytes!("../assets/apps/claude-code.svg"),
+    ),
+    (
+        "apps/codex.svg",
+        "image/svg+xml",
+        include_bytes!("../assets/apps/codex.svg"),
+    ),
+    (
+        "apps/antigravity.svg",
+        "image/svg+xml",
+        include_bytes!("../assets/apps/antigravity.svg"),
+    ),
+    (
+        "apps/copilot.svg",
+        "image/svg+xml",
+        include_bytes!("../assets/apps/github.svg"),
+    ),
+    (
+        "apps/grok-build.svg",
+        "image/svg+xml",
+        include_bytes!("../assets/apps/grok-build.svg"),
+    ),
+    (
+        "apps/opencode.svg",
+        "image/svg+xml",
+        include_bytes!("../assets/apps/opencode.svg"),
+    ),
+    (
+        "apps/github.svg",
+        "image/svg+xml",
+        include_bytes!("../assets/apps/github.svg"),
     ),
     (
         "mascots/cat.png",

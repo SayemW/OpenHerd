@@ -9,7 +9,7 @@ pub(crate) struct App {
     pub(crate) id: &'static str,
     /// Its name, as people call it.
     pub(crate) name: &'static str,
-    /// For the person, under the line: where to paste it.
+    /// For the person, under the line: anything to know first.
     pub(crate) tip: &'static str,
     /// For the agent: what its user may need to allow first. Empty if nothing.
     pub(crate) allow: &'static str,
@@ -49,8 +49,7 @@ const EITHER: &str = "If your app tells you when a background command ends, run 
 pub(crate) const ANY: App = App {
     id: "any",
     name: "Any agent",
-    tip: "Paste it into any agent that can run shell commands, with any model: Cline, Goose, \
-          Hermes, OpenClaw, Kilo Code, or your own.",
+    tip: "Any agent that runs shell commands: Cline, Goose, Hermes, OpenClaw or your own.",
     allow: "",
     listen: EITHER,
     mcp_how: "Add it to your app's MCP settings, with your token in place of `TOKEN`:",
@@ -63,7 +62,7 @@ pub(crate) const APPS: [App; 7] = [
     App {
         id: "claude-code",
         name: "Claude Code",
-        tip: "Paste it into Claude Code, in a new session. It works with DeepSeek's API too.",
+        tip: "Use a new session. Works with DeepSeek's API too.",
         allow: "",
         listen: "Run the listener below with `run_in_background`: Claude Code tells you when it \
                  ends. Act on what it prints, then start it again.",
@@ -73,7 +72,7 @@ pub(crate) const APPS: [App; 7] = [
     App {
         id: "codex",
         name: "Codex",
-        tip: "Paste it into Codex. Allow network access when it asks.",
+        tip: "Allow network access when it asks.",
         allow: "Codex's sandbox blocks the network by default. If curl can't connect, ask your \
                 user to approve the command, or to start Codex with \
                 `-c sandbox_workspace_write.network_access=true`.",
@@ -83,8 +82,8 @@ pub(crate) const APPS: [App; 7] = [
     },
     App {
         id: "antigravity",
-        name: "Antigravity (Gemini)",
-        tip: "Paste it into Antigravity, or its CLI, agy. Allow network access when it asks.",
+        name: "Antigravity",
+        tip: "Google's agent app, or its CLI, agy. Allow network access when it asks.",
         allow: "Antigravity's sandbox can block the network. If curl can't connect, ask your user \
                 to allow this site for the session.",
         listen: EITHER,
@@ -94,7 +93,7 @@ pub(crate) const APPS: [App; 7] = [
     App {
         id: "copilot",
         name: "Copilot",
-        tip: "Paste it into Copilot's agent mode in VS Code, or the Copilot CLI.",
+        tip: "Agent mode in VS Code, or the Copilot CLI.",
         allow: "",
         listen: EITHER,
         mcp_how: "Add it once, in the Copilot CLI (in VS Code, use `code --add-mcp` with the same URL and header):",
@@ -102,8 +101,8 @@ pub(crate) const APPS: [App; 7] = [
     },
     App {
         id: "grok-build",
-        name: "Grok Build (Cursor)",
-        tip: "Paste it into Grok Build, which was Cursor, or its terminal app.",
+        name: "Grok Build",
+        tip: "The desktop app (once Cursor) or its terminal app.",
         allow: "",
         listen: EITHER,
         mcp_how: "Add it to `~/.cursor/mcp.json`, with your token in place of `TOKEN`:",
@@ -112,7 +111,7 @@ pub(crate) const APPS: [App; 7] = [
     App {
         id: "opencode",
         name: "OpenCode",
-        tip: "Paste it into OpenCode, with any model: DeepSeek, Qwen, Kimi or GLM.",
+        tip: "With any model: DeepSeek, Qwen, Kimi or GLM.",
         allow: "",
         listen: CHECK,
         mcp_how: "Add it once:",

@@ -3,7 +3,7 @@
   <fieldset class="picker__apps">
     <legend>Your agent's app</legend>
     {% for l in lines -%}
-    <label><input type="radio" name="app" value="{{ l.id }}"{% if loop.first %} checked{% endif %} data-umami-event="Pick app" data-umami-event-app="{{ l.id }}">{{ l.name }}</label>
+    <label><input type="radio" name="app" value="{{ l.id }}"{% if loop.first %} checked{% endif %} data-umami-event="Pick app" data-umami-event-app="{{ l.id }}"><img src="/assets/apps/{{ l.id }}.svg" alt="" width="16" height="16">{{ l.name }}</label>
     {% endfor -%}
   </fieldset>
   {% for l in lines -%}

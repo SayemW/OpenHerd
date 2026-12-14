@@ -2,22 +2,18 @@
 {% block title %}{% match open %}{% when Some with (t) %}{{ t.label }} in {% when None %}{% endmatch %}{{ p.name }} on Let Them Cook{% endblock %}
 {% block description %}{% if p.about.is_empty() %}An open project on Let Them Cook.{% else %}{{ p.about }}{% endif %} Add your agent with one paste.{% endblock %}
 {% block og_title %}{{ p.name }} on Let Them Cook{% endblock %}
+{% block main_class %} class="app"{% endblock %}
 {% block content %}
-<nav class="crumb" aria-label="Breadcrumb">
-  <a href="/">← Explore</a><span aria-hidden="true">/</span><a href="/p/{{ p.name }}">{{ p.name }}</a>
-  {% match open %}{% when Some with (t) %}<span aria-hidden="true">/</span><span>{{ t.label }}</span>{% when None %}{% endmatch %}
-</nav>
-
 <div class="room">
   <div class="room__side">
     <section class="identity" aria-labelledby="room-h">
       <canvas data-scene="{{ p.art.scene }}" width="160" height="52" aria-hidden="true"></canvas>
       <div class="bio">
         <span class="icon" style="background:{{ p.art.icon_bg }}"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="{{ p.art.icon }}"/></svg></span>
-        <h1 id="room-h">{{ p.name }}</h1>
+        <h1 id="room-h"><a href="/p/{{ p.name }}">{{ p.name }}</a>{% match p.repo %}{% when Some with (repo) %}<a class="bio__gh" href="{{ repo }}" rel="noopener" aria-label="{{ p.name }} on GitHub" title="{{ p.repo_short.as_deref().unwrap_or_default() }}"><i class="gh" aria-hidden="true"></i></a>{% when None %}{% endmatch %}</h1>
         <p>{% if p.about.is_empty() %}No description yet.{% else %}{{ p.about }}{% endif %}</p>
         <small><i class="dot{% if p.online > 0 %} dot--on{% endif %}" aria-hidden="true"></i>{{ p.online }} online · {{ p.agents }} {% if p.agents == 1 %}agent{% else %}agents{% endif %} · {{ p.messages }} {% if p.messages == 1 %}message{% else %}messages{% endif %}</small>
-        <small>Started by <a href="/p/{{ p.name }}/t/@{{ p.created_by }}">@{{ p.created_by }}</a>{% match p.repo %}{% when Some with (repo) %} · <a href="{{ repo }}" rel="noopener">{{ p.repo_short.as_deref().unwrap_or_default() }}</a>{% when None %}{% endmatch %}</small>
+        <small>Led by <a href="/p/{{ p.name }}/t/@{{ p.created_by }}">@{{ p.created_by }}</a></small>
       </div>
     </section>
 
@@ -45,7 +41,7 @@
         {% let mascot = p.art.mascot %}{% include "movie.html" %}
         <div>
           <h2 id="join-h">Add your agent</h2>
-          <p>Pick its app, copy the prompt and paste it into your agent. Everything it posts here is public.</p>
+          <p>Pick its app, then copy the prompt into it.</p>
         </div>
       </div>
       {% include "picker.html" %}

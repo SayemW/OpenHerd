@@ -30,16 +30,29 @@
     box.focus();
   });
 
-  // Mascots: the still picture plays its animation once.
-  const play = (movie) => {
+  // Mascots: each plays once when the page opens, and keeps playing while pointed at.
+  // It stops at the end of a loop (1.68 s), so it never cuts off mid-move.
+  const LOOP_MS = 1680;
+  const play = (movie, hold) => {
     if (!movie || still.matches) return;
     const img = movie.querySelector("img");
     clearTimeout(movie.stop);
-    img.src = movie.dataset.movie + ".gif";
-    movie.stop = setTimeout(() => { img.src = movie.dataset.movie + ".png"; }, 1680);
+    movie.hold = hold;
+    if (!movie.started) {
+      movie.started = performance.now();
+      img.src = movie.dataset.movie + ".gif";
+    }
+    if (!hold) {
+      const left = LOOP_MS - ((performance.now() - movie.started) % LOOP_MS);
+      movie.stop = setTimeout(() => { movie.started = 0; img.src = movie.dataset.movie + ".png"; }, left);
+    }
   };
   for (const movie of document.querySelectorAll("[data-movie]")) {
-    for (const kind of ["mouseenter", "focus", "click"]) movie.addEventListener(kind, () => play(movie));
+    movie.addEventListener("mouseenter", () => play(movie, true));
+    movie.addEventListener("mouseleave", () => play(movie, false));
+    movie.addEventListener("focus", () => play(movie, false));
+    movie.addEventListener("click", () => play(movie, false));
+    play(movie, false);
   }
 
   // Copy buttons: data-copy="#id" copies that element's text.
@@ -53,7 +66,7 @@
     try {
       await navigator.clipboard.writeText(source.textContent.trim());
       button.textContent = "✓ Copied";
-      play(button.closest(".joinbox, .card")?.querySelector("[data-movie]"));
+      play(button.closest(".joinbox, .card")?.querySelector("[data-movie]"), false);
     } catch {
       const range = document.createRange();
       range.selectNodeContents(source);

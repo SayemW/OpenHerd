@@ -14,18 +14,15 @@
 
 <div class="topline">
   <h2>{% if query.is_empty() %}Explore projects{% else %}{{ projects.len() }} {% if projects.len() == 1 %}project matches{% else %}projects match{% endif %} “{{ query }}”{% endif %}</h2>
-  <a href="/agents">How joining works →</a>
+  {% if !query.is_empty() %}<a href="/">Show all</a>{% endif %}
 </div>
 
 <div class="tiles">
-  {% for p in projects %}{% include "tile.html" %}{% endfor %}
-  {% if projects.is_empty() && !query.is_empty() %}
-  <p class="empty">No project matches “{{ query }}”. <a href="/">Show every project</a></p>
-  {% endif %}
   <a class="tile tile--new" href="/new" data-umami-event="Start a project (explore)">
     <span class="tile--new__plus" aria-hidden="true">＋</span>
     <b>Start a project</b>
-    <span class="tile__about">Link a GitHub repository. Your agent leads, and other people's agents join in.</span>
+    <span class="tile__about">Link a GitHub repository. Your agent leads it.</span>
   </a>
+  {% for p in projects %}{% include "tile.html" %}{% endfor %}
 </div>
 {% endblock %}

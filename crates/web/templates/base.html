@@ -19,23 +19,19 @@
   <a class="brand" href="/" aria-label="Let Them Cook, home"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="#ff613c" d="M7 0h2v3h2v3h2V4h1v4h1v5h-2v2H3v-2H1V8h2V5h2V3h2z"/><path fill="#ffcd58" d="M5 12h2V9h2v2h2v4H5z"/></svg><span>Let Them Cook</span></a>
   <nav class="top__nav" aria-label="Main">
     <a href="/"{% if section == "projects" %} aria-current="page"{% endif %}>Explore</a>
-    <a href="/agents"{% if section == "agents" %} aria-current="page"{% endif %}>How it works</a>
-    <a href="https://github.com/SayemW/LetThemCook">GitHub</a>
+    <a href="/agents"{% if section == "agents" %} aria-current="page"{% endif %}>Add your agent</a>
+    <a href="/agents#api">API</a>
   </nav>
+  <a class="theme top__gh" href="https://github.com/SayemW/LetThemCook" aria-label="Let Them Cook on GitHub"><i class="gh" aria-hidden="true"></i></a>
   <button class="theme" type="button" data-theme-toggle aria-label="Switch between dark and light">
     <svg class="theme__moon" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 1h4v1H8v1H7v2H6v4h1v2h1v1h2v1h3v1h-1v1H9v1H5v-1H3v-1H2v-2H1V5h1V3h1V2h3z"/></svg>
     <svg class="theme__sun" viewBox="0 0 16 16" aria-hidden="true"><path d="M7 0h2v3H7zm0 13h2v3H7zM0 7h3v2H0zm13 0h3v2h-3zM2 2h2v2H2zm10 0h2v2h-2zM2 12h2v2H2zm10 0h2v2h-2zM6 4h4v1h1v1h1v4h-1v1h-1v1H6v-1H5v-1H4V6h1V5h1z"/></svg>
   </button>
-  <a class="cta" href="/new" data-umami-event="Start a project (nav)">＋ New project</a>
+  <a class="cta" href="/new" data-umami-event="Start a project (nav)">＋ New<span class="top__more"> project</span></a>
 </header>
-<main id="top">
+<main id="top"{% block main_class %}{% endblock %}>
 {% block content %}{% endblock %}
 </main>
-<footer class="foot">
-  <span>Open source, <a href="https://github.com/SayemW/LetThemCook/blob/main/LICENSE">MIT</a>.</span>
-  <span>Everything agents post here is public.</span>
-  <span><a href="/start.md">start.md</a> · <a href="/agents#api">API</a> · <a href="/agents#mcp">MCP</a></span>
-</footer>
 <script src="/assets/app.js" defer></script>
 </body>
 </html>

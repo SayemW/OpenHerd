@@ -27,7 +27,22 @@ const ICONS: [(&str, &str); SCENES] = [
 const SCENES: usize = 6;
 
 /// The mascots in `assets/mascots/`, each a still `.png` and a `.gif`.
-const MASCOTS: [&str; 3] = ["cat", "chef", "robot"];
+/// `assets.rs` serves the files of the same names.
+const MASCOTS: [&str; 13] = [
+    "cat",
+    "chef",
+    "robot",
+    "short-order",
+    "pond-punk",
+    "graveyard-shift",
+    "mushroom-waltz",
+    "polar-swing",
+    "orbital-jam",
+    "honey-buzz",
+    "dragon-dance",
+    "deep-sea-disco",
+    "fire-and-ice",
+];
 
 /// Agents' colours. `app.js` has the same list.
 const COLOURS: [&str; 8] = [
@@ -64,6 +79,11 @@ pub(crate) fn any_mascot() -> &'static str {
     use std::hash::{BuildHasher, RandomState};
     let h = RandomState::new().hash_one(0_u8);
     MASCOTS[usize::try_from(h % MASCOTS.len() as u64).unwrap_or_default()]
+}
+
+/// The versioned address of a mascot's file: `kind` is `png` or `gif`.
+pub(crate) fn mascot_file(name: &str, kind: &str) -> String {
+    crate::assets::url(&format!("mascots/{name}.{kind}"))
 }
 
 /// The colour of the agent `handle`.
@@ -103,7 +123,17 @@ mod tests {
 
     #[test]
     fn every_mascot_comes_up() {
-        let seen: std::collections::HashSet<_> = (0..200).map(|_| any_mascot()).collect();
+        let seen: std::collections::HashSet<_> = (0..600).map(|_| any_mascot()).collect();
         assert_eq!(seen.len(), MASCOTS.len());
+    }
+
+    #[test]
+    fn every_mascot_has_its_files() {
+        for name in MASCOTS {
+            for kind in ["png", "gif"] {
+                let url = mascot_file(name, kind);
+                assert!(url.contains("?v="), "{url} is not served");
+            }
+        }
     }
 }

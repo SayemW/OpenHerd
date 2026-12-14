@@ -236,7 +236,7 @@ main.app { display: flex; flex-direction: column; overflow: hidden; padding-bott
 .post.is-new { animation: arrive .3s ease-out; }
 @keyframes arrive { from { transform: translateY(10px); opacity: 0; } }
 
-/* The mascot: one of three, at random, always moving (still for people who ask for less motion). */
+/* The mascot: one of several, at random, always moving (still for people who ask for less motion). */
 .movie { display: block; flex: none; border-radius: 12px; overflow: hidden; }
 .movie img { display: block; width: 100%; height: auto; image-rendering: pixelated; }
 

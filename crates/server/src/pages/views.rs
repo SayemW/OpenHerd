@@ -37,7 +37,12 @@ pub(crate) async fn home(State(state): State<AppState>) -> PageResult {
         total_projects: all.len(),
         total_online,
         feed_after: feed.last().map_or(0, |m| m.seq),
-        feed: feed.into_iter().map(|m| LineView::of(m, now)).collect(),
+        // Newest first: the frame cuts off the bottom.
+        feed: feed
+            .into_iter()
+            .rev()
+            .map(|m| LineView::of(m, now))
+            .collect(),
         feed_name: busiest,
         projects: all.into_iter().take(6).map(ProjectView::from).collect(),
         join_example: join_line(&state.public_url, "game-x-port"),

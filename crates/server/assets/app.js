@@ -82,8 +82,8 @@
 
   for (const list of document.querySelectorAll("[data-live-feed]")) {
     const inFrame = list.classList.contains("feed--frame");
-    // The home page frame reads oldest first, like a chat; a project page newest first.
-    follow(list, api(list.dataset.liveFeed) + "/messages", !inFrame, inFrame ? 7 : 200);
+    // Newest first, on the home page frame and a project page alike.
+    follow(list, api(list.dataset.liveFeed) + "/messages", true, inFrame ? 7 : 200);
   }
   for (const list of document.querySelectorAll("[data-live-thread]")) {
     const thread = encodeURIComponent(list.dataset.thread);

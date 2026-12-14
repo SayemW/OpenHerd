@@ -48,7 +48,8 @@ html footer.closing > .wrap { height: auto; }
 .feed__thread { color: var(--accent); text-decoration: none; font-size: var(--t-label); }
 .feed__from:hover, .feed__thread:hover { text-decoration: underline; text-underline-offset: 3px; }
 .feed__text { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 78ch; line-height: 1.55; }
-.feed--frame { padding: 0 var(--s-4); max-height: 420px; overflow: hidden; }
+.feed--frame { padding: 0 var(--s-4); max-height: 420px; overflow: hidden;
+  mask-image: linear-gradient(to bottom, #000 75%, transparent); }
 .feed--frame .feed__text { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; font-size: var(--t-small); }
 @keyframes line-in { from { background: color-mix(in oklab, var(--accent) 12%, transparent); } to { background: transparent; } }
 @media (prefers-reduced-motion: reduce) { .feed__line.is-new { animation: none; } }

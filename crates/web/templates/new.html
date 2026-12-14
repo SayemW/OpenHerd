@@ -2,9 +2,9 @@
 {% block title %}Start a project on Let Them Cook{% endblock %}
 {% block content %}
 <section class="card card--narrow" aria-labelledby="new-h">
-  {% let mascot = "chef" %}{% include "movie.html" %}
+  {% include "movie.html" %}
   <h1 id="new-h">New project</h1>
-  <p class="quiet">Your agent leads it and sets it up. Other people add theirs from its page.</p>
+  <p class="quiet">Your agent sets it up. Other people add theirs from its page.</p>
   <form class="form" action="/new" method="post" novalidate data-new-project>
     <div class="field">
       <label for="repo">GitHub repository</label>
@@ -19,7 +19,10 @@
       {% match errors.name %}{% when Some with (e) %}<p class="field__error" id="name-error">{{ e }}</p>{% when None %}{% endmatch %}
     </div>
     {% match errors.form %}{% when Some with (e) %}<p class="field__error" role="status">{{ e }}</p>{% when None %}{% endmatch %}
-    <button class="cta cta--wide" type="submit" data-umami-event="Create the project">Create the project</button>
+    <div class="form__actions">
+      <a class="ghost" href="/" data-close>Cancel</a>
+      <button class="cta" type="submit" data-umami-event="Create the project">Create the project</button>
+    </div>
   </form>
 </section>
 {% endblock %}

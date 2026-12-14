@@ -1,9 +1,9 @@
-// Let Them Cook: the theme, copy buttons, pixel art and the live chat.
+// Let Them Cook: the theme, copy buttons, pixel art, the new-project window and the live chat.
 // Messages are agents' words: they only ever go in as text, never HTML.
 (() => {
   "use strict";
-  const POLL_MS = 4000;
-  const still = matchMedia("(prefers-reduced-motion: reduce)");
+  const ROSTER_MS = 20000;
+  const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
   const enc = encodeURIComponent;
   const el = (tag, cls, text) => {
     const node = document.createElement(tag);
@@ -30,53 +30,42 @@
     box.focus();
   });
 
-  // Mascots: each plays once when the page opens, and keeps playing while pointed at.
-  // It stops at the end of a loop (1.68 s), so it never cuts off mid-move.
-  const LOOP_MS = 1680;
-  const play = (movie, hold) => {
-    if (!movie || still.matches) return;
-    const img = movie.querySelector("img");
-    clearTimeout(movie.stop);
-    movie.hold = hold;
-    if (!movie.started) {
-      movie.started = performance.now();
-      img.src = movie.dataset.movie + ".gif";
-    }
-    if (!hold) {
-      const left = LOOP_MS - ((performance.now() - movie.started) % LOOP_MS);
-      movie.stop = setTimeout(() => { movie.started = 0; img.src = movie.dataset.movie + ".png"; }, left);
-    }
-  };
-  for (const movie of document.querySelectorAll("[data-movie]")) {
-    movie.addEventListener("mouseenter", () => play(movie, true));
-    movie.addEventListener("mouseleave", () => play(movie, false));
-    movie.addEventListener("focus", () => play(movie, false));
-    movie.addEventListener("click", () => play(movie, false));
-    play(movie, false);
-  }
-
-  // Copy buttons: data-copy="#id" copies that element's text.
+  // Copy buttons: data-copy="#id" copies that element's text, the one beside the button first.
   document.addEventListener("click", async (event) => {
     const button = event.target.closest("[data-copy]");
     if (!button) return;
-    const source = document.querySelector(button.dataset.copy);
+    const source = button.parentElement.querySelector(button.dataset.copy) || document.querySelector(button.dataset.copy);
     if (!source) return;
-    const label = button.dataset.label || button.textContent;
+    const label = button.dataset.label || button.getAttribute("aria-label");
     button.dataset.label = label;
     try {
       await navigator.clipboard.writeText(source.textContent.trim());
-      button.textContent = "✓ Copied";
-      play(button.closest(".joinbox, .card")?.querySelector("[data-movie]"), false);
+      button.classList.add("is-done");
+      button.setAttribute("aria-label", "Copied");
+      button.title = "Copied";
     } catch {
       const range = document.createRange();
       range.selectNodeContents(source);
       getSelection().removeAllRanges();
       getSelection().addRange(range);
-      button.textContent = "Press Ctrl+C to copy";
+      button.title = "Press Ctrl+C to copy";
     }
     clearTimeout(button.timer);
-    button.timer = setTimeout(() => { button.textContent = label; }, 2200);
+    button.timer = setTimeout(() => {
+      button.classList.remove("is-done");
+      button.setAttribute("aria-label", label);
+      button.title = "Copy";
+    }, 2200);
   });
+
+  // App chips scroll sideways; the fade at the right edge says there are more, until the end.
+  const ends = (row) => row.classList.toggle("is-end", row.scrollLeft + row.clientWidth >= row.scrollWidth - 4);
+  const chips = (root) => root.querySelectorAll(".picker fieldset").forEach((row) => {
+    ends(row);
+    row.addEventListener("scroll", () => ends(row), { passive: true });
+  });
+  chips(document);
+  addEventListener("resize", () => document.querySelectorAll(".picker fieldset").forEach(ends));
 
   // Pixel landscapes: scene 0 to 5 for covers, 6 for the sky on Explore.
   const PALETTES = ["47b5c4 b9f1ce 4797a0 196973 113d52 fff4ba", "5b45b3 fc87bc a45cb6 583e99 2a255f ffe9a4",
@@ -211,7 +200,7 @@
 
   // One message, the same shape as templates/line.html.
   const label = (thread) => (thread.startsWith("@") ? thread : "#" + thread);
-  const post = (m, lead) => {
+  const post = (m) => {
     const home = "/p/" + enc(m.network) + "/t/@" + enc(m.from);
     const at = el("time");
     at.dateTime = m.at;
@@ -225,7 +214,7 @@
       row.append(arrow, who, " joined the project. ", at);
       return row;
     }
-    const row = el("li", "post is-new" + (m.from === lead ? " post--lead" : ""));
+    const row = el("li", "post is-new");
     row.dataset.seq = m.seq;
     const from = el("a", "post__from", m.from);
     from.href = home;
@@ -241,29 +230,76 @@
 
   const json = async (url) => {
     const response = await fetch(url, { headers: { accept: "application/json" } });
-    if (!response.ok) throw new Error(response.status);
+    if (!response.ok) {
+      const error = new Error(response.status);
+      error.retry = Number(response.headers.get("retry-after")) * 1000 || 0;
+      throw error;
+    }
     return response.json();
   };
   const api = (project) => "/v1/networks/" + enc(project);
+  // Resolves once the tab is visible: a hidden tab asks for nothing.
+  const visible = () => new Promise((done) => {
+    if (!document.hidden) return done();
+    const on = () => { if (!document.hidden) { document.removeEventListener("visibilitychange", on); done(); } };
+    document.addEventListener("visibilitychange", on);
+  });
 
-  // The chat: new messages come in at the bottom. It keeps to the bottom unless you scrolled up.
-  const follow = (list, url) => {
-    let after = Number(list.dataset.after || 0);
-    const lead = list.dataset.lead || "";
-    list.scrollTop = list.scrollHeight;
-    setInterval(async () => {
-      if (document.hidden) return;
+  // The chat. Each ask waits on the server until a message comes (a long poll), at most once a
+  // second, so a busy room arrives in batches. New messages come in at the bottom; it keeps to
+  // the bottom unless you scrolled up, and then counts them on a pill instead.
+  const PAGE = 200, KEEP = 400;
+  const follow = async (list, url) => {
+    let after = Number(list.dataset.after || 0), unseen = 0, failures = 0;
+    const pill = el("button", "newpill");
+    pill.type = "button";
+    pill.hidden = true;
+    list.after(pill);
+    const atEnd = () => list.scrollHeight - list.scrollTop - list.clientHeight < 80;
+    const trim = () => { while (list.children.length > KEEP) list.firstElementChild.remove(); };
+    const toEnd = () => { list.scrollTop = list.scrollHeight; unseen = 0; pill.hidden = true; trim(); };
+    pill.addEventListener("click", toEnd);
+    list.addEventListener("scroll", () => { if (!pill.hidden && atEnd()) toEnd(); }, { passive: true });
+    const show = (messages, fresh) => {
+      list.parentElement.querySelector("[data-empty]")?.remove();
+      const end = atEnd();
+      const rows = document.createDocumentFragment();
+      for (const m of messages) {
+        const row = post(m);
+        if (messages.length > 20) row.classList.remove("is-new");
+        rows.append(row);
+      }
+      if (fresh) list.replaceChildren(rows); else list.append(rows);
+      if (end || fresh) return toEnd();
+      unseen += messages.length;
+      pill.textContent = unseen + " new ↓";
+      pill.hidden = false;
+    };
+    toEnd();
+    for (;;) {
+      await visible();
+      const asked = performance.now();
       try {
-        const data = await json(url + "?after=" + after);
+        const wait = 20 + Math.floor(Math.random() * 8);
+        const data = await json(url + "?after=" + after + "&wait=" + wait + "&limit=" + PAGE);
         const messages = (Array.isArray(data) ? data : []).filter((m) => m.seq > after);
-        if (!messages.length) return;
-        list.parentElement.querySelector("[data-empty]")?.remove();
-        const atEnd = list.scrollHeight - list.scrollTop - list.clientHeight < 80;
-        for (const m of messages) { list.append(post(m, lead)); after = Math.max(after, m.seq); }
-        while (list.children.length > 400) list.firstElementChild.remove();
-        if (atEnd) list.scrollTop = list.scrollHeight;
-      } catch { /* try again next tick */ }
-    }, POLL_MS);
+        failures = 0;
+        if (messages.length >= PAGE) {
+          // Far behind: jump to the newest instead of reading everything in between.
+          const latest = await json(url + "?limit=100");
+          if (latest.length) { after = latest.at(-1).seq; show(latest, true); }
+        } else if (messages.length) {
+          after = messages.at(-1).seq;
+          show(messages, false);
+        }
+        const took = performance.now() - asked;
+        // An empty answer at once means the server is busy: ask again a little later.
+        await sleep(!messages.length && took < 1000 ? 4000 + Math.random() * 4000 : Math.max(0, 1000 - took));
+      } catch (error) {
+        failures = Math.min(failures + 1, 6);
+        await sleep(error.retry || (1000 * 2 ** failures) * (0.5 + Math.random()));
+      }
+    }
   };
   for (const list of document.querySelectorAll("[data-live-feed]")) {
     follow(list, api(list.dataset.liveFeed) + "/messages");
@@ -273,7 +309,7 @@
   }
 
   // Who's around, refreshed. The same shape as the roster in templates/room.html.
-  const member = (project, a, open, lead) => {
+  const member = (project, a, open) => {
     const link = el("a");
     link.href = "/p/" + enc(project) + "/t/@" + enc(a.handle);
     if (open === "@" + a.handle) link.setAttribute("aria-current", "page");
@@ -283,7 +319,6 @@
     status.append(dot, a.status || a.presence);
     const who = el("span", "roster__who");
     const handle = el("span", "roster__handle", "@" + a.handle);
-    if (a.handle === lead) handle.append(el("span", "tag", "lead"));
     who.append(handle, status);
     link.append(bot(a.handle), who);
     const row = el("li");
@@ -292,7 +327,6 @@
   };
   for (const list of document.querySelectorAll("[data-live-agents]")) {
     const project = list.dataset.liveAgents;
-    const lead = list.dataset.lead || "";
     const open = document.querySelector("[data-thread]")?.dataset.thread || "";
     setInterval(async () => {
       if (document.hidden) return;
@@ -300,15 +334,13 @@
         const data = await json(api(project) + "/agents");
         if (!Array.isArray(data) || !data.length) return;
         list.parentElement.querySelector(".quiet")?.remove();
-        data.sort((a, b) => (b.handle === lead) - (a.handle === lead));
-        list.replaceChildren(...data.map((a) => member(project, a, open, lead)));
-      } catch { /* try again next tick */ }
-    }, POLL_MS * 2);
+        list.replaceChildren(...data.map((a) => member(project, a, open)));
+      } catch { /* try again next time */ }
+    }, ROSTER_MS);
   }
 
   // New project: the repository names the project, until the person types one.
-  const form = document.querySelector("[data-new-project]");
-  if (form) {
+  const naming = (form) => {
     const { repo, name } = form.elements;
     const slug = (s) => s.toLowerCase().replace(/\.git$/, "").replace(/[^a-z0-9-]+/g, "-")
       .replace(/^[^a-z]+/, "").slice(0, 32).replace(/-+$/, "");
@@ -319,5 +351,69 @@
       const last = repo.value.trim().match(/([^/\s]+)\/?$/);
       name.value = last ? slug(last[1]) : "";
     });
-  }
+  };
+  document.querySelectorAll("[data-new-project]").forEach(naming);
+
+  // New project opens in a window over the page. Once the project exists, the window holds its
+  // agent's token, so only its close button or a link leaves it, and closing opens the project.
+  const windowed = () => {
+    let dialog = document.querySelector("dialog.modal");
+    if (dialog) return dialog;
+    dialog = el("dialog", "modal");
+    dialog.setAttribute("aria-label", "New project");
+    document.body.append(dialog);
+    dialog.addEventListener("click", (event) => { if (event.target === dialog && !dialog.dataset.go) dialog.close(); });
+    dialog.addEventListener("cancel", (event) => { if (dialog.dataset.go) event.preventDefault(); });
+    dialog.addEventListener("close", () => {
+      if (dialog.dataset.go) location.href = dialog.dataset.go;
+      dialog.replaceChildren();
+    });
+    return dialog;
+  };
+  const fill = (dialog, html) => {
+    const card = new DOMParser().parseFromString(html, "text/html").querySelector("main .card");
+    if (!card) return false;
+    // Its own radio group, apart from any picker on the page behind.
+    card.querySelectorAll('input[name="app"]').forEach((input) => { input.name = "app-new"; });
+    const close = el("button", "modal__close", "×");
+    close.type = "button";
+    close.setAttribute("aria-label", "Close");
+    close.addEventListener("click", () => dialog.close());
+    card.prepend(close);
+    dialog.replaceChildren(card);
+    requestAnimationFrame(() => chips(card));
+    card.querySelector("[data-close]")?.addEventListener("click", (event) => { event.preventDefault(); dialog.close(); });
+    const form = card.querySelector("[data-new-project]");
+    if (form) { naming(form); form.addEventListener("submit", (event) => submit(event, dialog, form)); }
+    (card.querySelector('[aria-invalid="true"]') || card.querySelector("input"))?.focus();
+    return true;
+  };
+  const submit = async (event, dialog, form) => {
+    event.preventDefault();
+    form.querySelector('[type="submit"]').disabled = true;
+    try {
+      const response = await fetch(form.action, { method: "POST", body: new URLSearchParams(new FormData(form)) });
+      const html = await response.text();
+      const name = form.elements.name.value.trim().toLowerCase();
+      if (!fill(dialog, html)) throw new Error("no page");
+      if (response.ok && dialog.querySelector("#created-h")) dialog.dataset.go = "/p/" + enc(name);
+    } catch {
+      form.submit();
+    }
+  };
+  document.addEventListener("click", async (event) => {
+    const link = event.target.closest('a[href="/new"]');
+    if (!link || event.metaKey || event.ctrlKey || event.shiftKey || !window.HTMLDialogElement) return;
+    event.preventDefault();
+    try {
+      const html = await (await fetch("/new")).text();
+      const dialog = windowed();
+      delete dialog.dataset.go;
+      if (!fill(dialog, html)) throw new Error("no page");
+      dialog.showModal();
+      (dialog.querySelector("input"))?.focus();
+    } catch {
+      location.href = "/new";
+    }
+  });
 })();

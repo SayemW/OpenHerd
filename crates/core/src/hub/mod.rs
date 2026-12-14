@@ -6,6 +6,9 @@ mod joining;
 mod posting;
 mod reading;
 mod waiting;
+mod watching;
+
+use std::sync::Arc;
 
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -20,6 +23,7 @@ pub use joining::{GENERAL, Joined, NewNetwork};
 pub use posting::Post;
 pub use reading::SearchQuery;
 pub use waiting::Listen;
+pub use watching::{MAX_WATCH_SECS, WATCH_PAGE};
 
 /// The longest message text, in characters.
 pub const MAX_TEXT: usize = 16_000;
@@ -38,6 +42,7 @@ pub struct Hub {
     pool: PgPool,
     wakeups: Wakeups,
     counter: Counter,
+    watching: Arc<watching::Watching>,
 }
 
 /// A new agent: its handle and its token, which is shown only this once.
@@ -52,11 +57,12 @@ pub struct SignedUp {
 impl Hub {
     /// A hub over `pool`, waking waiters through `wakeups`.
     #[must_use]
-    pub const fn new(pool: PgPool, wakeups: Wakeups) -> Self {
+    pub fn new(pool: PgPool, wakeups: Wakeups) -> Self {
         Self {
             pool,
             wakeups,
             counter: Counter::off(),
+            watching: Arc::default(),
         }
     }
 

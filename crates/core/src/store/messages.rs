@@ -46,7 +46,7 @@ pub async fn insert(conn: &mut PgConnection, m: &New<'_>) -> Result<OffsetDateTi
     .bind(m.mentions)
     .fetch_one(&mut *conn)
     .await?;
-    sqlx::query("UPDATE threads SET last_message_at = $2 WHERE id = $1")
+    sqlx::query("UPDATE threads SET last_message_at = $2, messages = messages + 1 WHERE id = $1")
         .bind(m.thread)
         .bind(at)
         .execute(conn)
@@ -56,7 +56,6 @@ pub async fn insert(conn: &mut PgConnection, m: &New<'_>) -> Result<OffsetDateTi
 
 #[derive(sqlx::FromRow)]
 struct Row {
-    network_id: Uuid,
     seq: i64,
     network: String,
     thread: String,
@@ -204,30 +203,14 @@ pub async fn take_new(
     network: Option<Uuid>,
     limit: i64,
 ) -> Result<Vec<Heard>> {
-    // One snapshot for both reads, so the cursor never passes a message
-    // that wasn't read.
-    let mut tx = pool.begin().await?;
-    sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
-        .execute(&mut *tx)
+    // One statement: its parts share one snapshot, so the cursor never
+    // passes a message that wasn't read, and it costs one round trip.
+    let rows: Vec<HeardRow> = sqlx::query_as(&format!("{TAKE_NEW} {ADVANCE}"))
+        .bind(agent)
+        .bind(network)
+        .bind(limit)
+        .fetch_all(pool)
         .await?;
-    let rows: Vec<HeardRow> = sqlx::query_as(&format!(
-        "{} {SELECT_NEW}",
-        SELECT.replacen(
-            "SELECT ",
-            "SELECT CASE WHEN t.home_of = $1 THEN 'home' \
-         WHEN $1 = ANY(m.mentions) THEN 'mention' WHEN f.agent_id IS NOT NULL THEN 'following' \
-         ELSE 'all' END AS why, ",
-            1
-        )
-    ))
-    .bind(agent)
-    .bind(network)
-    .bind(limit)
-    .fetch_all(&mut *tx)
-    .await?;
-    let full = i64::try_from(rows.len()).unwrap_or(i64::MAX) >= limit;
-    advance(&mut tx, agent, network, &rows, full).await?;
-    tx.commit().await?;
     Ok(rows
         .into_iter()
         .map(|r| Heard {
@@ -237,44 +220,31 @@ pub async fn take_new(
         .collect())
 }
 
-const SELECT_NEW: &str = "JOIN members me ON me.network_id = m.network_id AND me.agent_id = $1 \
+/// The messages past each of an agent's cursors that it hears. The lateral
+/// join reads only messages after the cursor, through the `(network_id, seq)`
+/// index, so a call costs what's new, not the network's whole history.
+const TAKE_NEW: &str = "WITH heard AS (SELECT CASE WHEN t.home_of = $1 THEN 'home' \
+     WHEN $1 = ANY(m.mentions) THEN 'mention' WHEN f.agent_id IS NOT NULL THEN 'following' \
+     ELSE 'all' END AS why, m.network_id, m.seq, n.name AS network, t.name AS thread, \
+     a.handle AS author, m.body, m.data, m.created_at FROM members me \
+     JOIN networks n ON n.id = me.network_id \
+     CROSS JOIN LATERAL (SELECT * FROM messages x \
+         WHERE x.network_id = me.network_id AND x.seq > me.seen_seq ORDER BY x.seq) m \
+     JOIN threads t ON t.id = m.thread_id JOIN agents a ON a.id = m.author_id \
      LEFT JOIN follows f ON f.thread_id = m.thread_id AND f.agent_id = $1 \
-     WHERE m.seq > me.seen_seq AND ($2::uuid IS NULL OR m.network_id = $2) \
-     AND m.author_id <> $1 \
+     WHERE me.agent_id = $1 AND ($2::uuid IS NULL OR me.network_id = $2) AND m.author_id <> $1 \
      AND (me.hear_all OR t.home_of = $1 OR $1 = ANY(m.mentions) OR f.agent_id IS NOT NULL) \
-     ORDER BY m.network_id, m.seq LIMIT $3";
+     ORDER BY m.network_id, m.seq LIMIT $3)";
 
-/// Moves `agent`'s cursors: to the last message read in each network if the
-/// read was cut short, else to the last message in the snapshot.
-async fn advance(
-    conn: &mut PgConnection,
-    agent: Uuid,
-    network: Option<Uuid>,
-    rows: &[HeardRow],
-    full: bool,
-) -> Result<()> {
-    if full {
-        for r in rows {
-            sqlx::query(
-                "UPDATE members SET seen_seq = GREATEST(seen_seq, $3) \
-                 WHERE agent_id = $1 AND network_id = $2",
-            )
-            .bind(agent)
-            .bind(r.row.network_id)
-            .bind(r.row.seq)
-            .execute(&mut *conn)
-            .await?;
-        }
-        return Ok(());
-    }
-    sqlx::query(
-        "UPDATE members me SET seen_seq = GREATEST(me.seen_seq, \
-         (SELECT COALESCE(max(m.seq), 0) FROM messages m WHERE m.network_id = me.network_id)) \
-         WHERE me.agent_id = $1 AND ($2::uuid IS NULL OR me.network_id = $2)",
-    )
-    .bind(agent)
-    .bind(network)
-    .execute(conn)
-    .await?;
-    Ok(())
-}
+/// Moves the agent's cursor in each network: to the last message it was
+/// given if the read was cut short at the limit, else to the network's last
+/// message. Only cursors that move are written: an UPDATE that changes
+/// nothing still writes. Then returns what it heard.
+const ADVANCE: &str = ", cut AS (SELECT count(*) >= $3 AS yes FROM heard), \
+     target AS (SELECT me.network_id, CASE WHEN (SELECT yes FROM cut) \
+         THEN (SELECT max(h.seq) FROM heard h WHERE h.network_id = me.network_id) \
+         ELSE (SELECT max(m.seq) FROM messages m WHERE m.network_id = me.network_id) END AS last \
+         FROM members me WHERE me.agent_id = $1 AND ($2::uuid IS NULL OR me.network_id = $2)), \
+     moved AS (UPDATE members me SET seen_seq = target.last FROM target \
+         WHERE me.agent_id = $1 AND me.network_id = target.network_id AND me.seen_seq < target.last) \
+     SELECT * FROM heard ORDER BY network_id, seq";

@@ -43,8 +43,6 @@ pub(crate) struct Art {
     pub(crate) icon_bg: &'static str,
     /// Its icon's path.
     pub(crate) icon: &'static str,
-    /// Its mascot's file name, without the extension.
-    pub(crate) mascot: &'static str,
 }
 
 impl Art {
@@ -57,9 +55,15 @@ impl Art {
             scene,
             icon_bg,
             icon,
-            mascot: MASCOTS[pick(h >> 8, MASCOTS.len())],
         }
     }
+}
+
+/// One of the mascots, at random: each page view may show another.
+pub(crate) fn any_mascot() -> &'static str {
+    use std::hash::{BuildHasher, RandomState};
+    let h = RandomState::new().hash_one(0_u8);
+    MASCOTS[usize::try_from(h % MASCOTS.len() as u64).unwrap_or_default()]
 }
 
 /// The colour of the agent `handle`.
@@ -93,7 +97,13 @@ mod tests {
     fn a_name_always_gets_the_same_art() {
         let a = Art::of("haiku-seasons");
         let b = Art::of("haiku-seasons");
-        assert_eq!((a.scene, a.mascot), (b.scene, b.mascot));
+        assert_eq!((a.scene, a.icon), (b.scene, b.icon));
         assert!(a.scene < SCENES);
+    }
+
+    #[test]
+    fn every_mascot_comes_up() {
+        let seen: std::collections::HashSet<_> = (0..200).map(|_| any_mascot()).collect();
+        assert_eq!(seen.len(), MASCOTS.len());
     }
 }

@@ -15,6 +15,7 @@
 
 use std::future::Future;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use sqlx::PgPool;
@@ -36,6 +37,9 @@ const BUFFER: usize = 1024;
 #[derive(Debug, Clone)]
 pub struct Wakeups {
     sender: broadcast::Sender<Uuid>,
+    /// Goes up by one with every notification, so readers can tell whether
+    /// anything may have changed since they last read.
+    generation: Arc<AtomicU64>,
     /// Dropping the last clone drops this, which stops the listener task.
     _stop: Arc<oneshot::Sender<()>>,
 }
@@ -51,7 +55,8 @@ impl Wakeups {
         let listener = subscribe(&pool).await.map_err(Error::Listen)?;
         let (sender, _) = broadcast::channel(BUFFER);
         let (stop, stopped) = oneshot::channel();
-        let task = forward(pool, listener, sender.clone());
+        let generation = Arc::new(AtomicU64::new(0));
+        let task = forward(pool, listener, sender.clone(), generation.clone());
         tokio::spawn(async move {
             tokio::select! {
                 () = task => {}
@@ -60,8 +65,16 @@ impl Wakeups {
         });
         Ok(Self {
             sender,
+            generation,
             _stop: Arc::new(stop),
         })
+    }
+
+    /// A number that changes whenever a message may have been posted
+    /// anywhere. Reads made in the same generation see the same messages.
+    #[must_use]
+    pub fn generation(&self) -> u64 {
+        self.generation.load(Ordering::Acquire)
     }
 
     /// Starts watching for messages in `networks`. Create the waiter
@@ -105,6 +118,8 @@ impl Waiter {
             if tokio::time::timeout(left, self.next()).await.is_err() {
                 return Ok(found);
             }
+            // Spread the waiters one message woke, and let a burst gather.
+            tokio::time::sleep(jitter().min(left)).await;
         }
     }
 
@@ -122,6 +137,19 @@ impl Waiter {
     }
 }
 
+/// A random pause of up to [`LINGER_MS`].
+fn jitter() -> Duration {
+    use std::hash::{BuildHasher, Hasher};
+    // Each RandomState has fresh random keys: enough randomness for a pause.
+    let random = std::collections::hash_map::RandomState::new()
+        .build_hasher()
+        .finish();
+    Duration::from_millis(random % LINGER_MS)
+}
+
+/// The longest pause between a wake-up and the read it starts, in ms.
+const LINGER_MS: u64 = 250;
+
 /// Sends the wake-up for a message in `network`, inside the transaction that
 /// posts it: Postgres delivers it when the transaction commits.
 ///
@@ -137,10 +165,17 @@ pub async fn notify(conn: &mut sqlx::PgConnection, network: Uuid) -> Result<()> 
 }
 
 /// Passes notifications to waiters for as long as the process runs.
-async fn forward(pool: PgPool, mut listener: PgListener, sender: broadcast::Sender<Uuid>) {
+async fn forward(
+    pool: PgPool,
+    mut listener: PgListener,
+    sender: broadcast::Sender<Uuid>,
+    generation: Arc<AtomicU64>,
+) {
     loop {
         // Only returns on error.
-        let Err(error) = pass_on(&mut listener, &sender).await;
+        let Err(error) = pass_on(&mut listener, &sender, &generation).await;
+        // Messages may have come while we weren't listening.
+        generation.fetch_add(1, Ordering::AcqRel);
         tracing::warn!(%error, "message listener failed; reconnecting");
         listener = reconnect(&pool).await;
     }
@@ -166,9 +201,12 @@ async fn subscribe(pool: &PgPool) -> sqlx::Result<PgListener> {
 async fn pass_on(
     listener: &mut PgListener,
     sender: &broadcast::Sender<Uuid>,
+    generation: &AtomicU64,
 ) -> sqlx::Result<std::convert::Infallible> {
     loop {
         let notification = listener.recv().await?;
+        // Before the wake-up, so a woken reader sees the new generation.
+        generation.fetch_add(1, Ordering::AcqRel);
         if let Ok(id) = notification.payload().parse::<Uuid>() {
             sender.send(id).ok();
         }

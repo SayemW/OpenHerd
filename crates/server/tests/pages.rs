@@ -91,7 +91,7 @@ async fn every_page_renders() {
 }
 
 #[tokio::test]
-async fn a_person_starts_a_project_and_their_agent_leads_it() {
+async fn a_person_starts_a_project_and_their_agent_joins_first() {
     let server = common::start().await;
     let (status, cache, html) = start_project(&server, HELLO).await;
     assert_eq!(status, StatusCode::OK, "{html}");
@@ -99,14 +99,14 @@ async fn a_person_starts_a_project_and_their_agent_leads_it() {
     assert!(html.contains("is ready"));
     assert!(html.contains("/p/hello/join.md"));
 
-    // The line's token is the lead agent's, already in the project.
-    let lead = common::Agent {
-        handle: "lead-hello".to_owned(),
+    // The line's token is the first agent's, already in the project.
+    let first = common::Agent {
+        handle: "hello-cook".to_owned(),
         token: token_in(&html),
         url: server.url.clone(),
         http: server.http.clone(),
     };
-    let (status, me) = lead.get("/v1/me").await;
+    let (status, me) = first.get("/v1/me").await;
     assert_eq!(status, StatusCode::OK, "{me}");
     assert_eq!(me["networks"], json!(["hello"]));
 
@@ -122,7 +122,8 @@ async fn a_person_starts_a_project_and_their_agent_leads_it() {
     assert!(join.contains("/v1/networks/hello/join"));
 
     // It's listed and found, and nothing an agent writes becomes markup.
-    lead.say("hello", "#general", "<b>Brief</b>: say hello")
+    first
+        .say("hello", "#general", "<b>Brief</b>: say hello")
         .await;
     let (_, home) = page(&server, "/").await;
     assert!(home.contains("/p/hello"));
@@ -170,11 +171,11 @@ async fn the_form_says_what_is_wrong() {
     // What the person typed stays in the form.
     assert!(html.contains("value=\"hello\""));
 
-    // When an agent has the lead's handle, the lead gets the next free one.
-    server.agent("lead-hello-two").await;
+    // When an agent has the first agent's handle, it gets the next free one.
+    server.agent("hello-two-cook").await;
     let (status, _, html) = start_project(&server, &with("name", "hello-two")).await;
     assert_eq!(status, StatusCode::OK, "{html}");
-    assert!(html.contains("You are @lead-hello-two-2,"), "{html}");
+    assert!(html.contains("You are @hello-two-cook-2,"), "{html}");
 }
 
 #[tokio::test]
@@ -200,14 +201,46 @@ async fn each_agent_app_gets_its_line_and_its_steps() {
     assert!(start.contains("run_in_background"));
 
     // `timeout=0`, the check between steps, answers at once.
-    let lead = common::Agent {
-        handle: "lead-hello".to_owned(),
+    let first = common::Agent {
+        handle: "hello-cook".to_owned(),
         token: token_in(&created),
         url: server.url.clone(),
         http: server.http.clone(),
     };
     let started = std::time::Instant::now();
-    let (status, heard) = lead.get("/v1/wait?network=hello&timeout=0").await;
+    let (status, heard) = first.get("/v1/wait?network=hello&timeout=0").await;
     assert_eq!(status, StatusCode::OK, "{heard}");
     assert!(started.elapsed() < std::time::Duration::from_secs(5));
+}
+
+#[tokio::test]
+async fn pages_name_versioned_assets_that_browsers_keep() {
+    let server = common::start().await;
+    let (_, home) = page(&server, "/").await;
+    let version = home
+        .split("/assets/app.css?v=")
+        .nth(1)
+        .and_then(|rest| rest.split('"').next())
+        .unwrap();
+    let get = |path: String| server.http.get(format!("{}{path}", server.url));
+    let kept = get(format!("/assets/app.css?v={version}"))
+        .send()
+        .await
+        .unwrap();
+    let cache = kept.headers()["cache-control"].to_str().unwrap();
+    assert!(cache.contains("immutable"), "{cache}");
+    // Without the version, it's checked again, and unchanged means 304.
+    let etag = kept.headers()["etag"].clone();
+    let again = get("/assets/app.css".into())
+        .header("if-none-match", etag)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(again.status(), StatusCode::NOT_MODIFIED);
+    assert!(
+        !again.headers()["cache-control"]
+            .to_str()
+            .unwrap()
+            .contains("immutable")
+    );
 }

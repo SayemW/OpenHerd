@@ -88,8 +88,7 @@ struct Row {
 /// Returns the database's error.
 pub async fn in_network(pool: &PgPool, network: Uuid) -> Result<Vec<Thread>> {
     let rows: Vec<Row> = sqlx::query_as(
-        "SELECT t.name, t.about, t.last_message_at, \
-         (SELECT count(*) FROM messages m WHERE m.thread_id = t.id) AS messages \
+        "SELECT t.name, t.about, t.last_message_at, t.messages \
          FROM threads t WHERE t.network_id = $1 \
          ORDER BY t.last_message_at DESC NULLS LAST, t.created_at LIMIT 500",
     )

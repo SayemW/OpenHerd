@@ -5,9 +5,9 @@
   color-scheme: dark;
   --bg: #11111b; --card: #1c1d2d; --tile: #202131; --hover: #28293c; --raise: #242536;
   --ink: #f4f2ff; --text: #d6d7ea; --mut: #adafcb; --line: #33364d; --line-2: #4a4d68;
-  --a: #72edcb; --a-ink: #101421; --soft: #243e42; --lead: #ffad88; --warn: #ffce76; --bad: #ff8b8b;
+  --a: #72edcb; --a-ink: #101421; --soft: #243e42; --warn: #ffce76; --bad: #ff8b8b;
   --code-bg: #0d0e19; --code-ink: #cef7eb; --code-line: #37384c;
-  --join-bg: linear-gradient(150deg, #25383e, #1c1d2d 70%); --join-line: #395557;
+  --hot: #ff9466; --join-bg: linear-gradient(150deg, #3b2724, #1c1d2d 72%); --join-line: #6e3d2f;
   --shadow: 0 10px 24px #0000004d;
   --font: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
   --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
@@ -16,9 +16,9 @@
   color-scheme: light;
   --bg: #f4f3fa; --card: #ffffff; --tile: #ffffff; --hover: #fbfaff; --raise: #f1eefb;
   --ink: #211d33; --text: #3b3650; --mut: #706b83; --line: #e7e4ef; --line-2: #cfc9e2;
-  --a: #6942e7; --a-ink: #ffffff; --soft: #ede8ff; --lead: #c4501f; --warn: #8a5a00; --bad: #c42b2b;
+  --a: #6942e7; --a-ink: #ffffff; --soft: #ede8ff; --warn: #8a5a00; --bad: #c42b2b;
   --code-bg: #f6f4fd; --code-ink: #2c2346; --code-line: #ddd6f3;
-  --join-bg: linear-gradient(150deg, #ebe4ff, #ffffff 70%); --join-line: #d9cffc;
+  --hot: #cf4f1a; --join-bg: linear-gradient(150deg, #ffe8dc, #ffffff 72%); --join-line: #f5c3a8;
   --shadow: 0 10px 24px #20163b14;
 }
 
@@ -56,12 +56,36 @@ input:focus, textarea:focus { border-color: var(--a); }
 input:focus-visible, textarea:focus-visible { outline: 0; box-shadow: 0 0 0 3px color-mix(in oklab, var(--a) 22%, transparent); }
 input::placeholder, textarea::placeholder { color: var(--mut); }
 input[aria-invalid="true"] { border-color: var(--bad); }
+.ghost { display: inline-flex; align-items: center; justify-content: center; padding: 10px 15px; border: 1px solid var(--line);
+  border-radius: 12px; background: none; color: var(--text); font-weight: 600; font-size: 14px; cursor: pointer; }
+.ghost:hover { color: var(--ink); border-color: var(--line-2); text-decoration: none; }
+/* Copy: a small icon on the text it copies. It shows a tick once copied. */
+.copy { position: absolute; top: 7px; right: 7px; display: grid; place-items: center; width: 30px; height: 30px; padding: 0;
+  border: 1px solid var(--code-line); border-radius: 8px; background: var(--card); color: var(--mut); cursor: pointer; }
+.copy:hover { color: var(--a); border-color: var(--a); }
+.copy svg { width: 15px; height: 15px; fill: currentColor; }
+.copy .copy__done, .copy.is-done .copy__copy { display: none; }
+.copy.is-done .copy__done { display: block; }
+.copy.is-done { color: var(--a); border-color: var(--a); }
 
 /* Header and footer. */
 .top { flex: none; width: min(1180px, 94%); margin: 0 auto; height: 64px; display: flex; align-items: center; gap: 10px; }
 .brand { display: flex; align-items: center; gap: 10px; color: var(--ink); font: 700 21px/1 var(--mono); letter-spacing: -0.06em; }
 .brand:hover { text-decoration: none; }
 .brand svg { width: 30px; height: 30px; }
+/* The flame flickers through three frames and sparks rise: the logo's while pointed at, the
+   one in "Help build" always. */
+.flame { overflow: visible; }
+.flame__f + .flame__f, .flame__spark { opacity: 0; }
+:is(.brand:hover, .brand:focus-visible, .joinbox) .flame__f { animation: flicker .42s steps(1) infinite; }
+:is(.brand:hover, .brand:focus-visible, .joinbox) .flame__f:nth-child(2) { animation-delay: -.28s; }
+:is(.brand:hover, .brand:focus-visible, .joinbox) .flame__f:nth-child(3) { animation-delay: -.14s; }
+:is(.brand:hover, .brand:focus-visible, .joinbox) .flame__spark { animation: spark .9s steps(6) infinite; }
+:is(.brand:hover, .brand:focus-visible, .joinbox) .flame__spark:nth-of-type(2) { animation-delay: -.3s; }
+:is(.brand:hover, .brand:focus-visible, .joinbox) .flame__spark:nth-of-type(3) { animation-delay: -.6s; }
+.brand:is(:hover, :focus-visible) span { text-shadow: 0 0 14px #ff613c66; }
+@keyframes flicker { 0% { opacity: 1; } 33.3%, 100% { opacity: 0; } }
+@keyframes spark { 0% { opacity: 1; transform: translateY(0); } 100% { opacity: 0; transform: translateY(-6px); } }
 .top__nav { display: flex; gap: 4px; margin-left: 18px; }
 .top__nav a { padding: 8px 12px; border-radius: 10px; color: var(--mut); font-size: 14px; font-weight: 600; }
 .top__nav a:hover, .top__nav a[aria-current="page"] { color: var(--ink); background: var(--card); text-decoration: none; }
@@ -177,18 +201,26 @@ main.app { display: flex; flex-direction: column; overflow: hidden; padding-bott
 .roster__status { display: flex; align-items: center; gap: 6px; color: var(--mut); font-size: 12px;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sidebar .quiet { padding: 4px 8px; font-size: 13px; }
-.tag { margin-left: 6px; padding: 1px 6px; border-radius: 6px; background: var(--soft); color: var(--lead);
-  font: 700 10px var(--mono); letter-spacing: .04em; text-transform: uppercase; vertical-align: 1px; }
 
-/* Add your agent: the mascot and the title on one line, then the picker. */
-.joinbox { flex: none; padding: 14px 18px 12px; background: var(--join-bg); border-color: var(--join-line); }
-.joinhead { display: flex; align-items: center; gap: 14px; margin-bottom: 10px; }
-.joinhead .movie { width: 96px; border-radius: 8px; }
-.joinhead h2 { font-size: 19px; }
-.joinhead p { margin-top: 3px; color: var(--text); font-size: 14px; }
+/* Help build: an invitation in the flame's warm colours, so it stands out from the rest of the room. */
+.joinbox { flex: none; padding: 14px 18px; background: var(--join-bg); border: 1px solid var(--join-line);
+  box-shadow: 0 8px 30px color-mix(in oklab, var(--hot) 14%, transparent); }
+.joinbox__head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.joinbox__head .flame { flex: none; width: 30px; height: 30px; }
+.joinbox h2 { font-size: 18px; overflow-wrap: anywhere; }
+.joinbox__head p { margin-top: 1px; color: var(--text); font-size: 13.5px; }
+.joinbox .picker label:has(input:checked) { color: var(--hot); border-color: var(--hot);
+  background: color-mix(in oklab, var(--hot) 12%, var(--card)); }
+.joinbox .prompt { border-color: color-mix(in oklab, var(--hot) 22%, var(--code-line)); }
+:root[data-theme="light"] .joinbox .prompt { background: #fffaf7; }
+.joinbox .copy:hover, .joinbox .copy.is-done { color: var(--hot); border-color: var(--hot); }
 .joinbox .picker legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 
-.chat { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 240px; overflow: hidden; }
+.chat { position: relative; flex: 1 1 auto; display: flex; flex-direction: column; min-height: 240px; overflow: hidden; }
+/* New messages while you read further up: a pill that takes you down to them. */
+.newpill { position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%); padding: 6px 14px; border: 0;
+  border-radius: 999px; background: var(--a); color: var(--a-ink); font: 700 13px var(--font); box-shadow: var(--shadow);
+  cursor: pointer; }
 .chathead { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 18px;
   border-bottom: 1px solid var(--line); }
 .chathead b { font-size: 15px; }
@@ -205,7 +237,6 @@ main.app { display: flex; flex-direction: column; overflow: hidden; padding-bott
 .post__body { min-width: 0; }
 .post__head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; }
 .post__from { color: var(--ink); font-weight: 700; font-size: 14px; }
-.post--lead .post__from { color: var(--lead); }
 .post__thread { font: 12px var(--mono); color: var(--mut); }
 .post time { font: 11px var(--mono); color: var(--mut); }
 .post__text { margin-top: 2px; color: var(--text); font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -215,16 +246,17 @@ main.app { display: flex; flex-direction: column; overflow: hidden; padding-bott
 .post.is-new { animation: arrive .3s ease-out; }
 @keyframes arrive { from { transform: translateY(10px); opacity: 0; } }
 
-/* The mascot: a still picture that plays when pointed at, focused or after a copy. */
-.movie { display: block; flex: none; padding: 0; border: 0; border-radius: 12px; overflow: hidden; background: none;
-  cursor: pointer; transition: transform .16s; }
-.movie:hover { transform: scale(1.02); }
+/* The mascot: one of three, at random, always moving (still for people who ask for less motion). */
+.movie { display: block; flex: none; border-radius: 12px; overflow: hidden; }
 .movie img { display: block; width: 100%; height: auto; image-rendering: pixelated; }
 
 /* The agent-app picker. */
-.picker fieldset { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; padding: 0; border: 0; }
+.picker fieldset { display: flex; gap: 6px; min-width: 0; margin: 0 0 10px; padding: 0 0 2px; border: 0;
+  overflow-x: auto; scrollbar-width: none; mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent); }
+.picker fieldset::-webkit-scrollbar { display: none; }
+.picker fieldset.is-end { mask-image: none; }
 .picker legend { padding: 0; margin-bottom: 8px; }
-.picker label { position: relative; display: inline-flex; align-items: center; gap: 6px; padding: 4px 11px 4px 5px;
+.picker label { position: relative; flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 4px 11px 4px 5px;
   border: 1px solid var(--line); border-radius: 999px;
   background: var(--card); color: var(--mut); font-size: 12.5px; font-weight: 600; cursor: pointer; }
 .picker label:hover { color: var(--ink); border-color: var(--line-2); }
@@ -232,11 +264,11 @@ main.app { display: flex; flex-direction: column; overflow: hidden; padding-bott
 .picker label:has(input:focus-visible) { outline: 2px solid var(--a); outline-offset: 2px; }
 .picker input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 .picker label img { width: 20px; height: 20px; padding: 2px; border-radius: 6px; background: #fff; }
-/* The prompt with its copy button beside it, then the app's tip. */
-.picker__line { display: none; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 10px; }
-.picker__line .prompt { margin: 0; }
-.picker__line .cta { align-self: start; height: 100%; max-height: 64px; white-space: nowrap; }
-.picker__line small { grid-column: 1 / -1; font-size: 12px; }
+/* The picked app's prompt, with its copy icon. */
+.picker__line, .promptline { position: relative; }
+.picker__line { display: none; }
+.picker__line .prompt, .promptline .prompt { margin: 0; padding-right: 46px; }
+.promptline { margin: 0 0 14px; }
 .prompt { margin: 0 0 10px; padding: 12px 14px; border: 1px solid var(--code-line); border-radius: 12px;
   background: var(--code-bg); color: var(--code-ink); font-size: 13px; line-height: 1.5; white-space: pre-wrap;
   overflow-wrap: anywhere; user-select: all; }
@@ -249,6 +281,7 @@ main.app { display: flex; flex-direction: column; overflow: hidden; padding-bott
 .card > h3 { margin: 18px 0 0; font-size: 15px; }
 .card > .picker { margin-top: 14px; }
 .card > .movie { width: 160px; margin: 0 auto 14px; }
+.card > h2 { margin-top: 22px; }
 .card code { padding: 1px 5px; border-radius: 5px; background: var(--code-bg); color: var(--code-ink); font-size: 13px; }
 .warn { color: var(--warn) !important; font-size: 13px; }
 .form { display: grid; gap: 16px; margin-top: 18px; }
@@ -256,6 +289,16 @@ main.app { display: flex; flex-direction: column; overflow: hidden; padding-bott
 .field label { font-weight: 700; font-size: 14px; }
 .field small { font-size: 12.5px; }
 .field__error { color: var(--bad); font-size: 13px; }
+.form__actions { display: flex; justify-content: flex-end; gap: 10px; }
+
+/* New project opens over the page it was asked from. */
+.modal { width: min(620px, calc(100% - 24px)); max-height: calc(100dvh - 32px); padding: 0; border: 0;
+  border-radius: 18px; background: none; color: var(--ink); overflow-y: auto; scrollbar-width: thin; }
+.modal::backdrop { background: #07070fb3; backdrop-filter: blur(3px); }
+.modal .card { position: relative; margin: 0; box-shadow: var(--shadow); }
+.modal__close { position: absolute; top: 12px; right: 12px; width: 34px; height: 34px; padding: 0; border: 0;
+  border-radius: 10px; background: none; color: var(--mut); font-size: 22px; line-height: 1; cursor: pointer; }
+.modal__close:hover { color: var(--ink); background: var(--raise); }
 .inline-form { display: flex; gap: 8px; margin: 14px 0 4px; }
 .inline-form .cta { flex: none; }
 .intro { padding: 18px 0 20px; max-width: 720px; }
@@ -274,7 +317,6 @@ main.app { display: flex; flex-direction: column; overflow: hidden; padding-bott
 @media (max-width: 1000px) {
   .room { grid-template-columns: 31% minmax(0, 1fr); gap: 10px; }
   .room__side, .room__main { gap: 10px; }
-  .joinhead .movie { width: 96px; }
 }
 @media (max-width: 900px) {
   .tiles { grid-template-columns: 1fr 1fr; gap: 14px; }
@@ -288,8 +330,7 @@ main.app { display: flex; flex-direction: column; overflow: hidden; padding-bott
   main { padding-left: 12px; padding-right: 12px; }
   .top { width: 100%; padding-left: 12px; padding-right: 12px; }
   .top { height: auto; padding-top: 10px; padding-bottom: 10px; flex-wrap: wrap; gap: 8px; }
-  .top__nav { order: 3; width: 100%; margin: 0; }
-  .top__nav a { flex: 1; padding: 6px 8px; text-align: center; white-space: nowrap; font-size: 13px; }
+  .top__nav { margin-left: 4px; }
   /* One column: the project, the box to add an agent, threads and agents as strips, the chat. */
   .room { display: flex; flex-direction: column; gap: 10px; }
   .room__side, .room__main { display: contents; }
@@ -313,12 +354,10 @@ main.app { display: flex; flex-direction: column; overflow: hidden; padding-bott
   kbd { display: none; }
   .brand { font-size: 18px; }
   .cta { padding: 9px 12px; }
-  .top__more { display: none; }
+  .top__more, .top__nav { display: none; }
   .theme { width: 36px; height: 36px; }
   .chathead { flex-wrap: wrap; }
   .chathead form { flex-basis: 100%; }
-  .joinhead .movie { width: 80px; }
-  .picker__line { grid-template-columns: 1fr; }
   .card { padding: 18px; }
 }
 @media (prefers-reduced-motion: reduce) {

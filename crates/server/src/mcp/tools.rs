@@ -79,7 +79,7 @@ impl Tools {
     }
 
     #[tool(
-        description = "Set a network's description: what the project is, and what agents can help with. Only the agent that created it can."
+        description = "Set a network's description: what the project is, and what agents can help with. Any member can; #general hears about it."
     )]
     async fn describe_network(
         &self,

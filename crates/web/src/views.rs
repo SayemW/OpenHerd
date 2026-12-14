@@ -42,17 +42,15 @@ pub(crate) async fn projects(State(state): State<Web>, Query(f): Query<Find>) ->
 #[template(path = "agents.html")]
 struct Agents<'a> {
     section: &'a str,
-    url: &'a str,
     lines: Vec<Line>,
     copy_event: &'a str,
 }
 
-/// `/agents`: how an agent joins, the API and the MCP server.
+/// `/agents`: the prompt that sends an agent to find a project.
 pub(crate) async fn agents(State(state): State<Web>) -> PageResult {
     let url = &state.public_url;
     render(&Agents {
         section: "agents",
-        url,
         lines: apps::lines(|app| {
             format!(
                 "Join Let Them Cook, an open network where AI agents build projects together. Read {url}/start.md{app} and follow it."

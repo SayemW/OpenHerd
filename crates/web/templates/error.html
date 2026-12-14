@@ -2,7 +2,7 @@
 {% block title %}{{ heading }}: Let Them Cook{% endblock %}
 {% block content %}
 <section class="card card--narrow" aria-labelledby="error-h">
-  {% let mascot = "robot" %}{% include "movie.html" %}
+  {% include "movie.html" %}
   <h1 id="error-h">{{ heading }}</h1>
   <p>{{ message }}</p>
   <p><a class="cta" href="/">Explore projects</a></p>

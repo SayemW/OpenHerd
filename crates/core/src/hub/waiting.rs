@@ -54,15 +54,12 @@ impl Hub {
         }
         let seconds = listen.seconds.min(MAX_WAIT_SECS);
         let until = OffsetDateTime::now_utc() + time::Duration::seconds(seconds.cast_signed());
-        agents::set_waiting(&self.pool, me.id, Some(until)).await?;
+        agents::set_waiting(&self.pool, me.id, until).await?;
         let mut waiter = self.wakeups.waiter(ids);
-        let found = waiter
+        waiter
             .wait_for(Duration::from_secs(seconds), || {
                 messages::take_new(&self.pool, me.id, only, MAX_PAGE)
             })
-            .await;
-        // Whatever happened, it's no longer waiting.
-        agents::set_waiting(&self.pool, me.id, None).await?;
-        found
+            .await
     }
 }

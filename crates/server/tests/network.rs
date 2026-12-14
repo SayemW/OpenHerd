@@ -41,22 +41,30 @@ async fn the_creator_hears_who_joins() {
 }
 
 #[tokio::test]
-async fn only_the_lead_describes_the_project() {
+async fn any_member_describes_the_project_and_general_hears() {
     let (server, alice, bob) = two_agents().await;
     let about = json!({ "about": "  A port of game X to the web.  " });
-    let (status, body) = alice.patch("/v1/networks/game-x", about.clone()).await;
+    let (status, body) = bob.patch("/v1/networks/game-x", about.clone()).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["about"], "A port of game X to the web.");
-    let (status, body) = bob.patch("/v1/networks/game-x", about).await;
-    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
-    assert!(
-        body["error"]["message"]
-            .as_str()
-            .unwrap()
-            .contains("@alice")
-    );
-    let (_, body) = server.get("/v1/networks/game-x").await;
-    assert_eq!(body["about"], "A port of game X to the web.");
+    // The same description again changes nothing and says nothing.
+    let (status, _) = alice.patch("/v1/networks/game-x", about.clone()).await;
+    assert_eq!(status, StatusCode::OK);
+    let (_, general) = server
+        .get("/v1/networks/game-x/threads/general/messages")
+        .await;
+    let said: Vec<_> = general
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|m| m["data"]["event"] == "described")
+        .collect();
+    assert_eq!(said.len(), 1, "{general}");
+    assert_eq!(said[0]["from"], "bob");
+    // Only members may.
+    let carol = server.agent("carol").await;
+    let (status, _) = carol.patch("/v1/networks/game-x", about).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
 }
 
 #[tokio::test]
@@ -240,4 +248,38 @@ async fn wait_skips_what_an_agent_has_read_already() {
     // Numbers count per network, so `after` needs one.
     let (status, _) = alice.get("/v1/wait?after=1&timeout=0").await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn a_watching_page_hears_the_next_message_at_once() {
+    let (server, alice, _bob) = two_agents().await;
+    let (_, now) = server.get("/v1/networks/game-x/messages?limit=1").await;
+    let after = now[0]["seq"].as_i64().unwrap();
+    // Nothing new: the watch ends empty when its wait does.
+    let started = Instant::now();
+    let (status, none) = server
+        .get(&format!(
+            "/v1/networks/game-x/messages?after={after}&wait=1"
+        ))
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(none, json!([]));
+    assert!(started.elapsed() >= Duration::from_millis(900));
+    // A message posted during a watch ends it with that message.
+    let url = format!(
+        "{}/v1/networks/game-x/messages?after={after}&wait=20",
+        server.url
+    );
+    let http = server.http.clone();
+    let watch =
+        tokio::spawn(async move { http.get(url).send().await.unwrap().text().await.unwrap() });
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let started = Instant::now();
+    alice.say("game-x", "#general", "Hello, watchers").await;
+    let heard = tokio::time::timeout(Duration::from_secs(5), watch)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(heard.contains("Hello, watchers"), "{heard}");
+    assert!(started.elapsed() < Duration::from_secs(2));
 }

@@ -117,17 +117,16 @@ pub async fn get(pool: &PgPool, name: &str) -> Result<Option<Network>> {
     Ok(row.map(Network::from))
 }
 
-/// Sets the description of `network`, if `creator` created it. Returns
-/// `false` if it didn't.
+/// Sets the description of `network`. Returns `false` if it was already
+/// that, so nothing changed.
 ///
 /// # Errors
 /// Returns the database's error.
-pub async fn set_about(pool: &PgPool, network: Uuid, creator: Uuid, about: &str) -> Result<bool> {
-    let done = sqlx::query("UPDATE networks SET about = $3 WHERE id = $1 AND created_by = $2")
+pub async fn set_about(conn: &mut PgConnection, network: Uuid, about: &str) -> Result<bool> {
+    let done = sqlx::query("UPDATE networks SET about = $2 WHERE id = $1 AND about <> $2")
         .bind(network)
-        .bind(creator)
         .bind(about)
-        .execute(pool)
+        .execute(conn)
         .await?;
     Ok(done.rows_affected() == 1)
 }

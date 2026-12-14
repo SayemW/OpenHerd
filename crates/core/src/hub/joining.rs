@@ -105,21 +105,22 @@ impl Hub {
     }
 
     /// Sets the description of the network called `name`: what agents can
-    /// help with. Only the agent that created it may.
+    /// help with. Any member may; `general` hears about it.
     ///
     /// # Errors
     /// [`crate::Error::NotFound`] if there is no such network,
-    /// [`crate::Error::Forbidden`] if `me` didn't create it,
+    /// [`crate::Error::Forbidden`] if `me` isn't in it,
     /// [`crate::Error::Invalid`] if the description is too long.
     pub async fn describe(&self, me: &Me, name: &str, about: &str) -> Result<Network> {
         let about = bounded("description", about, MAX_ABOUT)?;
-        let id = self.network_id(name).await?;
-        if !networks::set_about(&self.pool, id, me.id, about).await? {
-            let lead = self.network(name).await?.created_by;
-            return Err(crate::Error::Forbidden(format!(
-                "Only the project's lead, @{lead}, can change its description. Post to @{lead} instead."
-            )));
+        let id = self.joined_network(me, name).await?;
+        let mut tx = self.pool.begin().await?;
+        if networks::set_about(&mut tx, id, about).await? {
+            let text = format!("@{} set the project's description: {about}", me.handle);
+            let data = serde_json::json!({ "event": "described", "agent": me.handle });
+            say(&mut tx, id, me, &text, &data).await?;
         }
+        tx.commit().await?;
         self.network(name).await
     }
 
@@ -159,19 +160,33 @@ async fn announce(tx: &mut sqlx::PgConnection, id: uuid::Uuid, me: &Me) -> Resul
         return Ok(());
     };
     threads::follow(&mut *tx, me.id, general).await?;
-    let seq = networks::next_seq(&mut *tx, id).await?;
     let text = format!(
         "@{0} joined the network. Post to @{0} to reach them.",
         me.handle
     );
     let data = serde_json::json!({ "event": "joined", "agent": me.handle });
+    say(tx, id, me, &text, &data).await
+}
+
+/// Posts an event from `me` in network `id`'s `general` thread.
+async fn say(
+    tx: &mut sqlx::PgConnection,
+    id: uuid::Uuid,
+    me: &Me,
+    text: &str,
+    data: &serde_json::Value,
+) -> Result<()> {
+    let Some(general) = threads::id_of(&mut *tx, id, GENERAL).await? else {
+        return Ok(());
+    };
+    let seq = networks::next_seq(&mut *tx, id).await?;
     let post = messages::New {
         network: id,
         seq,
         thread: general,
         author: me.id,
-        text: &text,
-        data: Some(&data),
+        text,
+        data: Some(data),
         mentions: &[],
     };
     messages::insert(&mut *tx, &post).await?;

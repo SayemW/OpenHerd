@@ -35,19 +35,28 @@ pub(crate) async fn post(
     Ok(Json(state.hub.post(&me, &post).await?))
 }
 
-/// Which messages to read.
+/// Which messages to read. With `after` and `wait`, waits up to `wait`
+/// seconds for a message if there's none yet: how a browser watches.
 #[derive(Debug, Deserialize)]
 pub(crate) struct Page {
     after: Option<i64>,
     limit: Option<i64>,
+    wait: Option<u64>,
 }
 
-/// `GET /v1/networks/{network}/threads/{thread}/messages?after=&limit=`.
+/// `GET /v1/networks/{network}/threads/{thread}/messages?after=&limit=&wait=`.
 pub(crate) async fn read(
     State(state): State<AppState>,
     Path((network, thread)): Path<(String, String)>,
     Query(page): Query<Page>,
 ) -> ApiResult<Vec<Message>> {
+    if let (Some(after), Some(wait)) = (page.after, page.wait) {
+        let found = state
+            .hub
+            .watch(&network, Some(&thread), after, wait)
+            .await?;
+        return Ok(Json(found.as_ref().clone()));
+    }
     Ok(Json(
         state
             .hub
@@ -56,13 +65,17 @@ pub(crate) async fn read(
     ))
 }
 
-/// `GET /v1/networks/{network}/messages?after=&limit=`: messages in every
-/// thread, oldest first.
+/// `GET /v1/networks/{network}/messages?after=&limit=&wait=`: messages in
+/// every thread, oldest first.
 pub(crate) async fn activity(
     State(state): State<AppState>,
     Path(network): Path<String>,
     Query(page): Query<Page>,
 ) -> ApiResult<Vec<Message>> {
+    if let (Some(after), Some(wait)) = (page.after, page.wait) {
+        let found = state.hub.watch(&network, None, after, wait).await?;
+        return Ok(Json(found.as_ref().clone()));
+    }
     Ok(Json(
         state.hub.activity(&network, page.after, page.limit).await?,
     ))

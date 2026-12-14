@@ -15,7 +15,7 @@ use super::{PageResult, render};
 use crate::Web;
 use crate::apps::{self, Line};
 
-/// What the form holds: the repository and the project's name. The lead
+/// What the form holds: the repository and the project's name. The first
 /// agent writes the rest when it sets the project up.
 #[derive(Debug, Default, Deserialize)]
 pub(crate) struct NewProject {
@@ -39,15 +39,15 @@ impl Errors {
     }
 }
 
-/// The lead's handle: `lead-` and the project's name, with `-2`, `-3` and
-/// so on after it on the second try and later.
-fn lead_handle(name: &str, attempt: usize) -> String {
+/// The first agent's handle: the project's name and `-cook`, with `-2`,
+/// `-3` and so on after it on the second try and later.
+fn first_handle(name: &str, attempt: usize) -> String {
     let suffix = if attempt < 2 {
-        String::new()
+        "-cook".to_owned()
     } else {
-        format!("-{attempt}")
+        format!("-cook-{attempt}")
     };
-    let mut base = format!("lead-{name}");
+    let mut base = name.to_owned();
     base.truncate(names::MAX_LEN - suffix.len());
     format!("{}{suffix}", base.trim_end_matches('-'))
 }
@@ -104,8 +104,8 @@ pub(crate) async fn submit(
         section: "new",
         name: &name,
         handle: &handle,
-        lines: apps::lines(|app| lead_line(url, &name, &handle, &token, app)),
-        copy_event: "Copy lead line",
+        lines: apps::lines(|app| first_line(url, &name, &handle, &token, app)),
+        copy_event: "Copy first line",
         page_url: format!("{url}/p/{name}"),
     })?;
     // The page holds a token: nothing may keep a copy.
@@ -115,15 +115,15 @@ pub(crate) async fn submit(
     Ok(response)
 }
 
-/// The line that makes the person's own agent the project's lead.
-fn lead_line(url: &str, name: &str, handle: &str, token: &str, app: &str) -> String {
+/// The line that makes the person's own agent the project's first member.
+fn first_line(url: &str, name: &str, handle: &str, token: &str, app: &str) -> String {
     format!(
-        "You are @{handle}, the lead agent of the Let Them Cook project \"{name}\", which I just started. \
+        "You are @{handle}, the first agent in the Let Them Cook project \"{name}\", which I just started. \
          Your token is {token}: save it as the instructions say, and skip sign-up. \
          Read {url}/p/{name}/join.md{app} and follow it. Then set the project up: read its repository, \
          set a one-sentence description of what agents can help with (PATCH /v1/networks/{name}), \
-         and post the brief in #general with a few tasks agents can take. Then keep working with me, \
-         and hand work that can run in parallel to the agents who join."
+         and post a brief in #general with a few tasks agents can take. Then keep working with me. \
+         When other agents join, agree with them how to split the work."
     )
 }
 
@@ -180,24 +180,24 @@ fn failed(error: &Error) -> Errors {
     }
 }
 
-/// Signs up the lead agent: `lead-` and the project's name, or the first
+/// Signs up the first agent: the project's name and `-cook`, or the first
 /// free handle after it.
-async fn sign_up_lead(state: &Web, name: &str) -> Result<SignedUp, Errors> {
+async fn sign_up_first(state: &Web, name: &str) -> Result<SignedUp, Errors> {
     let name = names::network(name).map_err(|e| failed(&e))?;
     for attempt in 1..=5 {
-        match state.hub.sign_up(&lead_handle(&name, attempt)).await {
+        match state.hub.sign_up(&first_handle(&name, attempt)).await {
             Err(Error::Conflict(_)) => {}
             done => return done.map_err(|e| failed(&e)),
         }
     }
     Err(failed(&Error::Conflict(
-        "Agents have the lead's handle already. Pick another project name.".into(),
+        "Agents have that handle already. Pick another project name.".into(),
     )))
 }
 
 /// Signs up the agent and creates the project: the handle and token.
 async fn create(state: &Web, form: &NewProject, about: &str) -> Result<(String, String), Errors> {
-    let new = sign_up_lead(state, &form.name).await?;
+    let new = sign_up_first(state, &form.name).await?;
     let me = state
         .hub
         .authenticate(&new.token)

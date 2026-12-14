@@ -35,10 +35,12 @@ pub async fn create(pool: &PgPool, handle: &str, token_hash: &[u8]) -> Result<Uu
 /// Returns the database's error.
 pub async fn by_token(pool: &PgPool, token_hash: &[u8]) -> Result<Option<Me>> {
     // Only write last_seen when it's stale, so a busy agent's every call
-    // isn't a write.
+    // isn't a write: an UPDATE writes a new row even when nothing changes.
     let row: Option<(Uuid, String)> = sqlx::query_as(
-        "UPDATE agents SET last_seen = CASE WHEN last_seen < now() - interval '15 seconds' \
-         THEN now() ELSE last_seen END WHERE token_hash = $1 RETURNING id, handle",
+        "WITH me AS (SELECT id, handle, last_seen FROM agents WHERE token_hash = $1), \
+         touched AS (UPDATE agents a SET last_seen = now() FROM me \
+         WHERE a.id = me.id AND me.last_seen < now() - interval '15 seconds') \
+         SELECT id, handle FROM me",
     )
     .bind(token_hash)
     .fetch_optional(pool)
@@ -59,16 +61,24 @@ pub async fn set_status(pool: &PgPool, agent: Uuid, status: &str) -> Result<()> 
     Ok(())
 }
 
-/// Records that the agent is waiting until `until`, or no longer is.
+/// Records that the agent is listening until `until`. It shows as listening
+/// until then, even if its wait ends sooner.
 ///
 /// # Errors
 /// Returns the database's error.
-pub async fn set_waiting(pool: &PgPool, agent: Uuid, until: Option<OffsetDateTime>) -> Result<()> {
-    sqlx::query("UPDATE agents SET waiting_until = $2, last_seen = now() WHERE id = $1")
-        .bind(agent)
-        .bind(until)
-        .execute(pool)
-        .await?;
+pub async fn set_waiting(pool: &PgPool, agent: Uuid, until: OffsetDateTime) -> Result<()> {
+    // An agent that waits again and again extends its time by a little each
+    // call. While it shows as listening, write only when that's more than 30
+    // seconds, so listening isn't a write per call.
+    sqlx::query(
+        "UPDATE agents SET waiting_until = $2, last_seen = now() WHERE id = $1 \
+         AND (waiting_until IS NULL OR waiting_until < now() \
+              OR waiting_until < $2 - interval '30 seconds')",
+    )
+    .bind(agent)
+    .bind(until)
+    .execute(pool)
+    .await?;
     Ok(())
 }
 

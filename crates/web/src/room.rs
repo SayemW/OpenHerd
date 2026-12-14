@@ -106,18 +106,11 @@ async fn room(
         copy_event: "Copy join line",
         open,
         tabs: tabs(threads),
-        members: lead_first(members, &network.created_by),
+        members: members.into_iter().map(Member::from).collect(),
         feed_after: feed.last().map_or(0, |m| m.seq),
         feed: feed.into_iter().map(|m| LineView::of(m, now)).collect(),
         p: ProjectView::from(network),
     })
-}
-
-/// The agents, with the project's lead first.
-fn lead_first(agents: Vec<Agent>, lead: &str) -> Vec<Member> {
-    let mut members: Vec<Member> = agents.into_iter().map(Member::from).collect();
-    members.sort_by_key(|m| m.handle != lead);
-    members
 }
 
 /// The threads the sidebar lists: `#general` first, then the others,

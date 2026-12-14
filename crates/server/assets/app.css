@@ -80,7 +80,7 @@ html footer.closing > .wrap { height: auto; }
 
 /* The search box on /projects. */
 .search { display: flex; gap: var(--s-3); max-width: 560px; }
-.search input { flex: 1; height: var(--btn-h); padding: 0 var(--s-4); background: var(--surface); color: var(--ink);
+.search input { flex: 1; min-width: 0; height: var(--btn-h); padding: 0 var(--s-4); background: var(--surface); color: var(--ink);
   border: 1px solid var(--line-strong); border-radius: var(--r-btn); font: inherit; }
 .search input:focus-visible { outline: 2px solid var(--action); outline-offset: 2px; }
 

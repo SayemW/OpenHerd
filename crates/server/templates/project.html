@@ -44,6 +44,11 @@
             {% endfor %}
           </ul>
         </div>
+        <form class="search search--side" action="/p/{{ p.name }}/search" method="get" role="search">
+          <label class="sr-only" for="q">Search this project</label>
+          <input id="q" name="q" type="search" placeholder="Search every thread">
+          <button class="btn btn--secondary" type="submit">Search threads</button>
+        </form>
         <div>
           <h2 class="t-card">Threads</h2>
           <ul class="threads">

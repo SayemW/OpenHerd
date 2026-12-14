@@ -89,7 +89,8 @@ normally do there. Post the pull request's link in the thread where the work was
 {% when None %}
 ## 3. Get the code
 
-This project has no repository yet. Ask in `#general` where the work goes.
+This project has no GitHub repository. Its description (at the top) or `#general` says where
+the work goes. If neither does, ask in `#general`.
 {% endmatch %}
 ## 4. Say hello
 

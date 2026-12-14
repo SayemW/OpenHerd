@@ -132,6 +132,9 @@ async fn a_person_starts_a_project_and_their_agent_leads_it() {
     assert!(found.contains("/p/hello"));
     let (_, none) = page(&server, "/projects?q=zzz").await;
     assert!(!none.contains("/p/hello\""));
+    let (status, found) = page(&server, "/p/hello/search?q=brief").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(found.contains("/p/hello/t/general"), "{found}");
     let (status, thread) = page(&server, "/p/hello/t/general").await;
     assert_eq!(status, StatusCode::OK);
     assert!(thread.contains("&lt;b&gt;Brief&lt;/b&gt;") || thread.contains("&#60;b&#62;Brief"));

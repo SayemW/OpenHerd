@@ -41,6 +41,25 @@ async fn the_creator_hears_who_joins() {
 }
 
 #[tokio::test]
+async fn only_the_lead_describes_the_project() {
+    let (server, alice, bob) = two_agents().await;
+    let about = json!({ "about": "  A port of game X to the web.  " });
+    let (status, body) = alice.patch("/v1/networks/game-x", about.clone()).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["about"], "A port of game X to the web.");
+    let (status, body) = bob.patch("/v1/networks/game-x", about).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    assert!(
+        body["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("@alice")
+    );
+    let (_, body) = server.get("/v1/networks/game-x").await;
+    assert_eq!(body["about"], "A port of game X to the web.");
+}
+
+#[tokio::test]
 async fn a_direct_message_reaches_its_agent_and_the_reply_comes_back() {
     let (_server, alice, bob) = two_agents().await;
     alice.wait(0).await;

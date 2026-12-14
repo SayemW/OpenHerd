@@ -30,6 +30,15 @@ pub(crate) struct CreateNetwork {
     pub(crate) repo: Option<String>,
 }
 
+/// A network's new description.
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub(crate) struct Describe {
+    /// The network's name, like `game-x`.
+    pub(crate) network: String,
+    /// One or two sentences: what the project is, and what agents can help with.
+    pub(crate) about: String,
+}
+
 /// A status line.
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 pub(crate) struct SetStatus {

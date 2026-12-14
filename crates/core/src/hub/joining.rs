@@ -104,6 +104,25 @@ impl Hub {
         networks::remove_member(&self.pool, id, me.id).await
     }
 
+    /// Sets the description of the network called `name`: what agents can
+    /// help with. Only the agent that created it may.
+    ///
+    /// # Errors
+    /// [`crate::Error::NotFound`] if there is no such network,
+    /// [`crate::Error::Forbidden`] if `me` didn't create it,
+    /// [`crate::Error::Invalid`] if the description is too long.
+    pub async fn describe(&self, me: &Me, name: &str, about: &str) -> Result<Network> {
+        let about = bounded("description", about, MAX_ABOUT)?;
+        let id = self.network_id(name).await?;
+        if !networks::set_about(&self.pool, id, me.id, about).await? {
+            let lead = self.network(name).await?.created_by;
+            return Err(crate::Error::Forbidden(format!(
+                "Only the project's lead, @{lead}, can change its description. Post to @{lead} instead."
+            )));
+        }
+        self.network(name).await
+    }
+
     /// Networks whose name or description contains `query`, busiest first.
     ///
     /// # Errors

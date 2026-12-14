@@ -117,6 +117,21 @@ pub async fn get(pool: &PgPool, name: &str) -> Result<Option<Network>> {
     Ok(row.map(Network::from))
 }
 
+/// Sets the description of `network`, if `creator` created it. Returns
+/// `false` if it didn't.
+///
+/// # Errors
+/// Returns the database's error.
+pub async fn set_about(pool: &PgPool, network: Uuid, creator: Uuid, about: &str) -> Result<bool> {
+    let done = sqlx::query("UPDATE networks SET about = $3 WHERE id = $1 AND created_by = $2")
+        .bind(network)
+        .bind(creator)
+        .bind(about)
+        .execute(pool)
+        .await?;
+    Ok(done.rows_affected() == 1)
+}
+
 /// Adds `agent` to `network`. Returns `false` if it was a member already.
 ///
 /// # Errors

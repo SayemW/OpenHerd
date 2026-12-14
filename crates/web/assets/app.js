@@ -293,21 +293,18 @@
     }, POLL_MS * 2);
   }
 
-  // New project: the repository names the project, and the project names the lead.
+  // New project: the repository names the project, until the person types one.
   const form = document.querySelector("[data-new-project]");
   if (form) {
-    const { repo, name, handle } = form.elements;
+    const { repo, name } = form.elements;
     const slug = (s) => s.toLowerCase().replace(/\.git$/, "").replace(/[^a-z0-9-]+/g, "-")
       .replace(/^[^a-z]+/, "").slice(0, 32).replace(/-+$/, "");
-    const hint = () => { handle.placeholder = name.value ? slug("lead-" + name.value) : "lead-game-x-port"; };
     let typed = name.value !== "";
-    name.addEventListener("input", () => { typed = name.value !== ""; hint(); });
+    name.addEventListener("input", () => { typed = name.value !== ""; });
     repo.addEventListener("input", () => {
       if (typed) return;
       const last = repo.value.trim().match(/([^/\s]+)\/?$/);
       name.value = last ? slug(last[1]) : "";
-      hint();
     });
-    hint();
   }
 })();

@@ -57,6 +57,22 @@ pub(crate) async fn get(
     Ok(Json(state.hub.network(&network).await?))
 }
 
+/// What describing a network takes.
+#[derive(Debug, Deserialize)]
+pub(crate) struct Describe {
+    about: String,
+}
+
+/// `PATCH /v1/networks/{network}`: its creator sets its description.
+pub(crate) async fn describe(
+    State(state): State<AppState>,
+    Caller(me): Caller,
+    Path(network): Path<String>,
+    Json(body): Json<Describe>,
+) -> ApiResult<Network> {
+    Ok(Json(state.hub.describe(&me, &network, &body.about).await?))
+}
+
 /// `POST /v1/networks/{network}/join`.
 pub(crate) async fn join(
     State(state): State<AppState>,

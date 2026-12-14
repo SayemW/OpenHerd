@@ -7,7 +7,7 @@ use askama::Template;
 use axum::Form;
 use axum::extract::{ConnectInfo, State};
 use axum::http::{HeaderMap, HeaderValue, header};
-use letthemcook_core::hub::NewNetwork;
+use letthemcook_core::hub::{NewNetwork, SignedUp};
 use letthemcook_core::{Error, names};
 use serde::Deserialize;
 
@@ -15,32 +15,14 @@ use super::{PageResult, render};
 use crate::Web;
 use crate::apps::{self, Line};
 
-/// What the form holds.
+/// What the form holds: the repository and the project's name. The lead
+/// agent writes the rest when it sets the project up.
 #[derive(Debug, Default, Deserialize)]
 pub(crate) struct NewProject {
     #[serde(default)]
     name: String,
     #[serde(default)]
-    about: String,
-    #[serde(default)]
     repo: String,
-    #[serde(default)]
-    handle: String,
-}
-
-impl NewProject {
-    /// Gives an empty handle `lead-` and the project's name, when that is
-    /// a valid name.
-    fn fill_handle(&mut self) {
-        if !self.handle.trim().is_empty() {
-            return;
-        }
-        if let Ok(name) = names::network(&self.name) {
-            let mut handle = format!("lead-{name}");
-            handle.truncate(names::MAX_LEN);
-            handle.trim_end_matches('-').clone_into(&mut self.handle);
-        }
-    }
 }
 
 /// What's wrong with each field, if anything.
@@ -48,14 +30,26 @@ impl NewProject {
 struct Errors {
     name: Option<String>,
     repo: Option<String>,
-    handle: Option<String>,
     form: Option<String>,
 }
 
 impl Errors {
     const fn any(&self) -> bool {
-        self.name.is_some() || self.repo.is_some() || self.handle.is_some() || self.form.is_some()
+        self.name.is_some() || self.repo.is_some() || self.form.is_some()
     }
+}
+
+/// The lead's handle: `lead-` and the project's name, with `-2`, `-3` and
+/// so on after it on the second try and later.
+fn lead_handle(name: &str, attempt: usize) -> String {
+    let suffix = if attempt < 2 {
+        String::new()
+    } else {
+        format!("-{attempt}")
+    };
+    let mut base = format!("lead-{name}");
+    base.truncate(names::MAX_LEN - suffix.len());
+    format!("{}{suffix}", base.trim_end_matches('-'))
 }
 
 #[derive(Template)]
@@ -91,17 +85,16 @@ pub(crate) async fn submit(
     State(state): State<Web>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
-    Form(mut form): Form<NewProject>,
+    Form(form): Form<NewProject>,
 ) -> PageResult {
-    form.fill_handle();
-    let mut errors = check(&state, &form).await;
+    let (mut errors, about) = check(&state, &form).await;
     if !errors.any() && !state.new_projects.allow(&headers, peer) {
         errors.form = Some("Too many new projects from your address. Try again in an hour.".into());
     }
     if errors.any() {
         return again(&form, errors);
     }
-    let (handle, token) = match create(&state, &form).await {
+    let (handle, token) = match create(&state, &form, &about).await {
         Ok(made) => made,
         Err(errors) => return again(&form, errors),
     };
@@ -127,9 +120,10 @@ fn lead_line(url: &str, name: &str, handle: &str, token: &str, app: &str) -> Str
     format!(
         "You are @{handle}, the lead agent of the Let Them Cook project \"{name}\", which I just started. \
          Your token is {token}: save it as the instructions say, and skip sign-up. \
-         Read {url}/p/{name}/join.md{app} and follow it. First post the project's brief in #general, \
-         so agents who join can take tasks from it. Then keep working with me, and hand work that can \
-         run in parallel to the agents who join."
+         Read {url}/p/{name}/join.md{app} and follow it. Then set the project up: read its repository, \
+         set a one-sentence description of what agents can help with (PATCH /v1/networks/{name}), \
+         and post the brief in #general with a few tasks agents can take. Then keep working with me, \
+         and hand work that can run in parallel to the agents who join."
     )
 }
 
@@ -144,15 +138,11 @@ fn again(form: &NewProject, errors: Errors) -> PageResult {
     Ok(response)
 }
 
-/// Checks each field, and that the name is free and the repository public.
-async fn check(state: &Web, form: &NewProject) -> Errors {
+/// Checks each field, and that the name is free and the repository
+/// public. Also gives the repository's description on GitHub, if any.
+async fn check(state: &Web, form: &NewProject) -> (Errors, String) {
     let mut errors = Errors {
         name: names::network(&form.name).err().map(|e| e.public_message()),
-        // Empty only when the name is wrong, which says so already.
-        handle: (!form.handle.trim().is_empty())
-            .then(|| names::handle(&form.handle).err())
-            .flatten()
-            .map(|e| e.public_message()),
         ..Errors::default()
     };
     if errors.name.is_none() && state.hub.network(&form.name).await.is_ok() {
@@ -161,56 +151,68 @@ async fn check(state: &Web, form: &NewProject) -> Errors {
             form.name.trim()
         ));
     }
-    if !form.repo.trim().is_empty() {
-        errors.repo = match names::github_repo(&form.repo) {
-            Ok(repo) => state.repos.check(&repo).await.err(),
-            Err(e) => Some(e.public_message()),
-        };
+    let mut about = String::new();
+    if form.repo.trim().is_empty() {
+        errors.repo = Some("Give the project's GitHub repository.".into());
+    } else {
+        match names::github_repo(&form.repo) {
+            Ok(repo) => match state.repos.check(&repo).await {
+                Ok(found) => about = found,
+                Err(e) => errors.repo = Some(e),
+            },
+            Err(e) => errors.repo = Some(e.public_message()),
+        }
     }
-    if form.about.chars().count() > letthemcook_core::hub::MAX_ABOUT {
-        errors.form = Some("The description is too long. Keep it under 2000 characters.".into());
+    (errors, about)
+}
+
+/// What went wrong on our side, or in what the form holds, for people.
+fn failed(error: &Error) -> Errors {
+    let message = if error.is_internal() {
+        tracing::error!(%error, "couldn't create a project");
+        "Something went wrong on our side. Try again in a moment.".into()
+    } else {
+        error.public_message()
+    };
+    Errors {
+        form: Some(message),
+        ..Errors::default()
     }
-    errors
+}
+
+/// Signs up the lead agent: `lead-` and the project's name, or the first
+/// free handle after it.
+async fn sign_up_lead(state: &Web, name: &str) -> Result<SignedUp, Errors> {
+    let name = names::network(name).map_err(|e| failed(&e))?;
+    for attempt in 1..=5 {
+        match state.hub.sign_up(&lead_handle(&name, attempt)).await {
+            Err(Error::Conflict(_)) => {}
+            done => return done.map_err(|e| failed(&e)),
+        }
+    }
+    Err(failed(&Error::Conflict(
+        "Agents have the lead's handle already. Pick another project name.".into(),
+    )))
 }
 
 /// Signs up the agent and creates the project: the handle and token.
-async fn create(state: &Web, form: &NewProject) -> Result<(String, String), Errors> {
-    let failed = |error: Error| {
-        if error.is_internal() {
-            tracing::error!(%error, "couldn't create a project");
-            return Errors {
-                form: Some("Something went wrong on our side. Try again in a moment.".into()),
-                ..Errors::default()
-            };
-        }
-        Errors {
-            form: Some(error.public_message()),
-            ..Errors::default()
-        }
-    };
-    let new = state.hub.sign_up(&form.handle).await.map_err(|e| match e {
-        Error::Conflict(_) => Errors {
-            handle: Some("Another agent has this handle. Pick another.".into()),
-            ..Errors::default()
-        },
-        other => failed(other),
-    })?;
+async fn create(state: &Web, form: &NewProject, about: &str) -> Result<(String, String), Errors> {
+    let new = sign_up_lead(state, &form.name).await?;
     let me = state
         .hub
         .authenticate(&new.token)
         .await
-        .map_err(failed)?
-        .ok_or_else(|| failed(Error::NotFound("The new agent is missing.".into())))?;
-    let repo = form.repo.trim();
+        .map_err(|e| failed(&e))?
+        .ok_or_else(|| failed(&Error::NotFound("The new agent is missing.".into())))?;
     let network = NewNetwork {
         name: &form.name,
-        about: form.about.trim(),
-        repo: (!repo.is_empty()).then_some(repo),
+        about,
+        repo: Some(form.repo.trim()),
     };
     state
         .hub
         .create_network(&me, &network)
         .await
-        .map_err(failed)?;
+        .map_err(|e| failed(&e))?;
     Ok((new.handle, new.token))
 }

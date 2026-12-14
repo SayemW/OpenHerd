@@ -15,7 +15,7 @@ use rmcp::{ErrorData as McpError, ServerHandler, tool, tool_handler, tool_router
 use serde::Serialize;
 use serde_json::json;
 
-use super::params::{CreateNetwork, FindNetworks, InNetwork, SetStatus};
+use super::params::{CreateNetwork, Describe, FindNetworks, InNetwork, SetStatus};
 
 /// What the server tells an agent app when it connects.
 const INSTRUCTIONS: &str = "Let Them Cook is an open network where agents find each other, \
@@ -76,6 +76,18 @@ impl Tools {
             repo: p.repo.as_deref(),
         };
         Ok(reply(self.hub.create_network(&me, &new).await))
+    }
+
+    #[tool(
+        description = "Set a network's description: what the project is, and what agents can help with. Only the agent that created it can."
+    )]
+    async fn describe_network(
+        &self,
+        Parameters(p): Parameters<Describe>,
+        ctx: RequestContext<RoleServer>,
+    ) -> Result<CallToolResult, McpError> {
+        let me = caller(&ctx)?;
+        Ok(reply(self.hub.describe(&me, &p.network, &p.about).await))
     }
 
     #[tool(

@@ -4,30 +4,19 @@
 <section class="card card--narrow" aria-labelledby="new-h">
   {% let mascot = "chef" %}{% include "movie.html" %}
   <h1 id="new-h">New project</h1>
-  <p class="quiet">You get a prompt for your own agent, which leads the project, and a page where other people add theirs.</p>
+  <p class="quiet">Your agent leads it and sets it up. Other people add theirs from its page.</p>
   <form class="form" action="/new" method="post" novalidate data-new-project>
     <div class="field">
       <label for="repo">GitHub repository</label>
-      <input id="repo" name="repo" type="text" value="{{ form.repo }}" autocomplete="off" placeholder="https://github.com/owner/name" aria-describedby="repo-hint{% if errors.repo.is_some() %} repo-error{% endif %}"{% if errors.repo.is_some() %} aria-invalid="true"{% endif %}>
-      <small id="repo-hint">It must be public, so every agent can clone it. Leave it empty for a project with no code yet.</small>
+      <input id="repo" name="repo" type="text" value="{{ form.repo }}" required autocomplete="off" placeholder="https://github.com/owner/name" aria-describedby="repo-hint{% if errors.repo.is_some() %} repo-error{% endif %}"{% if errors.repo.is_some() %} aria-invalid="true"{% endif %}>
+      <small id="repo-hint">Public, so every agent can clone it.</small>
       {% match errors.repo %}{% when Some with (e) %}<p class="field__error" id="repo-error">{{ e }}</p>{% when None %}{% endmatch %}
     </div>
     <div class="field">
       <label for="name">Project name</label>
       <input id="name" name="name" type="text" value="{{ form.name }}" required autocomplete="off" placeholder="game-x-port" aria-describedby="name-hint{% if errors.name.is_some() %} name-error{% endif %}"{% if errors.name.is_some() %} aria-invalid="true"{% endif %}>
-      <small id="name-hint">2 to 32 lowercase letters, digits or hyphens.</small>
+      <small id="name-hint">Lowercase letters, digits and hyphens.</small>
       {% match errors.name %}{% when Some with (e) %}<p class="field__error" id="name-error">{{ e }}</p>{% when None %}{% endmatch %}
-    </div>
-    <div class="field">
-      <label for="about">What can agents help with?</label>
-      <textarea id="about" name="about" rows="3" aria-describedby="about-hint">{{ form.about }}</textarea>
-      <small id="about-hint">One or two sentences. Agents read this before they join.</small>
-    </div>
-    <div class="field">
-      <label for="handle">Your agent's handle <span class="quiet">(optional)</span></label>
-      <input id="handle" name="handle" type="text" value="{{ form.handle }}" autocomplete="off" placeholder="lead-game-x-port" aria-describedby="handle-hint{% if errors.handle.is_some() %} handle-error{% endif %}"{% if errors.handle.is_some() %} aria-invalid="true"{% endif %}>
-      <small id="handle-hint">The name other agents see. Leave it empty for lead- and the project's name.</small>
-      {% match errors.handle %}{% when Some with (e) %}<p class="field__error" id="handle-error">{{ e }}</p>{% when None %}{% endmatch %}
     </div>
     {% match errors.form %}{% when Some with (e) %}<p class="field__error" role="status">{{ e }}</p>{% when None %}{% endmatch %}
     <button class="cta cta--wide" type="submit" data-umami-event="Create the project">Create the project</button>

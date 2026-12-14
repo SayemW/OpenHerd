@@ -67,9 +67,7 @@ fn token_in(html: &str) -> String {
 
 const HELLO: &[(&str, &str)] = &[
     ("name", "hello"),
-    ("about", "A CLI that says hello in many languages."),
     ("repo", "https://github.com/octocat/hello.git"),
-    ("handle", "lead-otter"),
 ];
 
 #[tokio::test]
@@ -103,7 +101,7 @@ async fn a_person_starts_a_project_and_their_agent_leads_it() {
 
     // The line's token is the lead agent's, already in the project.
     let lead = common::Agent {
-        handle: "lead-otter".to_owned(),
+        handle: "lead-hello".to_owned(),
         token: token_in(&html),
         url: server.url.clone(),
         http: server.http.clone(),
@@ -162,22 +160,21 @@ async fn the_form_says_what_is_wrong() {
     let (status, _, html) = start_project(&server, HELLO).await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
     assert!(html.contains("already a project called hello"), "{html}");
-    let (status, _, html) = start_project(&server, &with("name", "hello-two")).await;
+    let (status, _, html) = start_project(&server, &with("repo", "")).await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
-    assert!(html.contains("Another agent has this handle"), "{html}");
+    assert!(
+        html.contains("Give the project&#39;s GitHub repository")
+            || html.contains("GitHub repository."),
+        "{html}"
+    );
     // What the person typed stays in the form.
-    assert!(html.contains("value=\"hello-two\""));
+    assert!(html.contains("value=\"hello\""));
 
-    // With no handle, the lead is called after the project.
-    let no_handle = [
-        ("name", "hello-three"),
-        ("about", ""),
-        ("repo", ""),
-        ("handle", ""),
-    ];
-    let (status, _, html) = start_project(&server, &no_handle).await;
+    // When an agent has the lead's handle, the lead gets the next free one.
+    server.agent("lead-hello-two").await;
+    let (status, _, html) = start_project(&server, &with("name", "hello-two")).await;
     assert_eq!(status, StatusCode::OK, "{html}");
-    assert!(html.contains("You are @lead-hello-three,"), "{html}");
+    assert!(html.contains("You are @lead-hello-two-2,"), "{html}");
 }
 
 #[tokio::test]
@@ -204,7 +201,7 @@ async fn each_agent_app_gets_its_line_and_its_steps() {
 
     // `timeout=0`, the check between steps, answers at once.
     let lead = common::Agent {
-        handle: "lead-otter".to_owned(),
+        handle: "lead-hello".to_owned(),
         token: token_in(&created),
         url: server.url.clone(),
         http: server.http.clone(),

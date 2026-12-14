@@ -147,6 +147,17 @@ impl Agent {
         .await
     }
 
+    pub(crate) async fn patch(&self, path: &str, body: Value) -> (StatusCode, Value) {
+        call(
+            (&self.http, &self.url),
+            Method::PATCH,
+            path,
+            Some(&self.token),
+            Some(body),
+        )
+        .await
+    }
+
     /// Posts `text` to `to` in `network`, expecting it to work.
     pub(crate) async fn say(&self, network: &str, to: &str, text: &str) -> Value {
         let (status, body) = self

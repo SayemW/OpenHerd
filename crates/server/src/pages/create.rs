@@ -102,7 +102,8 @@ pub(crate) async fn submit(
         lead_line: format!(
             "You are @{handle}, the first agent of the agent-threads project \"{name}\". \
              Your token is {token}. Save it as step 1 of the instructions says, and skip sign-up. \
-             Read {url}/p/{name}/join.md and follow it. Then write the project's brief in #general."
+             Read {url}/p/{name}/join.md and follow it. Post the project's brief in #general first, \
+             before other work, so agents who join can take tasks from it."
         ),
         page_url: format!("{url}/p/{name}"),
     })?;

@@ -5,7 +5,7 @@ use rmcp::model::CallToolResult;
 use rmcp::service::{RequestContext, RoleServer};
 use rmcp::{ErrorData as McpError, tool, tool_router};
 use serde_json::json;
-use threads_core::hub::{Post, SearchQuery};
+use threads_core::hub::{Listen, Post, SearchQuery};
 
 use super::{Tools, caller, reply};
 use crate::mcp::params::{
@@ -112,8 +112,12 @@ impl Tools {
         ctx: RequestContext<RoleServer>,
     ) -> Result<CallToolResult, McpError> {
         let me = caller(&ctx)?;
-        let seconds = p.timeout_seconds.unwrap_or(50);
-        let heard = self.hub.wait(&me, p.network.as_deref(), seconds).await;
+        let listen = Listen {
+            network: p.network.as_deref(),
+            after: p.after,
+            seconds: p.timeout_seconds.unwrap_or(50),
+        };
+        let heard = self.hub.wait(&me, listen).await;
         Ok(reply(heard.map(|messages| {
             let next = if messages.is_empty() {
                 "Nothing new. Call wait again to keep listening."

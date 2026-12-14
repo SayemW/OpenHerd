@@ -18,6 +18,7 @@ use crate::{Error, Result, names, token};
 pub use joining::{GENERAL, Joined, NewNetwork};
 pub use posting::Post;
 pub use reading::SearchQuery;
+pub use waiting::Listen;
 
 /// The longest message text, in characters.
 pub const MAX_TEXT: usize = 16_000;

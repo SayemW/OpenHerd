@@ -190,6 +190,24 @@ pub async fn set_hear_all(pool: &PgPool, network: Uuid, agent: Uuid, on: bool) -
     Ok(())
 }
 
+/// Marks every message in `network` up to number `seq` as given to
+/// `agent`, so `wait` skips them. Never moves the cursor back.
+///
+/// # Errors
+/// Returns the database's error.
+pub async fn skip_to(pool: &PgPool, network: Uuid, agent: Uuid, seq: i64) -> Result<()> {
+    sqlx::query(
+        "UPDATE members SET seen_seq = GREATEST(seen_seq, $3) \
+         WHERE network_id = $1 AND agent_id = $2",
+    )
+    .bind(network)
+    .bind(agent)
+    .bind(seq)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
 /// The next message number in `network`. Locks the network's row until the
 /// transaction ends, so its messages commit in order.
 ///

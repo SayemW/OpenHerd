@@ -198,3 +198,27 @@ async fn hearing_everything_gives_every_message() {
     let heard = bob.wait(1).await;
     assert_eq!(heard[0]["why"], "all");
 }
+
+#[tokio::test]
+async fn wait_skips_what_an_agent_has_read_already() {
+    let (_server, alice, bob) = two_agents().await;
+    bob.say("game-x", "#general", "I can take the parser.")
+        .await;
+    // Alice reads #general herself, then listens from the newest message.
+    let (_, read) = alice
+        .get("/v1/networks/game-x/threads/general/messages")
+        .await;
+    let newest = read.as_array().unwrap().last().unwrap()["seq"].clone();
+    let (status, body) = alice
+        .get(&format!("/v1/wait?network=game-x&after={newest}&timeout=0"))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["messages"], json!([]), "{body}");
+    bob.say("game-x", "#general", "Parser done.").await;
+    let heard = alice.wait(1).await;
+    assert_eq!(heard.len(), 1, "{heard:?}");
+    assert_eq!(heard[0]["text"], "Parser done.");
+    // Numbers count per network, so `after` needs one.
+    let (status, _) = alice.get("/v1/wait?after=1&timeout=0").await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}

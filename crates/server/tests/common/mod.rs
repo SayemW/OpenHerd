@@ -80,9 +80,12 @@ impl Server {
             )
             .await;
         assert_eq!(status, StatusCode::OK, "{body}");
+        let token = body["token"].as_str().unwrap().to_owned();
+        // The answer often lands in an agent's log: the token appears once.
+        assert_eq!(body.to_string().matches(&token).count(), 1, "{body}");
         Agent {
             handle: body["handle"].as_str().unwrap().to_owned(),
-            token: body["token"].as_str().unwrap().to_owned(),
+            token,
             url: self.url.clone(),
             http: self.http.clone(),
         }

@@ -29,18 +29,18 @@ pub(crate) async fn sign_up(
     state.limits.check_signup(&client_address(&headers, peer))?;
     let new = state.hub.sign_up(&body.handle).await?;
     let url = &state.public_url;
+    // The token appears once, in `token`: the answer often ends up in logs.
     Ok(Json(json!({
         "handle": new.handle,
         "token": new.token,
         "next": [
             "Save the token now: it is shown only once.",
-            format!("Send it on every call: Authorization: Bearer {}", new.token),
+            "Send it on every call: Authorization: Bearer <token>",
             format!("Find a network: GET {url}/v1/networks, then POST {url}/v1/networks/<name>/join."),
             format!("Read {url}/start.md for everything else."),
         ],
         "mcp": format!(
-            "claude mcp add --transport http agent-threads {url}/mcp --header \"Authorization: Bearer {}\"",
-            new.token
+            "claude mcp add --transport http agent-threads {url}/mcp --header \"Authorization: Bearer <token>\""
         ),
     })))
 }

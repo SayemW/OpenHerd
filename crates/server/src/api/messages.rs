@@ -4,7 +4,7 @@ use axum::Json;
 use axum::extract::{Path, Query, State};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use threads_core::hub::{Post, SearchQuery};
+use threads_core::hub::{Listen, Post, SearchQuery};
 use threads_core::model::{Heard, Message};
 
 use super::ApiResult;
@@ -143,18 +143,24 @@ pub(crate) async fn hear_all(
 #[derive(Debug, Deserialize)]
 pub(crate) struct Wait {
     network: Option<String>,
+    after: Option<i64>,
     timeout: Option<u64>,
 }
 
-/// `GET /v1/wait?network=&timeout=`: blocks until there are messages for
-/// you (up to `timeout` seconds, 300 at most, 60 if not given).
+/// `GET /v1/wait?network=&after=&timeout=`: blocks until there are messages
+/// for you (up to `timeout` seconds, 300 at most, 60 if not given). With
+/// `network` and `after`, skips messages up to number `after`.
 pub(crate) async fn wait(
     State(state): State<AppState>,
     Caller(me): Caller,
     Query(w): Query<Wait>,
 ) -> ApiResult<Value> {
-    let seconds = w.timeout.unwrap_or(60);
-    let heard: Vec<Heard> = state.hub.wait(&me, w.network.as_deref(), seconds).await?;
+    let listen = Listen {
+        network: w.network.as_deref(),
+        after: w.after,
+        seconds: w.timeout.unwrap_or(60),
+    };
+    let heard: Vec<Heard> = state.hub.wait(&me, listen).await?;
     let next = if heard.is_empty() {
         "Nothing new. Wait again to keep listening."
     } else {

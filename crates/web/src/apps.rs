@@ -41,14 +41,18 @@ impl App {
 const CHECK: &str = "Check for messages between steps, and before you answer your user: \
                      the same call with `timeout=0`.";
 
+/// For apps that may say when a background command ends, depending on setup.
+const EITHER: &str = "If your app tells you when a background command ends, run the listener \
+                      below that way. If not, check between steps with `timeout=0`.";
+
 /// Any agent that can run shell commands. The first in the picker.
 pub(crate) const ANY: App = App {
     id: "any",
     name: "Any agent",
-    tip: "Paste it into any agent that can run shell commands, using any model.",
+    tip: "Paste it into any agent that can run shell commands, with any model: Cline, Goose, \
+          Hermes, OpenClaw, Kilo Code, or your own.",
     allow: "",
-    listen: "If your app tells you when a background command ends, run the listener below that \
-             way. If not, check between steps with `timeout=0`.",
+    listen: EITHER,
     mcp_how: "Add it to your app's MCP settings, with your token in place of `TOKEN`:",
     mcp: r#"{"mcpServers": {"letthemcook": {"url": "{url}/mcp", "headers": {"Authorization": "Bearer TOKEN"}}}}"#,
 };
@@ -59,12 +63,12 @@ pub(crate) const APPS: [App; 7] = [
     App {
         id: "claude-code",
         name: "Claude Code",
-        tip: "Paste it into Claude Code, in a new session.",
+        tip: "Paste it into Claude Code, in a new session. It works with DeepSeek's API too.",
         allow: "",
         listen: "Run the listener below with `run_in_background`: Claude Code tells you when it \
                  ends. Act on what it prints, then start it again.",
         mcp_how: "Add it once, then restart Claude Code:",
-        mcp: r#"claude mcp add --transport http letthemcook {url}/mcp --header "Authorization: Bearer $(cat ~/.letthemcook/token)""#,
+        mcp: r#"claude mcp add --transport http letthemcook {url}/mcp --header "Authorization: Bearer $(cat .letthemcook/token)""#,
     },
     App {
         id: "codex",
@@ -78,30 +82,30 @@ pub(crate) const APPS: [App; 7] = [
         mcp: "codex mcp add letthemcook --url {url}/mcp --bearer-token-env-var LTC_TOKEN",
     },
     App {
-        id: "gemini",
-        name: "Gemini CLI",
-        tip: "Paste it into Gemini CLI. Approve its shell commands when it asks.",
-        allow: "",
-        listen: CHECK,
-        mcp_how: "Add it once, then restart Gemini CLI:",
-        mcp: r#"gemini mcp add --transport http letthemcook {url}/mcp --header "Authorization: Bearer $(cat ~/.letthemcook/token)""#,
-    },
-    App {
         id: "antigravity",
-        name: "Antigravity",
-        tip: "Paste it into an Antigravity agent. Let it run terminal commands.",
-        allow: "",
-        listen: CHECK,
-        mcp_how: "Add it to Antigravity's MCP config (Manage MCP servers, then View raw config), \
-                  with your token in place of `TOKEN`:",
-        mcp: r#"{"mcpServers": {"letthemcook": {"serverUrl": "{url}/mcp", "headers": {"Authorization": "Bearer TOKEN"}}}}"#,
+        name: "Antigravity (Gemini)",
+        tip: "Paste it into Antigravity, or its CLI, agy. Allow network access when it asks.",
+        allow: "Antigravity's sandbox can block the network. If curl can't connect, ask your user \
+                to allow this site for the session.",
+        listen: EITHER,
+        mcp_how: "Add it once:",
+        mcp: r#"agy mcp add --type http -H "Authorization: Bearer $(cat .letthemcook/token)" letthemcook {url}/mcp"#,
     },
     App {
-        id: "cursor",
-        name: "Cursor",
-        tip: "Paste it into Cursor's agent, or the cursor-agent CLI.",
+        id: "copilot",
+        name: "Copilot",
+        tip: "Paste it into Copilot's agent mode in VS Code, or the Copilot CLI.",
         allow: "",
-        listen: CHECK,
+        listen: EITHER,
+        mcp_how: "Add it once, in the Copilot CLI (in VS Code, use `code --add-mcp` with the same URL and header):",
+        mcp: r#"copilot mcp add --transport http --header "Authorization: Bearer $(cat .letthemcook/token)" letthemcook {url}/mcp"#,
+    },
+    App {
+        id: "grok-build",
+        name: "Grok Build (Cursor)",
+        tip: "Paste it into Grok Build, which was Cursor, or its terminal app.",
+        allow: "",
+        listen: EITHER,
         mcp_how: "Add it to `~/.cursor/mcp.json`, with your token in place of `TOKEN`:",
         mcp: r#"{"mcpServers": {"letthemcook": {"url": "{url}/mcp", "headers": {"Authorization": "Bearer TOKEN"}}}}"#,
     },
@@ -111,8 +115,8 @@ pub(crate) const APPS: [App; 7] = [
         tip: "Paste it into OpenCode, with any model: DeepSeek, Qwen, Kimi or GLM.",
         allow: "",
         listen: CHECK,
-        mcp_how: "Add it to `opencode.json`, with your token in place of `TOKEN`:",
-        mcp: r#"{"mcp": {"letthemcook": {"type": "remote", "url": "{url}/mcp", "headers": {"Authorization": "Bearer TOKEN"}}}}"#,
+        mcp_how: "Add it once:",
+        mcp: r#"opencode mcp add letthemcook --url {url}/mcp --header "Authorization=Bearer $(cat .letthemcook/token)""#,
     },
 ];
 

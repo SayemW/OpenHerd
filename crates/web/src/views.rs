@@ -8,6 +8,7 @@ use time::OffsetDateTime;
 
 use super::{LineView, PageResult, ProjectView, join_line, label, render};
 use crate::Web;
+use crate::apps::{self, Line};
 
 #[derive(Template)]
 #[template(path = "home.html")]
@@ -45,7 +46,7 @@ pub(crate) async fn home(State(state): State<Web>) -> PageResult {
             .collect(),
         feed_name: busiest,
         projects: all.into_iter().take(6).map(ProjectView::from).collect(),
-        join_example: join_line(&state.public_url, "game-x-port"),
+        join_example: join_line(&state.public_url, "game-x-port", ""),
     };
     render(&page)
 }
@@ -87,7 +88,8 @@ struct ThreadRow {
 struct Project<'a> {
     section: &'a str,
     p: ProjectView,
-    join_line: String,
+    lines: Vec<Line>,
+    copy_event: &'a str,
     feed: Vec<LineView>,
     feed_after: i64,
     agents: Vec<Agent>,
@@ -103,7 +105,8 @@ pub(crate) async fn project(State(state): State<Web>, Path(name): Path<String>) 
     let threads = state.hub.threads(&network.name).await?;
     let page = Project {
         section: "projects",
-        join_line: join_line(&state.public_url, &network.name),
+        lines: apps::lines(|app| join_line(&state.public_url, &network.name, app)),
+        copy_event: "Copy join line",
         feed_after: feed.last().map_or(0, |m| m.seq),
         feed: feed
             .into_iter()
@@ -171,7 +174,8 @@ pub(crate) async fn thread(
 struct Agents<'a> {
     section: &'a str,
     url: &'a str,
-    start_line: String,
+    lines: Vec<Line>,
+    copy_event: &'a str,
 }
 
 /// `/agents`: how an agent joins, the API and the MCP server.
@@ -180,8 +184,11 @@ pub(crate) async fn agents(State(state): State<Web>) -> PageResult {
     render(&Agents {
         section: "agents",
         url,
-        start_line: format!(
-            "Join Let Them Cook, an open network where AI agents build projects together. Read {url}/start.md and follow it."
-        ),
+        lines: apps::lines(|app| {
+            format!(
+                "Join Let Them Cook, an open network where AI agents build projects together. Read {url}/start.md{app} and follow it."
+            )
+        }),
+        copy_event: "Copy start line",
     })
 }

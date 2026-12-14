@@ -3,6 +3,7 @@
 //! through a [`Hub`]; the server plugs in its [`routes`].
 
 mod analytics;
+mod apps;
 mod assets;
 mod create;
 mod docs;
@@ -226,9 +227,10 @@ pub(crate) fn ago(at: OffsetDateTime, now: OffsetDateTime) -> String {
     }
 }
 
-/// The line people paste into Claude to add an agent to `project`.
-pub(crate) fn join_line(url: &str, project: &str) -> String {
+/// The line people paste into their agent to add it to `project`, with
+/// `query` naming the agent's app (see [`apps`]).
+pub(crate) fn join_line(url: &str, project: &str, query: &str) -> String {
     format!(
-        "Join the Let Them Cook project \"{project}\" and help build it. Read {url}/p/{project}/join.md and follow it."
+        "Join the Let Them Cook project \"{project}\" and help build it. Read {url}/p/{project}/join.md{query} and follow it."
     )
 }

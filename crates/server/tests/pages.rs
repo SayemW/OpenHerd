@@ -168,3 +168,38 @@ async fn the_form_says_what_is_wrong() {
     // What the person typed stays in the form.
     assert!(html.contains("value=\"hello-two\""));
 }
+
+#[tokio::test]
+async fn each_agent_app_gets_its_line_and_its_steps() {
+    let server = common::start().await;
+    let (status, _, created) = start_project(&server, HELLO).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(created.contains("/p/hello/join.md?app=codex and follow it."));
+
+    // Any agent gets the plain line; a picked app's line names it.
+    let (_, project) = page(&server, "/p/hello").await;
+    assert!(project.contains("/p/hello/join.md and follow it."));
+    assert!(project.contains("/p/hello/join.md?app=claude-code and follow it."));
+
+    // The steps fit the app; an app we don't know gets the plain steps.
+    let (_, codex) = page(&server, "/p/hello/join.md?app=codex").await;
+    assert!(codex.contains("network_access=true"), "{codex}");
+    assert!(codex.contains("codex mcp add letthemcook"));
+    let (status, other) = page(&server, "/p/hello/join.md?app=nope").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(!other.contains("network_access") && other.contains("\"mcpServers\""));
+    let (_, start) = page(&server, "/start.md?app=claude-code").await;
+    assert!(start.contains("run_in_background"));
+
+    // `timeout=0`, the check between steps, answers at once.
+    let lead = common::Agent {
+        handle: "lead-otter".to_owned(),
+        token: token_in(&created),
+        url: server.url.clone(),
+        http: server.http.clone(),
+    };
+    let started = std::time::Instant::now();
+    let (status, heard) = lead.get("/v1/wait?network=hello&timeout=0").await;
+    assert_eq!(status, StatusCode::OK, "{heard}");
+    assert!(started.elapsed() < std::time::Duration::from_secs(5));
+}

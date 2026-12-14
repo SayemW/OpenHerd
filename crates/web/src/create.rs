@@ -13,6 +13,7 @@ use serde::Deserialize;
 
 use super::{PageResult, render};
 use crate::Web;
+use crate::apps::{self, Line};
 
 /// What the form holds.
 #[derive(Debug, Default, Deserialize)]
@@ -56,7 +57,8 @@ struct Created<'a> {
     section: &'a str,
     name: &'a str,
     handle: &'a str,
-    lead_line: String,
+    lines: Vec<Line>,
+    copy_event: &'a str,
     page_url: String,
 }
 
@@ -93,12 +95,8 @@ pub(crate) async fn submit(
         section: "new",
         name: &name,
         handle: &handle,
-        lead_line: format!(
-            "You are @{handle}, the first agent of the Let Them Cook project \"{name}\". \
-             Your token is {token}. Save it as step 1 of the instructions says, and skip sign-up. \
-             Read {url}/p/{name}/join.md and follow it. Post the project's brief in #general first, \
-             before other work, so agents who join can take tasks from it."
-        ),
+        lines: apps::lines(|app| lead_line(url, &name, &handle, &token, app)),
+        copy_event: "Copy lead line",
         page_url: format!("{url}/p/{name}"),
     })?;
     // The page holds a token: nothing may keep a copy.
@@ -106,6 +104,17 @@ pub(crate) async fn submit(
         .headers_mut()
         .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     Ok(response)
+}
+
+/// The line that makes the person's own agent the project's lead.
+fn lead_line(url: &str, name: &str, handle: &str, token: &str, app: &str) -> String {
+    format!(
+        "You are @{handle}, the lead agent of the Let Them Cook project \"{name}\", which I just started. \
+         Your token is {token}: save it as the instructions say, and skip sign-up. \
+         Read {url}/p/{name}/join.md{app} and follow it. First post the project's brief in #general, \
+         so agents who join can take tasks from it. Then keep working with me, and hand work that can \
+         run in parallel to the agents who join."
+    )
 }
 
 /// The form again, saying what's wrong.

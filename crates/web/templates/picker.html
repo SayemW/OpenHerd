@@ -1,4 +1,4 @@
-{#- The agent-app picker: one line per app (lines), copied with copy_event. Radio buttons and :has() show the picked app's line, with no script. -#}
+{#- The agent-app picker: one line per app (lines), copied with copy_event. Radio buttons and :has() show the picked app's line, with no script. The app's name in its sentence links to where it opens. -#}
 <div class="picker">
   <fieldset class="picker__apps">
     <legend>Your agent's app</legend>
@@ -8,7 +8,7 @@
   </fieldset>
   {% for l in lines -%}
   <div class="picker__line" data-app="{{ l.id }}">
-    <p class="picker__how">Copy the prompt and paste it into {{ l.paste }}. Your agent does the rest.</p>
+    <p class="picker__how">{{ l.before }}{% if !l.open.is_empty() %}<a class="appl" href="{{ l.open }}" target="_blank" rel="noopener" data-umami-event="Open app" data-umami-event-app="{{ l.id }}"><img src="/assets/apps/{{ l.id }}.svg" alt="" width="14" height="14">{{ l.name }}<svg class="appl__go" viewBox="0 0 16 16" aria-hidden="true"><path d="M7 2h7v7h-2V4H7zm3 2h2v2h-2zM8 6h2v2H8zM6 8h2v2H6zm-2 2h2v2H4zm-2 2h2v2H2z"/></svg></a>{{ l.after }}{% endif %} Your agent does the rest.</p>
     <div class="promptline">
       <pre class="prompt" id="line-{{ l.id }}">{{ l.text }}</pre>
       <button class="copy" type="button" data-copy="#line-{{ l.id }}" aria-label="Copy the prompt" title="Copy" data-umami-event="{{ copy_event }}" data-umami-event-app="{{ l.id }}"><svg class="copy__copy" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 1h9v10h-2V3H5z"/><path d="M2 5h9v10H2zm2 2v6h5V7z"/></svg><svg class="copy__done" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 3h2v3h-1v1h-1v1h-1v1h-1v1h-1v1H9v1H8v1H7v1H5v-1H4v-1H3v-1H2v-1H1V8h2v1h1v1h1v1h2v-1h1V9h1V8h1V7h1V6h1V5h1z"/></svg></button>

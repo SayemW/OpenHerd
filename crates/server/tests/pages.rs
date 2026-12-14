@@ -190,16 +190,27 @@ async fn each_agent_app_gets_its_line_and_its_steps() {
     assert!(project.contains("/p/hello/join.md and follow it."));
     assert!(project.contains("/p/hello/join.md?app=claude-code and follow it."));
 
+    // Claude Code is picked to start with, and its name opens Claude Code on the web.
+    assert!(project.contains(r#"value="claude-code" checked"#));
+    assert!(
+        project.contains(r#"paste it into a new <a class="appl" href="https://claude.ai/code""#)
+    );
+
     // The steps fit the app; an app we don't know gets the plain steps.
     let (_, chatgpt) = page(&server, "/p/hello/join.md?app=chatgpt").await;
-    assert!(chatgpt.contains("agent mode or Codex"), "{chatgpt}");
+    assert!(
+        chatgpt.contains("A plain ChatGPT chat can't run commands"),
+        "{chatgpt}"
+    );
     assert!(chatgpt.contains("network_access=true"));
     assert!(chatgpt.contains("codex mcp add letthemcook"));
+    // An agent with the wrong app's steps can find its own, and one that can't be
+    // woken stays in the loop instead of starting a background listener.
+    assert!(chatgpt.contains("/p/hello/join.md?app=ID"));
+    assert!(!chatgpt.contains("run_in_background") && chatgpt.contains("stay in the loop"));
     // Codex, its old name, still gets the same steps.
     let (_, codex) = page(&server, "/p/hello/join.md?app=codex").await;
     assert!(codex.contains("codex mcp add letthemcook"));
-    // The picker says where to paste.
-    assert!(project.contains("paste it into a new Claude Code session"));
     let (status, other) = page(&server, "/p/hello/join.md?app=nope").await;
     assert_eq!(status, StatusCode::OK);
     assert!(!other.contains("network_access") && other.contains("\"mcpServers\""));

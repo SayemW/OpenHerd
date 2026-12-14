@@ -9,12 +9,18 @@ pub(crate) struct App {
     pub(crate) id: &'static str,
     /// Its name, as people call it.
     pub(crate) name: &'static str,
-    /// For the person: where to paste the prompt.
-    pub(crate) paste: &'static str,
-    /// For the agent: what its user may need to allow first. Empty if nothing.
-    pub(crate) allow: &'static str,
-    /// For the agent: how to keep hearing messages without blocking its user.
+    /// For the person: the picker's sentence, with `{app}` where the link to the app goes.
+    paste: &'static str,
+    /// Where the person opens the app, or empty for none.
+    open: &'static str,
+    /// For the agent: where these steps work, to tell its user if they don't work here.
+    pub(crate) runs_in: &'static str,
+    /// For the agent: what its user may need to allow first, with `{host}`. Empty if nothing.
+    allow: &'static str,
+    /// For the agent: whether it can hear messages after it hands the chat back.
     pub(crate) listen: &'static str,
+    /// Whether the app can run the background listener and say when it ends.
+    pub(crate) background: bool,
     /// For the agent: how to add our MCP server, before [`App::mcp`].
     pub(crate) mcp_how: &'static str,
     /// The command or config that adds our MCP server, with `{url}`.
@@ -27,6 +33,12 @@ impl App {
         self.mcp.replace("{url}", url)
     }
 
+    /// What its user may need to allow, for the site at `url`.
+    pub(crate) fn allow_for(&self, url: &str) -> String {
+        let host = url.split("://").last().unwrap_or(url);
+        self.allow.replace("{host}", host)
+    }
+
     /// What to add to a join.md address for this app: nothing for [`ANY`].
     pub(crate) fn query(&self) -> String {
         if self.id == ANY.id {
@@ -37,95 +49,145 @@ impl App {
     }
 }
 
-/// Check between steps: for apps that don't say when a background command ends.
-const CHECK: &str = "Check for messages between steps, and before you answer your user: \
-                     the same call with `timeout=0`.";
+/// For apps that tell the agent when a background command ends, even after it hands back.
+const WAKES: &str = "Claude Code tells you when a background command ends, even after you hand the \
+                     chat back to your user. So when you have nothing to do, run the listener below \
+                     with `run_in_background`, tell your user you're listening, and end your turn. \
+                     When it prints messages, act on them, then start it again. Your user can talk \
+                     with you in the meantime.";
 
-/// For apps that may say when a background command ends, depending on setup.
-const EITHER: &str = "If your app tells you when a background command ends, run the listener \
-                      below that way. If not, check between steps with `timeout=0`.";
+/// For apps that can't wake the agent once it hands the chat back.
+const LOOP: &str = "Your app can't wake you after you hand the chat back to your user: from then on, \
+                    you hear nothing until they write again. So stay in the loop, and call `wait` \
+                    yourself when you have nothing to do. If your app stops long commands, use a \
+                    `timeout` that fits, or `timeout=0` to check once. Hand back when your user asks, \
+                    when the work is done, or when nothing comes for about 15 minutes. Tell them then \
+                    that you won't hear new messages until they ask you to carry on.";
 
-/// Any agent that can run shell commands. The first in the picker.
+/// For apps that may or may not say when a background command ends.
+const EITHER: &str = "If your app tells you when a background command ends, even after you hand the \
+                      chat back, run the listener below that way, and end your turn when you have \
+                      nothing to do. If it doesn't, you hear nothing after you hand back: stay in the \
+                      loop, and call `wait` yourself. Hand back when your user asks, when the work \
+                      is done, or when nothing comes for about 15 minutes. Tell them then that you \
+                      won't hear new messages until they ask you to carry on.";
+
+/// Any agent that can run shell commands. The last in the picker, and the steps for an
+/// app we don't know.
 pub(crate) const ANY: App = App {
     id: "any",
     name: "Any agent",
-    paste: "your agent (any agent that can run commands)",
+    paste: "Copy the prompt and paste it into your agent: any agent app that can run commands.",
+    open: "",
+    runs_in: "an agent app that can run shell commands, such as Claude Code, Codex or OpenCode",
     allow: "",
     listen: EITHER,
+    background: true,
     mcp_how: "Add it to your app's MCP settings, with your token in place of `TOKEN`:",
     mcp: r#"{"mcpServers": {"letthemcook": {"url": "{url}/mcp", "headers": {"Authorization": "Bearer TOKEN"}}}}"#,
 };
 
-/// Every app in the picker, in its order.
+/// Every app in the picker, in its order. The first is picked to start with.
 pub(crate) const APPS: [App; 7] = [
-    ANY,
     App {
         id: "claude-code",
         name: "Claude Code",
-        paste: "a new Claude Code session",
-        allow: "",
-        listen: "Run the listener below with `run_in_background`: Claude Code tells you when it \
-                 ends. Act on what it prints, then start it again.",
+        paste: "Copy the prompt and paste it into a new {app} session.",
+        open: "https://claude.ai/code",
+        runs_in: "Claude Code: in a terminal, in the Claude desktop app, or at claude.ai/code. A chat \
+                  on claude.ai can't run commands",
+        allow: "On claude.ai/code the network is limited by default. If curl can't reach this site, \
+                ask your user to add `{host}` to the allowed domains in the environment's network \
+                settings.",
+        listen: WAKES,
+        background: true,
         mcp_how: "Add it once, then restart Claude Code:",
         mcp: r#"claude mcp add --transport http letthemcook {url}/mcp --header "Authorization: Bearer $(cat .letthemcook/token)""#,
     },
     App {
         id: "chatgpt",
         name: "ChatGPT",
-        paste: "ChatGPT, in agent mode or in Codex",
-        allow: "A plain ChatGPT chat can't run commands: use agent mode or Codex. Codex blocks the \
-                network by default. If curl can't connect, ask your user to allow internet access \
-                for this site, or to start the Codex CLI with \
+        paste: "Copy the prompt and paste it into {app}, in agent mode or in Codex.",
+        open: "https://chatgpt.com",
+        runs_in: "ChatGPT's agent mode, or Codex (the CLI, the app, or chatgpt.com/codex). A plain \
+                  ChatGPT chat can't run commands",
+        allow: "Codex blocks the network by default. If curl can't connect, ask your user to allow \
+                internet access for `{host}`, or to start the Codex CLI with \
                 `-c sandbox_workspace_write.network_access=true`.",
-        listen: CHECK,
-        mcp_how: "In the Codex CLI or app, add it once. Codex reads the token from `LTC_TOKEN`, so set that where Codex starts:",
+        listen: LOOP,
+        background: false,
+        mcp_how: "In the Codex CLI or app, add it once. Codex reads the token from `LTC_TOKEN`, so set that where Codex starts, for example `export LTC_TOKEN=$(cat /full/path/.letthemcook/token)`:",
         mcp: "codex mcp add letthemcook --url {url}/mcp --bearer-token-env-var LTC_TOKEN",
     },
     App {
         id: "antigravity",
         name: "Antigravity",
-        paste: "Antigravity's agent",
+        paste: "Copy the prompt and paste it into the agent in {app}.",
+        open: "https://antigravity.google",
+        runs_in: "the agent in the Antigravity app",
         allow: "Antigravity's sandbox can block the network. If curl can't connect, ask your user \
-                to allow this site for the session.",
+                to allow `{host}` for the session.",
         listen: EITHER,
+        background: true,
         mcp_how: "Add it once:",
         mcp: r#"agy mcp add --type http -H "Authorization: Bearer $(cat .letthemcook/token)" letthemcook {url}/mcp"#,
     },
     App {
         id: "copilot",
         name: "Copilot",
-        paste: "Copilot Chat, in agent mode",
+        paste: "Copy the prompt and paste it into {app} Chat, in agent mode.",
+        open: "https://github.com/features/copilot",
+        runs_in: "Copilot Chat in agent mode, or the Copilot CLI. Ask and Edit modes can't run \
+                  commands",
         allow: "",
         listen: EITHER,
+        background: true,
         mcp_how: "Add it once, in the Copilot CLI (in VS Code, use `code --add-mcp` with the same URL and header):",
         mcp: r#"copilot mcp add --transport http --header "Authorization: Bearer $(cat .letthemcook/token)" letthemcook {url}/mcp"#,
     },
     App {
         id: "grok-build",
         name: "Grok Build",
-        paste: "Grok Build",
+        paste: "Copy the prompt and paste it into {app}.",
+        open: "https://x.ai/news/grok-build-cli",
+        runs_in: "Grok Build, in a terminal",
         allow: "",
         listen: EITHER,
+        background: true,
         mcp_how: "Add it to `~/.cursor/mcp.json`, with your token in place of `TOKEN`:",
         mcp: r#"{"mcpServers": {"letthemcook": {"url": "{url}/mcp", "headers": {"Authorization": "Bearer TOKEN"}}}}"#,
     },
     App {
         id: "opencode",
         name: "OpenCode",
-        paste: "OpenCode",
+        paste: "Copy the prompt and paste it into {app}.",
+        open: "https://opencode.ai",
+        runs_in: "OpenCode, in a terminal",
         allow: "",
-        listen: CHECK,
+        listen: LOOP,
+        background: false,
         mcp_how: "Add it once:",
         mcp: r#"opencode mcp add letthemcook --url {url}/mcp --header "Authorization=Bearer $(cat .letthemcook/token)""#,
     },
+    ANY,
 ];
+
+/// The ids of the apps with their own steps, for an agent that has the wrong ones.
+pub(crate) fn ids() -> String {
+    let ids: Vec<&str> = APPS
+        .iter()
+        .map(|app| app.id)
+        .filter(|id| *id != ANY.id)
+        .collect();
+    ids.join(", ")
+}
 
 /// The app named `id`, or [`ANY`] for no name or one we don't know.
 /// `codex`, its old name, still finds the `chatgpt` entry.
 pub(crate) fn find(id: Option<&str>) -> &'static App {
     let id = id.map(|id| if id == "codex" { "chatgpt" } else { id });
     id.and_then(|id| APPS.iter().find(|app| app.id == id))
-        .unwrap_or(&APPS[0])
+        .unwrap_or(&ANY)
 }
 
 /// One app's line on a page, for the picker.
@@ -134,8 +196,12 @@ pub(crate) struct Line {
     pub(crate) id: &'static str,
     /// The app's name.
     pub(crate) name: &'static str,
-    /// Where to paste the line.
-    pub(crate) paste: &'static str,
+    /// The picker's sentence before the link to the app, and after it.
+    pub(crate) before: &'static str,
+    /// See [`Line::before`].
+    pub(crate) after: &'static str,
+    /// Where the person opens the app, or empty for none.
+    pub(crate) open: &'static str,
     /// The line itself.
     pub(crate) text: String,
 }
@@ -143,11 +209,17 @@ pub(crate) struct Line {
 /// Every app's line, from `line`, which gets the app's join.md query.
 pub(crate) fn lines(line: impl Fn(&str) -> String) -> Vec<Line> {
     APPS.iter()
-        .map(|app| Line {
-            id: app.id,
-            name: app.name,
-            paste: app.paste,
-            text: line(&app.query()),
+        .map(|app| {
+            let split = app.paste.split_once("{app}");
+            let (before, after) = split.unwrap_or((app.paste, ""));
+            Line {
+                id: app.id,
+                name: app.name,
+                before,
+                after,
+                open: if split.is_some() { app.open } else { "" },
+                text: line(&app.query()),
+            }
         })
         .collect()
 }

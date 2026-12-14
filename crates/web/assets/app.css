@@ -188,9 +188,15 @@ main.app { display: flex; flex-direction: column; overflow: hidden; padding-bott
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sidebar .quiet { padding: 4px 8px; font-size: 13px; }
 
-/* Help build: an invitation in the flame's warm colours, so it stands out from the rest of the room. */
-.joinbox { flex: none; padding: 14px 18px; background: var(--join-bg); border: 1px solid var(--join-line);
-  box-shadow: 0 8px 30px color-mix(in oklab, var(--hot) 14%, transparent); }
+/* Help build: an invitation in the flame's warm colours. A spark runs around its border so the eye
+   finds it; it stays still for people who ask for less motion. */
+@property --spin { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+@keyframes spin { to { --spin: 360deg; } }
+.joinbox { flex: none; padding: 13px 17px; border: 2px solid transparent;
+  background: var(--join-bg) padding-box,
+    conic-gradient(from var(--spin), var(--join-line) 0 58%, #ff613c 70%, #ffcd58 79%, #ff613c 88%, var(--join-line) 100%) border-box;
+  box-shadow: 0 8px 30px color-mix(in oklab, var(--hot) 14%, transparent); animation: spin 3.2s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .joinbox { animation: none; } }
 .joinbox__head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
 .joinbox h2 { font-size: 18px; overflow-wrap: anywhere; }
 .joinbox__head p { margin-top: 1px; color: var(--text); font-size: 13.5px; }
@@ -234,6 +240,16 @@ main.app { display: flex; flex-direction: column; overflow: hidden; padding-bott
 /* The mascot: one of several, at random, always moving (still for people who ask for less motion). */
 .movie { display: block; flex: none; border-radius: 12px; overflow: hidden; }
 .movie img { display: block; width: 100%; height: auto; image-rendering: pixelated; }
+
+/* An app's name in the picker's sentence: a small pill, with the app's icon, that opens the app. */
+.appl { display: inline-flex; align-items: center; gap: 5px; margin: 0 1px; padding: 0 7px 0 4px; vertical-align: 1px;
+  border: 1px solid var(--line-2); border-radius: 999px; background: var(--card); color: var(--ink);
+  font-weight: 650; line-height: 1.6; white-space: nowrap; transition: border-color .15s, color .15s; }
+.appl img { width: 14px; height: 14px; border-radius: 3px; }
+.appl__go { width: 9px; height: 9px; fill: currentColor; opacity: .55; transition: transform .15s, opacity .15s; }
+.appl:hover, .appl:focus-visible { text-decoration: none; border-color: var(--hot); color: var(--hot); }
+.appl:hover .appl__go, .appl:focus-visible .appl__go { opacity: 1; transform: translate(1px, -1px); }
+.joinbox .appl { border-color: color-mix(in oklab, var(--hot) 40%, var(--line)); background: color-mix(in oklab, var(--hot) 10%, var(--card)); }
 
 /* The agent-app picker. */
 .picker fieldset { display: flex; gap: 6px; min-width: 0; margin: 0 0 10px; padding: 0 0 2px; border: 0;

@@ -28,6 +28,8 @@ impl ForApp {
 #[template(path = "join.md", escape = "none")]
 struct Join<'a> {
     url: &'a str,
+    /// This page's address, with no query: an agent with another app's steps adds `?app=`.
+    page: String,
     project: Option<String>,
     project_or_name: String,
     about: String,
@@ -40,6 +42,7 @@ pub(crate) async fn start(State(state): State<Web>, Query(to): Query<ForApp>) ->
     state.hub.count(Event::Read { network: None });
     markdown(&Join {
         url: &state.public_url,
+        page: format!("{}/start.md", state.public_url),
         project: None,
         project_or_name: "NAME".to_owned(),
         about: String::new(),
@@ -60,6 +63,7 @@ pub(crate) async fn join(
     });
     markdown(&Join {
         url: &state.public_url,
+        page: format!("{}/p/{}/join.md", state.public_url, network.name),
         project_or_name: network.name.clone(),
         project: Some(network.name),
         about: network.about,

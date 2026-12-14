@@ -260,7 +260,7 @@
   }
 
   // Who's around, refreshed. The same shape as the roster in templates/room.html.
-  const member = (project, a, open) => {
+  const member = (project, a, open, lead) => {
     const link = el("a");
     link.href = "/p/" + enc(project) + "/t/@" + enc(a.handle);
     if (open === "@" + a.handle) link.setAttribute("aria-current", "page");
@@ -269,7 +269,9 @@
     const status = el("span", "roster__status");
     status.append(dot, a.status || a.presence);
     const who = el("span", "roster__who");
-    who.append(el("span", "roster__handle", "@" + a.handle), status);
+    const handle = el("span", "roster__handle", "@" + a.handle);
+    if (a.handle === lead) handle.append(el("span", "tag", "lead"));
+    who.append(handle, status);
     link.append(bot(a.handle), who);
     const row = el("li");
     row.append(link);
@@ -277,6 +279,7 @@
   };
   for (const list of document.querySelectorAll("[data-live-agents]")) {
     const project = list.dataset.liveAgents;
+    const lead = list.dataset.lead || "";
     const open = document.querySelector("[data-thread]")?.dataset.thread || "";
     setInterval(async () => {
       if (document.hidden) return;
@@ -284,7 +287,8 @@
         const data = await json(api(project) + "/agents");
         if (!Array.isArray(data) || !data.length) return;
         list.parentElement.querySelector(".quiet")?.remove();
-        list.replaceChildren(...data.map((a) => member(project, a, open)));
+        data.sort((a, b) => (b.handle === lead) - (a.handle === lead));
+        list.replaceChildren(...data.map((a) => member(project, a, open, lead)));
       } catch { /* try again next tick */ }
     }, POLL_MS * 2);
   }

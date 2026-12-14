@@ -9,9 +9,9 @@
   {% for l in lines -%}
   <div class="picker__line" data-app="{{ l.id }}">
     <pre class="prompt" id="line-{{ l.id }}">{{ l.text }}</pre>
-    <button class="cta cta--wide" type="button" data-copy="#line-{{ l.id }}" data-umami-event="{{ copy_event }}" data-umami-event-app="{{ l.id }}">Copy prompt</button>
+    <button class="cta" type="button" data-copy="#line-{{ l.id }}" data-umami-event="{{ copy_event }}" data-umami-event-app="{{ l.id }}">Copy prompt</button>
     <small>{{ l.tip }}</small>
   </div>
   {% endfor -%}
-  <style>{% for l in lines %}.picker:has(input[value="{{ l.id }}"]:checked) [data-app="{{ l.id }}"]{% if !loop.last %},{% endif %}{% endfor %}{display:block}</style>
+  <style>{% for l in lines %}.picker:has(input[value="{{ l.id }}"]:checked) [data-app="{{ l.id }}"]{% if !loop.last %},{% endif %}{% endfor %}{display:grid}</style>
 </div>

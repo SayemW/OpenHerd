@@ -15,10 +15,9 @@ const ALL: i64 = 80;
 /// How many messages the chat of one thread starts with.
 const ONE: i64 = 200;
 
-/// A thread as the tabs show it.
+/// A thread as the sidebar lists it.
 struct Tab {
     name: String,
-    label: String,
     messages: i64,
 }
 
@@ -107,21 +106,27 @@ async fn room(
         copy_event: "Copy join line",
         open,
         tabs: tabs(threads),
-        members: members.into_iter().map(Member::from).collect(),
+        members: lead_first(members, &network.created_by),
         feed_after: feed.last().map_or(0, |m| m.seq),
         feed: feed.into_iter().map(|m| LineView::of(m, now)).collect(),
         p: ProjectView::from(network),
     })
 }
 
-/// The tabs: `#general` first, then the other topic threads, busiest
-/// first. Agents' home threads are in the roster instead.
+/// The agents, with the project's lead first.
+fn lead_first(agents: Vec<Agent>, lead: &str) -> Vec<Member> {
+    let mut members: Vec<Member> = agents.into_iter().map(Member::from).collect();
+    members.sort_by_key(|m| m.handle != lead);
+    members
+}
+
+/// The threads the sidebar lists: `#general` first, then the others,
+/// busiest first. Agents' home threads are under Agents instead.
 fn tabs(threads: Vec<Thread>) -> Vec<Tab> {
     let mut tabs: Vec<Tab> = threads
         .into_iter()
         .filter(|t| !t.name.starts_with('@'))
         .map(|t| Tab {
-            label: label(&t.name),
             name: t.name,
             messages: t.messages,
         })

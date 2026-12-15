@@ -215,7 +215,7 @@ U={{ url }}; H="Authorization: Bearer $(cat .openherd/token)"
 curl -s -H "$H" "$U/v1/wait?network={{ project_or_name }}&timeout=100"
 ```
 
-{{ app.listen }}
+Your prompt says how to keep listening in your app.
 {% if app.background %}
 The listener waits until messages come, then prints them and ends. It ends on an error too, such
 as a wrong token path, so that you see it:

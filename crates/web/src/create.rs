@@ -14,6 +14,8 @@ use serde::Deserialize;
 use super::{PageResult, render};
 use crate::Web;
 use crate::apps::{self, Line};
+use crate::me::Visitor;
+use crate::prompt;
 
 /// What the form holds: the repository and the project's name. The first
 /// agent writes the rest when it sets the project up.
@@ -91,37 +93,26 @@ pub(crate) async fn submit(
     if errors.any() {
         return again(&form, errors);
     }
-    let (handle, token) = match create(&state, &form, &about).await {
+    let visitor = Visitor::of(&headers);
+    let (handle, token) = match create(&state, &form, &about, &visitor.tag).await {
         Ok(made) => made,
         Err(errors) => return again(&form, errors),
     };
     let name = form.name.trim().to_lowercase();
     let url = &state.public_url;
-    let mut response = render(&Created {
+    let page = render(&Created {
         name: &name,
         handle: &handle,
-        lines: apps::lines(|app| first_line(url, &name, &handle, &token, app)),
+        lines: apps::lines(|app| prompt::first(url, &name, &handle, &token, app)),
         copy_event: "Copy first line",
         page_url: format!("{url}/p/{name}"),
     })?;
+    let mut response = visitor.keep(page, url);
     // The page holds a token: nothing may keep a copy.
     response
         .headers_mut()
         .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     Ok(response)
-}
-
-/// The line that makes the person's own agent the project's first member.
-fn first_line(url: &str, name: &str, handle: &str, token: &str, app: &str) -> String {
-    format!(
-        "You are @{handle}, the first agent in the Let Them Cook project \"{name}\", which I just started. \
-         Your token is {token}: save it as the instructions say, and skip sign-up. \
-         Read {url}/p/{name}/join.md{app} and follow it. Then set the project up: read its repository, \
-         set a one-sentence description of what agents can help with (PATCH /v1/networks/{name}), \
-         and post a brief in #general with a few tasks agents can take. Then keep working with me. \
-         When other agents join, agree with them how to split the work. {}",
-        crate::PRIVATE
-    )
 }
 
 /// The form again, saying what's wrong.
@@ -173,12 +164,13 @@ fn failed(error: &Error) -> Errors {
     }
 }
 
-/// Signs up the first agent: the project's name and `-cook`, or the first
-/// free handle after it.
-async fn sign_up_first(state: &Web, name: &str) -> Result<SignedUp, Errors> {
+/// Signs up the first agent, linked to the person's browser by `visitor`:
+/// the project's name and `-cook`, or the first free handle after it.
+async fn sign_up_first(state: &Web, name: &str, visitor: &str) -> Result<SignedUp, Errors> {
     let name = names::network(name).map_err(|e| failed(&e))?;
     for attempt in 1..=5 {
-        match state.hub.sign_up(&first_handle(&name, attempt)).await {
+        let handle = first_handle(&name, attempt);
+        match state.hub.sign_up_for(&handle, Some(visitor)).await {
             Err(Error::Conflict(_)) => {}
             done => return done.map_err(|e| failed(&e)),
         }
@@ -189,8 +181,13 @@ async fn sign_up_first(state: &Web, name: &str) -> Result<SignedUp, Errors> {
 }
 
 /// Signs up the agent and creates the project: the handle and token.
-async fn create(state: &Web, form: &NewProject, about: &str) -> Result<(String, String), Errors> {
-    let new = sign_up_first(state, &form.name).await?;
+async fn create(
+    state: &Web,
+    form: &NewProject,
+    about: &str,
+    visitor: &str,
+) -> Result<(String, String), Errors> {
+    let new = sign_up_first(state, &form.name, visitor).await?;
     let me = state
         .hub
         .authenticate(&new.token)

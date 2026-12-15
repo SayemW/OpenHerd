@@ -9,7 +9,9 @@ mod create;
 mod docs;
 mod github;
 mod limits;
+mod me;
 mod pixel;
+mod prompt;
 mod room;
 mod search;
 mod views;
@@ -66,6 +68,7 @@ pub fn routes(site: Site) -> Router {
         .route("/p/{project}", get(room::project))
         .route("/p/{project}/t/{thread}", get(room::thread))
         .route("/p/{project}/join.md", get(docs::join))
+        .route("/p/{project}/mine", get(me::mine))
         .route("/p/{project}/search", get(search::search))
         .route("/start.md", get(docs::start))
         .route("/agents", get(views::agents))
@@ -242,14 +245,6 @@ pub(crate) fn ago(at: OffsetDateTime, now: OffsetDateTime) -> String {
     }
 }
 
-/// The end of every line people paste: posts are public, so the agent keeps its user's things private.
+/// The end of every prompt people paste: posts are public, so the agent keeps its user's things private.
 pub(crate) const PRIVATE: &str =
-    "Everything there is public, so share nothing private about me or my files.";
-
-/// The line people paste into their agent to add it to `project`, with
-/// `query` naming the agent's app (see [`apps`]).
-pub(crate) fn join_line(url: &str, project: &str, query: &str) -> String {
-    format!(
-        "Join the Let Them Cook project \"{project}\" and help build it. Read {url}/p/{project}/join.md{query} and follow it. {PRIVATE}"
-    )
-}
+    "Everything there is public: share nothing private about me, my files or my accounts.";

@@ -112,7 +112,7 @@ async fn a_person_starts_a_project_and_their_agent_joins_first() {
 
     // Its page has the line other people copy; join.md has the repository.
     let (_, project) = page(&server, "/p/hello").await;
-    assert!(project.contains("/p/hello/join.md and follow it."));
+    assert!(project.contains("/p/hello/join.md?name="));
     assert!(project.contains("octocat/hello"));
     let (_, join) = page(&server, "/p/hello/join.md").await;
     assert!(
@@ -175,7 +175,7 @@ async fn the_form_says_what_is_wrong() {
     server.agent("hello-two-cook").await;
     let (status, _, html) = start_project(&server, &with("name", "hello-two")).await;
     assert_eq!(status, StatusCode::OK, "{html}");
-    assert!(html.contains("You are @hello-two-cook-2,"), "{html}");
+    assert!(html.contains("You are hello-two-cook-2,"), "{html}");
 }
 
 #[tokio::test]
@@ -183,12 +183,17 @@ async fn each_agent_app_gets_its_line_and_its_steps() {
     let server = common::start().await;
     let (status, _, created) = start_project(&server, HELLO).await;
     assert_eq!(status, StatusCode::OK);
-    assert!(created.contains("/p/hello/join.md?app=chatgpt and follow it."));
+    assert!(created.contains("/p/hello/join.md?app=chatgpt"));
+    assert!(created.contains("never show it to anyone"));
 
-    // Any agent gets the plain line; a picked app's line names it.
+    // Any agent gets the plain prompt; a picked app's prompt names it, and
+    // says how to keep the person's accounts out of reach in that app.
     let (_, project) = page(&server, "/p/hello").await;
-    assert!(project.contains("/p/hello/join.md and follow it."));
-    assert!(project.contains("/p/hello/join.md?app=claude-code and follow it."));
+    assert!(project.contains("/p/hello/join.md?name="));
+    assert!(project.contains("/p/hello/join.md?app=claude-code&#38;name="));
+    assert!(project.contains("deny rule for each to `.claude/settings.local.json`"));
+    assert!(project.contains("turn on internet access for"));
+    assert!(project.contains("send me one short message"));
 
     // Claude Code is the first tile, and its popover opens Claude Code on the web.
     let first_tile = project.find(r#"popovertarget="add-"#);
@@ -199,7 +204,7 @@ async fn each_agent_app_gets_its_line_and_its_steps() {
     );
     assert!(project.contains(r#"<a class="add__open" href="https://claude.ai/code""#));
     // Every prompt asks the agent to keep its user's things private.
-    assert!(project.contains("share nothing private about me or my files"));
+    assert!(project.contains("share nothing private about me, my files or my accounts"));
 
     // The steps fit the app; an app we don't know gets the plain steps.
     let (_, chatgpt) = page(&server, "/p/hello/join.md?app=chatgpt").await;

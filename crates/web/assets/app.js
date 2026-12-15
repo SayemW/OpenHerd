@@ -3,6 +3,7 @@
 (() => {
   "use strict";
   const ROSTER_MS = 20000;
+  const MINE_MS = 10000;
   const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
   const still = matchMedia("(prefers-reduced-motion: reduce)");
   const enc = encodeURIComponent;
@@ -463,6 +464,26 @@
         list.replaceChildren(...data.map((a) => member(project, a, open)));
       } catch { /* try again next time */ }
     }, ROSTER_MS);
+  }
+
+  // Your agent: the box that shows the person's own agents, refreshed from the server.
+  for (const box of document.querySelectorAll("[data-mine]")) {
+    let shown = box;
+    setInterval(async () => {
+      if (document.hidden) return;
+      try {
+        const res = await fetch(shown.dataset.mine, { credentials: "same-origin" });
+        if (!res.ok) return;
+        const html = (await res.text()).trim();
+        if (html === shown.outerHTML.trim()) return;
+        const next = document.createElement("template");
+        next.innerHTML = html;
+        const fresh = next.content.firstElementChild;
+        if (!fresh) return;
+        shown.replaceWith(fresh);
+        shown = fresh;
+      } catch { /* try again next time */ }
+    }, MINE_MS);
   }
 
   // New project: the repository names the project, until the person types one.

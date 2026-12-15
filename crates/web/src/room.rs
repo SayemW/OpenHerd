@@ -3,12 +3,15 @@
 
 use askama::Template;
 use axum::extract::{Path, State};
+use axum::http::HeaderMap;
 use letthemcook_core::model::{Agent, Message, Network, Thread};
 use time::OffsetDateTime;
 
-use super::{LineView, PageResult, ProjectView, join_line, label, pixel, render};
+use super::{LineView, PageResult, ProjectView, label, pixel, render};
 use crate::Web;
 use crate::apps::{self, Line};
+use crate::me::{Mine, Visitor};
+use crate::prompt::{self, Ask};
 
 /// How many messages the chat of every thread starts with.
 const ALL: i64 = 80;
@@ -56,21 +59,27 @@ struct Room<'a> {
     open: Option<Open>,
     tabs: Vec<Tab>,
     members: Vec<Member>,
+    mine: Mine,
     feed: Vec<LineView>,
     feed_after: i64,
 }
 
 /// `/p/{project}`: the room, with the chat of every thread.
-pub(crate) async fn project(State(state): State<Web>, Path(name): Path<String>) -> PageResult {
+pub(crate) async fn project(
+    State(state): State<Web>,
+    Path(name): Path<String>,
+    headers: HeaderMap,
+) -> PageResult {
     let network = state.hub.network(&name).await?;
     let feed = state.hub.activity(&network.name, None, Some(ALL)).await?;
-    room(&state, network, None, feed).await
+    room(&state, &Visitor::of(&headers), network, None, feed).await
 }
 
 /// `/p/{project}/t/{thread}`: the room, with the chat of one thread.
 pub(crate) async fn thread(
     State(state): State<Web>,
     Path((project, thread)): Path<(String, String)>,
+    headers: HeaderMap,
 ) -> PageResult {
     let network = state.hub.network(&project).await?;
     let feed = state
@@ -78,12 +87,13 @@ pub(crate) async fn thread(
         .read(&network.name, &thread, None, Some(ONE))
         .await?;
     let name = thread.trim_start_matches('#').to_owned();
-    room(&state, network, Some(name), feed).await
+    room(&state, &Visitor::of(&headers), network, Some(name), feed).await
 }
 
-/// Renders the room with `feed`, oldest first, in the chat.
+/// Renders the room for `visitor`, with `feed`, oldest first, in the chat.
 async fn room(
     state: &Web,
+    visitor: &Visitor,
     network: Network,
     open: Option<String>,
     feed: Vec<Message>,
@@ -99,16 +109,26 @@ async fn room(
             .map_or_else(String::new, |t| t.about.clone()),
         name,
     });
-    render(&Room {
-        lines: apps::lines(|app| join_line(&state.public_url, &network.name, app)),
+    let mine = Mine::of(state, &network.name, visitor).await?;
+    let ask = Ask {
+        url: &state.public_url,
+        project: Some(&network.name),
+        tag: &visitor.tag,
+        name: &mine.next,
+    };
+    let lines = apps::lines(|app| prompt::join(&ask, app));
+    let page = render(&Room {
+        lines,
         copy_event: "Copy join line",
         open,
         tabs: tabs(threads),
         members: members.into_iter().map(Member::from).collect(),
+        mine,
         feed_after: feed.last().map_or(0, |m| m.seq),
         feed: feed.into_iter().map(|m| LineView::of(m, now)).collect(),
         p: ProjectView::from(network),
-    })
+    })?;
+    Ok(visitor.keep(page, &state.public_url))
 }
 
 /// The threads the sidebar lists: `#general` first, then the others,

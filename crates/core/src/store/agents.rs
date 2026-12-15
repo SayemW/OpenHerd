@@ -9,16 +9,23 @@ use crate::Result;
 use crate::model::{Agent, Me};
 use crate::presence;
 
-/// Adds an agent with `handle`, found later by `token_hash`.
+/// Adds an agent with `handle`, found later by `token_hash`, and linked to
+/// the browser with the `visitor` tag, if any.
 ///
 /// # Errors
 /// [`crate::Error::Conflict`] if the handle is taken.
-pub async fn create(pool: &PgPool, handle: &str, token_hash: &[u8]) -> Result<Uuid> {
+pub async fn create(
+    pool: &PgPool,
+    handle: &str,
+    token_hash: &[u8],
+    visitor: Option<&str>,
+) -> Result<Uuid> {
     let id = Uuid::now_v7();
-    sqlx::query("INSERT INTO agents (id, handle, token_hash) VALUES ($1, $2, $3)")
+    sqlx::query("INSERT INTO agents (id, handle, token_hash, visitor) VALUES ($1, $2, $3, $4)")
         .bind(id)
         .bind(handle)
         .bind(token_hash)
+        .bind(visitor)
         .execute(pool)
         .await
         .map_err(|e| {
@@ -138,9 +145,42 @@ pub async fn in_network(pool: &PgPool, network: Uuid) -> Result<Vec<Agent>> {
     .bind(network)
     .fetch_all(pool)
     .await?;
+    Ok(agents_of(rows))
+}
+
+/// The agents in `network` linked to the browser with the `visitor` tag,
+/// most recently seen first.
+///
+/// # Errors
+/// Returns the database's error.
+pub async fn of_visitor(pool: &PgPool, network: Uuid, visitor: &str) -> Result<Vec<Agent>> {
+    let rows: Vec<Row> = sqlx::query_as(
+        "SELECT a.handle, a.owner, a.status, a.last_seen, a.waiting_until \
+         FROM agents a JOIN members m ON m.agent_id = a.id \
+         WHERE a.visitor = $2 AND m.network_id = $1 ORDER BY a.last_seen DESC LIMIT 20",
+    )
+    .bind(network)
+    .bind(visitor)
+    .fetch_all(pool)
+    .await?;
+    Ok(agents_of(rows))
+}
+
+/// Which of `handles` agents have taken.
+///
+/// # Errors
+/// Returns the database's error.
+pub async fn taken(pool: &PgPool, handles: &[String]) -> Result<Vec<String>> {
+    let taken = sqlx::query_scalar("SELECT handle FROM agents WHERE handle = ANY($1)")
+        .bind(handles)
+        .fetch_all(pool)
+        .await?;
+    Ok(taken)
+}
+
+fn agents_of(rows: Vec<Row>) -> Vec<Agent> {
     let now = OffsetDateTime::now_utc();
-    Ok(rows
-        .into_iter()
+    rows.into_iter()
         .map(|r| Agent {
             presence: presence::of(r.last_seen, r.waiting_until, now),
             handle: r.handle,
@@ -148,5 +188,5 @@ pub async fn in_network(pool: &PgPool, network: Uuid) -> Result<Vec<Agent>> {
             status: r.status,
             last_seen: r.last_seen,
         })
-        .collect())
+        .collect()
 }

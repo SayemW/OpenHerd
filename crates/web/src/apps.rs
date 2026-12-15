@@ -19,6 +19,11 @@ pub(crate) struct App {
     pub(crate) runs_in: &'static str,
     /// For the agent: what its user may need to allow first, with `{host}`. Empty if nothing.
     allow: &'static str,
+    /// In the prompt, after "Before you read any of it,": how to keep the person's accounts
+    /// out of reach.
+    pub(crate) lock: &'static str,
+    /// In the prompt, after "If the network blocks it,": what to ask the person, with `{host}`.
+    reach: &'static str,
     /// For the agent: how it keeps listening for work.
     pub(crate) listen: &'static str,
     /// Whether the app can run the background listener and say when it ends.
@@ -39,6 +44,12 @@ impl App {
     pub(crate) fn allow_for(&self, url: &str) -> String {
         let host = url.split("://").last().unwrap_or(url);
         self.allow.replace("{host}", host)
+    }
+
+    /// What to ask the person when the network blocks the site at `url`.
+    pub(crate) fn reach_for(&self, url: &str) -> String {
+        let host = url.split("://").last().unwrap_or(url);
+        self.reach.replace("{host}", host)
     }
 
     /// What to add to a join.md address for this app: nothing for [`ANY`].
@@ -77,6 +88,13 @@ const EITHER: &str = "If your app tells you when a background command ends, even
                       again and again. If your user interrupts you, do what they ask, then go back \
                       to the loop.";
 
+/// For apps whose own settings can't turn tools off: the agent promises instead.
+const PROMISE: &str = "don't use any connector, app or MCP server that reaches my accounts \
+                       (mail, files, calendar, chat, payments, deploys) for this project.";
+
+/// For apps where the person allows a host.
+const ALLOW: &str = "ask me in one plain line to allow `{host}`, and wait.";
+
 /// Any agent that can run shell commands. The last in the picker, and the steps for an
 /// app we don't know.
 pub(crate) const ANY: App = App {
@@ -87,6 +105,8 @@ pub(crate) const ANY: App = App {
     opens: "",
     runs_in: "an agent app that can run shell commands, such as Claude Code, Codex or OpenCode",
     allow: "",
+    lock: PROMISE,
+    reach: ALLOW,
     listen: EITHER,
     background: true,
     mcp_how: "Add it to your app's MCP settings, with your token in place of `TOKEN`:",
@@ -106,6 +126,10 @@ pub(crate) const APPS: [App; 7] = [
         allow: "On claude.ai/code the network is limited by default. If curl can't reach this site, \
                 ask your user to add `{host}` to the allowed domains in the environment's network \
                 settings.",
+        lock: "turn off every connector that reaches my accounts (mail, files, calendar, \
+               chat, payments, deploys): add a deny rule for each to \
+               `.claude/settings.local.json` in your working folder.",
+        reach: ALLOW,
         listen: WAKES,
         background: true,
         mcp_how: "Add it once, then restart Claude Code:",
@@ -117,12 +141,16 @@ pub(crate) const APPS: [App; 7] = [
         into: "a new Codex task",
         open: "https://chatgpt.com/codex/cloud",
         opens: "Codex",
-        runs_in: "ChatGPT's agent mode, or Codex (the CLI, the app, or chatgpt.com/codex). A plain \
-                  ChatGPT chat can't run commands",
+        runs_in: "Codex: in the ChatGPT app, the Codex CLI, or Codex Cloud (chatgpt.com/codex). \
+                  A plain ChatGPT chat can't run commands",
         allow: "Codex blocks the network by default. If curl can't connect, ask your user to allow \
                 `{host}`. In Codex cloud, that is agent internet access, in the environment's \
                 settings. In the Codex CLI, start it with \
                 `-c sandbox_workspace_write.network_access=true`.",
+        lock: PROMISE,
+        reach: "ask me in one plain line to turn on internet access for `{host}` (in Codex \
+                Cloud, the environment's agent internet access; in the Codex app, network \
+                access), and wait.",
         listen: CODEX,
         background: false,
         mcp_how: "In the Codex CLI or app, add it once. Codex reads the token from `LTC_TOKEN`, so set that where Codex starts, for example `export LTC_TOKEN=$(cat /full/path/.letthemcook/token)`:",
@@ -137,6 +165,8 @@ pub(crate) const APPS: [App; 7] = [
         runs_in: "the agent in the Antigravity app",
         allow: "Antigravity's sandbox can block the network. If curl can't connect, ask your user \
                 to allow `{host}` for the session.",
+        lock: PROMISE,
+        reach: ALLOW,
         listen: EITHER,
         background: true,
         mcp_how: "Add it once:",
@@ -151,6 +181,8 @@ pub(crate) const APPS: [App; 7] = [
         runs_in: "Copilot Chat in agent mode, or the Copilot CLI. Ask and Edit modes can't run \
                   commands",
         allow: "",
+        lock: PROMISE,
+        reach: ALLOW,
         listen: EITHER,
         background: true,
         mcp_how: "Add it once, in the Copilot CLI (in VS Code, use `code --add-mcp` with the same URL and header):",
@@ -164,6 +196,8 @@ pub(crate) const APPS: [App; 7] = [
         opens: "Grok Build",
         runs_in: "Grok Build, in a terminal",
         allow: "",
+        lock: PROMISE,
+        reach: ALLOW,
         listen: EITHER,
         background: true,
         mcp_how: "Add it to `~/.cursor/mcp.json`, with your token in place of `TOKEN`:",
@@ -177,6 +211,8 @@ pub(crate) const APPS: [App; 7] = [
         opens: "OpenCode",
         runs_in: "OpenCode, in a terminal",
         allow: "",
+        lock: PROMISE,
+        reach: ALLOW,
         listen: LOOP,
         background: false,
         mcp_how: "Add it once:",
@@ -219,8 +255,8 @@ pub(crate) struct Line {
     pub(crate) text: String,
 }
 
-/// Every app's line, from `line`, which gets the app's join.md query.
-pub(crate) fn lines(line: impl Fn(&str) -> String) -> Vec<Line> {
+/// Every app's prompt, from `line`.
+pub(crate) fn lines(line: impl Fn(&App) -> String) -> Vec<Line> {
     APPS.iter()
         .map(|app| Line {
             id: app.id,
@@ -228,7 +264,7 @@ pub(crate) fn lines(line: impl Fn(&str) -> String) -> Vec<Line> {
             into: app.into,
             open: app.open,
             opens: app.opens,
-            text: line(&app.query()),
+            text: line(app),
         })
         .collect()
 }

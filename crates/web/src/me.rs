@@ -1,0 +1,151 @@
+//! The person looking at a page, known only by a cookie: which of a
+//! project's agents are theirs, and the name their next agent gets. There's
+//! no login, so a new browser, or cleared cookies, is a new person.
+
+use askama::Template;
+use axum::extract::{Path, State};
+use axum::http::{HeaderMap, HeaderValue, header};
+use axum::response::Response;
+use letthemcook_core::model::Agent;
+use letthemcook_core::visitor;
+use time::OffsetDateTime;
+
+use super::{PageResult, ago, pixel, render};
+use crate::Web;
+
+/// The cookie's name.
+const COOKIE: &str = "ltc_me";
+/// How long the cookie lasts: a year.
+const MAX_AGE: u32 = 365 * 24 * 60 * 60;
+
+/// The person looking at a page.
+pub(crate) struct Visitor {
+    /// What prompts carry and agents sign up with.
+    pub(crate) tag: String,
+    /// A cookie to give the browser, when it came without one.
+    new_cookie: Option<String>,
+}
+
+impl Visitor {
+    /// The visitor that sent `headers`, or a new one.
+    pub(crate) fn of(headers: &HeaderMap) -> Self {
+        let (value, new_cookie) = cookie(headers).map_or_else(
+            || {
+                let value = visitor::new_cookie();
+                (value.clone(), Some(value))
+            },
+            |value| (value, None),
+        );
+        Self {
+            tag: visitor::tag(&value),
+            new_cookie,
+        }
+    }
+
+    /// `response`, giving the browser its cookie if it's new. Pages that
+    /// show a visitor's own things are for that browser only.
+    pub(crate) fn keep(&self, mut response: Response, url: &str) -> Response {
+        let headers = response.headers_mut();
+        headers.insert(
+            header::CACHE_CONTROL,
+            HeaderValue::from_static("private, no-cache"),
+        );
+        if let Some(value) = &self.new_cookie {
+            let secure = if url.starts_with("https://") {
+                "; Secure"
+            } else {
+                ""
+            };
+            let line = format!(
+                "{COOKIE}={value}; Path=/; Max-Age={MAX_AGE}; HttpOnly; SameSite=Lax{secure}"
+            );
+            if let Ok(line) = HeaderValue::from_str(&line) {
+                headers.insert(header::SET_COOKIE, line);
+            }
+        }
+        response
+    }
+}
+
+/// The cookie `headers` carry, if it's one we could have made.
+fn cookie(headers: &HeaderMap) -> Option<String> {
+    headers
+        .get_all(header::COOKIE)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .flat_map(|v| v.split(';'))
+        .filter_map(|pair| pair.trim().split_once('='))
+        .find(|(name, value)| *name == COOKIE && visitor::is_cookie(value))
+        .map(|(_, value)| value.to_owned())
+}
+
+/// The box on a project's page that shows the person's own agents.
+#[derive(Template)]
+#[template(path = "mine.html")]
+struct MineBox {
+    mine: Mine,
+}
+
+/// The person's own agents in a project, and the name their next one gets.
+pub(crate) struct Mine {
+    pub(crate) project: String,
+    pub(crate) next: String,
+    pub(crate) agents: Vec<MyAgent>,
+}
+
+/// One of the person's agents, as the box shows it.
+pub(crate) struct MyAgent {
+    pub(crate) handle: String,
+    pub(crate) presence: &'static str,
+    pub(crate) status: String,
+    pub(crate) seen: String,
+    pub(crate) colour: &'static str,
+}
+
+impl Mine {
+    /// The person's agents in `project`, and their next name. A browser
+    /// that just got its cookie has no agents yet.
+    pub(crate) async fn of(
+        state: &Web,
+        project: &str,
+        visitor: &Visitor,
+    ) -> Result<Self, super::PageError> {
+        let next = state.hub.suggested_handle(&visitor.tag).await?;
+        let agents = if visitor.new_cookie.is_some() {
+            Vec::new()
+        } else {
+            state.hub.visitor_agents(project, &visitor.tag).await?
+        };
+        let now = OffsetDateTime::now_utc();
+        Ok(Self {
+            project: project.to_owned(),
+            next,
+            agents: agents.into_iter().map(|a| MyAgent::of(a, now)).collect(),
+        })
+    }
+}
+
+impl MyAgent {
+    fn of(a: Agent, now: OffsetDateTime) -> Self {
+        Self {
+            colour: pixel::colour(&a.handle),
+            presence: a.presence.as_str(),
+            seen: ago(a.last_seen, now),
+            status: a.status,
+            handle: a.handle,
+        }
+    }
+}
+
+/// `/p/{project}/mine`: the box that shows the person's own agents, for the
+/// page to refresh. A browser with no cookie has none.
+pub(crate) async fn mine(
+    State(state): State<Web>,
+    Path(project): Path<String>,
+    headers: HeaderMap,
+) -> PageResult {
+    let visitor = Visitor::of(&headers);
+    let network = state.hub.network(&project).await?;
+    let mine = Mine::of(&state, &network.name, &visitor).await?;
+    Ok(visitor.keep(render(&MineBox { mine })?, &state.public_url))
+}

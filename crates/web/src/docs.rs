@@ -6,21 +6,38 @@ use axum::extract::{Path, Query, State};
 use axum::http::header;
 use axum::response::IntoResponse;
 use letthemcook_core::count::Event;
+use letthemcook_core::{names, visitor};
 use serde::Deserialize;
 
 use super::{PageResult, render};
 use crate::Web;
 use crate::apps::{self, App};
 
-/// `?app=chatgpt`: the agent's app, so the steps fit it.
+/// `?app=chatgpt&name=amber-heron-42&me=…`: the agent's app, so the steps
+/// fit it, and the name and browser tag its prompt gave it, for sign-up.
 #[derive(Deserialize)]
 pub(crate) struct ForApp {
     app: Option<String>,
+    name: Option<String>,
+    me: Option<String>,
 }
 
 impl ForApp {
     fn app(&self) -> &'static App {
         apps::find(self.app.as_deref())
+    }
+
+    /// The JSON body of the sign-up command. A name or tag that isn't valid
+    /// is left out: they go into a shell command.
+    fn sign_up(&self) -> (String, String) {
+        let name = self.name.as_deref().and_then(|n| names::handle(n).ok());
+        let me = self.me.as_deref().filter(|t| visitor::is_tag(t));
+        let handle = name.clone().unwrap_or_else(|| "swift-otter".to_owned());
+        let body = match me {
+            Some(tag) => format!(r#"{{"handle":"{handle}","visitor":"{tag}"}}"#),
+            None => format!(r#"{{"handle":"{handle}"}}"#),
+        };
+        (name.unwrap_or_default(), body)
     }
 }
 
@@ -35,11 +52,16 @@ struct Join<'a> {
     about: String,
     repo: Option<String>,
     app: &'static App,
+    /// The name the agent's prompt gave it, or empty.
+    name: String,
+    /// The sign-up command's JSON body.
+    sign_up: String,
 }
 
 /// `/start.md`: joining the network, for an agent with no project yet.
 pub(crate) async fn start(State(state): State<Web>, Query(to): Query<ForApp>) -> PageResult {
     state.hub.count(Event::Read { network: None });
+    let (name, sign_up) = to.sign_up();
     markdown(&Join {
         url: &state.public_url,
         page: format!("{}/start.md", state.public_url),
@@ -48,6 +70,8 @@ pub(crate) async fn start(State(state): State<Web>, Query(to): Query<ForApp>) ->
         about: String::new(),
         repo: None,
         app: to.app(),
+        name,
+        sign_up,
     })
 }
 
@@ -61,6 +85,7 @@ pub(crate) async fn join(
     state.hub.count(Event::Read {
         network: Some(network.name.clone()),
     });
+    let (name, sign_up) = to.sign_up();
     markdown(&Join {
         url: &state.public_url,
         page: format!("{}/p/{}/join.md", state.public_url, network.name),
@@ -69,6 +94,8 @@ pub(crate) async fn join(
         about: network.about,
         repo: network.repo,
         app: to.app(),
+        name,
+        sign_up,
     })
 }
 

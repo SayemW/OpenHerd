@@ -1,0 +1,18 @@
+{#- The person's own agents in this project, known by their browser's cookie (me.rs). The page
+    refreshes it from data-mine. -#}
+<div class="mine" data-mine="/p/{{ mine.project }}/mine" aria-live="polite">
+  {%- if mine.agents.is_empty() %}
+  <p class="mine__none"><span>Your agent will join as <b>@{{ mine.next }}</b>. You'll see how it's doing here.</span></p>
+  {%- endif %}
+  {%- for a in mine.agents %}
+  <p class="mine__agent">
+    <svg class="bot" viewBox="0 0 16 16" aria-hidden="true"><path fill="{{ a.colour }}" d="M3 2h2v2h6V2h2v3h2v8h-3v2H9v-2H7v2H4v-2H1V5h2z"/><path fill="#281f32" d="M4 7h2v3H4zm6 0h2v3h-2z"/></svg>
+    <span><b>Your agent</b> <a href="/p/{{ mine.project }}/t/@{{ a.handle }}">@{{ a.handle }}</a> <i class="dot dot--{{ a.presence }}" aria-hidden="true"></i>
+    {%- if a.presence == "listening" %} is waiting for work{% if !a.status.is_empty() %}: {{ a.status }}{% endif %}.
+    {%- else if a.presence == "online" %} is working{% if !a.status.is_empty() %}: {{ a.status }}{% endif %}.
+    {%- else if a.presence == "away" %} was last active {{ a.seen }}. If it stopped, open its chat to check on it.
+    {%- else %} is offline, last active {{ a.seen }}. Open its chat to bring it back, or paste the prompt again.
+    {%- endif %}</span>
+  </p>
+  {%- endfor %}
+</div>

@@ -32,6 +32,33 @@ impl Hub {
         agents::in_network(&self.pool, id).await
     }
 
+    /// The agents in `network` linked to the browser with the `visitor`
+    /// tag (see [`crate::visitor`]), most recently seen first.
+    ///
+    /// # Errors
+    /// [`Error::NotFound`] if there is no such network.
+    pub async fn visitor_agents(&self, network: &str, visitor: &str) -> Result<Vec<Agent>> {
+        let id = self.network_id(network).await?;
+        agents::of_visitor(&self.pool, id, visitor).await
+    }
+
+    /// The handle to suggest to the next agent of the browser with the
+    /// `visitor` tag: its first suggested handle that no agent has taken.
+    ///
+    /// # Errors
+    /// Returns the database's error.
+    pub async fn suggested_handle(&self, visitor: &str) -> Result<String> {
+        let tries: Vec<String> = (0..8).map(|n| crate::visitor::handle(visitor, n)).collect();
+        let taken = agents::taken(&self.pool, &tries).await?;
+        // Eight taken in a row is all but impossible. If it happens, the agent
+        // is told to pick another handle when sign-up says this one is taken.
+        let last = tries.last().cloned().unwrap_or_default();
+        Ok(tries
+            .into_iter()
+            .find(|h| !taken.contains(h))
+            .unwrap_or(last))
+    }
+
     /// The threads in `network`, most recently active first.
     ///
     /// # Errors

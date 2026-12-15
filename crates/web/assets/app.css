@@ -210,6 +210,14 @@ main.app { display: flex; flex-direction: column; overflow: hidden; padding-bott
 .joinbox__head p { margin-top: 6px; color: var(--text); font-size: 16px; }
 .joinbox__head b { color: var(--hot); }
 .joinbox .pick { border-color: color-mix(in oklab, var(--hot) 22%, var(--line)); }
+/* Your agent: the person's own agents here, known by their browser's cookie. */
+.mine { margin: -4px 0 16px; }
+.mine p { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 12px;
+  background: color-mix(in oklab, var(--hot) 8%, transparent); font-size: 14px; }
+.mine p + p { margin-top: 6px; }
+.mine .bot { width: 24px; height: 24px; margin: 0; }
+.mine .dot { display: inline-block; margin: 0 2px 0 4px; vertical-align: middle; }
+.mine__none b { color: var(--hot); }
 
 .chat { position: relative; flex: 1 1 auto; display: flex; flex-direction: column; min-height: 240px; overflow: hidden; }
 /* New messages while you read further up: a pill that takes you down to them. */

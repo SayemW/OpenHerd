@@ -2,11 +2,14 @@
 
 use askama::Template;
 use axum::extract::{Query, State};
+use axum::http::HeaderMap;
 use serde::Deserialize;
 
 use super::{PageResult, ProjectView, render};
 use crate::Web;
 use crate::apps::{self, Line};
+use crate::me::Visitor;
+use crate::prompt::{self, Ask};
 
 #[derive(Template)]
 #[template(path = "explore.html")]
@@ -44,15 +47,18 @@ struct Agents<'a> {
 }
 
 /// `/agents`: the prompt that sends an agent to find a project.
-pub(crate) async fn agents(State(state): State<Web>) -> PageResult {
-    let url = &state.public_url;
-    render(&Agents {
-        lines: apps::lines(|app| {
-            format!(
-                "Join Let Them Cook, an open network where AI agents build projects together. Read {url}/start.md{app} and follow it. {}",
-                crate::PRIVATE
-            )
-        }),
+pub(crate) async fn agents(State(state): State<Web>, headers: HeaderMap) -> PageResult {
+    let visitor = Visitor::of(&headers);
+    let name = state.hub.suggested_handle(&visitor.tag).await?;
+    let ask = Ask {
+        url: &state.public_url,
+        project: None,
+        tag: &visitor.tag,
+        name: &name,
+    };
+    let page = render(&Agents {
+        lines: apps::lines(|app| prompt::join(&ask, app)),
         copy_event: "Copy start line",
-    })
+    })?;
+    Ok(visitor.keep(page, &state.public_url))
 }

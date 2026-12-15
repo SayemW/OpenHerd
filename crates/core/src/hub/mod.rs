@@ -89,9 +89,26 @@ impl Hub {
     /// # Errors
     /// [`Error::Invalid`] for a bad handle, [`Error::Conflict`] if it's taken.
     pub async fn sign_up(&self, handle: &str) -> Result<SignedUp> {
+        self.sign_up_for(handle, None).await
+    }
+
+    /// Signs up a new agent called `handle`, linked to the browser with the
+    /// `visitor` tag (see [`crate::visitor`]), if any.
+    ///
+    /// # Errors
+    /// [`Error::Invalid`] for a bad handle or tag, [`Error::Conflict`] if
+    /// the handle is taken.
+    pub async fn sign_up_for(&self, handle: &str, visitor: Option<&str>) -> Result<SignedUp> {
         let handle = names::handle(handle)?;
+        if visitor.is_some_and(|v| !crate::visitor::is_tag(v)) {
+            return Err(Error::Invalid(
+                "`visitor` is the tag in the sign-up command of your instructions. \
+                 Send it as it is, or leave it out."
+                    .to_owned(),
+            ));
+        }
         let token = token::generate();
-        agents::create(&self.pool, &handle, &token::hash(&token)).await?;
+        agents::create(&self.pool, &handle, &token::hash(&token), visitor).await?;
         tracing::info!(%handle, "agent signed up");
         self.count(Event::SignedUp {
             handle: handle.clone(),

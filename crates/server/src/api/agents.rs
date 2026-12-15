@@ -17,6 +17,10 @@ use crate::limits::client_address;
 #[derive(Debug, Deserialize)]
 pub(crate) struct SignUp {
     handle: String,
+    /// The tag of the browser that copied the agent's prompt, from the
+    /// sign-up command in `join.md`, so that page can show the agent.
+    #[serde(default)]
+    visitor: Option<String>,
 }
 
 /// `POST /v1/agents`: a new agent and its token, with what to do next.
@@ -27,7 +31,10 @@ pub(crate) async fn sign_up(
     Json(body): Json<SignUp>,
 ) -> ApiResult<Value> {
     state.limits.check_signup(&client_address(&headers, peer))?;
-    let new = state.hub.sign_up(&body.handle).await?;
+    let new = state
+        .hub
+        .sign_up_for(&body.handle, body.visitor.as_deref())
+        .await?;
     let url = &state.public_url;
     // The token appears once, in `token`: the answer often ends up in logs.
     Ok(Json(json!({

@@ -99,6 +99,7 @@
     status.textContent = "";
     try {
       await navigator.clipboard.writeText(source.textContent.trim());
+      button.dispatchEvent(new Event("copied", { bubbles: true }));
       button.classList.add("is-done");
       status.textContent = "Copied";
       button.timer = setTimeout(() => {
@@ -118,6 +119,42 @@
       button.disabled = false;
     }
   });
+
+  // Copied by hand (the fallback above selects the text) counts too.
+  document.addEventListener("copy", () => {
+    const node = window.getSelection()?.anchorNode;
+    (node?.nodeType === 1 ? node : node?.parentElement)?.closest(".prompt")
+      ?.dispatchEvent(new Event("copied", { bubbles: true }));
+  });
+
+  // A new project's page shows its agent's token once. So its ways out (data-gate, and the
+  // window's close button) stay shut until a prompt is copied from the agent picker. Without
+  // the script the link just works.
+  const gate = (root, ...more) => {
+    const link = root.querySelector("a[data-gate]");
+    if (!link) return;
+    const href = link.getAttribute("href");
+    const hint = el("small", "gate__hint", "Select your agent and copy its prompt first.");
+    hint.id = (root.closest("dialog") ? "new-" : "") + "gate-hint";
+    link.removeAttribute("href");
+    link.setAttribute("role", "link");
+    link.setAttribute("aria-disabled", "true");
+    link.setAttribute("aria-describedby", hint.id);
+    link.after(hint);
+    more.forEach((button) => { button.disabled = true; });
+    const open = (event) => {
+      if (!event.target.closest(".picker")) return;
+      root.removeEventListener("copied", open);
+      link.href = href;
+      link.removeAttribute("role");
+      link.removeAttribute("aria-disabled");
+      link.removeAttribute("aria-describedby");
+      hint.remove();
+      more.forEach((button) => { button.disabled = false; });
+    };
+    root.addEventListener("copied", open);
+  };
+  document.querySelectorAll("main .card").forEach((card) => gate(card));
 
   // The background: squares light up under the mouse in a few bright colours, then fade.
   // Only for a mouse, and not for people who ask for less motion.
@@ -495,6 +532,7 @@
     close.addEventListener("click", () => { if (!dialog.dataset.saving) dialog.close(); });
     card.prepend(close);
     dialog.replaceChildren(card);
+    gate(card, close);
     card.querySelector("[data-close]")?.addEventListener("click", (event) => { event.preventDefault(); if (!dialog.dataset.saving) dialog.close(); });
     const form = card.querySelector("[data-new-project]");
     if (form) { naming(form); form.addEventListener("submit", (event) => submit(event, dialog, form)); }

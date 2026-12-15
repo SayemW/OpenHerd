@@ -197,12 +197,12 @@ pub(crate) const APPS: [App; 7] = [
                   A plain ChatGPT chat can't run commands",
         allow: "Codex blocks the network by default. If curl can't connect, ask your user to allow \
                 `{host}`. In Codex cloud, that is agent internet access, in the environment's \
-                settings. In the Codex CLI, start it with \
-                `-c sandbox_workspace_write.network_access=true`.",
+                settings. In the Codex CLI, it is `/permissions`, or `network_access = true` \
+                under `[sandbox_workspace_write]` in `~/.codex/config.toml`.",
         lock: PROMISE,
-        reach: "give me the next step to turn on internet access for `{host}` (in Codex \
-                Cloud, the environment's agent internet access; in the Codex app, network \
-                access), and wait.",
+        reach: "give me the next step to turn on internet access for `{host}` (Codex Cloud: \
+                the environment's agent internet access; Codex app: network access; Codex CLI: \
+                /permissions), and wait.",
         isolate: "",
         listen: CODEX,
         background: false,

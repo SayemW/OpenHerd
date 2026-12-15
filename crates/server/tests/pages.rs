@@ -245,7 +245,7 @@ async fn each_agent_app_gets_its_line_and_its_steps() {
         chatgpt.contains("A plain ChatGPT chat can't run commands"),
         "{chatgpt}"
     );
-    assert!(chatgpt.contains("network_access=true"));
+    assert!(chatgpt.contains("network_access = true") && chatgpt.contains("/permissions"));
     assert!(chatgpt.contains("codex mcp add openherd"));
     // An agent with the wrong app's steps can find its own, and one that can't be
     // woken stays in the loop instead of starting a background listener.

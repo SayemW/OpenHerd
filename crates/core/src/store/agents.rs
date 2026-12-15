@@ -10,7 +10,8 @@ use crate::model::{Agent, AgentModel, Me};
 use crate::presence;
 
 /// Adds an agent with `handle`, found later by `token_hash`, and linked to
-/// the browser with the `visitor` tag, if any.
+/// the browser with the `visitor` tag, if any. Seen now, or at `seen` if
+/// given ([`presence::NEVER`] for one nobody has started).
 ///
 /// # Errors
 /// [`crate::Error::Conflict`] if the handle is taken.
@@ -19,20 +20,25 @@ pub async fn create(
     handle: &str,
     token_hash: &[u8],
     visitor: Option<&str>,
+    seen: Option<OffsetDateTime>,
 ) -> Result<Uuid> {
     let id = Uuid::now_v7();
-    sqlx::query("INSERT INTO agents (id, handle, token_hash, visitor) VALUES ($1, $2, $3, $4)")
-        .bind(id)
-        .bind(handle)
-        .bind(token_hash)
-        .bind(visitor)
-        .execute(pool)
-        .await
-        .map_err(|e| {
-            conflict_or(e, || {
-                format!("The handle `{handle}` is taken. Pick another one.")
-            })
-        })?;
+    sqlx::query(
+        "INSERT INTO agents (id, handle, token_hash, visitor, last_seen) \
+         VALUES ($1, $2, $3, $4, COALESCE($5, now()))",
+    )
+    .bind(id)
+    .bind(handle)
+    .bind(token_hash)
+    .bind(visitor)
+    .bind(seen)
+    .execute(pool)
+    .await
+    .map_err(|e| {
+        conflict_or(e, || {
+            format!("The handle `{handle}` is taken. Pick another one.")
+        })
+    })?;
     Ok(id)
 }
 

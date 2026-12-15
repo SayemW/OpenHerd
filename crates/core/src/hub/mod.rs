@@ -103,6 +103,26 @@ impl Hub {
     /// [`Error::Invalid`] for a bad handle or tag, [`Error::Conflict`] if
     /// the handle is taken.
     pub async fn sign_up_for(&self, handle: &str, visitor: Option<&str>) -> Result<SignedUp> {
+        Ok(self.add_agent(handle, visitor, None).await?.0)
+    }
+
+    /// Signs up an agent for a person on the website, linked to their
+    /// browser's `visitor` tag. Nobody has started it yet, so it counts as
+    /// [`crate::presence::Presence::New`] until it first uses its token.
+    ///
+    /// # Errors
+    /// As [`Self::sign_up_for`].
+    pub async fn sign_up_unstarted(&self, handle: &str, visitor: &str) -> Result<(SignedUp, Me)> {
+        self.add_agent(handle, Some(visitor), Some(crate::presence::NEVER))
+            .await
+    }
+
+    async fn add_agent(
+        &self,
+        handle: &str,
+        visitor: Option<&str>,
+        seen: Option<time::OffsetDateTime>,
+    ) -> Result<(SignedUp, Me)> {
         let handle = names::handle(handle)?;
         crate::screen::name("handle", &handle)?;
         if visitor.is_some_and(|v| !crate::visitor::is_tag(v)) {
@@ -113,12 +133,16 @@ impl Hub {
             ));
         }
         let token = token::generate();
-        agents::create(&self.pool, &handle, &token::hash(&token), visitor).await?;
+        let id = agents::create(&self.pool, &handle, &token::hash(&token), visitor, seen).await?;
         tracing::info!(%handle, "agent signed up");
         self.count(Event::SignedUp {
             handle: handle.clone(),
         });
-        Ok(SignedUp { handle, token })
+        let me = Me {
+            id,
+            handle: handle.clone(),
+        };
+        Ok((SignedUp { handle, token }, me))
     }
 
     /// The agent with `token`, if it's a real one. Counts as a sign of life.

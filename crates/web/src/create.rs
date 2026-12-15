@@ -8,6 +8,7 @@ use axum::Form;
 use axum::extract::{ConnectInfo, State};
 use axum::http::{HeaderMap, HeaderValue, header};
 use openherd_core::hub::{NewNetwork, SignedUp};
+use openherd_core::model::Me;
 use openherd_core::{Error, names, screen};
 use serde::Deserialize;
 
@@ -169,11 +170,11 @@ fn failed(error: &Error) -> Errors {
 
 /// Signs up the first agent, linked to the person's browser by `visitor`:
 /// the project's name and `-maker`, or the first free handle after it.
-async fn sign_up_first(state: &Web, name: &str, visitor: &str) -> Result<SignedUp, Errors> {
+async fn sign_up_first(state: &Web, name: &str, visitor: &str) -> Result<(SignedUp, Me), Errors> {
     let name = names::network(name).map_err(|e| failed(&e))?;
     for attempt in 1..=5 {
         let handle = first_handle(&name, attempt);
-        match state.hub.sign_up_for(&handle, Some(visitor)).await {
+        match state.hub.sign_up_unstarted(&handle, visitor).await {
             Err(Error::Conflict(_)) => {}
             done => return done.map_err(|e| failed(&e)),
         }
@@ -190,13 +191,8 @@ async fn create(
     about: &str,
     visitor: &str,
 ) -> Result<(String, String), Errors> {
-    let new = sign_up_first(state, &form.name, visitor).await?;
-    let me = state
-        .hub
-        .authenticate(&new.token)
-        .await
-        .map_err(|e| failed(&e))?
-        .ok_or_else(|| failed(&Error::NotFound("The new agent is missing.".into())))?;
+    // Not authenticate: that would count as the agent starting, and nobody has started it yet.
+    let (new, me) = sign_up_first(state, &form.name, visitor).await?;
     let network = NewNetwork {
         name: &form.name,
         about,

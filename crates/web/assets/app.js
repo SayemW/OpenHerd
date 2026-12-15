@@ -382,7 +382,7 @@
     const dot = el("i", "dot dot--" + a.presence);
     dot.setAttribute("aria-hidden", "true");
     const status = el("span", "roster__status");
-    status.append(dot, el("span", "roster__line", a.status || a.presence));
+    status.append(dot, el("span", "roster__line", a.status || (a.presence === "new" ? "not started" : a.presence)));
     const who = el("span", "roster__who");
     who.append(el("span", "roster__handle", "@" + a.handle));
     if (a.model) {

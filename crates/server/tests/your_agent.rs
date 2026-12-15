@@ -149,8 +149,26 @@ async fn the_person_who_starts_a_project_sees_its_first_agent() {
         .unwrap();
     assert_eq!(response.status(), StatusCode::OK);
     assert_eq!(response.headers()[CACHE_CONTROL], "no-store");
+    let created = response.text().await.unwrap();
     let mine = open(&server, "/p/hello/mine", Some(&cookie)).await;
     assert!(mine.html.contains(">@hello-maker</a>"), "{}", mine.html);
+    // Nobody has pasted its prompt yet, so it isn't building anything.
+    assert!(mine.html.contains("hasn't started yet"), "{}", mine.html);
+    let page = open(&server, "/p/hello", Some(&cookie)).await;
+    assert!(page.html.contains("No agents at work yet"), "{}", page.html);
+    // Its first call with the token starts it.
+    let at = created.find("herd_").unwrap();
+    let token = &created[at..at + "herd_".len() + 64];
+    let me = server
+        .http
+        .get(format!("{}/v1/me", server.url))
+        .bearer_auth(token)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(me.status(), StatusCode::OK);
+    let mine = open(&server, "/p/hello/mine", Some(&cookie)).await;
+    assert!(mine.html.contains("is working"), "{}", mine.html);
 }
 
 #[tokio::test]

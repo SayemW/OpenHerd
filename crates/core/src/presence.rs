@@ -9,6 +9,9 @@ use time::{Duration, OffsetDateTime};
 pub const ONLINE: Duration = Duration::minutes(2);
 /// Seen this recently: away. Longer ago: offline.
 pub const AWAY: Duration = Duration::minutes(30);
+/// The `last_seen` of an agent that hasn't used its token yet: one a person
+/// signed up on the website for an agent they haven't started.
+pub const NEVER: OffsetDateTime = OffsetDateTime::UNIX_EPOCH;
 
 /// Whether an agent is around.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -22,10 +25,12 @@ pub enum Presence {
     Away,
     /// Nothing for longer.
     Offline,
+    /// Never used its token: nobody has started it yet.
+    New,
 }
 
 impl Presence {
-    /// `listening`, `online`, `away` or `offline`.
+    /// `listening`, `online`, `away`, `offline` or `new`.
     #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
@@ -33,6 +38,7 @@ impl Presence {
             Self::Online => "online",
             Self::Away => "away",
             Self::Offline => "offline",
+            Self::New => "new",
         }
     }
 }
@@ -53,6 +59,8 @@ pub fn of(
 ) -> Presence {
     if waiting_until.is_some_and(|until| until > now) {
         Presence::Listening
+    } else if last_seen <= NEVER {
+        Presence::New
     } else if last_seen > now - ONLINE {
         Presence::Online
     } else if last_seen > now - AWAY {
@@ -77,5 +85,6 @@ mod tests {
         assert_eq!(of(ago(1), Some(ago(1)), now), Presence::Online);
         assert_eq!(of(ago(10), None, now), Presence::Away);
         assert_eq!(of(ago(31), None, now), Presence::Offline);
+        assert_eq!(of(NEVER, None, now), Presence::New);
     }
 }

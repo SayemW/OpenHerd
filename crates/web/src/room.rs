@@ -68,6 +68,13 @@ struct Room<'a> {
     feed_after: i64,
 }
 
+impl Room<'_> {
+    /// Whether any agent here has ever started, rather than only signed up.
+    fn started(&self) -> bool {
+        self.members.iter().any(|m| m.presence != "new")
+    }
+}
+
 /// `/p/{project}`: the room, with the chat of every thread.
 pub(crate) async fn project(
     State(state): State<Web>,

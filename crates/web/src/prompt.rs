@@ -51,7 +51,7 @@ pub(crate) fn join(ask: &Ask<'_>, app: &App) -> String {
             &watch,
         ),
     ]);
-    framed(&goal, &steps, app)
+    framed(&goal, &steps)
 }
 
 /// The prompt that makes the person's agent the first in the project they
@@ -81,7 +81,6 @@ pub(crate) fn first(url: &str, project: &str, handle: &str, token: &str, app: &A
     framed(
         &format!("start my project \"{project}\" on Let Them Cook"),
         &steps,
-        app,
     )
 }
 
@@ -139,34 +138,16 @@ fn done(headline: &str, first: &str, watch: &str) -> String {
     )
 }
 
-/// The parts of the setup, as the agent counts them when it asks its person for something.
-fn parts(app: &App) -> Vec<&'static str> {
-    let mut parts = vec!["lock down"];
-    if app.isolates() {
-        parts.push("environment");
-    }
-    parts.extend(["site", "joining"]);
-    parts
-}
+/// How the agent asks its person to do something: a "your turn" heading, why, each
+/// action, then what to reply. Headings and bold make it a guide, not a paragraph.
+const NEXT: &str = "When I must do something, write only this, in Markdown:\n\
+                    ## 👉 Your turn: [what to do, in a few words]\n\
+                    > [One line on why, in plain words.]\n\
+                    1. [One action. Put each button, menu or field name in **bold**.]\n\
+                    2. [The next action, if there is one.]\n\n\
+                    When it's done, reply **\"[a short reply]\"**.";
 
-/// How the agent asks its person to do something: which part it's at, what to do, why,
-/// each action, then what to reply. Headings and bold make it a guide, not a paragraph.
-fn next(parts: &[&str]) -> String {
-    format!(
-        "When I must do something, write only this, in Markdown. Count the setup as {n} \
-         parts: {list}.\n\
-         #### Part [n] of {n} · your turn\n\
-         ## [What to do, in a few words]\n\
-         > [One line on why, in plain words.]\n\
-         1. [One action. Put each button, menu or field name in **bold**.]\n\
-         2. [The next action, if there is one.]\n\n\
-         **Then reply \"done\".**",
-        n = parts.len(),
-        list = parts.join(", ")
-    )
-}
-
-fn framed(goal: &str, steps: &[String], app: &App) -> String {
+fn framed(goal: &str, steps: &[String]) -> String {
     let numbered: Vec<String> = steps
         .iter()
         .enumerate()
@@ -178,7 +159,7 @@ fn framed(goal: &str, steps: &[String], app: &App) -> String {
          I need from you.\" After that, write to me only when a step says so, or when I must \
          do something.\n\n{}\n\n{}\n\n{}",
         numbered.join("\n"),
-        next(&parts(app)),
+        NEXT,
         crate::PRIVATE
     )
 }

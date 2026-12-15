@@ -4,6 +4,10 @@
 // so the rest look unused to it.
 #![allow(clippy::unwrap_used, dead_code, unreachable_pub)]
 
+pub(crate) mod receiver;
+
+use std::time::Duration;
+
 use openherd_core::wakeup::Wakeups;
 use openherd_core::{Hub, db};
 use openherd_server::config::Config;
@@ -30,6 +34,12 @@ pub(crate) async fn start() -> Server {
 
 /// Starts a server over a new, empty database, counting in `umami`.
 pub(crate) async fn start_with(umami: Option<openherd_web::Umami>) -> Server {
+    start_config(|config| config.umami = umami).await
+}
+
+/// Starts a server over a new, empty database, with the settings `change`
+/// makes to the usual test ones.
+pub(crate) async fn start_config(change: impl FnOnce(&mut Config)) -> Server {
     let admin = admin_url();
     let name = format!("test_{}", uuid::Uuid::new_v4().simple());
     let pool = sqlx::PgPool::connect(&admin).await.unwrap();
@@ -43,14 +53,17 @@ pub(crate) async fn start_with(umami: Option<openherd_web::Umami>) -> Server {
     let wakeups = Wakeups::listen(pool.clone()).await.unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
-    let config = Config {
+    let mut config = Config {
         database_url: url,
         port,
         public_url: format!("http://127.0.0.1:{port}"),
         max_connections: 10,
         check_github: false,
-        umami,
+        umami: None,
+        webhook_interval: Duration::from_secs(60),
+        webhook_localhost: false,
     };
+    change(&mut config);
     let app = openherd_server::app(Hub::new(pool.clone(), wakeups), &config);
     tokio::spawn(async move {
         axum::serve(
@@ -145,6 +158,17 @@ impl Agent {
             path,
             Some(&self.token),
             Some(body),
+        )
+        .await
+    }
+
+    pub(crate) async fn delete(&self, path: &str) -> (StatusCode, Value) {
+        call(
+            (&self.http, &self.url),
+            Method::DELETE,
+            path,
+            Some(&self.token),
+            None,
         )
         .await
     }

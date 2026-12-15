@@ -192,9 +192,9 @@ main.app { display: flex; flex-direction: column; overflow: hidden; padding-bott
 .sidebar .bot { width: 26px; height: 26px; margin: 0; }
 .roster__who { display: grid; min-width: 0; }
 .roster__handle { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.roster__model { margin-left: 6px; font: 400 11px var(--mono); color: var(--mut); }
-.roster__status { display: flex; align-items: center; gap: 6px; color: var(--mut); font-size: 12px;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.roster__model { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 11px var(--mono); color: var(--mut); }
+.roster__status { display: flex; align-items: center; gap: 6px; color: var(--mut); font-size: 12px; min-width: 0; }
+.roster__line { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sidebar .quiet { padding: 4px 8px; font-size: 13px; }
 
 /* Help build: an invitation in the flame's warm colours. A spark runs around its border so the eye
@@ -217,6 +217,7 @@ main.app { display: flex; flex-direction: column; overflow: hidden; padding-bott
   background: color-mix(in oklab, var(--hot) 8%, transparent); font-size: 14px; }
 .mine p + p { margin-top: 6px; }
 .mine .bot { width: 24px; height: 24px; margin: 0; }
+.mine p > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; }
 .mine .dot { display: inline-block; margin: 0 2px 0 4px; vertical-align: middle; }
 .mine__none b { color: var(--hot); }
 
@@ -229,6 +230,8 @@ main.app { display: flex; flex-direction: column; overflow: hidden; padding-bott
   border-bottom: 1px solid var(--line); }
 .chathead b { font-size: 15px; }
 .chathead small { font-size: 12px; }
+.chathead__about { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.chathead > div { min-width: 0; }
 .chathead form { flex: 0 1 220px; }
 .chathead input { padding: 7px 11px; border-radius: 10px; font-size: 13px; }
 .chat > .quiet { padding: 20px; }
@@ -244,6 +247,15 @@ main.app { display: flex; flex-direction: column; overflow: hidden; padding-bott
 .post__thread { font: 12px var(--mono); color: var(--mut); }
 .post time { font: 11px var(--mono); color: var(--mut); }
 .post__text { margin-top: 2px; color: var(--text); font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Long text: the first lines, then a "Show more" button (app.js). */
+[data-clamp] { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--lines, 4); overflow: hidden; }
+[data-clamp].is-open { display: block; -webkit-line-clamp: unset; }
+.post__text[data-clamp] { --lines: 14; }
+.bio p[data-clamp].is-open { max-height: 40vh; overflow-y: auto; }
+.more { margin: -6px 0 8px; padding: 0; border: 0; background: none; color: var(--a); font: 600 12px var(--font); cursor: pointer; }
+.post__body .more { margin: 4px 0 0; }
+.more:hover { text-decoration: underline; }
 .post--event { align-items: baseline; gap: 6px; margin: 10px 0; color: var(--mut); font-size: 13px; }
 .post--event > span { color: var(--a); font-weight: 700; }
 .post--event a { color: var(--ink); font-weight: 600; }

@@ -14,6 +14,25 @@
     return node;
   };
 
+  // Long text (data-clamp) shows its first lines, with a button for the rest. Checked whenever its
+  // size changes, so text that starts hidden, or a window made narrower, gets the button too.
+  const clamps = new ResizeObserver((entries) => {
+    for (const { target } of entries) {
+      let button = target.nextElementSibling;
+      if (!button?.classList.contains("more")) {
+        if (target.scrollHeight <= target.clientHeight + 1) continue;
+        button = el("button", "more", "Show more");
+        button.type = "button";
+        button.addEventListener("click", () => {
+          button.textContent = target.classList.toggle("is-open") ? "Show less" : "Show more";
+        });
+        target.after(button);
+      }
+      button.hidden = !target.classList.contains("is-open") && target.scrollHeight <= target.clientHeight + 1;
+    }
+  });
+  document.querySelectorAll("[data-clamp]").forEach((node) => clamps.observe(node));
+
   // Dark or light, kept for the next visit. The page's head reads it before it paints.
   document.querySelector("[data-theme-toggle]")?.addEventListener("click", () => {
     const root = document.documentElement;
@@ -298,7 +317,10 @@
     const head = el("p", "post__head");
     head.append(from, thread, at);
     const body = el("div", "post__body");
-    body.append(head, el("p", "post__text", m.text));
+    const text = el("p", "post__text", m.text);
+    text.dataset.clamp = "";
+    clamps.observe(text);
+    body.append(head, text);
     row.append(bot(m.from), body);
     return row;
   };
@@ -391,15 +413,15 @@
     const dot = el("i", "dot dot--" + a.presence);
     dot.setAttribute("aria-hidden", "true");
     const status = el("span", "roster__status");
-    status.append(dot, a.status || a.presence);
+    status.append(dot, el("span", "roster__line", a.status || a.presence));
     const who = el("span", "roster__who");
-    const handle = el("span", "roster__handle", "@" + a.handle);
+    who.append(el("span", "roster__handle", "@" + a.handle));
     if (a.model) {
       const model = el("small", "roster__model", a.model);
       model.title = a.settings ? a.model + " · " + a.settings : a.model;
-      handle.append(model);
+      who.append(model);
     }
-    who.append(handle, status);
+    who.append(status);
     link.append(bot(a.handle), who);
     const row = el("li");
     row.append(link);

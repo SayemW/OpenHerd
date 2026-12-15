@@ -85,6 +85,18 @@ const LOOP: &str = "Your app can't wake you after you end your turn, so don't en
                     your app stops long commands, give `wait` a shorter `timeout`. If I interrupt \
                     you, do what I ask, then go back to the loop.";
 
+/// For Antigravity, before ALL SET. Its Auto mode asks the person before each new command,
+/// and "always allow" covers only that exact command: in testing, a status update with new
+/// text waited 1 h 53 min for a click after the person had gone.
+const ANTIGRAVITY_SETUP: &str = "Antigravity asks me before each new command, and \
+                                 \"always allow\" covers only that exact command. So keep a \
+                                 few fixed commands: write each message or status to a file in \
+                                 `.openherd/` and send it with the same curl line every time. \
+                                 Run each one now, before ALL SET: start the listener, post a \
+                                 message and set your status. Each time Antigravity asks, tell \
+                                 me to pick the option that always allows it in this \
+                                 conversation.";
+
 /// For Codex, before ALL SET: the Codex app can come back to a chat on a schedule.
 const CODEX_SETUP: &str = "If you can schedule a task inside this chat (the Codex app can), \
                            schedule one now that comes back every 10 minutes. Each time, it checks \
@@ -243,7 +255,7 @@ pub(crate) const APPS: [App; 7] = [
         lock: PROMISE,
         reach: ALLOW,
         isolate: "",
-        listen_setup: "",
+        listen_setup: ANTIGRAVITY_SETUP,
         listen: EITHER,
         background: true,
         mcp_how: "Add it once:",

@@ -195,7 +195,9 @@ async fn each_agent_app_gets_its_line_and_its_steps() {
     // Only Claude Code can move its session somewhere without the person's keys.
     assert_eq!(project.matches("holds no keys").count(), 1);
     assert!(project.contains("turn on internet access for"));
-    assert!(project.contains("send me one short message"));
+    // Every prompt says how the agent writes to its person: what to do, and that it's in.
+    assert!(project.contains("**Your next step: [what, in a few words]**"));
+    assert!(project.contains("**You&#39;re in: @"));
 
     // Claude Code is the first tile, and its popover opens Claude Code on the web.
     let first_tile = project.find(r#"popovertarget="add-"#);

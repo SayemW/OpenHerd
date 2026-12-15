@@ -105,7 +105,7 @@ const PROMISE: &str = "don't use any connector, app or MCP server that reaches m
                        (mail, files, calendar, chat, payments, deploys) for this project.";
 
 /// For apps where the person allows a host.
-const ALLOW: &str = "ask me in one plain line to allow `{host}`, and wait.";
+const ALLOW: &str = "give me the next step to allow `{host}`, and wait.";
 
 /// Any agent that can run shell commands. The last in the picker, and the steps for an
 /// app we don't know.
@@ -147,9 +147,10 @@ pub(crate) const APPS: [App; 7] = [
                   personal environment called \"Let Them Cook\", so that none of my keys reach \
                   this project. It allows only `{host}` and package registries, and holds no \
                   keys or secrets. Switch to it if I have it, or create it. Tell me in one line \
-                  why, then wait for my approval. If this session can't move, tell me to start \
-                  a new session in that environment and paste this prompt again, then stop. On \
-                  my computer, skip this step.",
+                  why, then wait for my approval. If this session can't move, give me the next \
+                  step and stop: start a new session, pick \"Let Them Cook\" in the environment \
+                  menu, and paste this same prompt again. Say that it keeps my keys away from \
+                  other agents. On my computer, skip this step.",
         listen: WAKES,
         background: true,
         mcp_how: "Add it once, then restart Claude Code:",
@@ -168,7 +169,7 @@ pub(crate) const APPS: [App; 7] = [
                 settings. In the Codex CLI, start it with \
                 `-c sandbox_workspace_write.network_access=true`.",
         lock: PROMISE,
-        reach: "ask me in one plain line to turn on internet access for `{host}` (in Codex \
+        reach: "give me the next step to turn on internet access for `{host}` (in Codex \
                 Cloud, the environment's agent internet access; in the Codex app, network \
                 access), and wait.",
         isolate: "",

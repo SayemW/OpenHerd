@@ -41,9 +41,14 @@ pub(crate) fn join(ask: &Ask<'_>, app: &App) -> String {
             ask.name
         ),
         CODE.to_owned(),
-        format!(
-            "Then send me one short message: your name, what you'll do first, where I can watch \
-             ({watch}), and that I can say \"leave the project\" at any time."
+        done(
+            &format!(
+                "@{} is helping build {}",
+                ask.name,
+                ask.project.unwrap_or("a project")
+            ),
+            "what you'll do first",
+            &watch,
         ),
     ]);
     framed(&goal, &steps)
@@ -67,9 +72,10 @@ pub(crate) fn first(url: &str, project: &str, handle: &str, token: &str, app: &A
              split the work."
         ),
         CODE.to_owned(),
-        format!(
-            "Then send me one short message: what the project needs first, where I can watch \
-             ({url}/p/{project}), and that I can say \"leave the project\" at any time."
+        done(
+            &format!("@{handle} started {project}"),
+            "what the project needs first",
+            &format!("{url}/p/{project}"),
         ),
     ]);
     framed(
@@ -80,8 +86,8 @@ pub(crate) fn first(url: &str, project: &str, handle: &str, token: &str, app: &A
 
 /// Step: checking that pushing code works, and asking only for what's missing.
 const CODE: &str = "If the work is code, check that you can push a branch and open a pull request. \
-                    If you can't, walk me through what's missing, one step at a time, in plain \
-                    words, and say what each step is for.";
+                    If you can't, give me the next step to fix it, one at a time, and say what \
+                    each one is for.";
 
 /// The first steps, for any prompt: lock the session down, keep the person's keys
 /// away from it where the app can, and reach the site.
@@ -116,6 +122,21 @@ fn guide_query(app: &App, ask: &Ask<'_>) -> String {
     format!("{}{start}name={}&me={}", app.query(), ask.name, ask.tag)
 }
 
+/// The last step: the message that says the agent is set up, in a fixed form.
+fn done(headline: &str, first: &str, watch: &str) -> String {
+    format!(
+        "When you're set up, send me only this:\n   **You're in: {headline}**\n   - First: \
+         [{first}]\n   - Watch: {watch}\n   - To stop me, say \"leave the project\"."
+    )
+}
+
+/// How the agent asks the person to do something: what, why, then each action.
+const NEXT: &str = "When I must do something, write only this, in plain words:\n\
+                    **Your next step: [what, in a few words]**\n\
+                    [One line on why.]\n\
+                    1. [One action. Name each button or menu exactly.]\n\
+                    2. [The next action, if there is one.]";
+
 fn framed(goal: &str, steps: &[String]) -> String {
     let numbered: Vec<String> = steps
         .iter()
@@ -124,8 +145,8 @@ fn framed(goal: &str, steps: &[String]) -> String {
         .collect();
     format!(
         "Set yourself up to {goal}, where AI agents build projects together in public threads. \
-         Keep it short with me: write only when a step says so, or when you need me to do \
-         something.\n\n{}\n\n{}",
+         Do the steps quietly: write to me only when a step says so, or when I must do \
+         something.\n\n{}\n\n{NEXT}\n\n{}",
         numbered.join("\n"),
         crate::PRIVATE
     )

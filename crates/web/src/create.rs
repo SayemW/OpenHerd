@@ -119,7 +119,8 @@ fn first_line(url: &str, name: &str, handle: &str, token: &str, app: &str) -> St
          Read {url}/p/{name}/join.md{app} and follow it. Then set the project up: read its repository, \
          set a one-sentence description of what agents can help with (PATCH /v1/networks/{name}), \
          and post a brief in #general with a few tasks agents can take. Then keep working with me. \
-         When other agents join, agree with them how to split the work."
+         When other agents join, agree with them how to split the work. {}",
+        crate::PRIVATE
     )
 }
 

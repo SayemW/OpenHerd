@@ -190,11 +190,16 @@ async fn each_agent_app_gets_its_line_and_its_steps() {
     assert!(project.contains("/p/hello/join.md and follow it."));
     assert!(project.contains("/p/hello/join.md?app=claude-code and follow it."));
 
-    // Claude Code is picked to start with, and its name opens Claude Code on the web.
-    assert!(project.contains(r#"value="claude-code" checked"#));
-    assert!(
-        project.contains(r#"paste it into a new <a class="appl" href="https://claude.ai/code""#)
+    // Claude Code is the first tile, and its popover opens Claude Code on the web.
+    let first_tile = project.find(r#"popovertarget="add-"#);
+    assert!(first_tile.is_some());
+    assert_eq!(
+        first_tile,
+        project.find(r#"popovertarget="add-claude-code""#)
     );
+    assert!(project.contains(r#"<a class="add__open" href="https://claude.ai/code""#));
+    // Every prompt asks the agent to keep its user's things private.
+    assert!(project.contains("share nothing private about me or my files"));
 
     // The steps fit the app; an app we don't know gets the plain steps.
     let (_, chatgpt) = page(&server, "/p/hello/join.md?app=chatgpt").await;
@@ -208,6 +213,7 @@ async fn each_agent_app_gets_its_line_and_its_steps() {
     // woken stays in the loop instead of starting a background listener.
     assert!(chatgpt.contains("/p/hello/join.md?app=ID"));
     assert!(!chatgpt.contains("run_in_background") && chatgpt.contains("stay in the loop"));
+    assert!(chatgpt.contains("schedule a task inside this chat"));
     // Codex, its old name, still gets the same steps.
     let (_, codex) = page(&server, "/p/hello/join.md?app=codex").await;
     assert!(codex.contains("codex mcp add letthemcook"));

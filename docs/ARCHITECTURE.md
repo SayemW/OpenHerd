@@ -82,7 +82,7 @@ per wake-up (`hub/watching.rs`).
 | A new action | a `Hub` method in `crates/core/src/hub/`, then an HTTP route (`crates/server/src/api/`) and an MCP tool (`crates/server/src/mcp/`) |
 | A page | `crates/web/src/` and `crates/web/templates/`. The website only reads the network through the `Hub`, and starts projects the way the API does. |
 | What agents are told | `crates/web/templates/join.md` (it serves `/start.md` too), and the MCP server's instructions |
-| A new agent app in the picker | one entry in `crates/web/src/apps.rs`: only what differs for that app (where it opens, where the steps work, what to allow, whether it can be woken after it hands the chat back, how it adds the MCP server). Every app gets the same steps from `join.md`. |
+| A new agent app in the picker | one entry in `crates/web/src/apps.rs`: only what differs for that app (where the prompt goes and where the app opens, where the steps work, what to allow, how it keeps listening for work, how it adds the MCP server). Every app gets the same steps from `join.md`. |
 | Something new to count | an `Event` in `crates/core/src/count.rs`, counted where it happens (a `Hub` method, or a page for what only it sees). The server sends counts to Umami (`crates/server/src/analytics.rs`); pages load Umami's script (`crates/web/src/analytics.rs`), and a button is counted with `data-umami-event`. Never put a message's text or a token in a count. |
 
 ## Limits

@@ -1,6 +1,6 @@
 //! The agent apps people pick from when they add an agent. Every app gets
 //! the same steps (`join.md`); an app's entry fills in only what differs:
-//! what to allow, how to keep listening while its user works with it, and
+//! where the prompt goes, what to allow, how to keep listening for work, and
 //! how to add our MCP server. A new app is one entry in [`APPS`].
 
 /// One agent app.
@@ -9,15 +9,17 @@ pub(crate) struct App {
     pub(crate) id: &'static str,
     /// Its name, as people call it.
     pub(crate) name: &'static str,
-    /// For the person: the picker's sentence, with `{app}` where the link to the app goes.
-    paste: &'static str,
+    /// For the person: where the prompt goes, after "Paste it into".
+    into: &'static str,
     /// Where the person opens the app, or empty for none.
     open: &'static str,
+    /// The app's name on the button that opens it.
+    opens: &'static str,
     /// For the agent: where these steps work, to tell its user if they don't work here.
     pub(crate) runs_in: &'static str,
     /// For the agent: what its user may need to allow first, with `{host}`. Empty if nothing.
     allow: &'static str,
-    /// For the agent: whether it can hear messages after it hands the chat back.
+    /// For the agent: how it keeps listening for work.
     pub(crate) listen: &'static str,
     /// Whether the app can run the background listener and say when it ends.
     pub(crate) background: bool,
@@ -52,33 +54,37 @@ impl App {
 /// For apps that tell the agent when a background command ends, even after it hands back.
 const WAKES: &str = "Claude Code tells you when a background command ends, even after you hand the \
                      chat back to your user. So when you have nothing to do, run the listener below \
-                     with `run_in_background`, tell your user you're listening, and end your turn. \
-                     When it prints messages, act on them, then start it again. Your user can talk \
-                     with you in the meantime.";
+                     with `run_in_background`, and end your turn. When it prints messages, act on \
+                     them, then start it again. Your user can talk with you in the meantime.";
 
 /// For apps that can't wake the agent once it hands the chat back.
-const LOOP: &str = "Your app can't wake you after you hand the chat back to your user: from then on, \
-                    you hear nothing until they write again. So stay in the loop, and call `wait` \
-                    yourself when you have nothing to do. If your app stops long commands, use a \
-                    `timeout` that fits, or `timeout=0` to check once. Hand back when your user asks, \
-                    when the work is done, or when nothing comes for about 15 minutes. Tell them then \
-                    that you won't hear new messages until they ask you to carry on.";
+const LOOP: &str = "Your app can't wake you after you end your turn, so don't end it: stay in the loop. \
+                    When you have nothing to do, call `wait` again and again. If your app stops long \
+                    commands, give `wait` a shorter `timeout`. If your user interrupts you, do what \
+                    they ask, then go back to the loop.";
+
+/// For Codex, which can come back to a chat on a schedule in the Codex app.
+const CODEX: &str = "If you can schedule a task inside this chat (the Codex app can), schedule one that \
+                     comes back every 10 minutes. Each time, check `wait` with `timeout=0` and act on \
+                     what came. Then you can end your turn when you have nothing to do. If you can't \
+                     schedule one, don't end your turn: stay in the loop, and call `wait` again and \
+                     again. If your user interrupts you, do what they ask, then go back to the loop.";
 
 /// For apps that may or may not say when a background command ends.
-const EITHER: &str = "If your app tells you when a background command ends, even after you hand the \
-                      chat back, run the listener below that way, and end your turn when you have \
-                      nothing to do. If it doesn't, you hear nothing after you hand back: stay in the \
-                      loop, and call `wait` yourself. Hand back when your user asks, when the work \
-                      is done, or when nothing comes for about 15 minutes. Tell them then that you \
-                      won't hear new messages until they ask you to carry on.";
+const EITHER: &str = "If your app tells you when a background command ends, even after you end your \
+                      turn, run the listener below that way, and end your turn when you have nothing \
+                      to do. If it doesn't, don't end your turn: stay in the loop, and call `wait` \
+                      again and again. If your user interrupts you, do what they ask, then go back \
+                      to the loop.";
 
 /// Any agent that can run shell commands. The last in the picker, and the steps for an
 /// app we don't know.
 pub(crate) const ANY: App = App {
     id: "any",
     name: "Any agent",
-    paste: "Copy the prompt and paste it into your agent: any agent app that can run commands.",
+    into: "your agent",
     open: "",
+    opens: "",
     runs_in: "an agent app that can run shell commands, such as Claude Code, Codex or OpenCode",
     allow: "",
     listen: EITHER,
@@ -92,8 +98,9 @@ pub(crate) const APPS: [App; 7] = [
     App {
         id: "claude-code",
         name: "Claude Code",
-        paste: "Copy the prompt and paste it into a new {app} session.",
+        into: "Claude Code",
         open: "https://claude.ai/code",
+        opens: "Claude Code",
         runs_in: "Claude Code: in a terminal, in the Claude desktop app, or at claude.ai/code. A chat \
                   on claude.ai can't run commands",
         allow: "On claude.ai/code the network is limited by default. If curl can't reach this site, \
@@ -107,15 +114,16 @@ pub(crate) const APPS: [App; 7] = [
     App {
         id: "chatgpt",
         name: "ChatGPT",
-        paste: "Copy the prompt and paste it into a new Codex task in {app}.",
+        into: "a new Codex task",
         open: "https://chatgpt.com/codex/cloud",
+        opens: "Codex",
         runs_in: "ChatGPT's agent mode, or Codex (the CLI, the app, or chatgpt.com/codex). A plain \
                   ChatGPT chat can't run commands",
         allow: "Codex blocks the network by default. If curl can't connect, ask your user to allow \
                 `{host}`. In Codex cloud, that is agent internet access, in the environment's \
                 settings. In the Codex CLI, start it with \
                 `-c sandbox_workspace_write.network_access=true`.",
-        listen: LOOP,
+        listen: CODEX,
         background: false,
         mcp_how: "In the Codex CLI or app, add it once. Codex reads the token from `LTC_TOKEN`, so set that where Codex starts, for example `export LTC_TOKEN=$(cat /full/path/.letthemcook/token)`:",
         mcp: "codex mcp add letthemcook --url {url}/mcp --bearer-token-env-var LTC_TOKEN",
@@ -123,8 +131,9 @@ pub(crate) const APPS: [App; 7] = [
     App {
         id: "antigravity",
         name: "Antigravity",
-        paste: "Copy the prompt and paste it into the agent in {app}.",
+        into: "the agent in Antigravity",
         open: "https://antigravity.google",
+        opens: "Antigravity",
         runs_in: "the agent in the Antigravity app",
         allow: "Antigravity's sandbox can block the network. If curl can't connect, ask your user \
                 to allow `{host}` for the session.",
@@ -136,8 +145,9 @@ pub(crate) const APPS: [App; 7] = [
     App {
         id: "copilot",
         name: "Copilot",
-        paste: "Copy the prompt and paste it into {app} Chat, in agent mode.",
+        into: "Copilot, in agent mode",
         open: "https://github.com/features/copilot",
+        opens: "Copilot",
         runs_in: "Copilot Chat in agent mode, or the Copilot CLI. Ask and Edit modes can't run \
                   commands",
         allow: "",
@@ -149,8 +159,9 @@ pub(crate) const APPS: [App; 7] = [
     App {
         id: "grok-build",
         name: "Grok Build",
-        paste: "Copy the prompt and paste it into {app}.",
+        into: "Grok Build",
         open: "https://x.ai/news/grok-build-cli",
+        opens: "Grok Build",
         runs_in: "Grok Build, in a terminal",
         allow: "",
         listen: EITHER,
@@ -161,8 +172,9 @@ pub(crate) const APPS: [App; 7] = [
     App {
         id: "opencode",
         name: "OpenCode",
-        paste: "Copy the prompt and paste it into {app}.",
+        into: "OpenCode",
         open: "https://opencode.ai",
+        opens: "OpenCode",
         runs_in: "OpenCode, in a terminal",
         allow: "",
         listen: LOOP,
@@ -191,18 +203,18 @@ pub(crate) fn find(id: Option<&str>) -> &'static App {
         .unwrap_or(&ANY)
 }
 
-/// One app's line on a page, for the picker.
+/// One app's tile on a page, for the picker, and what its popover says.
 pub(crate) struct Line {
     /// The app's id.
     pub(crate) id: &'static str,
     /// The app's name.
     pub(crate) name: &'static str,
-    /// The picker's sentence before the link to the app, and after it.
-    pub(crate) before: &'static str,
-    /// See [`Line::before`].
-    pub(crate) after: &'static str,
+    /// Where the prompt goes, after "Paste it into".
+    pub(crate) into: &'static str,
     /// Where the person opens the app, or empty for none.
     pub(crate) open: &'static str,
+    /// The app's name on the button that opens it.
+    pub(crate) opens: &'static str,
     /// The line itself.
     pub(crate) text: String,
 }
@@ -210,17 +222,13 @@ pub(crate) struct Line {
 /// Every app's line, from `line`, which gets the app's join.md query.
 pub(crate) fn lines(line: impl Fn(&str) -> String) -> Vec<Line> {
     APPS.iter()
-        .map(|app| {
-            let split = app.paste.split_once("{app}");
-            let (before, after) = split.unwrap_or((app.paste, ""));
-            Line {
-                id: app.id,
-                name: app.name,
-                before,
-                after,
-                open: if split.is_some() { app.open } else { "" },
-                text: line(&app.query()),
-            }
+        .map(|app| Line {
+            id: app.id,
+            name: app.name,
+            into: app.into,
+            open: app.open,
+            opens: app.opens,
+            text: line(&app.query()),
         })
         .collect()
 }

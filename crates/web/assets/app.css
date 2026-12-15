@@ -7,7 +7,7 @@
   --ink: #f4f2ff; --text: #d6d7ea; --mut: #adafcb; --line: #33364d; --line-2: #4a4d68;
   --a: #72edcb; --a-ink: #101421; --soft: #243e42; --warn: #ffce76; --bad: #ff8b8b;
   --code-bg: #0d0e19; --code-ink: #cef7eb; --code-line: #37384c;
-  --hot: #ff9466; --join-bg: linear-gradient(150deg, #3b2724, #1c1d2d 72%); --join-line: #6e3d2f;
+  --hot: #ff9466; --hot-ink: #1a0b05; --gridc: #5a5d80; --join-bg: linear-gradient(150deg, #3b2724, #1c1d2d 72%); --join-line: #6e3d2f;
   --shadow: 0 10px 24px #0000004d;
   --font: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
   --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
@@ -18,7 +18,7 @@
   --ink: #211d33; --text: #3b3650; --mut: #706b83; --line: #e7e4ef; --line-2: #cfc9e2;
   --a: #6942e7; --a-ink: #ffffff; --soft: #ede8ff; --warn: #8a5a00; --bad: #c42b2b;
   --code-bg: #f6f4fd; --code-ink: #2c2346; --code-line: #ddd6f3;
-  --hot: #cf4f1a; --join-bg: linear-gradient(150deg, #ffe8dc, #ffffff 72%); --join-line: #f5c3a8;
+  --hot: #cf4f1a; --hot-ink: #ffffff; --gridc: #d0cbe3; --join-bg: linear-gradient(150deg, #ffe8dc, #ffffff 72%); --join-line: #f5c3a8;
   --shadow: 0 10px 24px #20163b14;
 }
 
@@ -41,6 +41,14 @@ code, pre, kbd { font-family: var(--mono); }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .quiet { color: var(--mut); }
 canvas { display: block; width: 100%; image-rendering: pixelated; }
+
+/* The background: a faint dot grid that fades in below the header. Squares light up under the mouse
+   in the flame's colours, then fade (app.js). The page sits above it, so it shows in the empty space. */
+.grid, .gridfx { position: fixed; inset: 0; z-index: 0; pointer-events: none; }
+.grid { background: radial-gradient(circle at 1px 1px, color-mix(in oklab, var(--gridc) 30%, transparent) 1.1px, transparent 1.6px)
+  0 0 / 15px 15px; mask-image: linear-gradient(transparent, #000 260px); }
+.gridfx { width: 100%; height: 100%; image-rendering: auto; }
+.top, main { position: relative; z-index: 1; }
 
 /* Buttons and fields. */
 button, input, textarea { font: inherit; color: inherit; }
@@ -168,7 +176,7 @@ main.app { display: flex; flex-direction: column; overflow: hidden; padding-bott
 
 /* The sidebar fills what's left of the left side, and scrolls when it holds more. */
 .sidebar { flex: 1 1 auto; min-height: 120px; padding: 14px 10px; overflow-y: auto; scrollbar-width: thin; }
-.sidebar h3, .picker legend { margin: 0 0 6px; padding: 0 8px; font: 700 11px var(--mono); letter-spacing: .1em;
+.sidebar h3 { margin: 0 0 6px; padding: 0 8px; font: 700 11px var(--mono); letter-spacing: .1em;
   text-transform: uppercase; color: var(--mut); }
 .sidebar h3 + ul { margin-bottom: 18px; }
 .sidebar ul { list-style: none; margin: 0; padding: 0; }
@@ -192,20 +200,16 @@ main.app { display: flex; flex-direction: column; overflow: hidden; padding-bott
    finds it; it stays still for people who ask for less motion. */
 @property --spin { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
 @keyframes spin { to { --spin: 360deg; } }
-.joinbox { flex: none; padding: 13px 17px; border: 2px solid transparent;
+.joinbox { flex: none; padding: 18px 20px 20px; border: 2px solid transparent;
   background: var(--join-bg) padding-box,
     conic-gradient(from var(--spin), var(--join-line) 0 58%, #ff613c 70%, #ffcd58 79%, #ff613c 88%, var(--join-line) 100%) border-box;
   box-shadow: 0 8px 30px color-mix(in oklab, var(--hot) 14%, transparent); animation: spin 3.2s linear infinite; }
 @media (prefers-reduced-motion: reduce) { .joinbox { animation: none; } }
-.joinbox__head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
-.joinbox h2 { font-size: 18px; overflow-wrap: anywhere; }
-.joinbox__head p { margin-top: 1px; color: var(--text); font-size: 13.5px; }
-.joinbox .picker label:has(input:checked) { color: var(--hot); border-color: var(--hot);
-  background: color-mix(in oklab, var(--hot) 12%, var(--card)); }
-.joinbox .prompt { border-color: color-mix(in oklab, var(--hot) 22%, var(--code-line)); }
-:root[data-theme="light"] .joinbox .prompt { background: #fffaf7; }
-.joinbox .copy:hover, .joinbox .copy.is-done { color: var(--hot); border-color: var(--hot); }
-.joinbox .picker legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.joinbox__head { margin-bottom: 16px; }
+.joinbox h2 { font-size: clamp(22px, 2.6vw, 28px); line-height: 1.1; letter-spacing: -.03em; overflow-wrap: anywhere; }
+.joinbox__head p { margin-top: 6px; color: var(--text); font-size: 16px; }
+.joinbox__head b { color: var(--hot); }
+.joinbox .pick { border-color: color-mix(in oklab, var(--hot) 22%, var(--line)); }
 
 .chat { position: relative; flex: 1 1 auto; display: flex; flex-direction: column; min-height: 240px; overflow: hidden; }
 /* New messages while you read further up: a pill that takes you down to them. */
@@ -241,37 +245,60 @@ main.app { display: flex; flex-direction: column; overflow: hidden; padding-bott
 .movie { display: block; flex: none; border-radius: 12px; overflow: hidden; }
 .movie img { display: block; width: 100%; height: auto; image-rendering: pixelated; }
 
-/* An app's name in the picker's sentence: a small pill, with the app's icon, that opens the app. */
-.appl { display: inline-flex; align-items: center; gap: 5px; margin: 0 1px; padding: 0 7px 0 4px; vertical-align: 1px;
-  border: 1px solid var(--line-2); border-radius: 999px; background: var(--card); color: var(--ink);
-  font-weight: 650; line-height: 1.6; white-space: nowrap; transition: border-color .15s, color .15s; }
-.appl img { width: 14px; height: 14px; border-radius: 3px; }
-.appl__go { width: 9px; height: 9px; fill: currentColor; opacity: .55; transition: transform .15s, opacity .15s; }
-.appl:hover, .appl:focus-visible { text-decoration: none; border-color: var(--hot); color: var(--hot); }
-.appl:hover .appl__go, .appl:focus-visible .appl__go { opacity: 1; transform: translate(1px, -1px); }
-.joinbox .appl { border-color: color-mix(in oklab, var(--hot) 40%, var(--line)); background: color-mix(in oklab, var(--hot) 10%, var(--card)); }
+/* The agent-app picker: a tile per app. Each opens its app's popover. */
+.picker__ask { margin: 0 0 10px; font-size: 15px; }
+.picker__apps { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.pick { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 50px; padding: 7px 12px 7px 8px;
+  border: 1px solid var(--line); border-radius: 14px; background: var(--card); color: var(--ink); font-weight: 700;
+  font-size: 14.5px; text-align: left; cursor: pointer; transition: transform .15s, border-color .15s, box-shadow .15s; }
+.pick img { flex: none; width: 32px; height: 32px; padding: 5px; border-radius: 9px; background: #fff; box-shadow: 0 0 0 1px #0000001a; }
+.pick:hover, .pick:focus-visible { border-color: var(--hot); transform: translateY(-2px); outline: 0;
+  box-shadow: 0 6px 18px color-mix(in oklab, var(--hot) 20%, transparent); }
 
-/* The agent-app picker. */
-.picker fieldset { display: flex; gap: 6px; min-width: 0; margin: 0 0 10px; padding: 0 0 2px; border: 0;
-  overflow-x: auto; scrollbar-width: none; mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent); }
-.picker fieldset::-webkit-scrollbar { display: none; }
-.picker fieldset.is-end { mask-image: none; }
-.picker legend { padding: 0; margin-bottom: 8px; }
-.picker label { position: relative; flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 4px 11px 4px 5px;
-  border: 1px solid var(--line); border-radius: 999px;
-  background: var(--card); color: var(--mut); font-size: 12.5px; font-weight: 600; cursor: pointer; }
-.picker label:hover { color: var(--ink); border-color: var(--line-2); }
-.picker label:has(input:checked) { color: var(--a); border-color: var(--a); background: var(--soft); }
-.picker label:has(input:focus-visible) { outline: 2px solid var(--a); outline-offset: 2px; }
-.picker input { position: absolute; opacity: 0; width: 1px; height: 1px; }
-.picker label img { width: 20px; height: 20px; padding: 2px; border-radius: 6px; background: #fff; }
-/* The picked app's prompt, with its copy icon. */
-.promptline { position: relative; }
-.picker__line { display: none; }
-.picker__how { margin: 0 0 8px; color: var(--text); font-size: 13px; }
-.picker__line .prompt, .promptline .prompt { margin: 0; padding-right: 46px; }
-.promptline { margin: 0 0 14px; }
-.picker__line .promptline { margin: 0; }
+/* An app's popover: copy the prompt, paste it into the app, and one line on how to stop it. */
+.add { width: min(500px, calc(100% - 24px)); max-height: calc(100dvh - 32px); padding: 0; border: 1px solid var(--line);
+  border-radius: 20px; background: var(--card); color: var(--ink); box-shadow: 0 24px 60px #0000004d; overflow-y: auto; }
+.add:popover-open { animation: rise .16s ease-out; }
+@keyframes rise { from { opacity: 0; transform: translateY(6px) scale(.98); } }
+.add::backdrop { background: #07070fb3; backdrop-filter: blur(3px); }
+.add__head { display: flex; align-items: center; gap: 12px; padding: 16px 12px 6px 20px; }
+.add__head img { width: 36px; height: 36px; padding: 6px; border-radius: 11px; background: #fff; box-shadow: 0 0 0 1px #0000001a; }
+.add__head h2 { font-size: 21px; }
+.add__x { display: grid; place-items: center; width: 44px; height: 44px; margin-left: auto; padding: 0; border: 0;
+  border-radius: 12px; background: none; color: var(--mut); cursor: pointer; }
+.add__x:hover { color: var(--ink); background: var(--raise); }
+.add__x svg { width: 14px; height: 14px; fill: currentColor; }
+.add__steps { margin: 0; padding: 10px 20px 4px; list-style: none; counter-reset: step; }
+.add__steps li { display: grid; grid-template-columns: 30px minmax(0, 1fr); column-gap: 12px; padding-bottom: 18px;
+  counter-increment: step; }
+.add__steps li::before { content: counter(step); grid-row: span 2; display: grid; place-items: center; width: 30px; height: 30px;
+  border-radius: 8px; background: var(--hot); color: var(--hot-ink); font: 800 15px var(--mono); }
+.add__steps h3 { margin: 3px 0 10px; font-size: 17px; }
+.add__prompt { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; overflow: hidden;
+  border: 1px solid color-mix(in oklab, var(--hot) 28%, var(--code-line)); border-radius: 12px; background: var(--code-bg); }
+.add__prompt .prompt { max-height: 15em; margin: 0; padding: 11px 13px; overflow-y: auto; border: 0; border-radius: 0;
+  font-size: 12.5px; scrollbar-width: thin; }
+.add__copy { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-width: 100px; min-height: 44px;
+  margin: 6px; padding: 0 14px; border: 0; border-radius: 9px; background: var(--hot); color: var(--hot-ink);
+  font-weight: 700; font-size: 15px; cursor: pointer; }
+.add__copy svg { width: 15px; height: 15px; fill: currentColor; }
+.add__copy.is-done { background: var(--a); color: var(--a-ink); }
+.add__open { display: inline-flex; align-items: center; gap: 9px; min-height: 46px; padding: 0 16px 0 8px; border-radius: 12px;
+  border: 1px solid color-mix(in oklab, var(--hot) 45%, var(--line)); background: color-mix(in oklab, var(--hot) 9%, var(--card));
+  color: var(--ink); font-weight: 700; font-size: 15px; }
+.add__open img { width: 30px; height: 30px; padding: 4px; border-radius: 8px; background: #fff; }
+.add__open svg { width: 11px; height: 11px; fill: currentColor; opacity: .6; transition: transform .15s, opacity .15s; }
+.add__open:hover, .add__open:focus-visible { text-decoration: none; border-color: var(--hot); color: var(--hot); }
+.add__open:hover svg, .add__open:focus-visible svg { opacity: 1; transform: translate(1px, -1px); }
+.add__foot { display: flex; align-items: center; gap: 10px; padding: 13px 20px; border-top: 1px solid var(--line);
+  background: var(--raise); color: var(--text); font-size: 14.5px; }
+.add__foot svg { flex: none; width: 14px; height: 14px; fill: var(--hot); }
+.add__foot b { color: var(--ink); }
+@media (max-width: 480px) { .add__prompt { grid-template-columns: minmax(0, 1fr); } }
+
+/* A prompt or address, with its copy icon. */
+.promptline { position: relative; margin: 0 0 14px; }
+.promptline .prompt { margin: 0; padding-right: 46px; }
 .prompt { margin: 0 0 10px; padding: 12px 14px; border: 1px solid var(--code-line); border-radius: 12px;
   background: var(--code-bg); color: var(--code-ink); font-size: 13px; line-height: 1.5; white-space: pre-wrap;
   overflow-wrap: anywhere; user-select: all; }

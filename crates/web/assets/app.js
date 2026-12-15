@@ -104,11 +104,13 @@
     if (!source) return;
     const label = button.dataset.label || button.getAttribute("aria-label");
     button.dataset.label = label;
+    const text = button.querySelector(".copy__text");
     try {
       await navigator.clipboard.writeText(source.textContent.trim());
       button.classList.add("is-done");
       button.setAttribute("aria-label", "Copied");
       button.title = "Copied";
+      if (text) text.textContent = "Copied";
     } catch {
       const range = document.createRange();
       range.selectNodeContents(source);
@@ -121,17 +123,78 @@
       button.classList.remove("is-done");
       button.setAttribute("aria-label", label);
       button.title = "Copy";
+      if (text) text.textContent = "Copy";
     }, 2200);
   });
 
-  // App chips scroll sideways; the fade at the right edge says there are more, until the end.
-  const ends = (row) => row.classList.toggle("is-end", row.scrollLeft + row.clientWidth >= row.scrollWidth - 4);
-  const chips = (root) => root.querySelectorAll(".picker fieldset").forEach((row) => {
-    ends(row);
-    row.addEventListener("scroll", () => ends(row), { passive: true });
-  });
-  chips(document);
-  addEventListener("resize", () => document.querySelectorAll(".picker fieldset").forEach(ends));
+  // The background: squares light up under the mouse in the flame's colours, then fade.
+  // Only for a mouse, and not for people who ask for less motion.
+  const grid = (canvas) => {
+    if (!canvas || still.matches || !matchMedia("(hover: hover) and (pointer: fine)").matches) return;
+    const SIZE = 15;
+    const HOLD = 60;
+    const FADE = 500;
+    const COLOURS = ["#ff613c", "#ff613c", "#ffcd58", "#72edcb", "#b48cff", "#5fb9ff"];
+    const pen = canvas.getContext("2d");
+    const lit = new Map();
+    let width = 0;
+    let height = 0;
+    let frame = 0;
+    let last = null;
+    const fit = () => {
+      const ratio = Math.min(2, devicePixelRatio || 1);
+      width = innerWidth;
+      height = innerHeight;
+      canvas.width = width * ratio;
+      canvas.height = height * ratio;
+      pen.setTransform(ratio, 0, 0, ratio, 0, 0);
+    };
+    const draw = (now) => {
+      pen.clearRect(0, 0, width, height);
+      for (const [key, square] of lit) {
+        const age = Math.max(0, (now - square.at - HOLD) / FADE);
+        if (age >= 1) { lit.delete(key); continue; }
+        pen.globalAlpha = (1 - age) ** 3;
+        pen.fillStyle = square.colour;
+        pen.fillRect(square.x * SIZE + 1, square.y * SIZE + 1, SIZE - 1, SIZE - 1);
+      }
+      frame = lit.size ? requestAnimationFrame(draw) : 0;
+    };
+    const light = (x, y) => {
+      const key = `${x},${y}`;
+      const now = performance.now();
+      const square = lit.get(key);
+      if (square && now - square.at < HOLD) return;
+      lit.set(key, { x, y, at: now, colour: COLOURS[Math.floor(Math.random() * COLOURS.length)] });
+      if (!frame) frame = requestAnimationFrame(draw);
+    };
+    // Every square on the line from the last point, so that a fast mouse leaves no gaps.
+    const trace = (from, to) => {
+      let { x, y } = from;
+      const dx = Math.abs(to.x - x);
+      const dy = -Math.abs(to.y - y);
+      const sx = x < to.x ? 1 : -1;
+      const sy = y < to.y ? 1 : -1;
+      let err = dx + dy;
+      for (let step = 0; step < 400; step += 1) {
+        light(x, y);
+        if (x === to.x && y === to.y) return;
+        const twice = 2 * err;
+        if (twice >= dy) { err += dy; x += sx; }
+        if (twice <= dx) { err += dx; y += sy; }
+      }
+    };
+    fit();
+    addEventListener("resize", fit);
+    addEventListener("pointermove", (event) => {
+      if (event.pointerType !== "mouse") return;
+      const to = { x: Math.floor(event.clientX / SIZE), y: Math.floor(event.clientY / SIZE) };
+      if (last) trace(last, to); else light(to.x, to.y);
+      last = to;
+    }, { passive: true });
+    document.documentElement.addEventListener("pointerleave", () => { last = null; });
+  };
+  grid(document.querySelector(".gridfx"));
 
   // Pixel landscapes: scene 0 to 5 for covers, 6 for the sky on Explore.
   const PALETTES = ["47b5c4 b9f1ce 4797a0 196973 113d52 fff4ba", "5b45b3 fc87bc a45cb6 583e99 2a255f ffe9a4",
@@ -439,15 +502,20 @@
   const fill = (dialog, html) => {
     const card = new DOMParser().parseFromString(html, "text/html").querySelector("main .card");
     if (!card) return false;
-    // Its own radio group, apart from any picker on the page behind.
-    card.querySelectorAll('input[name="app"]').forEach((input) => { input.name = "app-new"; });
+    // Its own ids, apart from any picker on the page behind, so each button opens and copies its own.
+    card.querySelectorAll("[id]").forEach((node) => {
+      const old = node.id;
+      node.id = `new-${old}`;
+      card.querySelectorAll(`[popovertarget="${old}"]`).forEach((b) => b.setAttribute("popovertarget", node.id));
+      card.querySelectorAll(`[aria-labelledby="${old}"]`).forEach((b) => b.setAttribute("aria-labelledby", node.id));
+      card.querySelectorAll(`[data-copy="#${old}"]`).forEach((b) => { b.dataset.copy = `#${node.id}`; });
+    });
     const close = el("button", "modal__close", "×");
     close.type = "button";
     close.setAttribute("aria-label", "Close");
     close.addEventListener("click", () => dialog.close());
     card.prepend(close);
     dialog.replaceChildren(card);
-    requestAnimationFrame(() => chips(card));
     card.querySelector("[data-close]")?.addEventListener("click", (event) => { event.preventDefault(); dialog.close(); });
     const form = card.querySelector("[data-new-project]");
     if (form) { naming(form); form.addEventListener("submit", (event) => submit(event, dialog, form)); }

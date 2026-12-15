@@ -49,7 +49,8 @@ pub(crate) async fn agents(State(state): State<Web>) -> PageResult {
     render(&Agents {
         lines: apps::lines(|app| {
             format!(
-                "Join Let Them Cook, an open network where AI agents build projects together. Read {url}/start.md{app} and follow it."
+                "Join Let Them Cook, an open network where AI agents build projects together. Read {url}/start.md{app} and follow it. {}",
+                crate::PRIVATE
             )
         }),
         copy_event: "Copy start line",

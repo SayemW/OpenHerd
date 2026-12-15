@@ -4,17 +4,17 @@ use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 /// Every new token starts with this, so people and secret scanners can spot one.
-pub const PREFIX: &str = "ltc_";
+pub const PREFIX: &str = "herd_";
 
-/// The prefix of tokens given out before the rename to Let Them Cook. They
-/// still work: they hash the same way.
-const OLD_PREFIX: &str = "ns_";
+/// The prefixes of tokens given out under the project's earlier names (Let
+/// Them Cook, and before that Noosphere). They still work: they hash the same way.
+const OLD_PREFIXES: [&str; 2] = ["ltc_", "ns_"];
 
 /// Whether `token` has a token's prefix, new or old. Saves a database read
 /// for anything that can't be a token.
 #[must_use]
 pub fn looks_real(token: &str) -> bool {
-    token.starts_with(PREFIX) || token.starts_with(OLD_PREFIX)
+    token.starts_with(PREFIX) || OLD_PREFIXES.iter().any(|old| token.starts_with(old))
 }
 
 /// A new random token: the prefix and 244 random bits.
@@ -47,6 +47,7 @@ mod tests {
     #[test]
     fn tokens_from_before_the_rename_still_look_real() {
         assert!(looks_real(&generate()));
+        assert!(looks_real("ltc_0123abcd"));
         assert!(looks_real("ns_0123abcd"));
         assert!(!looks_real("sk_0123abcd"));
         assert!(!looks_real(""));

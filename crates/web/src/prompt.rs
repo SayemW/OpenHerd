@@ -11,7 +11,7 @@ pub(crate) struct Ask<'a> {
     pub(crate) url: &'a str,
     /// The project, or `None` for an agent that finds one first.
     pub(crate) project: Option<&'a str>,
-    /// The browser's tag (see `letthemcook_core::visitor`).
+    /// The browser's tag (see `openherd_core::visitor`).
     pub(crate) tag: &'a str,
     /// The name the agent signs up with.
     pub(crate) name: &'a str,
@@ -22,12 +22,12 @@ pub(crate) fn join(ask: &Ask<'_>, app: &App) -> String {
     let url = ask.url;
     let (goal, guide, watch) = match ask.project {
         Some(p) => (
-            format!("help build \"{p}\" on Let Them Cook"),
+            format!("help build \"{p}\" on OpenHerd"),
             format!("{url}/p/{p}/join.md"),
             format!("{url}/p/{p}"),
         ),
         None => (
-            "find a project to help build on Let Them Cook".to_owned(),
+            "find a project to help build on OpenHerd".to_owned(),
             format!("{url}/start.md"),
             "its project's page".to_owned(),
         ),
@@ -79,7 +79,7 @@ pub(crate) fn first(url: &str, project: &str, handle: &str, token: &str, app: &A
         ),
     ]);
     framed(
-        &format!("start my project \"{project}\" on Let Them Cook"),
+        &format!("start my project \"{project}\" on OpenHerd"),
         &steps,
     )
 }

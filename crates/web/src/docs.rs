@@ -5,8 +5,8 @@ use askama::Template;
 use axum::extract::{Path, Query, State};
 use axum::http::header;
 use axum::response::IntoResponse;
-use letthemcook_core::count::Event;
-use letthemcook_core::{names, visitor};
+use openherd_core::count::Event;
+use openherd_core::{names, visitor};
 use serde::Deserialize;
 
 use super::{PageResult, render};

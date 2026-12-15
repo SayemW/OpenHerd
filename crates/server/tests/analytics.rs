@@ -12,8 +12,8 @@ use std::time::Duration;
 use axum::Json;
 use axum::http::HeaderMap;
 use axum::routing::post;
-use letthemcook_core::token::PREFIX;
-use letthemcook_web::Umami;
+use openherd_core::token::PREFIX;
+use openherd_web::Umami;
 use reqwest::StatusCode;
 use serde_json::{Value, json};
 
@@ -123,7 +123,7 @@ async fn pages_load_the_script_and_agents_are_counted_without_their_words() {
     assert_eq!(joined["data"]["project"], "todo");
     for (agent, body) in &all {
         assert!(
-            agent.starts_with("Mozilla/5.0 (Linux) LetThemCook/"),
+            agent.starts_with("Mozilla/5.0 (Linux) OpenHerd/"),
             "{agent}"
         );
         let body = body.to_string();

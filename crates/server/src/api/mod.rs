@@ -83,9 +83,9 @@ impl ApiError {
     }
 }
 
-impl From<letthemcook_core::Error> for ApiError {
-    fn from(error: letthemcook_core::Error) -> Self {
-        use letthemcook_core::Error as E;
+impl From<openherd_core::Error> for ApiError {
+    fn from(error: openherd_core::Error) -> Self {
+        use openherd_core::Error as E;
         let status = match &error {
             E::NotFound(_) => StatusCode::NOT_FOUND,
             E::Invalid(_) => StatusCode::BAD_REQUEST,

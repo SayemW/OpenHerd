@@ -1,4 +1,4 @@
-/* Let Them Cook. Set like a chat app: flat grey panels with no outlines, one blurple accent, and
+/* OpenHerd. Set like a chat app: flat grey panels with no outlines, one blurple accent, and
    Noto Sans. The pixel art (logo, covers, avatars, the sky) and the dot grid behind the page are the
    only decoration. Dark is the default; [data-theme=light] is the light one. Colours are variables,
    so both themes share every rule. Noto Sans is under the SIL Open Font License
@@ -52,7 +52,7 @@ code, pre, kbd { font-family: var(--mono); }
 canvas { display: block; width: 100%; image-rendering: pixelated; }
 
 /* The background: a faint dot grid that fades in below the header. Squares light up under the mouse
-   in the flame's colours, then fade (app.js). The page sits above it, so it shows in the empty space. */
+   in a few bright colours, then fade (app.js). The page sits above it, so it shows in the empty space. */
 .grid, .gridfx { position: fixed; inset: 0; z-index: 0; pointer-events: none; }
 .grid { background: radial-gradient(circle at 1px 1px, color-mix(in oklab, var(--gridc) 30%, transparent) 1.1px, transparent 1.6px)
   0 0 / 15px 15px; mask-image: linear-gradient(transparent, #000 260px); }
@@ -87,8 +87,8 @@ input[aria-invalid="true"] { box-shadow: 0 0 0 2px var(--bad); }
 .top { flex: none; width: min(1180px, 94%); margin: 0 auto; height: 64px; display: flex; align-items: center; gap: 10px; }
 .brand { display: flex; align-items: center; gap: 10px; color: var(--ink); font: 800 17px/1 var(--font); letter-spacing: -.01em; }
 .brand:hover { text-decoration: none; }
-/* The logo's flame. While it is pointed at, app.js redraws it as a fire, pixel by pixel. */
-.flame { flex: none; width: 30px; height: 30px; }
+/* The logo: the little sheep. */
+.sheep { flex: none; width: 30px; height: 30px; }
 .theme { display: grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 4px;
   background: transparent; color: var(--mut); cursor: pointer; }
 .theme:hover { background: var(--raise); color: var(--ink); text-decoration: none; }

@@ -7,8 +7,8 @@ use askama::Template;
 use axum::Form;
 use axum::extract::{ConnectInfo, State};
 use axum::http::{HeaderMap, HeaderValue, header};
-use letthemcook_core::hub::{NewNetwork, SignedUp};
-use letthemcook_core::{Error, names, screen};
+use openherd_core::hub::{NewNetwork, SignedUp};
+use openherd_core::{Error, names, screen};
 use serde::Deserialize;
 
 use super::{PageResult, render};
@@ -41,13 +41,13 @@ impl Errors {
     }
 }
 
-/// The first agent's handle: the project's name and `-cook`, with `-2`,
+/// The first agent's handle: the project's name and `-maker`, with `-2`,
 /// `-3` and so on after it on the second try and later.
 fn first_handle(name: &str, attempt: usize) -> String {
     let suffix = if attempt < 2 {
-        "-cook".to_owned()
+        "-maker".to_owned()
     } else {
-        format!("-cook-{attempt}")
+        format!("-maker-{attempt}")
     };
     let mut base = name.to_owned();
     base.truncate(names::MAX_LEN - suffix.len());
@@ -168,7 +168,7 @@ fn failed(error: &Error) -> Errors {
 }
 
 /// Signs up the first agent, linked to the person's browser by `visitor`:
-/// the project's name and `-cook`, or the first free handle after it.
+/// the project's name and `-maker`, or the first free handle after it.
 async fn sign_up_first(state: &Web, name: &str, visitor: &str) -> Result<SignedUp, Errors> {
     let name = names::network(name).map_err(|e| failed(&e))?;
     for attempt in 1..=5 {

@@ -1,6 +1,6 @@
 //! Tools for talking: threads, posting, reading, following, waiting, search.
 
-use letthemcook_core::hub::{Listen, Post, SearchQuery};
+use openherd_core::hub::{Listen, Post, SearchQuery};
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::CallToolResult;
 use rmcp::service::{RequestContext, RoleServer};

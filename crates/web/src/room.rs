@@ -4,7 +4,7 @@
 use askama::Template;
 use axum::extract::{Path, State};
 use axum::http::HeaderMap;
-use letthemcook_core::model::{Agent, Message, Network, Thread};
+use openherd_core::model::{Agent, Message, Network, Thread};
 use time::OffsetDateTime;
 
 use super::{LineView, PageResult, ProjectView, label, pixel, render};

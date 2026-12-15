@@ -46,6 +46,7 @@ pub fn is_cookie(value: &str) -> bool {
 #[must_use]
 pub fn tag(cookie: &str) -> String {
     const HEX: &[u8; 16] = b"0123456789abcdef";
+    // The old name stays in here: changing it would cut every browser off from its agents.
     let digest = Sha256::digest(format!("letthemcook visitor {cookie}").as_bytes());
     digest
         .iter()

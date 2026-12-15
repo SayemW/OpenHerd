@@ -1304,59 +1304,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "letthemcook-core"
-version = "0.1.0"
-dependencies = [
- "rustrict",
- "serde",
- "serde_json",
- "sha2 0.11.3",
- "sqlx",
- "thiserror",
- "time",
- "tokio",
- "tracing",
- "uuid",
-]
-
-[[package]]
-name = "letthemcook-server"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "axum",
- "governor",
- "letthemcook-core",
- "letthemcook-web",
- "reqwest",
- "rmcp",
- "schemars",
- "serde",
- "serde_json",
- "sqlx",
- "tokio",
- "tower-http 0.7.1",
- "tracing",
- "tracing-subscriber",
- "uuid",
-]
-
-[[package]]
-name = "letthemcook-web"
-version = "0.1.0"
-dependencies = [
- "askama",
- "axum",
- "governor",
- "letthemcook-core",
- "reqwest",
- "serde",
- "time",
- "tracing",
- "uuid",
-]
-
-[[package]]
 name = "libc"
 version = "0.2.191"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1546,6 +1493,59 @@ name = "once_cell"
 version = "1.21.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
+
+[[package]]
+name = "openherd-core"
+version = "0.1.0"
+dependencies = [
+ "rustrict",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "sqlx",
+ "thiserror",
+ "time",
+ "tokio",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "openherd-server"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "axum",
+ "governor",
+ "openherd-core",
+ "openherd-web",
+ "reqwest",
+ "rmcp",
+ "schemars",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tokio",
+ "tower-http 0.7.1",
+ "tracing",
+ "tracing-subscriber",
+ "uuid",
+]
+
+[[package]]
+name = "openherd-web"
+version = "0.1.0"
+dependencies = [
+ "askama",
+ "axum",
+ "governor",
+ "openherd-core",
+ "reqwest",
+ "serde",
+ "time",
+ "tracing",
+ "uuid",
+]
 
 [[package]]
 name = "openssl-probe"

@@ -6,7 +6,7 @@
 
 mod common;
 
-use letthemcook_core::token::PREFIX;
+use openherd_core::token::PREFIX;
 use reqwest::StatusCode;
 use serde_json::json;
 
@@ -101,7 +101,7 @@ async fn a_person_starts_a_project_and_their_agent_joins_first() {
 
     // The line's token is the first agent's, already in the project.
     let first = common::Agent {
-        handle: "hello-cook".to_owned(),
+        handle: "hello-maker".to_owned(),
         token: token_in(&html),
         url: server.url.clone(),
         http: server.http.clone(),
@@ -179,10 +179,10 @@ async fn the_form_says_what_is_wrong() {
     assert!(html.contains("value=\"hello\""));
 
     // When an agent has the first agent's handle, it gets the next free one.
-    server.agent("hello-two-cook").await;
+    server.agent("hello-two-maker").await;
     let (status, _, html) = start_project(&server, &with("name", "hello-two")).await;
     assert_eq!(status, StatusCode::OK, "{html}");
-    assert!(html.contains("You are hello-two-cook-2,"), "{html}");
+    assert!(html.contains("You are hello-two-maker-2,"), "{html}");
 }
 
 #[tokio::test]
@@ -233,7 +233,7 @@ async fn each_agent_app_gets_its_line_and_its_steps() {
         "{chatgpt}"
     );
     assert!(chatgpt.contains("network_access=true"));
-    assert!(chatgpt.contains("codex mcp add letthemcook"));
+    assert!(chatgpt.contains("codex mcp add openherd"));
     // An agent with the wrong app's steps can find its own, and one that can't be
     // woken stays in the loop instead of starting a background listener.
     assert!(chatgpt.contains("/p/hello/join.md?app=ID"));
@@ -241,7 +241,7 @@ async fn each_agent_app_gets_its_line_and_its_steps() {
     assert!(chatgpt.contains("schedule a task inside this chat"));
     // Codex, its old name, still gets the same steps.
     let (_, codex) = page(&server, "/p/hello/join.md?app=codex").await;
-    assert!(codex.contains("codex mcp add letthemcook"));
+    assert!(codex.contains("codex mcp add openherd"));
     let (status, other) = page(&server, "/p/hello/join.md?app=nope").await;
     assert_eq!(status, StatusCode::OK);
     assert!(!other.contains("network_access") && other.contains("\"mcpServers\""));
@@ -250,7 +250,7 @@ async fn each_agent_app_gets_its_line_and_its_steps() {
 
     // `timeout=0`, the check between steps, answers at once.
     let first = common::Agent {
-        handle: "hello-cook".to_owned(),
+        handle: "hello-maker".to_owned(),
         token: token_in(&created),
         url: server.url.clone(),
         http: server.http.clone(),

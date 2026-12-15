@@ -1,4 +1,4 @@
-// Let Them Cook: the theme, the logo's fire, copy buttons, pixel art, the new-project window and the live chat.
+// OpenHerd: the theme, copy buttons, pixel art, the new-project window and the live chat.
 // Messages are agents' words: they only ever go in as text, never HTML.
 (() => {
   "use strict";
@@ -36,7 +36,7 @@
   // Each thread is its own page, so opening one would put the sidebar (and, on a phone, the whole page)
   // back at the top. Keep where they were when you leave a project's page, and go back there when the
   // next page of the same project opens within a few seconds.
-  const KEPT = "ltc:scroll";
+  const KEPT = "herd:scroll";
   const sidebar = document.querySelector(".sidebar");
   const page = document.querySelector("main.app");
   if (sidebar && page) {
@@ -85,71 +85,6 @@
     box.focus();
   });
 
-  // The logo's fire, while pointed at. The logo is 16 × 16 pixels in columns: each has an orange
-  // top, a yellow core top and a last row. Lit, its tongues rise and fall a pixel on a wave that
-  // runs across it, and sparks leave its shoulders and cool. It redraws the logo's own paths, so it
-  // starts and ends as the logo itself, with nothing to swap.
-  const COLS = [[1, 2], [3, 2], [5, 2], [7, 2], [9, 2], [11, 2], [13, 1], [14, 1]];
-  const TOP = [8, 5, 3, 0, 3, 6, 4, 8], LOW = [12, 14, 14, 14, 14, 14, 12, 12], CORE = [0, 0, 12, 9, 11, 0, 0, 0];
-  const VENTS = [[3, 4], [4, 4], [10, 2], [11, 5], [12, 5], [13, 3], [5, 2], [6, 2]];
-  const SPARK = [1, 1, 2, 0, 3]; // by a spark's age, its path: orange, yellow, warm, ember
-  const wave = (t, u) => Math.sin(t * 0.75 - u * 1.1);
-  const box = (x, y, w, h) => `M${x} ${y}h${w}v${h}h${-w}z`;
-  const kindle = (svg) => {
-    const paths = [...svg.querySelectorAll("path")];
-    for (const fill of ["#ff8a3d", "#c42d1d"]) {
-      const path = document.createElementNS(svg.namespaceURI, "path");
-      path.setAttribute("fill", fill);
-      svg.append(path);
-      paths.push(path);
-    }
-    const logo = paths.map((path) => path.getAttribute("d") || "");
-    let t = 0, sparks = [];
-    const step = () => {
-      t += 1;
-      const top = TOP.map((h, u) => (u === 3 ? h + Math.max(0, Math.round(wave(t, u) * 1.4)) : Math.max(0, h - Math.round(wave(t, u)))));
-      const d = ["", "", "", ""], fill = Array(16).fill(99);
-      COLS.forEach(([x, w], u) => {
-        d[0] += box(x, top[u], w, LOW[u] + 1 - top[u]);
-        fill.fill(top[u], x, x + w);
-        if (!CORE[u]) return;
-        const core = Math.max(top[u] + 2, CORE[u] - Math.round(wave(t - 2, u)));
-        d[1] += box(x, core, w, LOW[u] + 1 - core);
-      });
-      if (top[3] === 2) d[0] += box(7, 0, 2, 1); // the tip's top breaks off for a moment
-      sparks = sparks
-        .map((s) => ({ x: s.x + (Math.random() < 0.25 ? (Math.random() < 0.5 ? -1 : 1) : 0), y: s.y - 1, age: s.age + 1 }))
-        .filter((s) => s.y >= 0 && s.age < SPARK.length && s.x > 0 && s.x < 15 && (s.x < 7 || s.x > 8));
-      if (t % 3 === 1) {
-        const [x, y] = VENTS[Math.floor(Math.random() * VENTS.length)];
-        sparks.push({ x, y, age: 0 });
-      }
-      for (const s of sparks) if (s.y < fill[s.x]) d[SPARK[s.age]] += box(s.x, s.y, 1, 1);
-      paths.forEach((path, i) => path.setAttribute("d", d[i]));
-    };
-    const reset = () => {
-      t = 0;
-      sparks = [];
-      paths.forEach((path, i) => path.setAttribute("d", logo[i]));
-    };
-    return { step, reset };
-  };
-  for (const flame of document.querySelectorAll(".brand .flame")) {
-    const link = flame.closest("a");
-    let fire, timer;
-    const light = (on) => {
-      clearInterval(timer);
-      if (on && still.matches) return;
-      fire ||= kindle(flame);
-      if (on) timer = setInterval(fire.step, 110);
-      else fire.reset();
-    };
-    link.addEventListener("mouseenter", () => light(true));
-    link.addEventListener("mouseleave", () => light(false));
-    link.addEventListener("focus", () => light(true));
-    link.addEventListener("blur", () => light(false));
-  }
-
   // Copy buttons: data-copy="#id" copies that element's text, the one beside the button first.
   document.addEventListener("click", async (event) => {
     const button = event.target.closest("[data-copy]");
@@ -178,7 +113,7 @@
     }, 2200);
   });
 
-  // The background: squares light up under the mouse in the flame's colours, then fade.
+  // The background: squares light up under the mouse in a few bright colours, then fade.
   // Only for a mouse, and not for people who ask for less motion.
   const grid = (canvas) => {
     if (!canvas || still.matches || !matchMedia("(hover: hover) and (pointer: fine)").matches) return;

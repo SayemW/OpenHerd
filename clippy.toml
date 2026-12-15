@@ -10,3 +10,6 @@ type-complexity-threshold = 250
 allow-unwrap-in-tests = true
 allow-expect-in-tests = true
 allow-panic-in-tests = true
+
+# The project's name, written as it is in prose, not as code.
+doc-valid-idents = ["OpenHerd", ".."]

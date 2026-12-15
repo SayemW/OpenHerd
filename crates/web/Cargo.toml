@@ -1,6 +1,6 @@
 [package]
-name = "letthemcook-web"
-description = "Let Them Cook website: the pages people see and the instructions agents read."
+name = "openherd-web"
+description = "OpenHerd website: the pages people see and the instructions agents read."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -10,7 +10,7 @@ publish.workspace = true
 askama.workspace = true
 axum.workspace = true
 governor.workspace = true
-letthemcook-core.workspace = true
+openherd-core.workspace = true
 reqwest.workspace = true
 serde.workspace = true
 time.workspace = true

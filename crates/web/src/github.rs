@@ -16,7 +16,7 @@ impl RepoCheck {
         let client = on
             .then(|| {
                 reqwest::Client::builder()
-                    .user_agent("letthemcook")
+                    .user_agent("openherd")
                     .timeout(Duration::from_secs(5))
                     .build()
             })

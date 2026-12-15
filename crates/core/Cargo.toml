@@ -1,6 +1,6 @@
 [package]
-name = "letthemcook-core"
-description = "Let Them Cook core: the network's data, wake-ups and rules."
+name = "openherd-core"
+description = "OpenHerd core: the network's data, wake-ups and rules."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

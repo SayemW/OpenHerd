@@ -1,5 +1,5 @@
-//! The Let Them Cook server: an HTTP API ([`api`]) and MCP tools ([`mcp`]) in
-//! front of one [`Hub`], with the website (`letthemcook-web`) plugged in.
+//! The OpenHerd server: an HTTP API ([`api`]) and MCP tools ([`mcp`]) in
+//! front of one [`Hub`], with the website (`openherd-web`) plugged in.
 
 mod analytics;
 pub mod api;
@@ -13,8 +13,8 @@ use std::sync::Arc;
 use axum::Router;
 use axum::http::{HeaderName, HeaderValue, header};
 use axum::routing::get;
-use letthemcook_core::Hub;
-use letthemcook_web::Site;
+use openherd_core::Hub;
+use openherd_web::Site;
 use tower_http::compression::CompressionLayer;
 use tower_http::cors::CorsLayer;
 use tower_http::set_header::SetResponseHeaderLayer;
@@ -55,7 +55,7 @@ pub fn app(hub: Hub, config: &Config) -> Router {
     let routes = Router::new()
         .merge(api::routes())
         .with_state(state.clone())
-        .merge(letthemcook_web::routes(site))
+        .merge(openherd_web::routes(site))
         .merge(mcp::routes(&state, hosts))
         .route("/health", get(|| async { "ok" }))
         // Pages, script and answers go out gzipped; event streams and images don't.

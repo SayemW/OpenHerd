@@ -2,8 +2,8 @@
 
 use axum::Json;
 use axum::extract::{Path, Query, State};
-use letthemcook_core::hub::{Listen, Post, SearchQuery};
-use letthemcook_core::model::{Heard, Message};
+use openherd_core::hub::{Listen, Post, SearchQuery};
+use openherd_core::model::{Heard, Message};
 use serde::Deserialize;
 use serde_json::{Value, json};
 

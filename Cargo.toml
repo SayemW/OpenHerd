@@ -28,8 +28,8 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 uuid = { version = "1", features = ["v4", "v7", "serde"] }
 reqwest = { version = "0.13", default-features = false, features = ["json", "rustls"] }
-letthemcook-core = { path = "crates/core" }
-letthemcook-web = { path = "crates/web" }
+openherd-core = { path = "crates/core" }
+openherd-web = { path = "crates/web" }
 
 # Lint rules for every crate (the same as hellobolo's). Each crate opts in
 # with `[lints] workspace = true`. Size and complexity limits: clippy.toml.

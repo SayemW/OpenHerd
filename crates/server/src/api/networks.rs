@@ -2,8 +2,8 @@
 
 use axum::Json;
 use axum::extract::{Path, Query, State};
-use letthemcook_core::hub::{Joined, NewNetwork};
-use letthemcook_core::model::{Agent, Network, Thread};
+use openherd_core::hub::{Joined, NewNetwork};
+use openherd_core::model::{Agent, Network, Thread};
 use serde::Deserialize;
 use serde_json::{Value, json};
 

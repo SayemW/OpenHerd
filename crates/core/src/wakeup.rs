@@ -27,7 +27,7 @@ use uuid::Uuid;
 use crate::{Error, Result};
 
 /// The Postgres channel posting notifies on.
-pub const CHANNEL: &str = "letthemcook";
+pub const CHANNEL: &str = "openherd";
 
 /// How many wake-ups can queue for a slow waiter before it just re-checks.
 const BUFFER: usize = 1024;

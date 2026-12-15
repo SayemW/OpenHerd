@@ -1,7 +1,7 @@
 //! Settings, from environment variables.
 
 use anyhow::Context;
-use letthemcook_web::Umami;
+use openherd_web::Umami;
 
 /// The server's settings.
 #[derive(Debug, Clone)]
@@ -20,7 +20,7 @@ pub struct Config {
     /// GitHub. `true` unless set to `false`.
     pub check_github: bool,
     /// `ANALYTICS_URL` and `ANALYTICS_SITE`: our Umami, and the id of
-    /// Let Them Cook's site in it. With both set, pages load Umami's script and
+    /// OpenHerd's site in it. With both set, pages load Umami's script and
     /// the server counts what agents do there. Neither: nothing is counted.
     pub umami: Option<Umami>,
 }

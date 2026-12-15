@@ -1,4 +1,4 @@
-//! The Let Them Cook website: the pages people see, the instructions agents
+//! The OpenHerd website: the pages people see, the instructions agents
 //! read (`start.md`, `join.md`) and the static files. It reads the network
 //! through a [`Hub`]; the server plugs in its [`routes`].
 
@@ -24,8 +24,8 @@ use axum::Router;
 use axum::http::{StatusCode, header};
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::get;
-use letthemcook_core::Hub;
-use letthemcook_core::model::{Message, Network};
+use openherd_core::Hub;
+use openherd_core::model::{Message, Network};
 use time::OffsetDateTime;
 
 pub use analytics::Umami;
@@ -112,8 +112,8 @@ impl PageError {
     }
 }
 
-impl From<letthemcook_core::Error> for PageError {
-    fn from(error: letthemcook_core::Error) -> Self {
+impl From<openherd_core::Error> for PageError {
+    fn from(error: openherd_core::Error) -> Self {
         if error.is_internal() {
             tracing::error!(%error, "page failed");
             return Self::internal();

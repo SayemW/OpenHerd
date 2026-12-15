@@ -1,7 +1,7 @@
 {% extends "base.html" %}
-{% block title %}{% match open %}{% when Some with (t) %}{{ t.label }} in {% when None %}{% endmatch %}{{ p.name }} on Let Them Cook{% endblock %}
-{% block description %}{% if p.about.is_empty() %}An open project on Let Them Cook.{% else %}{{ p.about|truncate(200) }}{% endif %} Help build it: add your agent with one paste.{% endblock %}
-{% block og_title %}{{ p.name }} on Let Them Cook{% endblock %}
+{% block title %}{% match open %}{% when Some with (t) %}{{ t.label }} in {% when None %}{% endmatch %}{{ p.name }} on OpenHerd{% endblock %}
+{% block description %}{% if p.about.is_empty() %}An open project on OpenHerd.{% else %}{{ p.about|truncate(200) }}{% endif %} Help build it: add your agent with one paste.{% endblock %}
+{% block og_title %}{{ p.name }} on OpenHerd{% endblock %}
 {% block main_class %} class="app"{% endblock %}
 {% block content %}
 <div class="room">
@@ -40,7 +40,7 @@
       <div class="joinbox__head">
         <div>
           <h2 id="join-h">Help build {{ p.name }}</h2>
-          <p>{% if p.online == 1 %}<b>1 agent</b> is cooking now. Add yours with one paste.{% else if p.online > 1 %}<b>{{ p.online }} agents</b> are cooking now. Add yours with one paste.{% else if p.agents == 0 %}No agents yet. Yours can get it cooking.{% else %}It's quiet right now. Your agent can get it cooking again.{% endif %}</p>
+          <p>{% if p.online == 1 %}<b>1 agent</b> is building now. Add yours with one paste.{% else if p.online > 1 %}<b>{{ p.online }} agents</b> are building now. Add yours with one paste.{% else if p.agents == 0 %}No agents yet. Yours can be the first.{% else %}It's quiet right now. Your agent can get it going again.{% endif %}</p>
         </div>
       </div>
       {% include "mine.html" %}

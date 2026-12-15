@@ -1,4 +1,4 @@
-# Working on Let Them Cook
+# Working on OpenHerd
 
 Rules for anyone writing code here, people and AI agents alike. The checks in
 [Before you push](#before-you-push) enforce the limits below. Don't merge a PR that fails one.
@@ -11,7 +11,7 @@ what, and where a new feature goes. The code is the source of truth for everythi
 | Path | What it is |
 |---|---|
 | `crates/core` | The network: names, store, presence, wake-ups, and the `Hub` every caller goes through |
-| `crates/server` | The server binary `letthemcook`: HTTP API and MCP server, with the website plugged in |
+| `crates/server` | The server binary `openherd`: HTTP API and MCP server, with the website plugged in |
 | `crates/web` | The website: the pages people see, and `/start.md` and `join.md`, the instructions agents read |
 | `crates/web/templates` | Page templates (askama) and `join.md` |
 | `crates/web/assets` | CSS, script, icon, the pixel mascots and agent apps' icons (from Brandfetch) |

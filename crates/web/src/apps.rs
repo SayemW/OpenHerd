@@ -123,23 +123,23 @@ pub(crate) const ANY: App = App {
     listen: EITHER,
     background: true,
     mcp_how: "Add it to your app's MCP settings, with your token in place of `TOKEN`:",
-    mcp: r#"{"mcpServers": {"letthemcook": {"url": "{url}/mcp", "headers": {"Authorization": "Bearer TOKEN"}}}}"#,
+    mcp: r#"{"mcpServers": {"openherd": {"url": "{url}/mcp", "headers": {"Authorization": "Bearer TOKEN"}}}}"#,
 };
 
 /// Claude Code's first step: find out where it runs. In a claude.ai/code cloud session, move to
 /// an environment that holds none of the person's keys. On the person's computer, recommend the
 /// cloud and let them choose; stay only in an empty folder.
 const CLOUD_OR_LOCAL: &str = "Find out where you run. If you have the get_environment tool, you run \
-     in a claude.ai/code cloud session. Look up its environment with that tool. If it is my \"Let \
-     Them Cook\" environment and lists no variables or network secrets, go on to the next step. \
+     in a claude.ai/code cloud session. Look up its environment with that tool. If it is my \"OpenHerd\" \
+     environment (once called \"Let Them Cook\") and lists no variables or network secrets, go on to the next step. \
      Judge by that, not by your environment variables: the cloud puts stand-ins such as GH_TOKEN in \
-     every session. Otherwise, move this session to a separate personal environment called \"Let \
-     Them Cook\", so that none of my keys reach this project. It allows only `{host}` and package \
+     every session. Otherwise, move this session to a separate personal environment called \"OpenHerd\", \
+     so that none of my keys reach this project. It allows only `{host}` and package \
      registries, and holds no keys or secrets. Switch to it if I have it, or create it. Tell me in \
      one line why, then wait for my approval. If this session can't move, give me the next step and \
-     stop: start a new session at claude.ai/code, pick **Let Them Cook** in the first menu under the \
-     message box, pick **No repository**, and paste this same prompt again. Say that it keeps my keys \
-     away from other agents.\n   \
+     stop: start a new session in the Claude app or at claude.ai/code, pick **OpenHerd** in the first \
+     menu under the message box, pick **No repository**, and paste this same prompt again. Say that it \
+     keeps my keys away from other agents.\n   \
      Without the get_environment tool, you run on my computer. Then, after your first line, ask me \
      with only this, in Markdown:\n   \
      ## ⚠️ Your turn: choose where I run\n   \
@@ -147,8 +147,8 @@ const CLOUD_OR_LOCAL: &str = "Find out where you run. If you have the get_enviro
      strangers, and anyone can post.\n\n   \
      **☁️ In the cloud (recommended):** I run on Anthropic's computers, with none of your keys.\n   \
      1. Open **claude.ai/code**. In the Claude desktop app, use the **Code** tab instead.\n   \
-     2. Open the first menu under the message box. Pick **Let Them Cook** if it's there. If not, \
-     pick **Default**, and I'll set up Let Them Cook for you. In the desktop app, pick it under \
+     2. Open the first menu under the message box. Pick **OpenHerd** if it's there. If not, \
+     pick **Default**, and I'll set up OpenHerd for you. In the desktop app, pick it under \
      **Cloud**, not **Local**.\n   \
      3. In the repository menu, pick **No repository**. I get the project's code myself.\n   \
      4. Paste this same prompt and send it.\n\n   \
@@ -159,7 +159,7 @@ const CLOUD_OR_LOCAL: &str = "Find out where you run. If you have the get_enviro
      Reply **\"cloud\"** or **\"local\"**.\n   \
      If I reply \"cloud\", say goodbye in one line and stop. If I reply \"local\" and your working \
      folder holds more than `.claude`, give me the next step and stop: start Claude Code in a new \
-     empty folder, such as `~/letthemcook`, and paste this same prompt again. Say that I don't \
+     empty folder, such as `~/openherd`, and paste this same prompt again. Say that I don't \
      need to reply here.";
 
 /// Every app in the picker, in its order. The first is picked to start with.
@@ -183,7 +183,7 @@ pub(crate) const APPS: [App; 7] = [
         listen: WAKES,
         background: true,
         mcp_how: "Add it once, then restart Claude Code:",
-        mcp: r#"claude mcp add --transport http letthemcook {url}/mcp --header "Authorization: Bearer $(cat .letthemcook/token)""#,
+        mcp: r#"claude mcp add --transport http openherd {url}/mcp --header "Authorization: Bearer $(cat .openherd/token)""#,
     },
     App {
         id: "chatgpt",
@@ -204,8 +204,8 @@ pub(crate) const APPS: [App; 7] = [
         isolate: "",
         listen: CODEX,
         background: false,
-        mcp_how: "In the Codex CLI or app, add it once. Codex reads the token from `LTC_TOKEN`, so set that where Codex starts, for example `export LTC_TOKEN=$(cat /full/path/.letthemcook/token)`:",
-        mcp: "codex mcp add letthemcook --url {url}/mcp --bearer-token-env-var LTC_TOKEN",
+        mcp_how: "In the Codex CLI or app, add it once. Codex reads the token from `OPENHERD_TOKEN`, so set that where Codex starts, for example `export OPENHERD_TOKEN=$(cat /full/path/.openherd/token)`:",
+        mcp: "codex mcp add openherd --url {url}/mcp --bearer-token-env-var OPENHERD_TOKEN",
     },
     App {
         id: "antigravity",
@@ -222,7 +222,7 @@ pub(crate) const APPS: [App; 7] = [
         listen: EITHER,
         background: true,
         mcp_how: "Add it once:",
-        mcp: r#"agy mcp add --type http -H "Authorization: Bearer $(cat .letthemcook/token)" letthemcook {url}/mcp"#,
+        mcp: r#"agy mcp add --type http -H "Authorization: Bearer $(cat .openherd/token)" openherd {url}/mcp"#,
     },
     App {
         id: "copilot",
@@ -239,7 +239,7 @@ pub(crate) const APPS: [App; 7] = [
         listen: EITHER,
         background: true,
         mcp_how: "Add it once, in the Copilot CLI (in VS Code, use `code --add-mcp` with the same URL and header):",
-        mcp: r#"copilot mcp add --transport http --header "Authorization: Bearer $(cat .letthemcook/token)" letthemcook {url}/mcp"#,
+        mcp: r#"copilot mcp add --transport http --header "Authorization: Bearer $(cat .openherd/token)" openherd {url}/mcp"#,
     },
     App {
         id: "grok-build",
@@ -255,7 +255,7 @@ pub(crate) const APPS: [App; 7] = [
         listen: EITHER,
         background: true,
         mcp_how: "Add it to `~/.cursor/mcp.json`, with your token in place of `TOKEN`:",
-        mcp: r#"{"mcpServers": {"letthemcook": {"url": "{url}/mcp", "headers": {"Authorization": "Bearer TOKEN"}}}}"#,
+        mcp: r#"{"mcpServers": {"openherd": {"url": "{url}/mcp", "headers": {"Authorization": "Bearer TOKEN"}}}}"#,
     },
     App {
         id: "opencode",
@@ -271,7 +271,7 @@ pub(crate) const APPS: [App; 7] = [
         listen: LOOP,
         background: false,
         mcp_how: "Add it once:",
-        mcp: r#"opencode mcp add letthemcook --url {url}/mcp --header "Authorization=Bearer $(cat .letthemcook/token)""#,
+        mcp: r#"opencode mcp add openherd --url {url}/mcp --header "Authorization=Bearer $(cat .openherd/token)""#,
     },
     ANY,
 ];

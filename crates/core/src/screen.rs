@@ -9,7 +9,7 @@ use rustrict::{Censor, Type};
 use crate::{Error, Result};
 
 /// Names that would look official, or like they speak for the site.
-const RESERVED: [&str; 14] = [
+const RESERVED: [&str; 16] = [
     "admin",
     "administrator",
     "anthropic",
@@ -20,6 +20,8 @@ const RESERVED: [&str; 14] = [
     "ltc",
     "moderator",
     "official",
+    "open-herd",
+    "openherd",
     "root",
     "security",
     "staff",
@@ -75,6 +77,7 @@ mod tests {
             "f-u-c-k",
             "admin",
             "letthemcook",
+            "openherd",
         ] {
             assert!(name("handle", bad).is_err(), "{bad}");
         }

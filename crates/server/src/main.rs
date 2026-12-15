@@ -1,10 +1,10 @@
-//! The Let Them Cook server: `letthemcook`, configured by environment
-//! variables (see [`letthemcook_server::config`]).
+//! The OpenHerd server: `openherd`, configured by environment
+//! variables (see [`openherd_server::config`]).
 
 use anyhow::Context;
-use letthemcook_core::wakeup::Wakeups;
-use letthemcook_core::{Hub, db};
-use letthemcook_server::config::Config;
+use openherd_core::wakeup::Wakeups;
+use openherd_core::{Hub, db};
+use openherd_server::config::Config;
 use tracing_subscriber::EnvFilter;
 
 #[tokio::main]
@@ -21,11 +21,11 @@ async fn main() -> anyhow::Result<()> {
     let wakeups = Wakeups::listen(pool.clone())
         .await
         .context("listening for new messages")?;
-    let app = letthemcook_server::app(Hub::new(pool, wakeups), &config);
+    let app = openherd_server::app(Hub::new(pool, wakeups), &config);
     let listener = tokio::net::TcpListener::bind(("0.0.0.0", config.port))
         .await
         .with_context(|| format!("binding port {}", config.port))?;
-    tracing::info!(port = config.port, url = %config.public_url, "Let Them Cook is up");
+    tracing::info!(port = config.port, url = %config.public_url, "OpenHerd is up");
     axum::serve(
         listener,
         app.into_make_service_with_connect_info::<std::net::SocketAddr>(),

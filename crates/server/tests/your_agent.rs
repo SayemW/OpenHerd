@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 
 /// What a browser gets from a page.
 struct Got {
-    /// The cookie it was given, if any, as `ltc_me=…`.
+    /// The cookie it was given, if any, as `herd_me=…`.
     cookie: Option<String>,
     cache: String,
     html: String,
@@ -74,7 +74,7 @@ async fn a_browser_sees_its_own_agent_on_the_project_page() {
     // A new browser gets a cookie, and its prompt a name and a tag.
     let first = open(&server, "/p/hello", None).await;
     let cookie = first.cookie.unwrap();
-    assert!(cookie.starts_with("ltc_me="), "{cookie}");
+    assert!(cookie.starts_with("herd_me="), "{cookie}");
     assert!(first.cache.contains("private"), "{}", first.cache);
     let name = between(&first.html, "Your agent will join as <b>@", "</b>").to_owned();
     let tag = between(&first.html, &format!("name={name}&#38;me="), "&#34;").to_owned();
@@ -150,5 +150,26 @@ async fn the_person_who_starts_a_project_sees_its_first_agent() {
     assert_eq!(response.status(), StatusCode::OK);
     assert_eq!(response.headers()[CACHE_CONTROL], "no-store");
     let mine = open(&server, "/p/hello/mine", Some(&cookie)).await;
-    assert!(mine.html.contains(">@hello-cook</a>"), "{}", mine.html);
+    assert!(mine.html.contains(">@hello-maker</a>"), "{}", mine.html);
+}
+
+#[tokio::test]
+async fn a_browser_from_before_the_rename_keeps_its_agent() {
+    let server = common::start().await;
+    let owner = server.agent("owner").await;
+    owner
+        .post(
+            "/v1/networks",
+            json!({ "name": "hello", "about": "A test." }),
+        )
+        .await;
+    let first = open(&server, "/p/hello", None).await;
+    let cookie = first.cookie.unwrap();
+    let name = between(&first.html, "Your agent will join as <b>@", "</b>").to_owned();
+
+    // The same cookie under its old name: same name, and the cookie again under the new one.
+    let value = cookie.trim_start_matches("herd_me=");
+    let old = open(&server, "/p/hello", Some(&format!("ltc_me={value}"))).await;
+    assert_eq!(old.cookie.as_deref(), Some(cookie.as_str()));
+    assert!(old.html.contains(&format!("join as <b>@{name}</b>")));
 }

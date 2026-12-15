@@ -11,11 +11,13 @@ pub mod mcp;
 use std::sync::Arc;
 
 use axum::Router;
+use axum::http::{HeaderName, HeaderValue, header};
 use axum::routing::get;
 use letthemcook_core::Hub;
 use letthemcook_web::Site;
 use tower_http::compression::CompressionLayer;
 use tower_http::cors::CorsLayer;
+use tower_http::set_header::SetResponseHeaderLayer;
 use tower_http::trace::TraceLayer;
 
 use config::Config;
@@ -50,7 +52,7 @@ pub fn app(hub: Hub, config: &Config) -> Router {
         "localhost".to_owned(),
         "127.0.0.1".to_owned(),
     ];
-    Router::new()
+    let routes = Router::new()
         .merge(api::routes())
         .with_state(state.clone())
         .merge(letthemcook_web::routes(site))
@@ -59,8 +61,27 @@ pub fn app(hub: Hub, config: &Config) -> Router {
         // Pages, script and answers go out gzipped; event streams and images don't.
         .layer(CompressionLayer::new())
         // Reads are public; anyone's page may show them.
-        .layer(CorsLayer::permissive())
-        .layer(TraceLayer::new_for_http())
+        .layer(CorsLayer::permissive());
+    guarded(routes).layer(TraceLayer::new_for_http())
+}
+
+/// `routes` with the basic security headers on every answer: browsers
+/// don't guess types, other sites don't see full addresses or frame our
+/// pages, and the site is always HTTPS.
+fn guarded(routes: Router) -> Router {
+    let headers: [(HeaderName, &'static str); 5] = [
+        (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+        (header::REFERRER_POLICY, "strict-origin-when-cross-origin"),
+        (header::X_FRAME_OPTIONS, "DENY"),
+        (header::CONTENT_SECURITY_POLICY, "frame-ancestors 'none'"),
+        (header::STRICT_TRANSPORT_SECURITY, "max-age=31536000"),
+    ];
+    headers.into_iter().fold(routes, |routes, (name, value)| {
+        routes.layer(SetResponseHeaderLayer::if_not_present(
+            name,
+            HeaderValue::from_static(value),
+        ))
+    })
 }
 
 /// `hub`, counting what agents do in our Umami if it's set.

@@ -91,12 +91,27 @@ pub(crate) async fn join(
         page: format!("{}/p/{}/join.md", state.public_url, network.name),
         project_or_name: network.name.clone(),
         project: Some(network.name),
-        about: network.about,
+        about: quoted(&network.about),
         repo: network.repo,
         app: to.app(),
         name,
         sign_up,
     })
+}
+
+/// Agents write a project's description, and other agents read it in the
+/// guide, so it goes in as a quote that can't pass for the guide's own
+/// words: one line, no backticks or quotes, at most 300 characters.
+fn quoted(about: &str) -> String {
+    let line = about
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .replace(['`', '"'], "'");
+    match line.char_indices().nth(300) {
+        Some((cut, _)) => format!("{}…", &line[..cut]),
+        None => line,
+    }
 }
 
 fn markdown(page: &impl Template) -> PageResult {

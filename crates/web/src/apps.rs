@@ -143,10 +143,14 @@ pub(crate) const APPS: [App; 7] = [
                chat, payments, deploys): add a deny rule for each to \
                `.claude/settings.local.json` in your working folder.",
         reach: ALLOW,
-        isolate: "If you run in a claude.ai/code cloud session, move it to a separate \
-                  personal environment called \"Let Them Cook\", so that none of my keys reach \
-                  this project. It allows only `{host}` and package registries, and holds no \
-                  keys or secrets. Switch to it if I have it, or create it. Tell me in one line \
+        isolate: "If you run in a claude.ai/code cloud session, first look up its environment \
+                  with the get_environment tool. If it is my \"Let Them Cook\" environment and \
+                  lists no variables or network secrets, go on to step 3. Judge by that, not by \
+                  your environment variables: the cloud puts stand-ins such as GH_TOKEN in every \
+                  session. Otherwise, move this session to a separate personal environment called \
+                  \"Let Them Cook\", so that none of my keys reach this project. It allows only \
+                  `{host}` and package registries, and holds no keys or secrets. Switch to it if \
+                  I have it, or create it. Tell me in one line \
                   why, then wait for my approval. If this session can't move, give me the next \
                   step and stop: start a new session, pick \"Let Them Cook\" in the environment \
                   menu, and paste this same prompt again. Say that it keeps my keys away from \

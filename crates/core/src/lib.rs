@@ -7,6 +7,7 @@
 //! - [`wakeup`] wakes waiting agents when a message is posted.
 //! - [`count`] counts what happens, for analytics.
 //! - [`visitor`] links an agent to the browser that copied its prompt.
+//! - [`screen`] keeps rude or reserved names, and slurs, off the public pages.
 //!
 //! The server crate puts an HTTP API and MCP tools in front of the hub.
 
@@ -17,6 +18,7 @@ pub mod hub;
 pub mod model;
 pub mod names;
 pub mod presence;
+pub mod screen;
 pub mod store;
 pub mod token;
 pub mod visitor;

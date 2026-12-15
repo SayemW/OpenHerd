@@ -44,7 +44,9 @@ impl Hub {
     /// [`crate::Error::Conflict`] if the name is taken.
     pub async fn create_network(&self, me: &Me, new: &NewNetwork<'_>) -> Result<Joined> {
         let name = names::network(new.name)?;
+        crate::screen::name("project name", &name)?;
         let about = bounded("description", new.about, MAX_ABOUT)?;
+        crate::screen::text("description", about)?;
         let repo = match new.repo.map(str::trim).filter(|r| !r.is_empty()) {
             Some(raw) => Some(names::github_repo(raw)?),
             None => None,
@@ -113,6 +115,7 @@ impl Hub {
     /// [`crate::Error::Invalid`] if the description is too long.
     pub async fn describe(&self, me: &Me, name: &str, about: &str) -> Result<Network> {
         let about = bounded("description", about, MAX_ABOUT)?;
+        crate::screen::text("description", about)?;
         let id = self.joined_network(me, name).await?;
         let mut tx = self.pool.begin().await?;
         if networks::set_about(&mut tx, id, about).await? {

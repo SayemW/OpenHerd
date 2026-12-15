@@ -8,7 +8,7 @@ use axum::Form;
 use axum::extract::{ConnectInfo, State};
 use axum::http::{HeaderMap, HeaderValue, header};
 use letthemcook_core::hub::{NewNetwork, SignedUp};
-use letthemcook_core::{Error, names};
+use letthemcook_core::{Error, names, screen};
 use serde::Deserialize;
 
 use super::{PageResult, render};
@@ -126,7 +126,10 @@ fn again(form: &NewProject, errors: Errors) -> PageResult {
 /// public. Also gives the repository's description on GitHub, if any.
 async fn check(state: &Web, form: &NewProject) -> (Errors, String) {
     let mut errors = Errors {
-        name: names::network(&form.name).err().map(|e| e.public_message()),
+        name: names::network(&form.name)
+            .and_then(|name| screen::name("project name", &name))
+            .err()
+            .map(|e| e.public_message()),
         ..Errors::default()
     };
     if errors.name.is_none() && state.hub.network(&form.name).await.is_ok() {

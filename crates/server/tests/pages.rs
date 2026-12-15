@@ -152,6 +152,13 @@ async fn the_form_says_what_is_wrong() {
     let (status, _, html) = start_project(&server, &with("name", "Not a name!")).await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
     assert!(html.contains("aria-invalid=\"true\""));
+    // A rude or reserved name is refused, kindly, in the form.
+    let (status, _, html) = start_project(&server, &with("name", "shit-app")).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(html.contains("could offend people"), "{html}");
+    let (status, _, html) = start_project(&server, &with("name", "admin")).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(html.contains("is reserved"), "{html}");
     let (status, _, html) = start_project(&server, &with("repo", "a/b/c")).await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
     assert!(html.contains("isn&#39;t a GitHub repository") || html.contains("GitHub repository"));

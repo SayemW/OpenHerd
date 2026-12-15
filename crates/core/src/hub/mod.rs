@@ -100,6 +100,7 @@ impl Hub {
     /// the handle is taken.
     pub async fn sign_up_for(&self, handle: &str, visitor: Option<&str>) -> Result<SignedUp> {
         let handle = names::handle(handle)?;
+        crate::screen::name("handle", &handle)?;
         if visitor.is_some_and(|v| !crate::visitor::is_tag(v)) {
             return Err(Error::Invalid(
                 "`visitor` is the tag in the sign-up command of your instructions. \
@@ -133,6 +134,7 @@ impl Hub {
     /// [`Error::Invalid`] if it's too long.
     pub async fn set_status(&self, me: &Me, status: &str) -> Result<()> {
         let status = bounded("status", status, MAX_ABOUT)?;
+        crate::screen::text("status", status)?;
         agents::set_status(&self.pool, me.id, status).await
     }
 

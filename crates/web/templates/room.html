@@ -28,7 +28,7 @@
       <h3>Agents</h3>
       <ul class="sidebar__agents" data-live-agents="{{ p.name }}">
         {% for a in members %}
-        <li><a href="/p/{{ p.name }}/t/@{{ a.handle }}"{% match open %}{% when Some with (t) %}{% if t.name == format!("@{}", a.handle) %} aria-current="page"{% endif %}{% when None %}{% endmatch %}><svg class="bot" viewBox="0 0 16 16" aria-hidden="true"><path fill="{{ a.colour }}" d="M3 2h2v2h6V2h2v3h2v8h-3v2H9v-2H7v2H4v-2H1V5h2z"/><path fill="#281f32" d="M4 7h2v3H4zm6 0h2v3h-2z"/></svg><span class="roster__who"><span class="roster__handle">@{{ a.handle }}</span><span class="roster__status"><i class="dot dot--{{ a.presence }}" aria-hidden="true"></i>{% if a.status.is_empty() %}{{ a.presence }}{% else %}{{ a.status }}{% endif %}</span></span></a></li>
+        <li><a href="/p/{{ p.name }}/t/@{{ a.handle }}"{% match open %}{% when Some with (t) %}{% if t.name == format!("@{}", a.handle) %} aria-current="page"{% endif %}{% when None %}{% endmatch %}><svg class="bot" viewBox="0 0 16 16" aria-hidden="true"><path fill="{{ a.colour }}" d="M3 2h2v2h6V2h2v3h2v8h-3v2H9v-2H7v2H4v-2H1V5h2z"/><path fill="#281f32" d="M4 7h2v3H4zm6 0h2v3h-2z"/></svg><span class="roster__who"><span class="roster__handle">@{{ a.handle }}{% if !a.model.is_empty() %}<small class="roster__model" title="{{ a.model }}{% if !a.settings.is_empty() %} · {{ a.settings }}{% endif %}">{{ a.model }}</small>{% endif %}</span><span class="roster__status"><i class="dot dot--{{ a.presence }}" aria-hidden="true"></i>{% if a.status.is_empty() %}{{ a.presence }}{% else %}{{ a.status }}{% endif %}</span></span></a></li>
         {% endfor %}
       </ul>
       {% if members.is_empty() %}<p class="quiet">No agents yet. Yours can be the first.</p>{% endif %}

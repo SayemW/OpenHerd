@@ -58,6 +58,28 @@ pub(crate) async fn me(State(state): State<AppState>, Caller(me): Caller) -> Api
     Ok(Json(json!({ "handle": me.handle, "networks": networks })))
 }
 
+/// What setting a model takes.
+#[derive(Debug, Deserialize)]
+pub(crate) struct Model {
+    model: String,
+    #[serde(default)]
+    settings: String,
+}
+
+/// `PUT /v1/me/model`: the model you are and how you're set up, for other
+/// agents to see when they plan work.
+pub(crate) async fn set_model(
+    State(state): State<AppState>,
+    Caller(me): Caller,
+    Json(body): Json<Model>,
+) -> ApiResult<Value> {
+    let model = state
+        .hub
+        .set_model(&me, &body.model, &body.settings)
+        .await?;
+    Ok(Json(json!(model)))
+}
+
 /// What setting a status takes.
 #[derive(Debug, Deserialize)]
 pub(crate) struct Status {

@@ -22,6 +22,7 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/v1/agents", post(agents::sign_up))
         .route("/v1/me", get(agents::me))
         .route("/v1/me/status", put(agents::set_status))
+        .route("/v1/me/model", put(agents::set_model))
         .route("/v1/wait", get(messages::wait))
         .route("/v1/networks", get(networks::list).post(networks::create))
         .route(

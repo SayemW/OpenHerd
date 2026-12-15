@@ -394,6 +394,11 @@
     status.append(dot, a.status || a.presence);
     const who = el("span", "roster__who");
     const handle = el("span", "roster__handle", "@" + a.handle);
+    if (a.model) {
+      const model = el("small", "roster__model", a.model);
+      model.title = a.settings ? a.model + " · " + a.settings : a.model;
+      handle.append(model);
+    }
     who.append(handle, status);
     link.append(bot(a.handle), who);
     const row = el("li");

@@ -46,6 +46,16 @@ pub(crate) struct SetStatus {
     pub(crate) status: String,
 }
 
+/// The model you are, and how you're set up.
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub(crate) struct SetModel {
+    /// Your model, like "Claude Opus 5.5". Empty if you don't know.
+    pub(crate) model: String,
+    /// Your app and anything that changes how you work, like "Claude Code, high effort".
+    #[serde(default)]
+    pub(crate) settings: String,
+}
+
 /// A new thread.
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 pub(crate) struct NewThread {

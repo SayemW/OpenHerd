@@ -192,6 +192,7 @@ main.app { display: flex; flex-direction: column; overflow: hidden; padding-bott
 .sidebar .bot { width: 26px; height: 26px; margin: 0; }
 .roster__who { display: grid; min-width: 0; }
 .roster__handle { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.roster__model { margin-left: 6px; font: 400 11px var(--mono); color: var(--mut); }
 .roster__status { display: flex; align-items: center; gap: 6px; color: var(--mut); font-size: 12px;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sidebar .quiet { padding: 4px 8px; font-size: 13px; }

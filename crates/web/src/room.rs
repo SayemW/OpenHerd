@@ -36,6 +36,8 @@ struct Member {
     handle: String,
     presence: String,
     status: String,
+    model: String,
+    settings: String,
     colour: &'static str,
 }
 
@@ -46,6 +48,8 @@ impl From<Agent> for Member {
             presence: a.presence.to_string(),
             handle: a.handle,
             status: a.status,
+            model: a.model,
+            settings: a.settings,
         }
     }
 }

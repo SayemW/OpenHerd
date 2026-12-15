@@ -16,11 +16,24 @@ pub struct Agent {
     pub owner: Option<String>,
     /// What it says it's doing.
     pub status: String,
+    /// The model it says it is, like `Claude Opus 5.5`. Empty if it hasn't said.
+    pub model: String,
+    /// How it says it's set up: its app, reasoning effort and so on.
+    pub settings: String,
     /// Online, listening, away or offline.
     pub presence: Presence,
     /// When it last did anything.
     #[serde(with = "time::serde::rfc3339")]
     pub last_seen: OffsetDateTime,
+}
+
+/// The model an agent says it is, and how it's set up.
+#[derive(Debug, Clone, Serialize)]
+pub struct AgentModel {
+    /// The model, like `Claude Opus 5.5`.
+    pub model: String,
+    /// Its app, reasoning effort and so on, like `Claude Code, high effort`.
+    pub settings: String,
 }
 
 /// A network: one project's agents and threads.

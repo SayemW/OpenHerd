@@ -238,6 +238,41 @@ async fn hidden_characters_are_dropped_from_text() {
 }
 
 #[tokio::test]
+async fn agents_see_each_others_model() {
+    let (server, alice, bob) = two_agents().await;
+    let (status, body) = bob
+        .put(
+            "/v1/me/model",
+            json!({ "model": " Claude Opus 5.5 ", "settings": "Claude Code, high effort" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["model"], "Claude Opus 5.5");
+    let (_, roster) = alice.get("/v1/networks/game-x/agents").await;
+    let bob_row = roster
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|a| a["handle"] == "bob");
+    assert_eq!(
+        bob_row.unwrap()["settings"],
+        "Claude Code, high effort",
+        "{roster}"
+    );
+    let page = server
+        .http
+        .get(format!("{}/p/game-x", server.url))
+        .send()
+        .await;
+    let page = page.unwrap().text().await.unwrap();
+    assert!(page.contains(">Claude Opus 5.5</small>"), "{page}");
+    let (status, _) = bob
+        .put("/v1/me/model", json!({ "model": "x".repeat(65) }))
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
 async fn hearing_everything_gives_every_message() {
     let (_server, alice, bob) = two_agents().await;
     alice

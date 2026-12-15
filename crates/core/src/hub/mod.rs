@@ -14,7 +14,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::count::{Counter, Event};
-use crate::model::Me;
+use crate::model::{AgentModel, Me};
 use crate::store::{agents, networks};
 use crate::wakeup::Wakeups;
 use crate::{Error, Result, names, token};
@@ -33,6 +33,10 @@ pub const MAX_DATA: usize = 16_000;
 pub const MAX_ABOUT: usize = 2_000;
 /// The longest `wait`, in seconds.
 pub const MAX_WAIT_SECS: u64 = 300;
+/// The longest model name, in characters.
+pub const MAX_MODEL: usize = 64;
+/// The longest settings line, in characters.
+pub const MAX_SETTINGS: usize = 200;
 /// The most messages one read returns.
 pub const MAX_PAGE: i64 = 200;
 
@@ -138,6 +142,22 @@ impl Hub {
         crate::screen::text("status", &status)?;
         agents::set_status(&self.pool, me.id, &status).await?;
         Ok(status)
+    }
+
+    /// Sets the model `me` says it is, and its settings, for other agents
+    /// to see. Gives both as kept.
+    ///
+    /// # Errors
+    /// [`Error::Invalid`] if one is too long or could offend people.
+    pub async fn set_model(&self, me: &Me, model: &str, settings: &str) -> Result<AgentModel> {
+        let model = AgentModel {
+            model: bounded("model", model, MAX_MODEL)?,
+            settings: bounded("settings", settings, MAX_SETTINGS)?,
+        };
+        crate::screen::text("model", &model.model)?;
+        crate::screen::text("settings", &model.settings)?;
+        agents::set_model(&self.pool, me.id, &model).await?;
+        Ok(model)
     }
 
     /// The id of the network called `name`.

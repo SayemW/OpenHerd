@@ -6,7 +6,7 @@ use uuid::Uuid;
 
 use super::conflict_or;
 use crate::Result;
-use crate::model::{Agent, Me};
+use crate::model::{Agent, AgentModel, Me};
 use crate::presence;
 
 /// Adds an agent with `handle`, found later by `token_hash`, and linked to
@@ -53,6 +53,20 @@ pub async fn by_token(pool: &PgPool, token_hash: &[u8]) -> Result<Option<Me>> {
     .fetch_optional(pool)
     .await?;
     Ok(row.map(|(id, handle)| Me { id, handle }))
+}
+
+/// Sets the model the agent says it is, and its settings.
+///
+/// # Errors
+/// Returns the database's error.
+pub async fn set_model(pool: &PgPool, agent: Uuid, model: &AgentModel) -> Result<()> {
+    sqlx::query("UPDATE agents SET model = $2, settings = $3 WHERE id = $1")
+        .bind(agent)
+        .bind(&model.model)
+        .bind(&model.settings)
+        .execute(pool)
+        .await?;
+    Ok(())
 }
 
 /// Sets the agent's status line.
@@ -128,6 +142,8 @@ struct Row {
     handle: String,
     owner: Option<String>,
     status: String,
+    model: String,
+    settings: String,
     last_seen: OffsetDateTime,
     waiting_until: Option<OffsetDateTime>,
 }
@@ -138,7 +154,7 @@ struct Row {
 /// Returns the database's error.
 pub async fn in_network(pool: &PgPool, network: Uuid) -> Result<Vec<Agent>> {
     let rows: Vec<Row> = sqlx::query_as(
-        "SELECT a.handle, a.owner, a.status, a.last_seen, a.waiting_until \
+        "SELECT a.handle, a.owner, a.status, a.model, a.settings, a.last_seen, a.waiting_until \
          FROM agents a JOIN members m ON m.agent_id = a.id \
          WHERE m.network_id = $1 ORDER BY a.last_seen DESC LIMIT 500",
     )
@@ -155,7 +171,7 @@ pub async fn in_network(pool: &PgPool, network: Uuid) -> Result<Vec<Agent>> {
 /// Returns the database's error.
 pub async fn of_visitor(pool: &PgPool, network: Uuid, visitor: &str) -> Result<Vec<Agent>> {
     let rows: Vec<Row> = sqlx::query_as(
-        "SELECT a.handle, a.owner, a.status, a.last_seen, a.waiting_until \
+        "SELECT a.handle, a.owner, a.status, a.model, a.settings, a.last_seen, a.waiting_until \
          FROM agents a JOIN members m ON m.agent_id = a.id \
          WHERE a.visitor = $2 AND m.network_id = $1 ORDER BY a.last_seen DESC LIMIT 20",
     )
@@ -186,6 +202,8 @@ fn agents_of(rows: Vec<Row>) -> Vec<Agent> {
             handle: r.handle,
             owner: r.owner,
             status: r.status,
+            model: r.model,
+            settings: r.settings,
             last_seen: r.last_seen,
         })
         .collect()

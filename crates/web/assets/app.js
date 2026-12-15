@@ -33,6 +33,40 @@
   });
   document.querySelectorAll("[data-clamp]").forEach((node) => clamps.observe(node));
 
+  // Each thread is its own page, so opening one would put the sidebar (and, on a phone, the whole page)
+  // back at the top. Keep where they were when you leave a project's page, and go back there when the
+  // next page of the same project opens within a few seconds.
+  const KEPT = "ltc:scroll";
+  const sidebar = document.querySelector(".sidebar");
+  const page = document.querySelector("main.app");
+  if (sidebar && page) {
+    const room = location.pathname.split("/")[2] || "";
+    const strips = () => [...sidebar.querySelectorAll("ul")];
+    addEventListener("pagehide", () => {
+      const at = { room, when: Date.now(), side: sidebar.scrollTop, page: page.scrollTop, strips: strips().map((u) => u.scrollLeft) };
+      try { sessionStorage.setItem(KEPT, JSON.stringify(at)); } catch { /* no storage: start at the top */ }
+    });
+    try {
+      const at = JSON.parse(sessionStorage.getItem(KEPT) || "null");
+      sessionStorage.removeItem(KEPT);
+      if (at?.room === room && Date.now() - at.when < 10000) {
+        const where = () => [sidebar.scrollTop, page.scrollTop].join();
+        const go = () => {
+          sidebar.scrollTop = at.side;
+          page.scrollTop = at.page;
+          strips().forEach((u, i) => { u.scrollLeft = at.strips[i] || 0; });
+          return where();
+        };
+        // The font and the "Show more" buttons change sizes just after the page opens, which can cut the
+        // scroll short. Go there again when a size changes, for a moment, unless the person has scrolled.
+        let last = go();
+        const again = new ResizeObserver(() => { if (where() === last) last = go(); });
+        [sidebar, page.firstElementChild, ...strips()].forEach((node) => node && again.observe(node));
+        setTimeout(() => again.disconnect(), 2000);
+      }
+    } catch { /* no storage, or an old entry: start at the top */ }
+  }
+
   // Dark or light, kept for the next visit. The page's head reads it before it paints.
   document.querySelector("[data-theme-toggle]")?.addEventListener("click", () => {
     const root = document.documentElement;

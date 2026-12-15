@@ -127,7 +127,7 @@ async fn room(
         tag: &visitor.tag,
         name: &mine.next,
     };
-    let lines = apps::lines(|app| prompt::join(&ask, app));
+    let lines = apps::lines(ask.url, |app| prompt::join(&ask, app));
     let page = render(&Room {
         lines,
         copy_event: "Copy join line",

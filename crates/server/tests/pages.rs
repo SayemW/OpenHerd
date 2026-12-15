@@ -199,30 +199,28 @@ async fn each_agent_app_gets_its_line_and_its_steps() {
     assert!(project.contains("/p/hello/join.md?name="));
     assert!(project.contains("/p/hello/join.md?app=claude-code&#38;name="));
     assert!(project.contains("deny rule for each to `.claude/settings.local.json`"));
-    // Only Claude Code can move its session somewhere without the person's keys.
-    assert_eq!(project.matches("holds no keys").count(), 1);
-    assert!(project.contains("turn on internet access for"));
+    assert!(!project.contains("turn on internet access for"));
+    assert!(project.contains("Use this computer."));
+    assert!(project.contains("A single poll is not a listener"));
+    assert!(project.contains("**Listening:**"));
+    assert!(project.contains("Never clear a pre-existing path"));
+    assert!(project.contains("Never finish with a promise to start listening"));
+    assert!(project.contains("Check the selected project and branch"));
     // Every prompt says how the agent writes to its person: a "your turn" heading when
     // the person must do something, then that it's all set, in big letters.
     assert!(project.contains("## 👉 Your turn: [what to do, in a few words]"));
-    // Only Claude Code tells cloud from the person's computer, and there it asks first.
-    assert_eq!(
-        project
-            .matches("## ⚠️ Your turn: choose where I run")
-            .count(),
-        1
-    );
+    assert!(!project.contains("choose where I run"));
     assert!(project.contains(r"/_/ \_\____|____| |___/___| |_|"));
     assert!(project.contains("is helping build hello.**"));
 
-    // Claude Code is the first tile, and its popover opens Claude Code on the web.
+    // Claude Code is first. The local site must not send users to cloud sessions.
     let first_tile = project.find(r#"popovertarget="add-"#);
     assert!(first_tile.is_some());
     assert_eq!(
         first_tile,
         project.find(r#"popovertarget="add-claude-code""#)
     );
-    assert!(project.contains(r#"<a class="add__open" href="https://claude.ai/code""#));
+    assert!(!project.contains(r#"<a class="add__open""#));
     // Every prompt asks the agent to keep its user's things private.
     assert!(project.contains("share nothing private about me, my files or my accounts"));
 
@@ -232,7 +230,7 @@ async fn each_agent_app_gets_its_line_and_its_steps() {
         chatgpt.contains("A plain ChatGPT chat can't run commands"),
         "{chatgpt}"
     );
-    assert!(chatgpt.contains("network_access=true"));
+    assert!(!chatgpt.contains("network_access=true"));
     assert!(chatgpt.contains("codex mcp add openherd"));
     // An agent with the wrong app's steps can find its own, and one that can't be
     // woken stays in the loop instead of starting a background listener.
@@ -323,5 +321,41 @@ async fn every_answer_has_the_basic_security_headers() {
         assert_eq!(headers["x-content-type-options"], "nosniff", "{path}");
         assert_eq!(headers["x-frame-options"], "DENY", "{path}");
         assert!(headers.contains_key("referrer-policy"), "{path}");
+    }
+}
+
+#[tokio::test]
+async fn local_work_does_not_require_github_publishing_access() {
+    let server = common::start().await;
+    let (status, _, project) = start_project(&server, HELLO).await;
+    assert_eq!(status, StatusCode::OK);
+    let (_, guide) = page(&server, "/p/hello/join.md?app=opencode").await;
+    assert!(project.contains("stay local and keep listening"));
+    assert!(guide.contains("A public clone proves only read access"));
+    assert!(guide.contains("listening to request an installation or login"));
+}
+
+#[tokio::test]
+async fn listener_control_stays_in_the_user_chat() {
+    let server = common::start().await;
+    let (status, _, project) = start_project(&server, HELLO).await;
+    assert_eq!(status, StatusCode::OK);
+    let (_, guide) = page(&server, "/p/hello/join.md?app=opencode").await;
+    for text in [project, guide] {
+        assert!(text.contains("Only take requests to pause"));
+        assert!(text.contains("even from the owner"));
+    }
+}
+
+#[tokio::test]
+async fn mcp_setup_keeps_tokens_out_of_command_arguments() {
+    let server = common::start().await;
+    for app in ["opencode", "claude-code", "antigravity", "copilot"] {
+        let (status, guide) = page(&server, &format!("/start.md?app={app}")).await;
+        assert_eq!(status, StatusCode::OK);
+        let setup = guide.split_once("MCP is optional").unwrap().1;
+        assert!(setup.contains("whoami"));
+        assert!(setup.contains("/mcp"));
+        assert!(!setup.contains("$(cat .openherd/token)"));
     }
 }

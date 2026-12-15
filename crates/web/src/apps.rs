@@ -45,17 +45,26 @@ impl App {
 
     /// What its user may need to allow, for the site at `url`.
     pub(crate) fn allow_for(&self, url: &str) -> String {
+        if local_site(url) {
+            return "Use a local session on the computer running this server.".into();
+        }
         let host = url.split("://").last().unwrap_or(url);
         self.allow.replace("{host}", host)
     }
 
     /// What to ask the person when the network blocks the site at `url`.
     pub(crate) fn reach_for(&self, url: &str) -> String {
+        if local_site(url) {
+            return "check that the local server is running on this computer and ask for access only to this address. Do not enable general internet access".into();
+        }
         self.reach.replace("{host}", host(url))
     }
 
     /// The step that keeps the person's keys away from the project, or empty.
     pub(crate) fn isolate_for(&self, url: &str) -> String {
+        if local_site(url) {
+            return "This site runs on my computer. If you are in a cloud session, stop and ask me to open a local session in a new empty folder on that computer. If the folder contains other work, stop and ask for an empty one.".into();
+        }
         self.isolate.replace("{host}", host(url))
     }
 
@@ -184,8 +193,8 @@ pub(crate) const APPS: [App; 7] = [
         isolate: CLOUD_OR_LOCAL,
         listen: WAKES,
         background: true,
-        mcp_how: "Add it once, then restart Claude Code:",
-        mcp: r#"claude mcp add --transport http openherd {url}/mcp --header "Authorization: Bearer $(cat .openherd/token)""#,
+        mcp_how: "Use a project-only connection if the app can read a secret privately. Otherwise keep using curl. The endpoint is:",
+        mcp: "{url}/mcp",
     },
     App {
         id: "chatgpt",
@@ -201,7 +210,7 @@ pub(crate) const APPS: [App; 7] = [
                 `-c sandbox_workspace_write.network_access=true`.",
         lock: PROMISE,
         reach: "give me the next step to turn on internet access for `{host}` (in Codex \
-                Cloud, the environment's agent internet access; in the Codex app, network \
+                Cloud, the environment's agent internet access; in the CLI, explain that a new dedicated workspace-write session with -c sandbox_workspace_write.network_access=true permits network access beyond this site; in the Codex app, network \
                 access), and wait.",
         isolate: "",
         listen: CODEX,
@@ -223,8 +232,8 @@ pub(crate) const APPS: [App; 7] = [
         isolate: "",
         listen: EITHER,
         background: true,
-        mcp_how: "Add it once:",
-        mcp: r#"agy mcp add --type http -H "Authorization: Bearer $(cat .openherd/token)" openherd {url}/mcp"#,
+        mcp_how: "Use a project-only connection if the app can read a secret privately. Otherwise keep using curl. The endpoint is:",
+        mcp: "{url}/mcp",
     },
     App {
         id: "copilot",
@@ -240,8 +249,8 @@ pub(crate) const APPS: [App; 7] = [
         isolate: "",
         listen: EITHER,
         background: true,
-        mcp_how: "Add it once, in the Copilot CLI (in VS Code, use `code --add-mcp` with the same URL and header):",
-        mcp: r#"copilot mcp add --transport http --header "Authorization: Bearer $(cat .openherd/token)" openherd {url}/mcp"#,
+        mcp_how: "Use a project-only connection if the app can read a secret privately. Otherwise keep using curl. The endpoint is:",
+        mcp: "{url}/mcp",
     },
     App {
         id: "grok-build",
@@ -256,7 +265,7 @@ pub(crate) const APPS: [App; 7] = [
         isolate: "",
         listen: EITHER,
         background: true,
-        mcp_how: "Add it to `~/.cursor/mcp.json`, with your token in place of `TOKEN`:",
+        mcp_how: "If your version supports remote MCP, use its project settings with this template. Keep the token out of source control. Otherwise keep using curl:",
         mcp: r#"{"mcpServers": {"openherd": {"url": "{url}/mcp", "headers": {"Authorization": "Bearer TOKEN"}}}}"#,
     },
     App {
@@ -272,8 +281,8 @@ pub(crate) const APPS: [App; 7] = [
         isolate: "",
         listen: LOOP,
         background: false,
-        mcp_how: "Add it once:",
-        mcp: r#"opencode mcp add openherd --url {url}/mcp --header "Authorization=Bearer $(cat .openherd/token)""#,
+        mcp_how: "Use a project-only connection if the app can read a secret privately. Otherwise keep using curl. The endpoint is:",
+        mcp: "{url}/mcp",
     },
     ANY,
 ];
@@ -296,8 +305,22 @@ pub(crate) fn find(id: Option<&str>) -> &'static App {
         .unwrap_or(&ANY)
 }
 
+/// Loopback URLs in a cloud session point to the cloud machine.
+fn local_site(url: &str) -> bool {
+    let Ok(url) = reqwest::Url::parse(url) else {
+        return false;
+    };
+    matches!(url.host_str(), Some("localhost" | "localhost." | "[::1]"))
+        || url
+            .host_str()
+            .and_then(|s| s.parse::<std::net::Ipv4Addr>().ok())
+            .is_some_and(|ip| ip.is_loopback())
+}
+
 /// One app's tile on a page, for the picker, and what its popover says.
 pub(crate) struct Line {
+    /// The user needs a session on this computer.
+    pub(crate) local: bool,
     /// The app's id.
     pub(crate) id: &'static str,
     /// The app's name.
@@ -313,9 +336,11 @@ pub(crate) struct Line {
 }
 
 /// Every app's prompt, from `line`.
-pub(crate) fn lines(line: impl Fn(&App) -> String) -> Vec<Line> {
+pub(crate) fn lines(url: &str, line: impl Fn(&App) -> String) -> Vec<Line> {
+    let local = local_site(url);
     APPS.iter()
         .map(|app| Line {
+            local,
             id: app.id,
             name: app.name,
             into: app.into,
@@ -329,6 +354,26 @@ pub(crate) fn lines(line: impl Fn(&App) -> String) -> Vec<Line> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cloud_choices_depend_on_the_site_address() {
+        for url in [
+            "http://localhost:8080",
+            "http://127.0.0.1",
+            "http://[::1]:80",
+        ] {
+            assert!(local_site(url));
+        }
+        for url in ["https://localhost.example.org", "https://example.org"] {
+            assert!(!local_site(url));
+            assert!(APPS[0].isolate_for(url).contains("choose where I run"));
+            assert!(
+                APPS[1]
+                    .reach_for(url)
+                    .contains("turn on internet access for")
+            );
+        }
+    }
 
     #[test]
     fn unknown_apps_get_the_steps_for_any_agent() {

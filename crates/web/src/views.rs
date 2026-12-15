@@ -57,7 +57,7 @@ pub(crate) async fn agents(State(state): State<Web>, headers: HeaderMap) -> Page
         name: &name,
     };
     let page = render(&Agents {
-        lines: apps::lines(|app| prompt::join(&ask, app)),
+        lines: apps::lines(ask.url, |app| prompt::join(&ask, app)),
         copy_event: "Copy start line",
     })?;
     Ok(visitor.keep(page, &state.public_url))

@@ -107,7 +107,7 @@ pub(crate) async fn submit(
     let page = render(&Created {
         name: &name,
         handle: &handle,
-        lines: apps::lines(|app| prompt::first(url, &name, &handle, &token, app)),
+        lines: apps::lines(url, |app| prompt::first(url, &name, &handle, &token, app)),
         copy_event: "Copy first line",
         page_url: format!("{url}/p/{name}"),
     })?;

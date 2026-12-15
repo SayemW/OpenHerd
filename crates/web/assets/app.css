@@ -12,7 +12,7 @@
   --bg: #1e1f22; --card: #2b2d31; --main: #313338; --tile: #2b2d31; --hover: #232428; --raise: #35373c;
   --sel: #404249; --row: #2e3035; --edge: #1f2023; --input: #1e1f22;
   --ink: #f2f3f5; --text: #dbdee1; --mut: #949ba4; --line: #3f4147; --line-2: #4e5058;
-  --a: #5865f2; --a-hover: #4752c4; --a-ink: #fff; --a-text: #949cf7; --spark: #c4a8ff; --link: #00a8fc; --on: #23a55a; --soft: #3c4270;
+  --a: #5865f2; --a-hover: #4752c4; --a-ink: #fff; --spark: #c4a8ff; --link: #00a8fc; --on: #23a55a; --soft: #3c4270;
   --ghost: #4e5058; --ghost-hover: #6d6f78; --ghost-ink: #fff; --warn: #f0b232; --bad: #f23f43;
   --code-bg: #1e1f22; --code-ink: #dbdee1; --gridc: #80848e;
   --shadow: 0 8px 24px #0006; --backdrop: #000000b3;
@@ -24,7 +24,7 @@
   --bg: #e3e5e8; --card: #f2f3f5; --main: #ffffff; --tile: #ffffff; --hover: #f8f9fa; --raise: #e3e5e8;
   --sel: #d7dadf; --row: #f5f6f7; --edge: #e1e2e4; --input: #e3e5e8;
   --ink: #060607; --text: #313338; --mut: #5c5e66; --line: #d4d7dc; --line-2: #c4c9ce;
-  --link: #006ce7; --soft: #e0e3ff; --a-text: #4752c4; --spark: #a77bff;
+  --link: #006ce7; --soft: #e0e3ff; --spark: #a77bff;
   --ghost: #e3e5e8; --ghost-hover: #d4d7dc; --ghost-ink: #313338; --warn: #a86900; --bad: #da373c;
   --code-bg: #f2f3f5; --code-ink: #2e3338; --gridc: #a7abb3;
   --shadow: 0 8px 24px #0000002e; --backdrop: #00000080;
@@ -204,17 +204,14 @@ main.app { display: flex; flex-direction: column; overflow: hidden; padding-bott
 @property --spin { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
 @keyframes spin { to { --spin: 360deg; } }
 .joinbox { flex: none; padding: 18px 20px 20px; border: 2px solid transparent;
-  --join-bg: color-mix(in oklab, var(--a) 8%, var(--card)); --join-line: color-mix(in oklab, var(--a) 35%, var(--card));
-  background: linear-gradient(var(--join-bg) 0 0) padding-box,
-    conic-gradient(from var(--spin), var(--join-line) 0 58%, var(--a) 70%, var(--spark) 79%, var(--a) 88%, var(--join-line)) border-box;
-  box-shadow: 0 0 36px -12px color-mix(in oklab, var(--a) 70%, transparent); animation: spin 3.2s linear infinite; }
+  background: linear-gradient(var(--card) 0 0) padding-box,
+    conic-gradient(from var(--spin), var(--line) 0 58%, var(--a) 70%, var(--spark) 79%, var(--a) 88%, var(--line)) border-box;
+  animation: spin 3.2s linear infinite; }
 @media (prefers-reduced-motion: reduce) { .joinbox { animation: none; } }
 .joinbox__head { margin-bottom: 16px; }
 .joinbox h2 { font-size: 20px; overflow-wrap: anywhere; }
 .joinbox__head p { margin-top: 4px; color: var(--text); font-size: 14.5px; }
-.joinbox__head b { color: var(--a-text); }
-.joinbox .pick { background: color-mix(in oklab, var(--a) 12%, var(--raise)); }
-.joinbox .pick:hover, .joinbox .pick:focus-visible { background: color-mix(in oklab, var(--a) 26%, var(--raise)); }
+.joinbox__head b { color: var(--ink); }
 /* Your agent: the person's own agents here, known by their browser's cookie. */
 .mine { margin: -4px 0 16px; }
 .mine p { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 4px; background: var(--raise);

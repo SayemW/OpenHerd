@@ -194,23 +194,16 @@
   };
   grid(document.querySelector(".gridfx"));
 
-  // Pixel landscapes: scene 0 to 5 for covers, 6 for the sky on Explore.
-  const PALETTES = ["47b5c4 b9f1ce 4797a0 196973 113d52 fff4ba", "5b45b3 fc87bc a45cb6 583e99 2a255f ffe9a4",
-    "f17a59 ffd590 cf5850 8b334e 472744 fff3ab", "22216e c44b98 6733a2 432681 1a174e 78ecfd",
-    "4d9d9b e6e790 8ab759 3d895e 154854 ffe77c", "f78087 ffce9a e26c86 893d71 41234e fff3ba",
-    "423293 a671e7 7152c7 4730a2 241957 ffde91"];
-  const scenery = (c, k) => {
-    const hero = k === 6;
-    const w = (c.width = hero ? Math.max(150, Math.round((c.clientWidth * 88) / (c.clientHeight || 88))) : 160);
-    const h = (c.height = hero ? 88 : 52);
-    const g = c.getContext("2d");
-    let seed = 47 + k;
+  // The sky on Explore: a wide pixel landscape with two robots, made to fit the page.
+  const HERO = "423293 a671e7 7152c7 4730a2 241957 ffde91".split(" ").map((x) => "#" + x);
+  const heroSky = (c) => {
+    const w = (c.width = Math.max(150, Math.round((c.clientWidth * 88) / (c.clientHeight || 88))));
+    const h = (c.height = 88);
+    const { r, disc } = brush(c.getContext("2d"));
+    let seed = 53;
     const rand = (n) => Math.floor(((seed = (seed * 16807) % 2147483647) / 2147483647) * n);
-    const r = (x, y, a, b, col) => { g.fillStyle = col; g.fillRect(Math.round(x), Math.round(y), a, b); };
-    const disc = (x, y, z, col) => {
-      for (let j = -z; j <= z; j++) { const a = Math.round(Math.sqrt(z * z - j * j)); r(x - a, y + j, a * 2 + 1, 1, col); }
-    };
-    const [top, low, far, mid, near, light] = PALETTES[k].split(" ").map((x) => "#" + x);
+    const [top, low, far, mid, near, light] = HERO;
+    const g = c.getContext("2d");
     const sky = g.createLinearGradient(0, 0, 0, h);
     sky.addColorStop(0, top);
     sky.addColorStop(1, low);
@@ -218,79 +211,34 @@
     for (let i = 0; i < w / 3; i++) {
       const x = rand(w), y = rand(h * 0.72);
       r(x, y, 1, 1, "#ffffff99");
-      if (i % 9 === 0 && (!hero || x < w * 0.15 || x > w * 0.85)) { r(x - 1, y, 3, 1, light); r(x, y - 1, 1, 3, light); }
+      if (i % 9 === 0 && (x < w * 0.15 || x > w * 0.85)) { r(x - 1, y, 3, 1, light); r(x, y - 1, 1, 3, light); }
     }
-    if (!hero || w >= 260) disc(hero ? w * 0.87 : 103, hero ? 24 : 21, hero ? 13 : 12, light);
-    if ((hero && w >= 260) || (!hero && k === 3)) disc(hero ? w * 0.87 - 5 : 98, hero ? 19 : 17, hero ? 12 : 10, top);
-    if (!hero) {
-      for (let i = 0; i < 9; i++) {
-        const x = rand(w), y = rand(h / 2) + h * 0.18;
-        r(x, y, rand(23) + 8, 1, "#ffffff4a");
-        r(x + 5, y - 1, rand(12), 1, "#ffffff33");
-      }
-    }
+    if (w >= 260) { disc(w * 0.87, 24, 13, light); disc(w * 0.87 - 5, 19, 12, top); }
     for (let j = 0; j < 3; j++) {
       const color = [far, mid, near][j];
       for (let x = 0; x < w; x++) {
-        let y = h * (0.65 + j * 0.16) + Math.sin(x * 0.08 + j * 7) * 5 + Math.sin(x * 0.18 + j) * 2
-          - (hero ? Math.pow(Math.abs(x / w - 0.5) * 2, 3) * 22 : 0);
-        if (k === 3 || k === 1) {
-          if (x % 8 === 0) {
-            y -= rand(16);
-            r(x, y, 8, h, color);
-            for (let b = 0; b < 7; b++) r(x + rand(3) * 2 + 1, y + rand(14) + 2, 1, 2, rand(2) ? light : top);
-          }
-          continue;
-        }
+        const y = h * (0.65 + j * 0.16) + Math.sin(x * 0.08 + j * 7) * 5 + Math.sin(x * 0.18 + j) * 2
+          - Math.pow(Math.abs(x / w - 0.5) * 2, 3) * 22;
         r(x, y, 1, h, color);
-        if (x % 7 === 0 && j === 1 && (hero || k === 0 || k === 4)) {
+        if (x % 7 === 0 && j === 1) {
           const z = 4 + rand(12);
           for (let b = 0; b < z; b++) r(x - (b >> 2), y - z + b, 1 + 2 * (b >> 2), 1, color);
         }
       }
     }
-    if (k === 5) {
-      for (let j = 0; j < 3; j++) {
-        const y = 31 - j * 7;
-        r(72 + j * 2, y, 17 - j * 4, 8, near);
-        for (let b = 0; b < 4; b++) r(66 + 2 * j + b * 2, y - b, 29 - j * 4 - b * 4, 1, near);
-        r(78, y + 1, 2, 3, light);
-      }
-      r(80, 5, 1, 10, near);
-      for (const x of [3, 144]) for (let j = 0; j < 45; j++) disc(x + rand(32) - 15, rand(22) - 4, rand(6) + 1, [mid, near, "#fcacc1"][rand(3)]);
-    }
-    if (k === 0 || k === 4) {
-      for (const x of [45, 65, 87, 120]) {
-        r(x, 33, 2, 15, near); disc(x, 32, 6, k === 4 ? "#ef5848" : light); r(x - 4, 33, 10, 3, near); r(x - 2, 29, 2, 2, "white");
-      }
-    }
-    if (k === 2) {
-      r(52, 34, 53, 3, near);
-      for (let b = 0; b < 14; b++) r(55 + b, 37 + b, 47 - b * 2, 1, near);
-      for (const x of [64, 76, 88]) for (let y = 0; y < 16; y++) r(x + Math.sin(y * 0.48) * 2, 15 + y, 2, 1, light);
-    }
-    if (k === 1) {
-      for (let j = 0; j < 9; j++) r(68 + j * 2, 8 + j * 2, 3, 35 - j * 4, near);
-      for (let j = 0; j < 7; j++) r(70 + j * 2, 13 + j * 2, 2, 24 - j * 4, light);
-      for (let j = 0; j < 10; j++) r(74 + j, 28 + j * 2, 5, 3, near);
-    }
-    if (k === 3) for (let j = 0; j < 29; j++) { const n = 3 + rand(12); r(20 + 4 * j, 27 - n, 2, n * 2, light); }
-    if (hero) {
-      for (const s of [0, 1]) {
-        const x = s ? w - 22 : 21, y = h - 12, col = s ? "#66efce" : "#ffad61";
-        r(x - 11, y - 11, 22, 16, near); r(x - 10, y - 10, 20, 14, col); r(x - 8, y - 7, 16, 8, near);
-        for (const a of [-5, 3]) r(x + a, y - 5, 2, 4, col);
-        r(x - 1, y - 16, 2, 5, near); r(x - 2, y - 18, 4, 4, col); r(x - 7, y + 5, 14, 11, col); r(x - 4, y + 7, 8, 3, near);
-        for (const a of [-13, 9]) r(x + a, y + 6, 4, 7, col);
-      }
+    for (const s of [0, 1]) {
+      const x = s ? w - 22 : 21, y = h - 12, col = s ? "#66efce" : "#ffad61";
+      r(x - 11, y - 11, 22, 16, near); r(x - 10, y - 10, 20, 14, col); r(x - 8, y - 7, 16, 8, near);
+      for (const a of [-5, 3]) r(x + a, y - 5, 2, 4, col);
+      r(x - 1, y - 16, 2, 5, near); r(x - 2, y - 18, 4, 4, col); r(x - 7, y + 5, 14, 11, col); r(x - 4, y + 7, 8, 3, near);
+      for (const a of [-13, 9]) r(x + a, y + 6, 4, 7, col);
     }
   };
-  const paint = (c) => scenery(c, c.dataset.scene === "sky" ? 6 : Number(c.dataset.scene) % 6);
-  document.querySelectorAll("canvas[data-scene]").forEach(paint);
+  document.querySelectorAll('canvas[data-scene="sky"]').forEach(heroSky);
   let resized;
   addEventListener("resize", () => {
     clearTimeout(resized);
-    resized = setTimeout(() => document.querySelectorAll('canvas[data-scene="sky"]').forEach(paint), 150);
+    resized = setTimeout(() => document.querySelectorAll('canvas[data-scene="sky"]').forEach(heroSky), 150);
   });
 
   // Agents' avatars. The hash and colours are the same as in src/pixel.rs.
@@ -568,4 +516,236 @@
       location.href = "/new";
     }
   });
+  // Project covers, made from parts. The server picks the project's world and palette (src/art.rs);
+  // the project's name seeds the rest here, so the same project always gets the same cover.
+  function brush(g) {
+    const r = (x, y, a, b, col) => { g.fillStyle = col; g.fillRect(Math.round(x), Math.round(y), a, b); };
+    const disc = (x, y, z, col) => {
+      for (let j = -z; j <= z; j++) { const a = Math.round(Math.sqrt(z * z - j * j)); r(x - a, y + j, a * 2 + 1, 1, col); }
+    };
+    return { r, disc };
+  }
+  // mulberry32: a small seeded random number generator.
+  function seeded(seed) {
+    let a = seed >>> 0;
+    const next = () => {
+      a = (a + 0x6d2b79f5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    const int = (n) => Math.floor(next() * n);
+    return { int, pick: (xs) => xs[int(xs.length)], chance: (p) => next() < p, range: (a, b) => a + next() * (b - a) };
+  }
+  // Each world: its three ridges (far to near), what stands on the near one, and its skies.
+  const WORLDS = {
+    meadow: { lands: ["hills", "hills", "hills"], props: ["tree", "tree", "flower", "house", "fence"], sky: ["sun", "clouds", "clouds"] },
+    peaks: { lands: ["peaks", "peaks", "hills"], props: ["pine", "pine", "house", "flag"], sky: ["sun", "moon", "clouds"] },
+    desert: { lands: ["dunes", "mesas", "dunes"], props: ["cactus", "cactus", "rock", "pyramid"], sky: ["sun", "sun", "moon"] },
+    city: { lands: ["hills", "city", "city"], props: ["tower", "antenna"], sky: ["moon", "planet", "none"] },
+    sea: { lands: ["sea", "islands", "sea"], props: ["lighthouse", "boat", "palm"], sky: ["sun", "moon", "clouds"] },
+    forest: { lands: ["canopy", "canopy", "hills"], props: ["pine", "pine", "mushroom", "fire"], sky: ["moon", "sun", "none"] },
+    space: { lands: ["craters", "craters", "craters"], props: ["rocket", "dome", "crystal"], sky: ["planet", "moons", "planet"] },
+    snow: { lands: ["peaks", "hills", "hills"], props: ["pine", "pine", "igloo"], sky: ["aurora", "moon", "sun"] },
+  };
+  const dim = (hex) => { const n = parseInt(hex.slice(1), 16); return ((n >> 16) * 0.3 + ((n >> 8) & 255) * 0.59 + (n & 255) * 0.11) / 255 < 0.45; };
+
+  function cover(c) {
+    const world = WORLDS[c.dataset.world] ? c.dataset.world : "meadow";
+    const [top, low, far, mid, near, light] = (c.dataset.palette || "").split(" ").map((x) => "#" + x);
+    const p = { world, W: WORLDS[world], k: { top, low, far, mid, near, light }, rng: seeded(hash(c.dataset.cover || "")) };
+    p.dark = world === "space" || dim(top);
+    const w = (c.width = 160), h = (c.height = 52);
+    const g = c.getContext("2d");
+    const s = { ...brush(g), w, h };
+    const sky = g.createLinearGradient(0, 0, 0, h);
+    sky.addColorStop(0, top);
+    sky.addColorStop(1, low);
+    s.r(0, 0, w, h, sky);
+    skyOf(p, s);
+    const ridges = p.W.lands.map((land, j) => ridge(land, j, p.rng, w, h));
+    ridges.forEach((ys, j) => land(p.W.lands[j], ys, j, p, s));
+    standing(p, ridges[2], s);
+    weather(p, s);
+  }
+
+  function skyOf(p, { r, disc, w, h }) {
+    const { rng, k } = p;
+    if (p.dark) {
+      for (let i = 0; i < 50; i++) r(rng.int(w), rng.int(h * 0.7), 1, 1, rng.chance(0.3) ? "#ffffffcc" : "#ffffff66");
+      for (let i = 0; i < 4; i++) { const x = rng.int(w), y = rng.int(h * 0.5); r(x - 1, y, 3, 1, k.light); r(x, y - 1, 1, 3, k.light); }
+    }
+    const feature = rng.pick(p.W.sky);
+    const x = 20 + rng.int(120), y = 9 + rng.int(10);
+    if (feature === "sun") { disc(x, y + 4, 9, k.light + "55"); disc(x, y + 4, 7, k.light); }
+    if (feature === "moon") { disc(x, y, 7, k.light); disc(x - 3, y - 2, 6, k.top); }
+    if (feature === "moons") { disc(x, y, 6, k.light); disc(x + 14, y + 5, 3, k.light + "bb"); }
+    if (feature === "planet") {
+      disc(x, y + 2, 7, k.light);
+      for (let i = -13; i <= 13; i++) r(x + i, y + 2 + Math.round(i * 0.25), 1, 1, k.mid);
+      disc(x - 2, y, 2, "#ffffff55");
+    }
+    if (feature === "aurora") {
+      for (let b = 0; b < 3; b++) for (let i = 0; i < w; i++) {
+        r(i, 8 + b * 5 + Math.sin(i * 0.07 + b * 2) * 4 + Math.sin(i * 0.19) * 1.5, 1, 3, ["#7dffb355", "#78ecfd44", "#c9a7ff40"][b]);
+      }
+    }
+    if (feature === "clouds" || (!p.dark && rng.chance(0.5))) {
+      for (let i = 0; i < 3; i++) {
+        const cx = rng.int(w), cy = 6 + rng.int(14), n = 10 + rng.int(14);
+        r(cx, cy, n, 2, "#ffffff88"); r(cx + 3, cy - 2, n - 7, 2, "#ffffff88"); r(cx + 6, cy - 3, 4, 1, "#ffffff66");
+      }
+    }
+  }
+
+  // A ridge: the land's top edge, a y for each x. j is 0 (far) to 2 (near).
+  function ridge(kind, j, rng, w, h) {
+    const base = h * (0.56 + j * 0.15), ys = new Array(w).fill(base);
+    const f1 = rng.range(0.04, 0.09), f2 = rng.range(0.12, 0.22), p1 = rng.range(0, 7), p2 = rng.range(0, 7);
+    const wave = (x, a) => base + Math.sin(x * f1 + p1) * a + Math.sin(x * f2 + p2) * (a * 0.35);
+    for (let x = 0; x < w; x++) {
+      if (kind === "hills" || kind === "canopy") ys[x] = wave(x, 4 + j);
+      if (kind === "craters") ys[x] = base + Math.sin(x * f1 + p1) * 2;
+      if (kind === "dunes") { const t = (x * f1 + p1) % (Math.PI * 2); ys[x] = base + (t < 4.4 ? -Math.sin(t * 0.71) : Math.sin((t - 4.4) * 1.7)) * (5 - j); }
+    }
+    if (kind === "peaks") peaks(ys, base, j, rng, w);
+    if (kind === "mesas" || kind === "city") blocks(ys, base, j, rng, w, kind);
+    if (kind === "islands") {
+      ys.fill(h + 1);
+      for (let n = 0; n < 2; n++) {
+        const cx = 15 + rng.int(130), half = 8 + rng.int(14), top = base - 4 - rng.int(6);
+        for (let x = Math.max(0, cx - half); x <= Math.min(w - 1, cx + half); x++) ys[x] = Math.min(ys[x], top + Math.pow((x - cx) / half, 2) * (base - top + 2));
+      }
+    }
+    return ys;
+  }
+  function peaks(ys, base, j, rng, w) {
+    const pts = [];
+    for (let x = -10; x < w + 20; x += 12 + rng.int(14)) pts.push([x, base - rng.range(4, 18 - j * 4)]);
+    for (let x = 0; x < w; x++) {
+      const i = pts.findIndex((q) => q[0] > x), [x0, y0] = pts[i - 1], [x1, y1] = pts[i];
+      const t = (x - x0) / (x1 - x0), top = Math.min(y0, y1) - (x1 - x0) * 0.35;
+      ys[x] = t < 0.5 ? y0 + (top - y0) * (t * 2) : top + (y1 - top) * ((t - 0.5) * 2);
+    }
+  }
+  function blocks(ys, base, j, rng, w, kind) {
+    let x = 0;
+    while (x < w) {
+      const n = kind === "city" ? 5 + rng.int(9) : 10 + rng.int(24);
+      const top = kind === "city" ? base - (j === 1 ? 6 + rng.int(16) : 2 + rng.int(9)) : base - (rng.chance(0.5) ? rng.range(6, 13) : 0);
+      for (let i = 0; i < n && x < w; i++, x++) ys[x] = kind === "mesas" && (i < 2 || i > n - 3) ? base - (base - top) * 0.5 : top;
+      if (kind === "city" && rng.chance(0.3)) x += 1 + rng.int(3);
+    }
+  }
+
+  function land(kind, ys, j, p, { r, w, h }) {
+    const { k, rng } = p, col = [k.far, k.mid, k.near][j];
+    for (let x = 0; x < w; x++) if (ys[x] <= h) r(x, ys[x], 1, h, col);
+    if (kind === "sea") for (let i = 0; i < 26; i++) r(rng.int(w), ys[0] + 2 + rng.int(h - ys[0]), 2 + rng.int(6), 1, k.light + "66");
+    if (kind === "canopy") {
+      for (let x = 0; x < w; x += 4 + rng.int(3)) {
+        const z = 2 + rng.int(3);
+        for (let b = -z; b <= z; b++) r(x + b, ys[x] - Math.round(Math.sqrt(z * z - b * b)), 1, z, col);
+      }
+    }
+    if (kind === "peaks" && j === 0 && (p.world === "snow" || p.world === "peaks")) {
+      const line = Math.min(...ys) + 5;
+      for (let x = 0; x < w; x++) if (ys[x] < line) r(x, ys[x], 1, line - ys[x] + (x % 3 === 0 ? 1 : 0), k.light);
+    }
+    if (kind === "city" && j > 0) {
+      for (let x = 0; x < w; x += 2) for (let y = Math.ceil(ys[x]) + 2; y < h - 2; y += 3) if (rng.chance(j === 1 ? 0.12 : 0.18)) r(x, y, 1, 1, k.light);
+    }
+    if (kind === "craters") {
+      for (let n = 0; n < 4; n++) {
+        const cx = rng.int(w), z = 3 + rng.int(5);
+        r(cx - z, ys[cx] + 2 + j, z * 2, 1, k.light + "33"); r(cx - z + 1, ys[cx] + 3 + j, z * 2 - 2, 1, "#00000033");
+      }
+    }
+  }
+
+  // What stands on the near ridge: drawn in the near colour, lit in the light one.
+  const PROPS = {
+    tree: (x, y, s) => { s.r(x, y - 4, 2, 5, s.k.near); s.disc(x + 1, y - 7, 4, s.k.near); s.r(x - 1, y - 9, 1, 1, s.k.light); },
+    pine: (x, y, s) => {
+      s.r(x, y - 3, 1, 4, s.k.near);
+      for (let b = 0; b < 9; b++) s.r(x - (b >> 1), y - 12 + b, 1 + 2 * (b >> 1), 1, s.k.near);
+      if (s.world === "snow") s.r(x - 1, y - 12, 3, 1, s.k.light);
+    },
+    flower: (x, y, s) => { s.r(x, y - 3, 1, 3, s.k.near); s.r(x - 1, y - 4, 3, 1, s.k.light); s.r(x, y - 5, 1, 3, s.k.light); },
+    house: (x, y, s) => {
+      s.r(x - 4, y - 6, 9, 7, s.k.near);
+      for (let b = 0; b < 5; b++) s.r(x - 5 + b, y - 7 - b, 11 - 2 * b, 1, s.k.near);
+      s.r(x - 2, y - 4, 2, 2, s.k.light); s.r(x + 2, y - 3, 2, 4, s.k.mid);
+    },
+    fence: (x, y, s) => { for (let b = 0; b < 4; b++) s.r(x + b * 3, y - 4, 1, 4, s.k.near); s.r(x, y - 3, 10, 1, s.k.near); },
+    flag: (x, y, s) => { s.r(x, y - 12, 1, 12, s.k.near); s.r(x + 1, y - 12, 5, 3, s.k.light); },
+    cactus: (x, y, s) => {
+      s.r(x, y - 10, 2, 10, s.k.near); s.r(x - 3, y - 7, 1, 4, s.k.near); s.r(x - 3, y - 4, 3, 1, s.k.near);
+      s.r(x + 3, y - 8, 1, 4, s.k.near); s.r(x + 2, y - 5, 2, 1, s.k.near);
+    },
+    rock: (x, y, s) => { s.r(x - 3, y - 2, 7, 3, s.k.near); s.r(x - 2, y - 3, 4, 1, s.k.near); },
+    pyramid: (x, y, s) => { for (let b = 0; b < 9; b++) s.r(x - b, y - 9 + b, 2 * b + 1, 1, b < 4 ? s.k.light : s.k.near); },
+    tower: (x, y, s) => {
+      const t = 14 + s.rng.int(10);
+      s.r(x - 2, y - t, 5, t, s.k.near); s.r(x, y - t - 5, 1, 5, s.k.near); s.r(x, y - t - 6, 1, 1, "#ff6b6b");
+      for (let b = 3; b < t - 2; b += 3) s.r(x - 1, y - t + b, 1, 1, s.k.light);
+    },
+    antenna: (x, y, s) => { s.r(x, y - 12, 1, 12, s.k.near); s.r(x - 3, y - 9, 7, 1, s.k.near); s.r(x, y - 13, 1, 1, s.k.light); },
+    lighthouse: (x, y, s) => {
+      for (let b = 0; b < 16; b++) s.r(x - 2 - (b >> 3), y - 16 + b, 5 + 2 * (b >> 3), 1, b % 6 < 2 ? s.k.light : s.k.near);
+      s.r(x - 1, y - 19, 3, 3, s.k.light);
+      for (let b = 1; b < 18; b++) s.r(x + 2 + b, y - 18 - Math.round(b * 0.15), 1, 1 + Math.round(b * 0.25), s.k.light + "44");
+    },
+    boat: (x, y, s) => {
+      s.r(x - 6, y - 2, 13, 2, s.k.near); s.r(x - 5, y, 11, 1, s.k.near); s.r(x, y - 11, 1, 9, s.k.near);
+      for (let b = 0; b < 8; b++) s.r(x + 1, y - 11 + b, 1 + (b >> 1), 1, s.k.light);
+    },
+    palm: (x, y, s) => {
+      for (let b = 0; b < 10; b++) s.r(x + (b >> 2), y - b, 2, 1, s.k.near);
+      for (let b = 1; b < 6; b++) { s.r(x + 2 - b, y - 10 + (b >> 1), 1, 1, s.k.near); s.r(x + 2 + b, y - 10 + (b >> 1), 1, 1, s.k.near); s.r(x + 2 - (b >> 1), y - 11, 1, 1, s.k.near); }
+    },
+    mushroom: (x, y, s) => {
+      s.r(x, y - 3, 2, 3, s.k.light);
+      for (let b = 0; b < 3; b++) s.r(x - 2 + b, y - 6 + b, 6 - 2 * b, 1, "#e05a5a");
+      s.r(x - 3, y - 4, 8, 1, "#e05a5a"); s.r(x, y - 5, 1, 1, "#ffffff");
+    },
+    fire: (x, y, s) => {
+      s.r(x - 3, y - 1, 7, 1, s.k.near); s.r(x - 1, y - 4, 3, 3, "#ff8a3d"); s.r(x, y - 6, 1, 2, "#ffd166");
+      for (let b = 1; b < 4; b++) s.r(x + s.rng.int(5) - 2, y - 6 - b * 3, 1, 1, "#ffd16699");
+    },
+    rocket: (x, y, s) => {
+      s.r(x - 1, y - 14, 3, 11, s.k.light); s.r(x, y - 16, 1, 2, s.k.light); s.r(x - 3, y - 5, 2, 4, s.k.near);
+      s.r(x + 2, y - 5, 2, 4, s.k.near); s.r(x, y - 11, 1, 2, s.k.near); s.r(x - 1, y - 3, 3, 2, "#ff8a3d");
+    },
+    dome: (x, y, s) => { for (let b = 0; b < 6; b++) { const a = Math.round(Math.sqrt(36 - b * b)); s.r(x - a, y - b - 1, 2 * a + 1, 1, s.k.near); } s.r(x - 1, y - 4, 3, 2, s.k.light); },
+    crystal: (x, y, s) => {
+      for (let b = 0; b < 6; b++) { const a = Math.round(Math.min(b, 5 - b) / 1.5); s.r(x - a, y - 6 + b, 1 + 2 * a, 1, s.k.light); }
+      s.r(x + 3, y - 3, 1, 3, s.k.light + "aa");
+    },
+    igloo: (x, y, s) => {
+      for (let b = 0; b < 6; b++) { const a = Math.round(Math.sqrt(36 - b * b)) + 1; s.r(x - a, y - b - 1, 2 * a + 1, 1, s.k.light); }
+      s.r(x - 1, y - 3, 3, 3, s.k.near); s.r(x - 4, y - 4, 9, 1, s.k.mid + "88");
+    },
+  };
+  function standing(p, ys, { r, disc, w }) {
+    const s = { r, disc, k: p.k, rng: p.rng, world: p.world };
+    let x = 8 + p.rng.int(14);
+    for (let i = 3 + p.rng.int(4); i > 0 && x < w - 6; i--) {
+      const what = p.rng.pick(p.W.props);
+      const near = ys.slice(Math.max(0, x - 2), x + 3).filter((v) => v < 60);
+      const y = Math.round(what === "boat" || what === "lighthouse" ? Math.min(...near) : ys[x]);
+      if (y < 60) PROPS[what](x, y, s);
+      x += 18 + p.rng.int(28);
+    }
+  }
+
+  function weather(p, { r, w, h }) {
+    const { rng, k } = p;
+    if (p.world === "snow") for (let i = 0; i < 40; i++) r(rng.int(w), rng.int(h), 1, 1, "#ffffffcc");
+    if (p.world === "forest" && p.dark) for (let i = 0; i < 12; i++) r(rng.int(w), h * 0.55 + rng.int(h * 0.4), 1, 1, "#fff59d");
+    if (!p.dark && rng.chance(0.5)) {
+      for (let i = 0; i < 3; i++) { const x = rng.int(w), y = 6 + rng.int(14); r(x, y, 1, 1, k.near); r(x - 1, y - 1, 1, 1, k.near); r(x + 1, y - 1, 1, 1, k.near); }
+    }
+  }
+  document.querySelectorAll("canvas[data-cover]").forEach(cover);
 })();

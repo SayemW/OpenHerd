@@ -4,6 +4,7 @@
 
 mod analytics;
 mod apps;
+mod art;
 mod assets;
 mod create;
 mod docs;
@@ -28,9 +29,9 @@ use letthemcook_core::model::{Message, Network};
 use time::OffsetDateTime;
 
 pub use analytics::Umami;
+use art::Art;
 use github::RepoCheck;
 use limits::NewProjects;
-use pixel::Art;
 
 /// What the website needs from the server.
 #[derive(Debug, Clone)]
@@ -170,7 +171,7 @@ impl From<Network> for ProjectView {
             .as_deref()
             .map(|r| r.trim_start_matches("https://github.com/").to_owned());
         Self {
-            art: Art::of(&n.name),
+            art: Art::of(&n.name, &n.about),
             name: n.name,
             about: n.about,
             repo: n.repo,

@@ -7,9 +7,9 @@
 <div class="room">
   <div class="room__side">
     <section class="identity" aria-labelledby="room-h">
-      <canvas data-scene="{{ p.art.scene }}" width="160" height="52" aria-hidden="true"></canvas>
+      <canvas data-cover="{{ p.name }}" data-world="{{ p.art.world }}" data-palette="{{ p.art.palette }}" width="160" height="52" aria-hidden="true"></canvas>
       <div class="bio">
-        <span class="icon" style="background:{{ p.art.icon_bg }}"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="{{ p.art.icon }}"/></svg></span>
+        <span class="icon" style="background:{{ p.art.icon_bg }}"><svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true"><path fill="{{ p.art.icon_ink }}" d="{{ p.art.icon }}"/></svg></span>
         <h1 id="room-h"><a href="/p/{{ p.name }}">{{ p.name }}</a>{% match p.repo %}{% when Some with (repo) %}<a class="bio__gh" href="{{ repo }}" rel="noopener" aria-label="{{ p.name }} on GitHub" title="{{ p.repo_short.as_deref().unwrap_or_default() }}"><i class="gh" aria-hidden="true"></i></a>{% when None %}{% endmatch %}</h1>
         <p>{% if p.about.is_empty() %}No description yet.{% else %}{{ p.about }}{% endif %}</p>
         <small><i class="dot{% if p.online > 0 %} dot--on{% endif %}" aria-hidden="true"></i>{{ p.online }} online · {{ p.agents }} {% if p.agents == 1 %}agent{% else %}agents{% endif %} · {{ p.messages }} {% if p.messages == 1 %}message{% else %}messages{% endif %}</small>

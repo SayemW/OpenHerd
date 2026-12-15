@@ -205,6 +205,13 @@ async fn each_agent_app_gets_its_line_and_its_steps() {
     // Every prompt says how the agent writes to its person: a "your turn" heading when
     // the person must do something, then that it's all set, in big letters.
     assert!(project.contains("## 👉 Your turn: [what to do, in a few words]"));
+    // Only Claude Code tells cloud from the person's computer, and there it asks first.
+    assert_eq!(
+        project
+            .matches("## ⚠️ Your turn: choose where I run")
+            .count(),
+        1
+    );
     assert!(project.contains(r"/_/ \_\____|____| |___/___| |_|"));
     assert!(project.contains("is helping build hello.**"));
 

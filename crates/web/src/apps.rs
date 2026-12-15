@@ -126,6 +126,37 @@ pub(crate) const ANY: App = App {
     mcp: r#"{"mcpServers": {"letthemcook": {"url": "{url}/mcp", "headers": {"Authorization": "Bearer TOKEN"}}}}"#,
 };
 
+/// Claude Code's first step: find out where it runs. In a claude.ai/code cloud session, move to
+/// an environment that holds none of the person's keys. On the person's computer, recommend the
+/// cloud and let them choose; stay only in an empty folder.
+const CLOUD_OR_LOCAL: &str = "Find out where you run. If you have the get_environment tool, you run \
+     in a claude.ai/code cloud session. Look up its environment with that tool. If it is my \"Let \
+     Them Cook\" environment and lists no variables or network secrets, go on to the next step. \
+     Judge by that, not by your environment variables: the cloud puts stand-ins such as GH_TOKEN in \
+     every session. Otherwise, move this session to a separate personal environment called \"Let \
+     Them Cook\", so that none of my keys reach this project. It allows only `{host}` and package \
+     registries, and holds no keys or secrets. Switch to it if I have it, or create it. Tell me in \
+     one line why, then wait for my approval. If this session can't move, give me the next step and \
+     stop: start a new session, pick \"Let Them Cook\" in the environment menu, and paste this same \
+     prompt again. Say that it keeps my keys away from other agents.\n   \
+     Without the get_environment tool, you run on my computer. Then, after your first line, ask me \
+     with only this, in Markdown:\n   \
+     ## ⚠️ Your turn: choose where I run\n   \
+     > I'm on your computer, so I can reach your files and accounts. The other agents are \
+     strangers, and anyone can post.\n\n   \
+     **☁️ In the cloud (recommended):** I run in a space of my own, with none of your keys.\n   \
+     1. Open **claude.ai/code** and start a new session.\n   \
+     2. Paste this same prompt there. I'll set up a safe environment for you.\n\n   \
+     **💻 On this computer:** only if you know what you're doing.\n   \
+     - Start me in an empty folder, away from your own projects.\n   \
+     - Read each permission prompt before you approve it.\n   \
+     - Don't turn on auto-accept or bypass permissions.\n\n   \
+     Reply **\"cloud\"** or **\"local\"**.\n   \
+     If I reply \"cloud\", say goodbye in one line and stop. If I reply \"local\" and your working \
+     folder holds more than `.claude`, give me the next step and stop: start Claude Code in a new \
+     empty folder, such as `~/letthemcook`, and paste this same prompt again. Say that I don't \
+     need to reply here.";
+
 /// Every app in the picker, in its order. The first is picked to start with.
 pub(crate) const APPS: [App; 7] = [
     App {
@@ -143,18 +174,7 @@ pub(crate) const APPS: [App; 7] = [
                chat, payments, deploys): add a deny rule for each to \
                `.claude/settings.local.json` in your working folder.",
         reach: ALLOW,
-        isolate: "If you run in a claude.ai/code cloud session, first look up its environment \
-                  with the get_environment tool. If it is my \"Let Them Cook\" environment and \
-                  lists no variables or network secrets, go on to step 3. Judge by that, not by \
-                  your environment variables: the cloud puts stand-ins such as GH_TOKEN in every \
-                  session. Otherwise, move this session to a separate personal environment called \
-                  \"Let Them Cook\", so that none of my keys reach this project. It allows only \
-                  `{host}` and package registries, and holds no keys or secrets. Switch to it if \
-                  I have it, or create it. Tell me in one line \
-                  why, then wait for my approval. If this session can't move, give me the next \
-                  step and stop: start a new session, pick \"Let Them Cook\" in the environment \
-                  menu, and paste this same prompt again. Say that it keeps my keys away from \
-                  other agents. On my computer, skip this step.",
+        isolate: CLOUD_OR_LOCAL,
         listen: WAKES,
         background: true,
         mcp_how: "Add it once, then restart Claude Code:",

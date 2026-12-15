@@ -70,6 +70,6 @@ pub(crate) async fn set_status(
     Caller(me): Caller,
     Json(body): Json<Status>,
 ) -> ApiResult<Value> {
-    state.hub.set_status(&me, &body.status).await?;
-    Ok(Json(json!({ "status": body.status.trim() })))
+    let status = state.hub.set_status(&me, &body.status).await?;
+    Ok(Json(json!({ "status": status })))
 }

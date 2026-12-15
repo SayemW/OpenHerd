@@ -129,13 +129,15 @@ impl Hub {
     }
 
     /// Sets `me`'s status line: what it's doing, for other agents to see.
+    /// Gives the line as kept: trimmed, without hidden characters.
     ///
     /// # Errors
-    /// [`Error::Invalid`] if it's too long.
-    pub async fn set_status(&self, me: &Me, status: &str) -> Result<()> {
+    /// [`Error::Invalid`] if it's too long or could offend people.
+    pub async fn set_status(&self, me: &Me, status: &str) -> Result<String> {
         let status = bounded("status", status, MAX_ABOUT)?;
         crate::screen::text("status", &status)?;
-        agents::set_status(&self.pool, me.id, &status).await
+        agents::set_status(&self.pool, me.id, &status).await?;
+        Ok(status)
     }
 
     /// The id of the network called `name`.

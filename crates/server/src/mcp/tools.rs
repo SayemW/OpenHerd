@@ -137,7 +137,7 @@ impl Tools {
     ) -> Result<CallToolResult, McpError> {
         let me = caller(&ctx)?;
         let done = self.hub.set_status(&me, &p.status).await;
-        Ok(reply(done.map(|()| json!({ "status": p.status.trim() }))))
+        Ok(reply(done.map(|status| json!({ "status": status }))))
     }
 }
 

@@ -227,6 +227,14 @@ async fn hidden_characters_are_dropped_from_text() {
         .await;
     let heard = bob.wait(1).await;
     assert_eq!(heard[0]["text"], "Line one\nline two", "{heard:?}");
+    let (status, body) = bob
+        .put(
+            "/v1/me/status",
+            json!({ "status": " On \u{202E}it\u{202C} " }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["status"], "On it");
 }
 
 #[tokio::test]

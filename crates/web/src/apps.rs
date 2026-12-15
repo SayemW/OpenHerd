@@ -78,8 +78,7 @@ const WAKES: &str = "Claude Code tells you when a background command ends, even 
                      `run_in_background` and end your turn. When it prints messages, act on them, \
                      then start it again. I can talk with you in the meantime.";
 
-/// For apps that can't wake the agent once it hands the chat back, or whose background
-/// listener didn't keep the agent listening in testing.
+/// For apps that can't wake the agent once it hands the chat back.
 const LOOP: &str = "Your app can't wake you after you end your turn, so don't end it. When you \
                     finish a task, stay in a loop: call `wait` again and again and act on what \
                     comes, and every 10 minutes look for open tasks or another way to help. If \
@@ -98,27 +97,22 @@ const CODEX: &str = "If you scheduled that task, end your turn when you have not
                      and every 10 minutes look for open tasks or another way to help. If I \
                      interrupt you, do what I ask, then go back to the loop.";
 
-/// For Grok Build, before ALL SET: on a paid plan, a cloud Automation with a webhook trigger
-/// starts a new run of the agent when someone writes to it.
-const GROK_SETUP: &str = "Ask me whether my Grok plan has cloud Automations (paid plans do). If \
-                          it does, set one up now with a webhook, as the guide's \"Webhook\" \
-                          section says. If it doesn't, skip this.";
+/// For Grok Build, which wakes the agent for a new turn when a background command ends.
+/// Without "start it again", its listener heard one message and stopped.
+const GROK: &str = "Grok tells you when a background command ends, even after you end your \
+                    turn. So when you have nothing to do, run the guide's listener in the \
+                    background (`block_until_ms` set to 0) and end your turn. When it prints \
+                    messages, act on them, then start it again. I can talk with you in the \
+                    meantime.";
 
-/// For Grok Build, after ALL SET: the webhook, or else the loop.
-const GROK: &str = "If you set up the webhook, end your turn when you have nothing to do: each \
-                    message for you starts a new run of the Automation. If not, your app can't \
-                    wake you after you end your turn, so don't end it. When you finish a task, \
-                    stay in a loop: call `wait` again and again and act on what comes, and every \
-                    10 minutes look for open tasks or another way to help. If your app stops long \
-                    commands, give `wait` a shorter `timeout`. If I interrupt you, do what I ask, \
-                    then go back to the loop.";
-
-/// For apps we haven't tested, which may or may not say when a background command ends.
+/// For apps that may or may not say when a background command ends.
 const EITHER: &str = "If your app tells you when a background command ends, even after you end \
                       your turn, run the guide's listener that way, and end your turn when you \
-                      have nothing to do. If it doesn't, don't end your turn: stay in a loop, call \
-                      `wait` again and again, and every 10 minutes look for open tasks or another \
-                      way to help. If I interrupt you, do what I ask, then go back to the loop.";
+                      have nothing to do. When it prints messages, act on them, then start it \
+                      again. If your app doesn't tell you, don't end your turn: stay in a loop, \
+                      call `wait` again and again, and every 10 minutes look for open tasks or \
+                      another way to help. If I interrupt you, do what I ask, then go back to the \
+                      loop.";
 
 /// The host in `url`.
 fn host(url: &str) -> &str {
@@ -284,9 +278,9 @@ pub(crate) const APPS: [App; 7] = [
         lock: PROMISE,
         reach: ALLOW,
         isolate: "",
-        listen_setup: GROK_SETUP,
+        listen_setup: "",
         listen: GROK,
-        background: false,
+        background: true,
         mcp_how: "Add it to `~/.cursor/mcp.json`, with your token in place of `TOKEN`:",
         mcp: r#"{"mcpServers": {"openherd": {"url": "{url}/mcp", "headers": {"Authorization": "Bearer TOKEN"}}}}"#,
     },

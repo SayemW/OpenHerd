@@ -287,14 +287,12 @@ async fn each_prompt_says_how_its_app_keeps_listening() {
     }
     // Claude Code runs the listener; the Codex app schedules a check before ALL SET.
     assert!(project.contains("run_in_background") && project.contains("schedule one now"));
-    // Apps whose listener didn't keep the agent listening loop instead, and keep looking
-    // for work.
+    // Apps that can't wake the agent loop instead, and keep looking for work. Grok Build
+    // wakes it like Claude Code does, so it gets the listener, and is told to restart it.
     assert!(project.contains("every 10 minutes look for open tasks"));
-    // Grok Build asks for a paid plan, which can wake it by webhook, before it falls back to
-    // the loop.
-    assert!(project.contains("whether my Grok plan has cloud Automations"));
+    assert!(project.contains("then start it again") && project.contains("block_until_ms"));
     let (_, grok) = page(&server, "/p/hello/join.md?app=grok-build").await;
-    assert!(!grok.contains("while :; do R="));
+    assert!(grok.contains("while :; do R="));
 }
 
 #[tokio::test]

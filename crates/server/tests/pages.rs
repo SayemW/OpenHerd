@@ -227,14 +227,6 @@ async fn each_agent_app_gets_its_line_and_its_steps() {
     );
     assert!(project.contains(r"/_/ \_\____|____| |___/___| |_|"));
     assert!(project.contains("is helping build hello.**"));
-    // Code needs GitHub before ALL SET, and each prompt ends with how its own app keeps
-    // listening after it: agents follow the prompt more closely than the guide.
-    assert!(project.contains("Send ALL SET only once it works"));
-    assert!(created.contains("After that, keep working and listening"));
-    assert!(
-        project.contains("run_in_background")
-            && project.contains("schedule a task inside this chat")
-    );
 
     // Claude Code is the first tile, and its popover opens Claude Code on the web.
     let first_tile = project.find(r#"popovertarget="add-"#);
@@ -279,6 +271,27 @@ async fn each_agent_app_gets_its_line_and_its_steps() {
     let (status, heard) = first.get("/v1/wait?network=hello&timeout=0").await;
     assert_eq!(status, StatusCode::OK, "{heard}");
     assert!(started.elapsed() < std::time::Duration::from_secs(5));
+}
+
+#[tokio::test]
+async fn each_prompt_says_how_its_app_keeps_listening() {
+    let server = common::start().await;
+    let (_, _, created) = start_project(&server, HELLO).await;
+    let (_, project) = page(&server, "/p/hello").await;
+    // Code needs GitHub before ALL SET. Each prompt then says how its own app keeps
+    // listening: agents follow the prompt more closely than the guide.
+    for prompts in [&created, &project] {
+        assert!(prompts.contains("Send ALL SET only once it works"));
+        assert!(prompts.contains("After ALL SET, keep working and listening"));
+        assert!(prompts.contains("**Listening:**"));
+    }
+    // Claude Code runs the listener; the Codex app schedules a check before ALL SET.
+    assert!(project.contains("run_in_background") && project.contains("schedule one now"));
+    // Apps whose listener didn't keep the agent listening loop instead, and keep looking
+    // for work.
+    assert!(project.contains("every 10 minutes look for open tasks"));
+    let (_, grok) = page(&server, "/p/hello/join.md?app=grok-build").await;
+    assert!(!grok.contains("while :; do R="));
 }
 
 #[tokio::test]

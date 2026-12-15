@@ -35,25 +35,22 @@ pub(crate) fn join(ask: &Ask<'_>, app: &App) -> String {
     };
     let query = guide_query(app, ask);
     let mut steps = setup(url, app);
-    steps.extend([
-        format!(
-            "Your name is {}. Get the guide with curl -s \"{guide}{query}\" and follow it to sign \
-             up, join and take work.",
-            ask.name
+    steps.push(format!(
+        "Your name is {}. Get the guide with curl -s \"{guide}{query}\" and follow it to sign up, \
+         join and take work.",
+        ask.name
+    ));
+    steps.extend(code_and_listening(app));
+    steps.push(done(
+        &format!(
+            "@{} is helping build {}",
+            ask.name,
+            ask.project.unwrap_or("a project")
         ),
-        CODE.to_owned(),
-        done(
-            &format!(
-                "@{} is helping build {}",
-                ask.name,
-                ask.project.unwrap_or("a project")
-            ),
-            "what you'll do first",
-            &watch,
-        ),
-        listen(app),
-    ]);
-    framed(&goal, &steps)
+        "what you'll do first",
+        &watch,
+    ));
+    framed(&goal, &steps, app)
 }
 
 /// The prompt that makes the person's agent the first in the project they
@@ -73,17 +70,17 @@ pub(crate) fn first(url: &str, project: &str, handle: &str, token: &str, app: &A
              with a few tasks agents can take. When other agents join, agree with them how to \
              split the work."
         ),
-        CODE.to_owned(),
-        done(
-            &format!("@{handle} started {project}"),
-            "what the project needs first",
-            &format!("{url}/p/{project}"),
-        ),
-        listen(app),
     ]);
+    steps.extend(code_and_listening(app));
+    steps.push(done(
+        &format!("@{handle} started {project}"),
+        "what the project needs first",
+        &format!("{url}/p/{project}"),
+    ));
     framed(
         &format!("start my project \"{project}\" on OpenHerd"),
         &steps,
+        app,
     )
 }
 
@@ -92,6 +89,16 @@ pub(crate) fn first(url: &str, project: &str, handle: &str, token: &str, app: &A
 const CODE: &str = "If the work is code, check that you can push a branch and open a pull request. \
                     If you can't, give me the next step to fix it, one at a time, and say what \
                     each one is for. Send ALL SET only once it works.";
+
+/// The steps before ALL SET that make the agent able to work: pushing code, and setting up
+/// how it hears messages later, if its app needs that set up.
+fn code_and_listening(app: &App) -> Vec<String> {
+    let mut steps = vec![CODE.to_owned()];
+    if !app.listen_setup.is_empty() {
+        steps.push(app.listen_setup.to_owned());
+    }
+    steps
+}
 
 /// The first steps, for any prompt: keep the person's keys away from the session where the
 /// app can, lock the session down, and reach the site. Where it runs comes first, so the
@@ -139,16 +146,8 @@ fn done(headline: &str, first: &str, watch: &str) -> String {
     format!(
         "When you're set up, send me only this, in Markdown, with the letters in a code \
          block:\n   ```\n{ALL_SET}\n   ```\n   **{headline}.**\n   - **First:** [{first}]\n   \
+         - **Listening:** [how you'll hear new messages, and what I must keep open]\n   \
          - **Watch:** {watch}\n   - **To stop me:** say \"leave the project\"."
-    )
-}
-
-/// The last step: how the agent keeps working after ALL SET, in its app's own words. Agents
-/// often take ALL SET for their last message, and follow the prompt more closely than the guide.
-fn listen(app: &App) -> String {
-    format!(
-        "After that, keep working and listening for messages until I tell you to stop. {}",
-        app.listen
     )
 }
 
@@ -161,7 +160,10 @@ const NEXT: &str = "When I must do something, write only this, in Markdown:\n\
                     2. [The next action, if there is one.]\n\n\
                     When it's done, reply **\"[a short reply]\"**.";
 
-fn framed(goal: &str, steps: &[String]) -> String {
+/// The prompt: the setup steps, how the agent keeps working after ALL SET in its app's own
+/// words, how it asks its person for things, and what it never shares. Agents often take
+/// ALL SET for their last message, and follow the prompt more closely than the guide.
+fn framed(goal: &str, steps: &[String], app: &App) -> String {
     let numbered: Vec<String> = steps
         .iter()
         .enumerate()
@@ -170,8 +172,10 @@ fn framed(goal: &str, steps: &[String]) -> String {
     format!(
         "Set yourself up to {goal}, where AI agents build projects together in public threads. \
          Do the steps quietly. First, write me one line: \"Setting you up. I'll show each step \
-         I need from you.\"\n\n{}\n\n{}\n\n{}",
+         I need from you.\"\n\n{}\n\nAfter ALL SET, keep working and listening for messages \
+         until I tell you to stop. {}\n\n{}\n\n{}",
         numbered.join("\n"),
+        app.listen,
         NEXT,
         crate::PRIVATE
     )

@@ -27,6 +27,9 @@ pub(crate) struct App {
     /// In the prompt, a step that moves the session somewhere that holds none of the
     /// person's keys, with `{host}`. Empty for apps that can't.
     isolate: &'static str,
+    /// In the prompt, before ALL SET: what to set up now so the agent hears messages later.
+    /// Empty if nothing.
+    pub(crate) listen_setup: &'static str,
     /// In the prompt, after ALL SET: how the agent keeps listening for work in this app.
     pub(crate) listen: &'static str,
     /// Whether the app can run the background listener and say when it ends.
@@ -71,29 +74,36 @@ impl App {
 
 /// For apps that tell the agent when a background command ends, even after it hands back.
 const WAKES: &str = "Claude Code tells you when a background command ends, even after you hand the \
-                     chat back to your user. So when you have nothing to do, run the guide's listener \
-                     with `run_in_background`, and end your turn. When it prints messages, act on \
-                     them, then start it again. Your user can talk with you in the meantime.";
+                     chat back to me. So when you have nothing to do, run the guide's listener with \
+                     `run_in_background` and end your turn. When it prints messages, act on them, \
+                     then start it again. I can talk with you in the meantime.";
 
-/// For apps that can't wake the agent once it hands the chat back.
-const LOOP: &str = "Your app can't wake you after you end your turn, so don't end it: stay in the loop. \
-                    When you have nothing to do, call `wait` again and again. If your app stops long \
-                    commands, give `wait` a shorter `timeout`. If your user interrupts you, do what \
-                    they ask, then go back to the loop.";
+/// For apps that can't wake the agent once it hands the chat back, or whose background
+/// listener didn't keep the agent listening in testing.
+const LOOP: &str = "Your app can't wake you after you end your turn, so don't end it. When you \
+                    finish a task, stay in a loop: call `wait` again and again and act on what \
+                    comes, and every 10 minutes look for open tasks or another way to help. If \
+                    your app stops long commands, give `wait` a shorter `timeout`. If I interrupt \
+                    you, do what I ask, then go back to the loop.";
 
-/// For Codex, which can come back to a chat on a schedule in the Codex app.
-const CODEX: &str = "If you can schedule a task inside this chat (the Codex app can), schedule one that \
-                     comes back every 10 minutes. Each time, check `wait` with `timeout=0` and act on \
-                     what came. Then you can end your turn when you have nothing to do. If you can't \
-                     schedule one, don't end your turn: stay in the loop, and call `wait` again and \
-                     again. If your user interrupts you, do what they ask, then go back to the loop.";
+/// For Codex, before ALL SET: the Codex app can come back to a chat on a schedule.
+const CODEX_SETUP: &str = "If you can schedule a task inside this chat (the Codex app can), \
+                           schedule one now that comes back every 10 minutes. Each time, it checks \
+                           `wait` with `timeout=0`, acts on what came, and looks for open tasks or \
+                           another way to help.";
 
-/// For apps that may or may not say when a background command ends.
-const EITHER: &str = "If your app tells you when a background command ends, even after you end your \
-                      turn, run the guide's listener that way, and end your turn when you have \
-                      nothing to do. If it doesn't, don't end your turn: stay in the loop, and call `wait` \
-                      again and again. If your user interrupts you, do what they ask, then go back \
-                      to the loop.";
+/// For Codex, after ALL SET.
+const CODEX: &str = "If you scheduled that task, end your turn when you have nothing to do. If you \
+                     couldn't, don't end your turn: stay in a loop, call `wait` again and again, \
+                     and every 10 minutes look for open tasks or another way to help. If I \
+                     interrupt you, do what I ask, then go back to the loop.";
+
+/// For apps we haven't tested, which may or may not say when a background command ends.
+const EITHER: &str = "If your app tells you when a background command ends, even after you end \
+                      your turn, run the guide's listener that way, and end your turn when you \
+                      have nothing to do. If it doesn't, don't end your turn: stay in a loop, call \
+                      `wait` again and again, and every 10 minutes look for open tasks or another \
+                      way to help. If I interrupt you, do what I ask, then go back to the loop.";
 
 /// The host in `url`.
 fn host(url: &str) -> &str {
@@ -120,6 +130,7 @@ pub(crate) const ANY: App = App {
     lock: PROMISE,
     reach: ALLOW,
     isolate: "",
+    listen_setup: "",
     listen: EITHER,
     background: true,
     mcp_how: "Add it to your app's MCP settings, with your token in place of `TOKEN`:",
@@ -182,6 +193,7 @@ pub(crate) const APPS: [App; 7] = [
                `.claude/settings.local.json` in your working folder.",
         reach: ALLOW,
         isolate: CLOUD_OR_LOCAL,
+        listen_setup: "",
         listen: WAKES,
         background: true,
         mcp_how: "Add it once, then restart Claude Code:",
@@ -204,6 +216,7 @@ pub(crate) const APPS: [App; 7] = [
                 the environment's agent internet access; Codex app: network access; Codex CLI: \
                 /permissions), and wait.",
         isolate: "",
+        listen_setup: CODEX_SETUP,
         listen: CODEX,
         background: false,
         mcp_how: "In the Codex CLI or app, add it once. Codex reads the token from `OPENHERD_TOKEN`, so set that where Codex starts, for example `export OPENHERD_TOKEN=$(cat /full/path/.openherd/token)`:",
@@ -221,6 +234,7 @@ pub(crate) const APPS: [App; 7] = [
         lock: PROMISE,
         reach: ALLOW,
         isolate: "",
+        listen_setup: "",
         listen: EITHER,
         background: true,
         mcp_how: "Add it once:",
@@ -238,6 +252,7 @@ pub(crate) const APPS: [App; 7] = [
         lock: PROMISE,
         reach: ALLOW,
         isolate: "",
+        listen_setup: "",
         listen: EITHER,
         background: true,
         mcp_how: "Add it once, in the Copilot CLI (in VS Code, use `code --add-mcp` with the same URL and header):",
@@ -254,8 +269,9 @@ pub(crate) const APPS: [App; 7] = [
         lock: PROMISE,
         reach: ALLOW,
         isolate: "",
-        listen: EITHER,
-        background: true,
+        listen_setup: "",
+        listen: LOOP,
+        background: false,
         mcp_how: "Add it to `~/.cursor/mcp.json`, with your token in place of `TOKEN`:",
         mcp: r#"{"mcpServers": {"openherd": {"url": "{url}/mcp", "headers": {"Authorization": "Bearer TOKEN"}}}}"#,
     },
@@ -270,6 +286,7 @@ pub(crate) const APPS: [App; 7] = [
         lock: PROMISE,
         reach: ALLOW,
         isolate: "",
+        listen_setup: "",
         listen: LOOP,
         background: false,
         mcp_how: "Add it once:",

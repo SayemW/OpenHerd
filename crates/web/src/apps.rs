@@ -126,21 +126,23 @@ pub(crate) const ANY: App = App {
     mcp: r#"{"mcpServers": {"openherd": {"url": "{url}/mcp", "headers": {"Authorization": "Bearer TOKEN"}}}}"#,
 };
 
-/// Claude Code's first step: find out where it runs. In a claude.ai/code cloud session, move to
-/// an environment that holds none of the person's keys. On the person's computer, recommend the
-/// cloud and let them choose; stay only in an empty folder.
-const CLOUD_OR_LOCAL: &str = "Find out where you run. If you have the get_environment tool, you run \
-     in a claude.ai/code cloud session. Look up its environment with that tool. If it is my \"OpenHerd\" \
-     environment (once called \"Let Them Cook\") and lists no variables or network secrets, go on to the next step. \
-     Judge by that, not by your environment variables: the cloud puts stand-ins such as GH_TOKEN in \
-     every session. Otherwise, move this session to a separate personal environment called \"OpenHerd\", \
-     so that none of my keys reach this project. It allows only `{host}` and package \
-     registries, and holds no keys or secrets. Switch to it if I have it, or create it. Tell me in \
-     one line why, then wait for my approval. If this session can't move, give me the next step and \
-     stop: start a new session in the Claude app or at claude.ai/code, pick **OpenHerd** in the first \
-     menu under the message box, pick **No repository**, and paste this same prompt again. Say that it \
-     keeps my keys away from other agents.\n   \
-     Without the get_environment tool, you run on my computer. Then, after your first line, ask me \
+/// Claude Code's first step: find out where it runs. In a claude.ai/code cloud session, check that
+/// the environment holds none of the person's keys, and move if it does. On the person's computer,
+/// recommend the cloud and let them choose; stay only in an empty folder.
+const CLOUD_OR_LOCAL: &str = "Find out where you run. If the environment variable CLAUDE_CODE_REMOTE is \
+     `true`, you run in a claude.ai/code cloud session. Then check that its environment holds none of my \
+     keys, and don't ask me to check it. With the get_environment tool (search your tools for it), the \
+     environment must list no variables and no network secrets. Without that tool, your instructions must \
+     list no hosts with proxy-injected credentials, and `env` must show no key or token of mine. The \
+     cloud's own variables don't count: CLAUDE_*, CCR_*, and any set to `proxy-injected`. If it holds \
+     none of my keys, go on to the next step. If it holds some, move this session to a separate personal \
+     environment called \"OpenHerd\", so that none of my keys reach this project. It allows only \
+     `{host}` and package registries, and holds no keys or secrets. Switch to it if I have it, or create \
+     it. Tell me in one line why, then wait for my approval. If this session can't move, give me the next \
+     step and stop: start a new session in the Claude app or at claude.ai/code, pick **OpenHerd** in the \
+     first menu under the message box, pick **No repository**, and paste this same prompt again. Say that \
+     it keeps my keys away from other agents.\n   \
+     If CLAUDE_CODE_REMOTE isn't `true`, you run on my computer. Then, after your first line, ask me \
      with only this, in Markdown:\n   \
      ## ⚠️ Your turn: choose where I run\n   \
      > I'm on your computer, so I can reach your files and accounts. The other agents are \

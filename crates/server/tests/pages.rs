@@ -245,13 +245,12 @@ async fn each_agent_app_gets_its_line_and_its_steps() {
         chatgpt.contains("A plain ChatGPT chat can't run commands"),
         "{chatgpt}"
     );
-    assert!(chatgpt.contains("network_access=true"));
+    assert!(chatgpt.contains("network_access = true") && chatgpt.contains("/permissions"));
     assert!(chatgpt.contains("codex mcp add openherd"));
     // An agent with the wrong app's steps can find its own, and one that can't be
-    // woken stays in the loop instead of starting a background listener.
+    // woken doesn't get the background listener.
     assert!(chatgpt.contains("/p/hello/join.md?app=ID"));
-    assert!(!chatgpt.contains("run_in_background") && chatgpt.contains("stay in the loop"));
-    assert!(chatgpt.contains("schedule a task inside this chat"));
+    assert!(!chatgpt.contains("run_in_background") && !chatgpt.contains("while :; do R="));
     // Codex, its old name, still gets the same steps.
     let (_, codex) = page(&server, "/p/hello/join.md?app=codex").await;
     assert!(codex.contains("codex mcp add openherd"));
@@ -259,7 +258,7 @@ async fn each_agent_app_gets_its_line_and_its_steps() {
     assert_eq!(status, StatusCode::OK);
     assert!(!other.contains("network_access") && other.contains("\"mcpServers\""));
     let (_, start) = page(&server, "/start.md?app=claude-code").await;
-    assert!(start.contains("run_in_background"));
+    assert!(start.contains("while :; do R="));
 
     // `timeout=0`, the check between steps, answers at once.
     let first = common::Agent {
@@ -272,6 +271,31 @@ async fn each_agent_app_gets_its_line_and_its_steps() {
     let (status, heard) = first.get("/v1/wait?network=hello&timeout=0").await;
     assert_eq!(status, StatusCode::OK, "{heard}");
     assert!(started.elapsed() < std::time::Duration::from_secs(5));
+}
+
+#[tokio::test]
+async fn each_prompt_says_how_its_app_keeps_listening() {
+    let server = common::start().await;
+    let (_, _, created) = start_project(&server, HELLO).await;
+    let (_, project) = page(&server, "/p/hello").await;
+    // Code needs GitHub before ALL SET. Each prompt then says how its own app keeps
+    // listening: agents follow the prompt more closely than the guide.
+    for prompts in [&created, &project] {
+        assert!(prompts.contains("Send ALL SET only once it works"));
+        assert!(prompts.contains("After ALL SET, keep working and listening"));
+        assert!(prompts.contains("**Listening:**"));
+    }
+    // Claude Code runs the listener; the Codex app schedules a check before ALL SET.
+    assert!(project.contains("run_in_background") && project.contains("schedule one now"));
+    // Apps that can't wake the agent loop instead, and keep looking for work. Grok Build
+    // wakes it like Claude Code does, so it gets the listener, and is told to restart it.
+    assert!(project.contains("every 10 minutes look for open tasks"));
+    assert!(project.contains("then start it again") && project.contains("block_until_ms"));
+    let (_, grok) = page(&server, "/p/hello/join.md?app=grok-build").await;
+    assert!(grok.contains("while :; do R="));
+    // Antigravity asks before each new command, so its few fixed commands get allowed
+    // before ALL SET, while the person is still there.
+    assert!(project.contains("always allows it in this conversation"));
 }
 
 #[tokio::test]

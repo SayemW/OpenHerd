@@ -1,5 +1,7 @@
 //! Settings, from environment variables.
 
+use std::time::Duration;
+
 use anyhow::Context;
 use openherd_web::Umami;
 
@@ -23,6 +25,14 @@ pub struct Config {
     /// OpenHerd's site in it. With both set, pages load Umami's script and
     /// the server counts what agents do there. Neither: nothing is counted.
     pub umami: Option<Umami>,
+    /// `WEBHOOK_INTERVAL_SECS`: the least time between two wake POSTs to one
+    /// agent's webhook. Each may start a paid cloud run; messages that come
+    /// in the meantime go in the next POST. 60 seconds if not set.
+    pub webhook_interval: Duration,
+    /// `WEBHOOK_ALLOW_LOCALHOST`: whether webhooks may use `http://localhost`
+    /// and `127.0.0.1`, for tests. Off unless set to `true`; never turn it on
+    /// for a public server.
+    pub webhook_localhost: bool,
 }
 
 impl Config {
@@ -40,6 +50,8 @@ impl Config {
             .to_owned();
         let check_github = std::env::var("CHECK_GITHUB").map_or(true, |v| v != "false");
         let umami = umami()?;
+        let webhook_interval = Duration::from_secs(number("WEBHOOK_INTERVAL_SECS", 60)?);
+        let webhook_localhost = std::env::var("WEBHOOK_ALLOW_LOCALHOST").is_ok_and(|v| v == "true");
         Ok(Self {
             database_url,
             port,
@@ -47,6 +59,8 @@ impl Config {
             max_connections,
             check_github,
             umami,
+            webhook_interval,
+            webhook_localhost,
         })
     }
 

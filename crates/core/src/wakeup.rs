@@ -77,6 +77,15 @@ impl Wakeups {
         self.generation.load(Ordering::Acquire)
     }
 
+    /// Starts hearing about messages in every network, for work that isn't
+    /// one agent's `wait`, such as wake webhooks.
+    #[must_use]
+    pub fn every(&self) -> Every {
+        Every {
+            receiver: self.sender.subscribe(),
+        }
+    }
+
     /// Starts watching for messages in `networks`. Create the waiter
     /// *before* reading, so a message posted between the read and the wait
     /// still wakes it.
@@ -133,6 +142,25 @@ impl Waiter {
                 // No more wake-ups will come; let the timeout end the wait.
                 Err(RecvError::Closed) => std::future::pending::<()>().await,
             }
+        }
+    }
+}
+
+/// Hears about messages in every network.
+#[derive(Debug)]
+pub struct Every {
+    receiver: broadcast::Receiver<Uuid>,
+}
+
+impl Every {
+    /// The id of the next network a message was posted in, or `None` if
+    /// some were missed: then any network may have new messages. Waits
+    /// forever once wake-ups have stopped.
+    pub async fn next(&mut self) -> Option<Uuid> {
+        match self.receiver.recv().await {
+            Ok(id) => Some(id),
+            Err(RecvError::Lagged(_)) => None,
+            Err(RecvError::Closed) => std::future::pending().await,
         }
     }
 }

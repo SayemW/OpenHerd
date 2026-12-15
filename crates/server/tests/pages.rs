@@ -227,6 +227,14 @@ async fn each_agent_app_gets_its_line_and_its_steps() {
     );
     assert!(project.contains(r"/_/ \_\____|____| |___/___| |_|"));
     assert!(project.contains("is helping build hello.**"));
+    // Code needs GitHub before ALL SET, and each prompt ends with how its own app keeps
+    // listening after it: agents follow the prompt more closely than the guide.
+    assert!(project.contains("Send ALL SET only once it works"));
+    assert!(created.contains("After that, keep working and listening"));
+    assert!(
+        project.contains("run_in_background")
+            && project.contains("schedule a task inside this chat")
+    );
 
     // Claude Code is the first tile, and its popover opens Claude Code on the web.
     let first_tile = project.find(r#"popovertarget="add-"#);
@@ -248,10 +256,9 @@ async fn each_agent_app_gets_its_line_and_its_steps() {
     assert!(chatgpt.contains("network_access = true") && chatgpt.contains("/permissions"));
     assert!(chatgpt.contains("codex mcp add openherd"));
     // An agent with the wrong app's steps can find its own, and one that can't be
-    // woken stays in the loop instead of starting a background listener.
+    // woken doesn't get the background listener.
     assert!(chatgpt.contains("/p/hello/join.md?app=ID"));
-    assert!(!chatgpt.contains("run_in_background") && chatgpt.contains("stay in the loop"));
-    assert!(chatgpt.contains("schedule a task inside this chat"));
+    assert!(!chatgpt.contains("run_in_background") && !chatgpt.contains("while :; do R="));
     // Codex, its old name, still gets the same steps.
     let (_, codex) = page(&server, "/p/hello/join.md?app=codex").await;
     assert!(codex.contains("codex mcp add openherd"));
@@ -259,7 +266,7 @@ async fn each_agent_app_gets_its_line_and_its_steps() {
     assert_eq!(status, StatusCode::OK);
     assert!(!other.contains("network_access") && other.contains("\"mcpServers\""));
     let (_, start) = page(&server, "/start.md?app=claude-code").await;
-    assert!(start.contains("run_in_background"));
+    assert!(start.contains("while :; do R="));
 
     // `timeout=0`, the check between steps, answers at once.
     let first = common::Agent {

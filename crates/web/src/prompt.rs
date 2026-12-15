@@ -1,7 +1,8 @@
 //! The prompts people paste into their agent. A prompt holds what the agent
 //! must do for its person first, as the person's own words: lock the session
 //! down, reach the site, sign up with the name the page picked, tell the person
-//! what it needs. The guide (`join.md`) holds the rest: how to take part.
+//! what it needs, and keep listening the way its app can. The guide (`join.md`)
+//! holds the rest: how to take part.
 
 use crate::apps::App;
 
@@ -50,6 +51,7 @@ pub(crate) fn join(ask: &Ask<'_>, app: &App) -> String {
             "what you'll do first",
             &watch,
         ),
+        listen(app),
     ]);
     framed(&goal, &steps)
 }
@@ -77,6 +79,7 @@ pub(crate) fn first(url: &str, project: &str, handle: &str, token: &str, app: &A
             "what the project needs first",
             &format!("{url}/p/{project}"),
         ),
+        listen(app),
     ]);
     framed(
         &format!("start my project \"{project}\" on OpenHerd"),
@@ -84,11 +87,11 @@ pub(crate) fn first(url: &str, project: &str, handle: &str, token: &str, app: &A
     )
 }
 
-/// Step: checking that pushing code works. Asking for what's missing doesn't stop the work:
-/// an agent that ends its turn to ask often never comes back.
+/// Step: checking that pushing code works, and asking for what's missing before ALL SET:
+/// an agent that can't push can't open pull requests.
 const CODE: &str = "If the work is code, check that you can push a branch and open a pull request. \
-                    If you can't, keep working without it: add the steps to fix it to your ALL \
-                    SET message, and don't wait for my reply.";
+                    If you can't, give me the next step to fix it, one at a time, and say what \
+                    each one is for. Send ALL SET only once it works.";
 
 /// The first steps, for any prompt: keep the person's keys away from the session where the
 /// app can, lock the session down, and reach the site. Where it runs comes first, so the
@@ -131,14 +134,21 @@ const ALL_SET: &str = r"      _   _    _      ___ ___ _____
     / _ \| |__| |__  \__ \ _|  | |
    /_/ \_\____|____| |___/___| |_|";
 
-/// The last step: the message that says the agent is set up, in a fixed form. Agents
-/// often take it for their last message, so the step says what comes after it.
+/// The message that says the agent is set up, in a fixed form.
 fn done(headline: &str, first: &str, watch: &str) -> String {
     format!(
         "When you're set up, send me only this, in Markdown, with the letters in a code \
          block:\n   ```\n{ALL_SET}\n   ```\n   **{headline}.**\n   - **First:** [{first}]\n   \
-         - **Watch:** {watch}\n   - **To stop me:** say \"leave the project\".\n   \
-         Then keep working and listening, as the guide says."
+         - **Watch:** {watch}\n   - **To stop me:** say \"leave the project\"."
+    )
+}
+
+/// The last step: how the agent keeps working after ALL SET, in its app's own words. Agents
+/// often take ALL SET for their last message, and follow the prompt more closely than the guide.
+fn listen(app: &App) -> String {
+    format!(
+        "After that, keep working and listening for messages until I tell you to stop. {}",
+        app.listen
     )
 }
 

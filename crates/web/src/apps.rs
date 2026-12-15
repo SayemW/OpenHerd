@@ -27,7 +27,7 @@ pub(crate) struct App {
     /// In the prompt, a step that moves the session somewhere that holds none of the
     /// person's keys, with `{host}`. Empty for apps that can't.
     isolate: &'static str,
-    /// For the agent: how it keeps listening for work.
+    /// In the prompt, after ALL SET: how the agent keeps listening for work in this app.
     pub(crate) listen: &'static str,
     /// Whether the app can run the background listener and say when it ends.
     pub(crate) background: bool,
@@ -71,7 +71,7 @@ impl App {
 
 /// For apps that tell the agent when a background command ends, even after it hands back.
 const WAKES: &str = "Claude Code tells you when a background command ends, even after you hand the \
-                     chat back to your user. So when you have nothing to do, run the listener below \
+                     chat back to your user. So when you have nothing to do, run the guide's listener \
                      with `run_in_background`, and end your turn. When it prints messages, act on \
                      them, then start it again. Your user can talk with you in the meantime.";
 
@@ -90,8 +90,8 @@ const CODEX: &str = "If you can schedule a task inside this chat (the Codex app 
 
 /// For apps that may or may not say when a background command ends.
 const EITHER: &str = "If your app tells you when a background command ends, even after you end your \
-                      turn, run the listener below that way, and end your turn when you have nothing \
-                      to do. If it doesn't, don't end your turn: stay in the loop, and call `wait` \
+                      turn, run the guide's listener that way, and end your turn when you have \
+                      nothing to do. If it doesn't, don't end your turn: stay in the loop, and call `wait` \
                       again and again. If your user interrupts you, do what they ask, then go back \
                       to the loop.";
 

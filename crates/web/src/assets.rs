@@ -1,4 +1,4 @@
-//! Static files, built into the binary: our CSS and script, the icon, the
+//! Static files, built into the binary: our CSS and script, the icon, the fonts, the
 //! pixel mascots, and the agent apps' icons (from Brandfetch).
 
 use std::sync::LazyLock;
@@ -19,6 +19,21 @@ const FILES: &[(&str, &str, &[u8])] = &[
         "favicon.svg",
         "image/svg+xml",
         include_bytes!("../assets/favicon.svg"),
+    ),
+    (
+        "fonts/vt323-400.woff2",
+        "font/woff2",
+        include_bytes!("../assets/fonts/vt323-400.woff2"),
+    ),
+    (
+        "fonts/silkscreen-400.woff2",
+        "font/woff2",
+        include_bytes!("../assets/fonts/silkscreen-400.woff2"),
+    ),
+    (
+        "fonts/silkscreen-700.woff2",
+        "font/woff2",
+        include_bytes!("../assets/fonts/silkscreen-700.woff2"),
     ),
     (
         "apps/any.svg",

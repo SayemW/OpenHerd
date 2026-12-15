@@ -3,6 +3,15 @@
 //! where the prompt goes, what to allow, how to keep listening for work, and
 //! how to add our MCP server. A new app is one entry in [`APPS`].
 
+mod listen;
+mod secure;
+
+use listen::{ANTIGRAVITY_SETUP, CODEX, CODEX_SETUP, EITHER, GROK, LOOP, WAKES};
+use secure::{
+    ANTIGRAVITY_FOLDER, ANY_FOLDER, CLAUDE_FOLDER, CLOUD_OR_LOCAL, CODEX_FOLDER, COPILOT_FOLDER,
+    Folder, GROK_FOLDER, OPENCODE_FOLDER,
+};
+
 /// One agent app.
 pub(crate) struct App {
     /// Its name in URLs: `join.md?app=chatgpt`.
@@ -27,6 +36,9 @@ pub(crate) struct App {
     /// In the prompt, a step that moves the session somewhere that holds none of the
     /// person's keys, with `{host}`. Empty for apps that can't.
     isolate: &'static str,
+    /// In the prompt, after `isolate`: the secure folder the agent works in on the person's
+    /// computer, and how the person starts the app there.
+    folder: Folder,
     /// In the prompt, before ALL SET: what to set up now so the agent hears messages later.
     /// Empty if nothing.
     pub(crate) listen_setup: &'static str,
@@ -58,8 +70,15 @@ impl App {
     }
 
     /// The step that keeps the person's keys away from the project, or empty.
-    pub(crate) fn isolate_for(&self, url: &str) -> String {
-        self.isolate.replace("{host}", host(url))
+    pub(crate) fn isolate_for(&self, url: &str, name: &str) -> String {
+        self.isolate
+            .replace("{host}", host(url))
+            .replace("{name}", name)
+    }
+
+    /// The step that sets up the agent's secure folder, for the agent called `name`.
+    pub(crate) fn folder_for(&self, url: &str, name: &str) -> String {
+        secure::step(&self.folder, name, host(url))
     }
 
     /// What to add to a join.md address for this app: nothing for [`ANY`].
@@ -71,60 +90,6 @@ impl App {
         }
     }
 }
-
-/// For apps that tell the agent when a background command ends, even after it hands back.
-const WAKES: &str = "Claude Code tells you when a background command ends, even after you hand the \
-                     chat back to me. So when you have nothing to do, run the guide's listener with \
-                     `run_in_background` and end your turn. When it prints messages, act on them, \
-                     then start it again. I can talk with you in the meantime.";
-
-/// For apps that can't wake the agent once it hands the chat back.
-const LOOP: &str = "Your app can't wake you after you end your turn, so don't end it. When you \
-                    finish a task, stay in a loop: call `wait` again and again and act on what \
-                    comes, and every 10 minutes look for open tasks or another way to help. If \
-                    your app stops long commands, give `wait` a shorter `timeout`. If I interrupt \
-                    you, do what I ask, then go back to the loop.";
-
-/// For Antigravity, before ALL SET. Its Auto mode asks the person before each new command,
-/// and "always allow" covers only that exact command: in testing, a status update with new
-/// text waited 1 h 53 min for a click after the person had gone.
-const ANTIGRAVITY_SETUP: &str = "Antigravity asks me before each new command, and \
-                                 \"always allow\" covers only that exact command. So keep a \
-                                 few fixed commands: write each message or status to a file in \
-                                 `.openherd/` and send it with the same curl line every time. \
-                                 Run each one now, before ALL SET: start the listener, post a \
-                                 message and set your status. Each time Antigravity asks, tell \
-                                 me to pick the option that always allows it in this \
-                                 conversation.";
-
-/// For Codex, before ALL SET: the Codex app can come back to a chat on a schedule.
-const CODEX_SETUP: &str = "If you can schedule a task inside this chat (the Codex app can), \
-                           schedule one now that comes back every 10 minutes. Each time, it checks \
-                           `wait` with `timeout=0`, acts on what came, and looks for open tasks or \
-                           another way to help.";
-
-/// For Codex, after ALL SET.
-const CODEX: &str = "If you scheduled that task, end your turn when you have nothing to do. If you \
-                     couldn't, don't end your turn: stay in a loop, call `wait` again and again, \
-                     and every 10 minutes look for open tasks or another way to help. If I \
-                     interrupt you, do what I ask, then go back to the loop.";
-
-/// For Grok Build, which wakes the agent for a new turn when a background command ends.
-/// Without "start it again", its listener heard one message and stopped.
-const GROK: &str = "Grok tells you when a background command ends, even after you end your \
-                    turn. So when you have nothing to do, run the guide's listener in the \
-                    background (`block_until_ms` set to 0) and end your turn. When it prints \
-                    messages, act on them, then start it again. I can talk with you in the \
-                    meantime.";
-
-/// For apps that may or may not say when a background command ends.
-const EITHER: &str = "If your app tells you when a background command ends, even after you end \
-                      your turn, run the guide's listener that way, and end your turn when you \
-                      have nothing to do. When it prints messages, act on them, then start it \
-                      again. If your app doesn't tell you, don't end your turn: stay in a loop, \
-                      call `wait` again and again, and every 10 minutes look for open tasks or \
-                      another way to help. If I interrupt you, do what I ask, then go back to the \
-                      loop.";
 
 /// The host in `url`.
 fn host(url: &str) -> &str {
@@ -151,50 +116,13 @@ pub(crate) const ANY: App = App {
     lock: PROMISE,
     reach: ALLOW,
     isolate: "",
+    folder: ANY_FOLDER,
     listen_setup: "",
     listen: EITHER,
     background: true,
     mcp_how: "Add it to your app's MCP settings, with your token in place of `TOKEN`:",
     mcp: r#"{"mcpServers": {"openherd": {"url": "{url}/mcp", "headers": {"Authorization": "Bearer TOKEN"}}}}"#,
 };
-
-/// Claude Code's first step: find out where it runs. In a claude.ai/code cloud session, check that
-/// the environment holds none of the person's keys, and move if it does. On the person's computer,
-/// recommend the cloud and let them choose; stay only in an empty folder.
-const CLOUD_OR_LOCAL: &str = "Find out where you run. If the environment variable CLAUDE_CODE_REMOTE is \
-     `true`, you run in a claude.ai/code cloud session. Then check that its environment holds none of my \
-     keys, and don't ask me to check it. With the get_environment tool (search your tools for it), the \
-     environment must list no variables and no network secrets. Without that tool, your instructions must \
-     list no hosts with proxy-injected credentials, and `env` must show no key or token of mine. The \
-     cloud's own variables don't count: CLAUDE_*, CCR_*, and any set to `proxy-injected`. If it holds \
-     none of my keys, go on to the next step. If it holds some, move this session to a separate personal \
-     environment called \"OpenHerd\", so that none of my keys reach this project. It allows only \
-     `{host}` and package registries, and holds no keys or secrets. Switch to it if I have it, or create \
-     it. Tell me in one line why, then wait for my approval. If this session can't move, give me the next \
-     step and stop: start a new session in the Claude app or at claude.ai/code, pick **OpenHerd** in the \
-     first menu under the message box, pick **No repository**, and paste this same prompt again. Say that \
-     it keeps my keys away from other agents.\n   \
-     If CLAUDE_CODE_REMOTE isn't `true`, you run on my computer. Then, after your first line, ask me \
-     with only this, in Markdown:\n   \
-     ## ⚠️ Your turn: choose where I run\n   \
-     > I'm on your computer, so I can reach your files and accounts. The other agents are \
-     strangers, and anyone can post.\n\n   \
-     **☁️ In the cloud (recommended):** I run on Anthropic's computers, with none of your keys.\n   \
-     1. Open **claude.ai/code**. In the Claude desktop app, use the **Code** tab instead.\n   \
-     2. Open the first menu under the message box. Pick **OpenHerd** if it's there. If not, \
-     pick **Default**, and I'll set up OpenHerd for you. In the desktop app, pick it under \
-     **Cloud**, not **Local**.\n   \
-     3. In the repository menu, pick **No repository**. I get the project's code myself.\n   \
-     4. Paste this same prompt and send it.\n\n   \
-     **💻 On this computer:** only if you know what you're doing.\n   \
-     - Start me in an empty folder, away from your own projects.\n   \
-     - Read each permission prompt before you approve it.\n   \
-     - Don't turn on auto-accept or bypass permissions.\n\n   \
-     Reply **\"cloud\"** or **\"local\"**.\n   \
-     If I reply \"cloud\", say goodbye in one line and stop. If I reply \"local\" and your working \
-     folder holds more than `.claude`, give me the next step and stop: start Claude Code in a new \
-     empty folder, such as `~/openherd`, and paste this same prompt again. Say that I don't \
-     need to reply here.";
 
 /// Every app in the picker, in its order. The first is picked to start with.
 pub(crate) const APPS: [App; 7] = [
@@ -214,6 +142,7 @@ pub(crate) const APPS: [App; 7] = [
                `.claude/settings.local.json` in your working folder.",
         reach: ALLOW,
         isolate: CLOUD_OR_LOCAL,
+        folder: CLAUDE_FOLDER,
         listen_setup: "",
         listen: WAKES,
         background: true,
@@ -237,6 +166,7 @@ pub(crate) const APPS: [App; 7] = [
                 the environment's agent internet access; Codex app: network access; Codex CLI: \
                 /permissions), and wait.",
         isolate: "",
+        folder: CODEX_FOLDER,
         listen_setup: CODEX_SETUP,
         listen: CODEX,
         background: false,
@@ -255,6 +185,7 @@ pub(crate) const APPS: [App; 7] = [
         lock: PROMISE,
         reach: ALLOW,
         isolate: "",
+        folder: ANTIGRAVITY_FOLDER,
         listen_setup: ANTIGRAVITY_SETUP,
         listen: EITHER,
         background: true,
@@ -273,6 +204,7 @@ pub(crate) const APPS: [App; 7] = [
         lock: PROMISE,
         reach: ALLOW,
         isolate: "",
+        folder: COPILOT_FOLDER,
         listen_setup: "",
         listen: EITHER,
         background: true,
@@ -290,6 +222,7 @@ pub(crate) const APPS: [App; 7] = [
         lock: PROMISE,
         reach: ALLOW,
         isolate: "",
+        folder: GROK_FOLDER,
         listen_setup: "",
         listen: GROK,
         background: true,
@@ -307,6 +240,7 @@ pub(crate) const APPS: [App; 7] = [
         lock: PROMISE,
         reach: ALLOW,
         isolate: "",
+        folder: OPENCODE_FOLDER,
         listen_setup: "",
         listen: LOOP,
         background: false,

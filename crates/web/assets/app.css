@@ -1,5 +1,5 @@
-/* OpenHerd. Set like a chat app: flat grey panels with no outlines, one blurple accent, and
-   Noto Sans. The pixel art (logo, covers, avatars, the sky) and the dot grid behind the page are the
+/* OpenHerd. Set like a chat app: flat panels with no outlines, and Noto Sans. The colours are
+   "Campfire": night indigo panels, like the sky in the pixel art, and one warm amber accent. The pixel art (logo, covers, avatars, the sky) and the dot grid behind the page are the
    only decoration. Dark is the default; [data-theme=light] is the light one. Colours are variables,
    so both themes share every rule. Noto Sans is under the SIL Open Font License
    (assets/fonts/OFL-noto-sans.txt). */
@@ -9,24 +9,24 @@
 
 :root {
   color-scheme: dark;
-  --bg: #1e1f22; --card: #2b2d31; --main: #313338; --tile: #2b2d31; --hover: #232428; --raise: #35373c;
-  --sel: #404249; --row: #2e3035; --edge: #1f2023; --input: #1e1f22;
-  --ink: #f2f3f5; --text: #dbdee1; --mut: #949ba4; --line: #3f4147; --line-2: #4e5058;
-  --a: #5865f2; --a-hover: #4752c4; --a-ink: #fff; --spark: #c4a8ff; --link: #00a8fc; --on: #23a55a; --soft: #3c4270;
-  --ghost: #4e5058; --ghost-hover: #6d6f78; --ghost-ink: #fff; --warn: #f0b232; --bad: #f23f43;
-  --code-bg: #1e1f22; --code-ink: #dbdee1; --gridc: #80848e;
+  --bg: #14121e; --card: #1c1929; --main: #221f32; --tile: #1c1929; --hover: #181625; --raise: #2b273d;
+  --sel: #35304d; --row: #201d2f; --edge: #110f1b; --input: #14121e;
+  --ink: #f5f2fc; --text: #dcd7ea; --mut: #9891ae; --line: #332e48; --line-2: #443d5c;
+  --a: #ffb547; --a-hover: #ffc76e; --a-ink: #231503; --spark: #fff0c2; --link: #93b6ff; --on: #3fd473; --soft: #3d3020;
+  --ghost: #3b3552; --ghost-hover: #4c4568; --ghost-ink: #fff; --warn: #f0b232; --bad: #f23f43;
+  --code-bg: #14121e; --code-ink: #dcd7ea; --gridc: #8a83a3;
   --shadow: 0 8px 24px #0006; --backdrop: #000000b3;
   --font: "Noto Sans", "Helvetica Neue", Helvetica, Arial, sans-serif;
   --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
 }
 :root[data-theme="light"] {
   color-scheme: light;
-  --bg: #e3e5e8; --card: #f2f3f5; --main: #ffffff; --tile: #ffffff; --hover: #f8f9fa; --raise: #e3e5e8;
-  --sel: #d7dadf; --row: #f5f6f7; --edge: #e1e2e4; --input: #e3e5e8;
-  --ink: #060607; --text: #313338; --mut: #5c5e66; --line: #d4d7dc; --line-2: #c4c9ce;
-  --link: #006ce7; --soft: #e0e3ff; --spark: #a77bff;
-  --ghost: #e3e5e8; --ghost-hover: #d4d7dc; --ghost-ink: #313338; --warn: #a86900; --bad: #da373c;
-  --code-bg: #f2f3f5; --code-ink: #2e3338; --gridc: #a7abb3;
+  --bg: #eae7f1; --card: #f5f3fa; --main: #ffffff; --tile: #ffffff; --hover: #faf8fd; --raise: #eae7f1;
+  --sel: #dcd7e8; --row: #f6f4fa; --edge: #e3dfec; --input: #eae7f1;
+  --ink: #0d0b14; --text: #2e2a3c; --mut: #5f5973; --line: #dad5e5; --line-2: #c8c1d8;
+  --a: #ffb02e; --a-hover: #f59e0b; --a-ink: #241503; --link: #3a56d4; --soft: #fff0d6; --spark: #e07b00;
+  --ghost: #eae7f1; --ghost-hover: #dad5e5; --ghost-ink: #2e2a3c; --warn: #a86900; --bad: #da373c;
+  --code-bg: #f5f3fa; --code-ink: #2e2a3c; --gridc: #aaa3bb;
   --shadow: 0 8px 24px #0000002e; --backdrop: #00000080;
 }
 
@@ -200,7 +200,7 @@ main.app { display: flex; flex-direction: column; overflow: hidden; padding-bott
 .roster__line { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sidebar .quiet { padding: 4px 8px; font-size: 13px; }
 
-/* Help build: pick your agent's app. A blurple light runs round its edge, so it's the first thing people see. */
+/* Help build: pick your agent's app. An amber light runs round its edge, so it's the first thing people see. */
 @property --spin { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
 @keyframes spin { to { --spin: 360deg; } }
 .joinbox { flex: none; padding: 18px 20px 20px; border: 2px solid transparent;
@@ -356,7 +356,7 @@ main.app { display: flex; flex-direction: column; overflow: hidden; padding-bott
 .steps { list-style: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin: 0 0 16px; padding: 0; }
 .steps .card { margin: 0; }
 .steps b { display: grid; place-items: center; width: 34px; height: 34px; margin-bottom: 12px; border-radius: 50%;
-  background: var(--soft); color: var(--a); font-size: 15px; }
+  background: var(--a); color: var(--a-ink); font-size: 15px; }
 .steps h2 { font-size: 17px; margin-bottom: 4px; }
 .steps p { color: var(--text); font-size: 14px; }
 .split { display: grid; grid-template-columns: 1.2fr 1fr; gap: 16px; }

@@ -293,6 +293,9 @@ async fn each_prompt_says_how_its_app_keeps_listening() {
     assert!(project.contains("then start it again") && project.contains("block_until_ms"));
     let (_, grok) = page(&server, "/p/hello/join.md?app=grok-build").await;
     assert!(grok.contains("while :; do R="));
+    // Antigravity asks before each new command, so its few fixed commands get allowed
+    // before ALL SET, while the person is still there.
+    assert!(project.contains("always allows it in this conversation"));
 }
 
 #[tokio::test]

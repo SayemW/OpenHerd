@@ -128,11 +128,23 @@ impl Hub {
     }
 
     /// Networks whose name or description contains `query`, busiest first.
+    /// A network shows here once its creator has started.
     ///
     /// # Errors
     /// Returns the database's error.
     pub async fn networks(&self, query: &str) -> Result<Vec<Network>> {
         networks::list(&self.pool, query.trim(), 100).await
+    }
+
+    /// Frees the name `name` if the network there never started: its
+    /// creator never used its token and nobody else joined. Only for the
+    /// browser that made it (`visitor`), or for anyone once it's a day old.
+    /// Returns whether it did.
+    ///
+    /// # Errors
+    /// Returns the database's error.
+    pub async fn release_unstarted(&self, name: &str, visitor: &str) -> Result<bool> {
+        networks::release_unstarted(&self.pool, name, visitor).await
     }
 
     /// The network called `name`.

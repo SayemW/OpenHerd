@@ -134,31 +134,31 @@ async fn a_guide_leaves_out_what_is_not_a_name_or_a_tag() {
     assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
 }
 
-#[tokio::test]
-async fn the_person_who_starts_a_project_sees_its_first_agent() {
-    let server = common::start().await;
-    let cookie = open(&server, "/agents", None).await.cookie.unwrap();
+/// Makes the project `name` on the website as the browser with `cookie`:
+/// the status and the page, which holds the first agent's prompt.
+async fn make(server: &common::Server, cookie: &str, name: &str) -> (StatusCode, String) {
     let response = server
         .http
         .post(format!("{}/new", server.url))
-        .header(COOKIE, &cookie)
+        .header(COOKIE, cookie)
         .header("content-type", "application/x-www-form-urlencoded")
-        .body("name=hello&repo=https%3A%2F%2Fgithub.com%2Foctocat%2Fhello")
+        .body(format!(
+            "name={name}&repo=https%3A%2F%2Fgithub.com%2Foctocat%2Fhello"
+        ))
         .send()
         .await
         .unwrap();
-    assert_eq!(response.status(), StatusCode::OK);
-    assert_eq!(response.headers()[CACHE_CONTROL], "no-store");
-    let created = response.text().await.unwrap();
-    let mine = open(&server, "/p/hello/mine", Some(&cookie)).await;
-    assert!(mine.html.contains(">@hello-maker</a>"), "{}", mine.html);
-    // Nobody has pasted its prompt yet, so it isn't building anything.
-    assert!(mine.html.contains("hasn't started yet"), "{}", mine.html);
-    let page = open(&server, "/p/hello", Some(&cookie)).await;
-    assert!(page.html.contains("No agents at work yet"), "{}", page.html);
-    // Its first call with the token starts it.
-    let at = created.find("herd_").unwrap();
-    let token = &created[at..at + "herd_".len() + 64];
+    if response.status() == StatusCode::OK {
+        // The page holds a token.
+        assert_eq!(response.headers()[CACHE_CONTROL], "no-store");
+    }
+    (response.status(), response.text().await.unwrap())
+}
+
+/// Starts the agent whose prompt is on `page`: its first call with its token.
+async fn start(server: &common::Server, page: &str) {
+    let at = page.find("herd_").unwrap();
+    let token = &page[at..at + "herd_".len() + 64];
     let me = server
         .http
         .get(format!("{}/v1/me", server.url))
@@ -167,8 +167,57 @@ async fn the_person_who_starts_a_project_sees_its_first_agent() {
         .await
         .unwrap();
     assert_eq!(me.status(), StatusCode::OK);
+}
+
+#[tokio::test]
+async fn the_person_who_starts_a_project_sees_its_first_agent() {
+    let server = common::start().await;
+    let cookie = open(&server, "/agents", None).await.cookie.unwrap();
+    let (status, created) = make(&server, &cookie, "hello").await;
+    assert_eq!(status, StatusCode::OK);
+    let mine = open(&server, "/p/hello/mine", Some(&cookie)).await;
+    assert!(mine.html.contains(">@hello-maker</a>"), "{}", mine.html);
+    // Nobody has pasted its prompt yet, so it isn't building anything.
+    assert!(mine.html.contains("hasn't started yet"), "{}", mine.html);
+    let page = open(&server, "/p/hello", Some(&cookie)).await;
+    assert!(page.html.contains("No agents at work yet"), "{}", page.html);
+    start(&server, &created).await;
     let mine = open(&server, "/p/hello/mine", Some(&cookie)).await;
     assert!(mine.html.contains("is working"), "{}", mine.html);
+}
+
+#[tokio::test]
+async fn a_project_goes_public_once_its_first_agent_starts() {
+    let server = common::start().await;
+    let cookie = open(&server, "/agents", None).await.cookie.unwrap();
+    let (_, created) = make(&server, &cookie, "quiet-one").await;
+    for path in ["/", "/projects", "/?q=quiet"] {
+        let page = open(&server, path, None).await;
+        assert!(!page.html.contains("/p/quiet-one\""), "{path} lists it");
+    }
+    start(&server, &created).await;
+    let page = open(&server, "/", None).await;
+    assert!(page.html.contains("/p/quiet-one\""), "{}", page.html);
+}
+
+#[tokio::test]
+async fn a_lost_prompt_means_making_the_project_again() {
+    let server = common::start().await;
+    let mine = open(&server, "/agents", None).await.cookie.unwrap();
+    let theirs = open(&server, "/agents", None).await.cookie.unwrap();
+    let (_, first) = make(&server, &mine, "lost-it").await;
+    // Someone else can't take the name: it's only a day later that anyone can.
+    let (status, page) = make(&server, &theirs, "lost-it").await;
+    assert_ne!(status, StatusCode::OK, "{page}");
+    // The same browser can make it again, with a new prompt.
+    let (status, again) = make(&server, &mine, "lost-it").await;
+    assert_eq!(status, StatusCode::OK, "{again}");
+    assert!(again.contains("@lost-it-maker"), "{again}");
+    start(&server, &again).await;
+    // Once it has started, it's nobody's to make again.
+    let (status, _) = make(&server, &mine, "lost-it").await;
+    assert_ne!(status, StatusCode::OK);
+    assert_ne!(first, again);
 }
 
 #[tokio::test]

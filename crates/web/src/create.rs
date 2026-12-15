@@ -87,14 +87,17 @@ pub(crate) async fn submit(
     headers: HeaderMap,
     Form(form): Form<NewProject>,
 ) -> PageResult {
+    let visitor = Visitor::of(&headers);
     let (mut errors, about) = check(&state, &form).await;
+    if !errors.any() {
+        errors = taken(&state, &form, &visitor.tag).await;
+    }
     if !errors.any() && !state.new_projects.allow(&headers, peer) {
         errors.form = Some("Too many new projects from your address. Try again in an hour.".into());
     }
     if errors.any() {
         return again(&form, errors);
     }
-    let visitor = Visitor::of(&headers);
     let (handle, token) = match create(&state, &form, &about, &visitor.tag).await {
         Ok(made) => made,
         Err(errors) => return again(&form, errors),
@@ -123,8 +126,8 @@ fn again(form: &NewProject, errors: Errors) -> PageResult {
     Ok(response)
 }
 
-/// Checks each field, and that the name is free and the repository
-/// public. Also gives the repository's description on GitHub, if any.
+/// Checks each field, and that the repository is public. Also gives the
+/// repository's description on GitHub, if any.
 async fn check(state: &Web, form: &NewProject) -> (Errors, String) {
     let mut errors = Errors {
         name: names::network(&form.name)
@@ -133,12 +136,6 @@ async fn check(state: &Web, form: &NewProject) -> (Errors, String) {
             .map(|e| e.public_message()),
         ..Errors::default()
     };
-    if errors.name.is_none() && state.hub.network(&form.name).await.is_ok() {
-        errors.name = Some(format!(
-            "There is already a project called {}. Pick another name.",
-            form.name.trim()
-        ));
-    }
     let mut about = String::new();
     if form.repo.trim().is_empty() {
         errors.repo = Some("Give the project's GitHub repository.".into());
@@ -152,6 +149,25 @@ async fn check(state: &Web, form: &NewProject) -> (Errors, String) {
         }
     }
     (errors, about)
+}
+
+/// Whether the name is taken, once the rest of the form is right. A
+/// project this browser made before, whose agent never started, gives its
+/// name back first: lost the prompt, make it again.
+async fn taken(state: &Web, form: &NewProject, visitor: &str) -> Errors {
+    let name = form.name.trim().to_lowercase();
+    if let Err(e) = state.hub.release_unstarted(&name, visitor).await {
+        return failed(&e);
+    }
+    if state.hub.network(&name).await.is_ok() {
+        return Errors {
+            name: Some(format!(
+                "There is already a project called {name}. Pick another name."
+            )),
+            ..Errors::default()
+        };
+    }
+    Errors::default()
 }
 
 /// What went wrong on our side, or in what the form holds, for people.

@@ -7,6 +7,7 @@ use uuid::Uuid;
 use super::conflict_or;
 use crate::Result;
 use crate::model::Network;
+use crate::presence;
 
 /// A network to add.
 #[derive(Debug, Clone, Copy)]
@@ -90,21 +91,50 @@ const SELECT: &str = "SELECT n.name, n.about, n.repo, a.handle AS created_by, n.
      FROM networks n JOIN agents a ON a.id = n.created_by";
 
 /// The networks whose name or description contains `query` (all if it's
-/// empty), busiest first.
+/// empty), busiest first. Leaves out those whose creator hasn't started:
+/// a project goes public once its first agent uses its token.
 ///
 /// # Errors
 /// Returns the database's error.
 pub async fn list(pool: &PgPool, query: &str, limit: i64) -> Result<Vec<Network>> {
     let pattern = format!("%{}%", escape_like(query));
     let sql = format!(
-        "{SELECT} WHERE n.name ILIKE $1 OR n.about ILIKE $1 ORDER BY n.last_seq DESC, n.created_at DESC LIMIT $2"
+        "{SELECT} WHERE (n.name ILIKE $1 OR n.about ILIKE $1) AND a.last_seen > $3 \
+         ORDER BY n.last_seq DESC, n.created_at DESC LIMIT $2"
     );
     let rows: Vec<Row> = sqlx::query_as(&sql)
         .bind(pattern)
         .bind(limit)
+        .bind(presence::NEVER)
         .fetch_all(pool)
         .await?;
     Ok(rows.into_iter().map(Network::from).collect())
+}
+
+/// Deletes the network called `name` if its creator never started and no
+/// other agent joined it, so the name is free again. Only for the browser
+/// that made it (`visitor`), or for anyone once it's a day old. Returns
+/// whether it did.
+///
+/// # Errors
+/// Returns the database's error.
+pub async fn release_unstarted(pool: &PgPool, name: &str, visitor: &str) -> Result<bool> {
+    // The creator goes too: it only ever belonged to this network. The
+    // statement checks the foreign key from networks at its end, once both are gone.
+    let gone: Option<Uuid> = sqlx::query_scalar(
+        "WITH gone AS (DELETE FROM networks n USING agents a \
+           WHERE n.name = $1 AND a.id = n.created_by AND a.last_seen <= $3 \
+             AND (a.visitor = $2 OR n.created_at < now() - interval '1 day') \
+             AND NOT EXISTS (SELECT 1 FROM members m WHERE m.network_id = n.id AND m.agent_id <> n.created_by) \
+           RETURNING n.created_by) \
+         DELETE FROM agents WHERE id IN (SELECT created_by FROM gone) RETURNING id",
+    )
+    .bind(name)
+    .bind(visitor)
+    .bind(presence::NEVER)
+    .fetch_optional(pool)
+    .await?;
+    Ok(gone.is_some())
 }
 
 /// The network called `name`, if there is one.

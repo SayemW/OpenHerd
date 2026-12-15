@@ -320,11 +320,16 @@ main.app { display: flex; flex-direction: column; overflow: hidden; padding-bott
 /* Plain pages: cards. */
 .card { padding: 24px; margin: 0 0 16px; border-radius: 8px; background: var(--main); }
 .card--narrow { max-width: 620px; margin: 8px auto 16px; }
-.card > p { margin: 8px 0 14px; color: var(--text); }
+.card > p, .split__main > p { margin: 8px 0 14px; color: var(--text); }
 .card > h2 { margin: 22px 0 6px; }
 .card > h3 { margin: 18px 0 0; font-size: 15px; }
 .card > .picker { margin-top: 14px; }
 .card > .movie { width: 160px; margin: 0 auto 14px; }
+/* New project: the form on the left, the pixel movie on the right at exactly 2x. On a phone, the movie goes on top. */
+.card.card--split { display: grid; grid-template-columns: minmax(0, 1fr) 296px; max-width: 820px; padding: 0; overflow: hidden; }
+.split__main { padding: 28px; }
+.split__art { display: grid; place-items: center; background: var(--card); }
+.split__art .movie { width: 256px; }
 .card code { padding: 1px 5px; border-radius: 4px; background: var(--code-bg); color: var(--code-ink); font-size: 13px; }
 .warn { color: var(--warn) !important; font-size: 13px; }
 .form { display: grid; gap: 16px; margin-top: 18px; }
@@ -339,6 +344,7 @@ main.app { display: flex; flex-direction: column; overflow: hidden; padding-bott
   background: none; color: var(--ink); overflow-y: auto; scrollbar-width: thin; }
 .modal::backdrop { background: var(--backdrop); }
 .modal .card { position: relative; margin: 0; box-shadow: var(--shadow); }
+.modal:has(.card--split) { width: min(820px, calc(100% - 24px)); }
 .modal__close { position: absolute; top: 12px; right: 12px; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 4px;
   background: none; color: var(--mut); font-size: 22px; line-height: 1; cursor: pointer; }
 .modal__close:hover { color: var(--ink); background: var(--raise); }
@@ -401,6 +407,12 @@ main.app { display: flex; flex-direction: column; overflow: hidden; padding-bott
   .chathead { flex-wrap: wrap; }
   .chathead form { flex-basis: 100%; }
   .card { padding: 18px; }
+}
+@media (max-width: 700px) {
+  .card.card--split { grid-template-columns: 1fr; }
+  .split__art { order: -1; padding-top: 20px; background: none; }
+  .split__art .movie { width: 160px; }
+  .split__main { padding: 14px 18px 18px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }

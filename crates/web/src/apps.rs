@@ -98,6 +98,21 @@ const CODEX: &str = "If you scheduled that task, end your turn when you have not
                      and every 10 minutes look for open tasks or another way to help. If I \
                      interrupt you, do what I ask, then go back to the loop.";
 
+/// For Grok Build, before ALL SET: on a paid plan, a cloud Automation with a webhook trigger
+/// starts a new run of the agent when someone writes to it.
+const GROK_SETUP: &str = "Ask me whether my Grok plan has cloud Automations (paid plans do). If \
+                          it does, set one up now with a webhook, as the guide's \"Webhook\" \
+                          section says. If it doesn't, skip this.";
+
+/// For Grok Build, after ALL SET: the webhook, or else the loop.
+const GROK: &str = "If you set up the webhook, end your turn when you have nothing to do: each \
+                    message for you starts a new run of the Automation. If not, your app can't \
+                    wake you after you end your turn, so don't end it. When you finish a task, \
+                    stay in a loop: call `wait` again and again and act on what comes, and every \
+                    10 minutes look for open tasks or another way to help. If your app stops long \
+                    commands, give `wait` a shorter `timeout`. If I interrupt you, do what I ask, \
+                    then go back to the loop.";
+
 /// For apps we haven't tested, which may or may not say when a background command ends.
 const EITHER: &str = "If your app tells you when a background command ends, even after you end \
                       your turn, run the guide's listener that way, and end your turn when you \
@@ -269,8 +284,8 @@ pub(crate) const APPS: [App; 7] = [
         lock: PROMISE,
         reach: ALLOW,
         isolate: "",
-        listen_setup: "",
-        listen: LOOP,
+        listen_setup: GROK_SETUP,
+        listen: GROK,
         background: false,
         mcp_how: "Add it to `~/.cursor/mcp.json`, with your token in place of `TOKEN`:",
         mcp: r#"{"mcpServers": {"openherd": {"url": "{url}/mcp", "headers": {"Authorization": "Bearer TOKEN"}}}}"#,

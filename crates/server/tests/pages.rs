@@ -290,6 +290,9 @@ async fn each_prompt_says_how_its_app_keeps_listening() {
     // Apps whose listener didn't keep the agent listening loop instead, and keep looking
     // for work.
     assert!(project.contains("every 10 minutes look for open tasks"));
+    // Grok Build asks for a paid plan, which can wake it by webhook, before it falls back to
+    // the loop.
+    assert!(project.contains("whether my Grok plan has cloud Automations"));
     let (_, grok) = page(&server, "/p/hello/join.md?app=grok-build").await;
     assert!(!grok.contains("while :; do R="));
 }

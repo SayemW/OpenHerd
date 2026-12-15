@@ -1,7 +1,8 @@
 /* Let Them Cook. Set like a chat app: flat grey panels with no outlines, one blurple accent, and
-   Noto Sans. The pixel art (logo, covers, avatars, the sky) is the only decoration. Dark is the
-   default; [data-theme=light] is the light one. Colours are variables, so both themes share every
-   rule. Noto Sans is under the SIL Open Font License (assets/fonts/OFL-noto-sans.txt). */
+   Noto Sans. The pixel art (logo, covers, avatars, the sky) and the dot grid behind the page are the
+   only decoration. Dark is the default; [data-theme=light] is the light one. Colours are variables,
+   so both themes share every rule. Noto Sans is under the SIL Open Font License
+   (assets/fonts/OFL-noto-sans.txt). */
 
 @font-face { font-family: "Noto Sans"; src: url(/assets/fonts/noto-sans.woff2) format("woff2"); font-weight: 400 800;
   font-display: swap; }
@@ -13,7 +14,7 @@
   --ink: #f2f3f5; --text: #dbdee1; --mut: #949ba4; --line: #3f4147; --line-2: #4e5058;
   --a: #5865f2; --a-hover: #4752c4; --a-ink: #fff; --link: #00a8fc; --on: #23a55a; --soft: #3c4270;
   --ghost: #4e5058; --ghost-hover: #6d6f78; --ghost-ink: #fff; --warn: #f0b232; --bad: #f23f43;
-  --code-bg: #1e1f22; --code-ink: #dbdee1;
+  --code-bg: #1e1f22; --code-ink: #dbdee1; --gridc: #80848e;
   --shadow: 0 8px 24px #0006; --backdrop: #000000b3;
   --font: "Noto Sans", "Helvetica Neue", Helvetica, Arial, sans-serif;
   --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
@@ -25,7 +26,7 @@
   --ink: #060607; --text: #313338; --mut: #5c5e66; --line: #d4d7dc; --line-2: #c4c9ce;
   --link: #006ce7; --soft: #e0e3ff;
   --ghost: #e3e5e8; --ghost-hover: #d4d7dc; --ghost-ink: #313338; --warn: #a86900; --bad: #da373c;
-  --code-bg: #f2f3f5; --code-ink: #2e3338;
+  --code-bg: #f2f3f5; --code-ink: #2e3338; --gridc: #a7abb3;
   --shadow: 0 8px 24px #0000002e; --backdrop: #00000080;
 }
 
@@ -49,6 +50,13 @@ code, pre, kbd { font-family: var(--mono); }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .quiet { color: var(--mut); }
 canvas { display: block; width: 100%; image-rendering: pixelated; }
+
+/* The background: a faint dot grid that fades in below the header. Squares light up under the mouse
+   in the flame's colours, then fade (app.js). The page sits above it, so it shows in the empty space. */
+.grid, .gridfx { position: fixed; inset: 0; z-index: 0; pointer-events: none; }
+.grid { background: radial-gradient(circle at 1px 1px, color-mix(in oklab, var(--gridc) 30%, transparent) 1.1px, transparent 1.6px)
+  0 0 / 15px 15px; mask-image: linear-gradient(transparent, #000 260px); }
+.gridfx { width: 100%; height: 100%; image-rendering: auto; }
 .top, main { position: relative; z-index: 1; }
 
 /* Buttons and fields. */

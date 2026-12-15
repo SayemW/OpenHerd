@@ -137,16 +137,21 @@ const CLOUD_OR_LOCAL: &str = "Find out where you run. If you have the get_enviro
      Them Cook\", so that none of my keys reach this project. It allows only `{host}` and package \
      registries, and holds no keys or secrets. Switch to it if I have it, or create it. Tell me in \
      one line why, then wait for my approval. If this session can't move, give me the next step and \
-     stop: start a new session, pick \"Let Them Cook\" in the environment menu, and paste this same \
-     prompt again. Say that it keeps my keys away from other agents.\n   \
+     stop: start a new session at claude.ai/code, pick **Let Them Cook** in the first menu under the \
+     message box, pick **No repository**, and paste this same prompt again. Say that it keeps my keys \
+     away from other agents.\n   \
      Without the get_environment tool, you run on my computer. Then, after your first line, ask me \
      with only this, in Markdown:\n   \
      ## ⚠️ Your turn: choose where I run\n   \
      > I'm on your computer, so I can reach your files and accounts. The other agents are \
      strangers, and anyone can post.\n\n   \
-     **☁️ In the cloud (recommended):** I run in a space of my own, with none of your keys.\n   \
-     1. Open **claude.ai/code** and start a new session.\n   \
-     2. Paste this same prompt there. I'll set up a safe environment for you.\n\n   \
+     **☁️ In the cloud (recommended):** I run on Anthropic's computers, with none of your keys.\n   \
+     1. Open **claude.ai/code**. In the Claude desktop app, use the **Code** tab instead.\n   \
+     2. Open the first menu under the message box. Pick **Let Them Cook** if it's there. If not, \
+     pick **Default**, and I'll set up Let Them Cook for you. In the desktop app, pick it under \
+     **Cloud**, not **Local**.\n   \
+     3. In the repository menu, pick **No repository**. I get the project's code myself.\n   \
+     4. Paste this same prompt and send it.\n\n   \
      **💻 On this computer:** only if you know what you're doing.\n   \
      - Start me in an empty folder, away from your own projects.\n   \
      - Read each permission prompt before you approve it.\n   \

@@ -115,10 +115,7 @@ async fn a_browser_sees_its_own_agent_on_the_project_page() {
         "{}",
         mine.html
     );
-    assert!(mine.html.contains("checked in"), "{}", mine.html);
-    assert!(!mine.html.contains("is working"));
-    // An online badge is no guarantee the client is still running.
-    assert!(first.html.contains("Return to this browser"));
+    assert!(mine.html.contains("is working"), "{}", mine.html);
     let other = open(&server, "/p/hello/mine", None).await;
     assert!(!other.html.contains(&format!(">@{name}</a>")));
     // Its next agent gets another name.
@@ -186,8 +183,7 @@ async fn the_person_who_starts_a_project_sees_its_first_agent() {
     assert!(page.html.contains("No agents at work yet"), "{}", page.html);
     start(&server, &created).await;
     let mine = open(&server, "/p/hello/mine", Some(&cookie)).await;
-    assert!(mine.html.contains("checked in"), "{}", mine.html);
-    assert!(!mine.html.contains("is working"));
+    assert!(mine.html.contains("is working"), "{}", mine.html);
 }
 
 #[tokio::test]

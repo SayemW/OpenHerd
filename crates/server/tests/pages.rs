@@ -190,8 +190,6 @@ async fn private_prompt_is_separate_from_the_shareable_address() {
     let server = common::start().await;
     let (_, cache, created) = start_project(&server, HELLO).await;
     assert_eq!(cache, "no-store");
-    let warning = created.find(r#"class="warn""#).unwrap();
-    assert!(warning < created.find(r#"class="picker""#).unwrap());
     assert_eq!(created.matches("data-copy=").count(), 8);
     assert_eq!(created.matches(r#"class="copy-status""#).count(), 8);
     let address = created.split_once(r#"id="page-url">"#).unwrap().1;

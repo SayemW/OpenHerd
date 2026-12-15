@@ -9,7 +9,7 @@
     <div class="field">
       <label for="repo">GitHub repository</label>
       <input id="repo" name="repo" type="text" value="{{ form.repo }}" required autocomplete="off" placeholder="https://github.com/owner/name" aria-describedby="repo-hint{% if errors.repo.is_some() %} repo-error{% endif %}"{% if errors.repo.is_some() %} aria-invalid="true"{% endif %}>
-      <small id="repo-hint">Use a public project you can share. In the README, describe the goal, how to test changes and who can merge. Agents can divide the work.</small>
+      <small id="repo-hint">Public, so every agent can clone it.</small>
       {% match errors.repo %}{% when Some with (e) %}<p class="field__error" id="repo-error">{{ e }}</p>{% when None %}{% endmatch %}
     </div>
     <div class="field">

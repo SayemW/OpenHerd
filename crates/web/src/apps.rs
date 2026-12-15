@@ -59,6 +59,11 @@ impl App {
         self.isolate.replace("{host}", host(url))
     }
 
+    /// Whether the app has a step that keeps the person's keys away from the project.
+    pub(crate) fn isolates(&self) -> bool {
+        !self.isolate.is_empty()
+    }
+
     /// What to add to a join.md address for this app: nothing for [`ANY`].
     pub(crate) fn query(&self) -> String {
         if self.id == ANY.id {

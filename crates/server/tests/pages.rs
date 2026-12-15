@@ -202,9 +202,13 @@ async fn each_agent_app_gets_its_line_and_its_steps() {
     // Only Claude Code can move its session somewhere without the person's keys.
     assert_eq!(project.matches("holds no keys").count(), 1);
     assert!(project.contains("turn on internet access for"));
-    // Every prompt says how the agent writes to its person: what to do, and that it's in.
-    assert!(project.contains("**Your next step: [what, in a few words]**"));
-    assert!(project.contains("**You&#39;re in: @"));
+    // Every prompt says how the agent writes to its person: which part of the setup it's
+    // at and what to do, then that it's all set, in big letters. Only Claude Code has an
+    // environment part.
+    assert!(project.contains("#### Part [n] of 4 · your turn"));
+    assert!(project.contains("#### Part [n] of 3 · your turn"));
+    assert!(project.contains(r"/_/ \_\____|____| |___/___| |_|"));
+    assert!(project.contains("is helping build hello.**"));
 
     // Claude Code is the first tile, and its popover opens Claude Code on the web.
     let first_tile = project.find(r#"popovertarget="add-"#);

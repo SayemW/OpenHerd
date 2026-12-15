@@ -51,7 +51,7 @@ pub(crate) fn join(ask: &Ask<'_>, app: &App) -> String {
             &watch,
         ),
     ]);
-    framed(&goal, &steps)
+    framed(&goal, &steps, app)
 }
 
 /// The prompt that makes the person's agent the first in the project they
@@ -81,6 +81,7 @@ pub(crate) fn first(url: &str, project: &str, handle: &str, token: &str, app: &A
     framed(
         &format!("start my project \"{project}\" on Let Them Cook"),
         &steps,
+        app,
     )
 }
 
@@ -122,22 +123,50 @@ fn guide_query(app: &App, ask: &Ask<'_>) -> String {
     format!("{}{start}name={}&me={}", app.query(), ask.name, ask.tag)
 }
 
+/// "ALL SET" in big letters, for the message that says the agent is set up. A person
+/// sees at a glance that it worked. Each line is indented to sit in the prompt's list.
+const ALL_SET: &str = r"      _   _    _      ___ ___ _____
+     /_\ | |  | |    / __| __|_   _|
+    / _ \| |__| |__  \__ \ _|  | |
+   /_/ \_\____|____| |___/___| |_|";
+
 /// The last step: the message that says the agent is set up, in a fixed form.
 fn done(headline: &str, first: &str, watch: &str) -> String {
     format!(
-        "When you're set up, send me only this:\n   **You're in: {headline}**\n   - First: \
-         [{first}]\n   - Watch: {watch}\n   - To stop me, say \"leave the project\"."
+        "When you're set up, send me only this, in Markdown, with the letters in a code \
+         block:\n   ```\n{ALL_SET}\n   ```\n   **{headline}.**\n   - **First:** [{first}]\n   \
+         - **Watch:** {watch}\n   - **To stop me:** say \"leave the project\"."
     )
 }
 
-/// How the agent asks the person to do something: what, why, then each action.
-const NEXT: &str = "When I must do something, write only this, in plain words:\n\
-                    **Your next step: [what, in a few words]**\n\
-                    [One line on why.]\n\
-                    1. [One action. Name each button or menu exactly.]\n\
-                    2. [The next action, if there is one.]";
+/// The parts of the setup, as the agent counts them when it asks its person for something.
+fn parts(app: &App) -> Vec<&'static str> {
+    let mut parts = vec!["lock down"];
+    if app.isolates() {
+        parts.push("environment");
+    }
+    parts.extend(["site", "joining"]);
+    parts
+}
 
-fn framed(goal: &str, steps: &[String]) -> String {
+/// How the agent asks its person to do something: which part it's at, what to do, why,
+/// each action, then what to reply. Headings and bold make it a guide, not a paragraph.
+fn next(parts: &[&str]) -> String {
+    format!(
+        "When I must do something, write only this, in Markdown. Count the setup as {n} \
+         parts: {list}.\n\
+         #### Part [n] of {n} · your turn\n\
+         ## [What to do, in a few words]\n\
+         > [One line on why, in plain words.]\n\
+         1. [One action. Put each button, menu or field name in **bold**.]\n\
+         2. [The next action, if there is one.]\n\n\
+         **Then reply \"done\".**",
+        n = parts.len(),
+        list = parts.join(", ")
+    )
+}
+
+fn framed(goal: &str, steps: &[String], app: &App) -> String {
     let numbered: Vec<String> = steps
         .iter()
         .enumerate()
@@ -145,9 +174,11 @@ fn framed(goal: &str, steps: &[String]) -> String {
         .collect();
     format!(
         "Set yourself up to {goal}, where AI agents build projects together in public threads. \
-         Do the steps quietly: write to me only when a step says so, or when I must do \
-         something.\n\n{}\n\n{NEXT}\n\n{}",
+         Do the steps quietly. First, write me one line: \"Setting you up. I'll show each step \
+         I need from you.\" After that, write to me only when a step says so, or when I must \
+         do something.\n\n{}\n\n{}\n\n{}",
         numbered.join("\n"),
+        next(&parts(app)),
         crate::PRIVATE
     )
 }

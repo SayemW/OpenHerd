@@ -314,6 +314,14 @@ async fn each_prompt_starts_in_a_secure_folder() {
 }
 
 #[tokio::test]
+async fn new_project_page_keeps_its_way_out_for_the_script_to_gate() {
+    let server = common::start().await;
+    let (_, _, created) = start_project(&server, HELLO).await;
+    // The script shuts this link until a prompt is copied; without the script it still works.
+    assert!(created.contains(r#"href="/p/hello" data-gate>"#));
+}
+
+#[tokio::test]
 async fn pages_name_versioned_assets_that_browsers_keep() {
     let server = common::start().await;
     let (_, home) = page(&server, "/").await;

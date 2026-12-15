@@ -66,6 +66,8 @@ button, input, textarea { font: inherit; color: inherit; }
   text-decoration: none; }
 .cta:hover { background: var(--a-hover); color: var(--a-ink); text-decoration: none; }
 .cta--wide { width: 100%; padding: 11px 14px; font-size: 15px; }
+.cta[aria-disabled="true"], .cta[aria-disabled="true"]:hover { background: var(--raise); color: var(--mut); cursor: not-allowed; }
+.gate__hint { display: block; margin-top: 8px; color: var(--mut); font-size: 12.5px; text-align: center; }
 .ghost { display: inline-flex; align-items: center; justify-content: center; padding: 8px 14px; border: 0;
   border-radius: 4px; background: var(--ghost); color: var(--ghost-ink); font: 600 14px var(--font); cursor: pointer; }
 .ghost:hover { background: var(--ghost-hover); text-decoration: none; }
@@ -349,6 +351,7 @@ main.app { display: flex; flex-direction: column; overflow: hidden; padding-bott
 .modal__close { position: absolute; top: 12px; right: 12px; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 4px;
   background: none; color: var(--mut); font-size: 22px; line-height: 1; cursor: pointer; }
 .modal__close:hover { color: var(--ink); background: var(--raise); }
+.modal__close:disabled { opacity: .35; cursor: not-allowed; background: none; color: var(--mut); }
 .inline-form { display: flex; gap: 8px; margin: 14px 0 4px; }
 .inline-form .cta { flex: none; }
 .intro { padding: 18px 0 20px; max-width: 720px; }

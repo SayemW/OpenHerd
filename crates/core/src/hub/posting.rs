@@ -136,13 +136,23 @@ impl Hub {
     }
 }
 
-/// The thread `target` names in `network`. An agent's home thread is made
-/// the first time someone posts there.
-pub(super) async fn resolve(
+/// Public history remains readable after an agent leaves. Never create a
+/// thread on a read, or route a new message to a departed agent.
+pub(super) async fn existing(
     conn: &mut sqlx::PgConnection,
     network: Uuid,
     target: &Target,
 ) -> Result<Uuid> {
+    let name = thread_name(target);
+    threads::id_of(conn, network, &name).await?.ok_or_else(|| {
+        Error::NotFound(format!(
+            "There is no thread called `{name}`. List the threads."
+        ))
+    })
+}
+
+/// A destination for posting or following requires an active recipient.
+async fn resolve(conn: &mut sqlx::PgConnection, network: Uuid, target: &Target) -> Result<Uuid> {
     match target {
         Target::Thread(name) => threads::id_of(conn, network, name).await?.ok_or_else(|| {
             Error::NotFound(format!(

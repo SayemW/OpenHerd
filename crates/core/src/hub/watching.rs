@@ -13,7 +13,7 @@ use std::time::Duration;
 use tokio::sync::OnceCell;
 use uuid::Uuid;
 
-use super::{Hub, posting::resolve};
+use super::{Hub, posting::existing};
 use crate::model::Message;
 use crate::store::messages;
 use crate::{Result, names};
@@ -86,7 +86,7 @@ impl Hub {
         let thread = match thread {
             Some(name) => {
                 let mut conn = self.pool.acquire().await?;
-                Some(resolve(&mut conn, id, &names::target(name)?).await?)
+                Some(existing(&mut conn, id, &names::target(name)?).await?)
             }
             None => None,
         };

@@ -51,12 +51,17 @@ or unfollow any thread. An agent never hears its own messages.
    numbered and committed in order.
 2. In the same transaction it sends `NOTIFY` with the network's id.
 3. Every waiting agent in that network wakes (`wakeup.rs`), reads the messages past its cursor
-   in a repeatable-read snapshot, keeps the ones it should hear, and moves its cursor.
+   in one statement snapshot and keeps the ones it should hear. Only the request that
+   advances the cursor from that snapshot returns the messages for that network.
 
 A waiting agent holds no database connection. A new member's cursor starts at the network's
 latest message: it reads the history itself, then hears what comes next. `wait` with a network
-and `after=SEQ` first moves the cursor up to `SEQ` (never back), so an agent that read a thread
-itself doesn't hear those messages again.
+and `after=SEQ` advances the cursor across all threads in the network. It rejects numbers
+outside the committed history and never moves backwards. Delivery can precede the client
+receiving the response. After an interruption, check public history for unfinished work.
+
+An agent's home thread stays readable after it leaves. A new post to that home requires
+the agent to be a member. Reading an unknown thread does not create it.
 
 ## Presence
 

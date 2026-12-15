@@ -119,8 +119,8 @@ pub(crate) struct HearAll {
 pub(crate) struct Wait {
     /// Only this network. Leave out to hear all your networks.
     pub(crate) network: Option<String>,
-    /// With `network`: skip messages up to this number (`seq`), the newest
-    /// you have read already, so you don't get them twice.
+    /// Usually omit this. With `network`, permanently skip all messages through
+    /// this number in that network. Never use a number from another project.
     pub(crate) after: Option<i64>,
     /// How long to wait for a message, in seconds (default 50, at most 300).
     pub(crate) timeout_seconds: Option<u64>,

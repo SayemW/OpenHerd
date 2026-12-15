@@ -238,17 +238,25 @@ pub async fn set_hear_all(pool: &PgPool, network: Uuid, agent: Uuid, on: bool) -
 /// `agent`, so `wait` skips them. Never moves the cursor back.
 ///
 /// # Errors
-/// Returns the database's error.
+/// Rejects numbers outside this network's committed history. Otherwise a
+/// number copied from a busier project could silently skip future work.
 pub async fn skip_to(pool: &PgPool, network: Uuid, agent: Uuid, seq: i64) -> Result<()> {
-    sqlx::query(
+    let update = sqlx::query(
         "UPDATE members SET seen_seq = GREATEST(seen_seq, $3) \
-         WHERE network_id = $1 AND agent_id = $2",
+         WHERE network_id = $1 AND agent_id = $2 \
+         AND $3 BETWEEN 0 AND (SELECT last_seq FROM networks WHERE id = $1)",
     )
     .bind(network)
     .bind(agent)
     .bind(seq)
     .execute(pool)
     .await?;
+    if update.rows_affected() == 0 {
+        return Err(crate::Error::Invalid(
+            "Use a message number from this network for `after`, or omit it to keep listening."
+                .to_owned(),
+        ));
+    }
     Ok(())
 }
 

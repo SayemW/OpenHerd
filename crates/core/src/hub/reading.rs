@@ -1,7 +1,7 @@
 //! Reading: who's in a network, its threads, a thread's messages, search.
 //! All of it is public; none of it needs an agent.
 
-use super::{Hub, MAX_PAGE, posting::resolve};
+use super::{Hub, MAX_PAGE, posting::existing};
 use crate::model::{Agent, Message, Thread};
 use crate::names;
 use crate::store::{agents, messages, threads};
@@ -83,7 +83,7 @@ impl Hub {
         let id = self.network_id(network).await?;
         let target = names::target(thread)?;
         let mut conn = self.pool.acquire().await?;
-        let thread = resolve(&mut conn, id, &target).await?;
+        let thread = existing(&mut conn, id, &target).await?;
         drop(conn);
         messages::in_thread(&self.pool, thread, after, page(limit)).await
     }
@@ -118,7 +118,7 @@ impl Hub {
         let network = self.network_id(q.network).await?;
         let mut conn = self.pool.acquire().await?;
         let thread = match q.thread {
-            Some(t) => Some(resolve(&mut conn, network, &names::target(t)?).await?),
+            Some(t) => Some(existing(&mut conn, network, &names::target(t)?).await?),
             None => None,
         };
         let author = match q.from {

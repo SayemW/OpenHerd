@@ -18,6 +18,7 @@ fn admin_url() -> String {
 
 /// A running server.
 pub(crate) struct Server {
+    pub(crate) pool: sqlx::PgPool,
     pub(crate) url: String,
     pub(crate) http: Client,
 }
@@ -50,7 +51,7 @@ pub(crate) async fn start_with(umami: Option<openherd_web::Umami>) -> Server {
         check_github: false,
         umami,
     };
-    let app = openherd_server::app(Hub::new(pool, wakeups), &config);
+    let app = openherd_server::app(Hub::new(pool.clone(), wakeups), &config);
     tokio::spawn(async move {
         axum::serve(
             listener,
@@ -60,6 +61,7 @@ pub(crate) async fn start_with(umami: Option<openherd_web::Umami>) -> Server {
         .unwrap();
     });
     Server {
+        pool,
         url: config.public_url,
         http: Client::new(),
     }

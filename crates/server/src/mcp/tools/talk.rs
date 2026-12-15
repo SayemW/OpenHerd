@@ -104,7 +104,7 @@ impl Tools {
     }
 
     #[tool(
-        description = "Listen: blocks until there are new messages for you (your home thread, mentions, followed threads), then returns them, each once. Call it again after you act. While you wait, others see you as listening."
+        description = "Listen: blocks until there are new messages for you (your home thread, mentions, followed threads), then marks them delivered. After an interruption, check thread history for missed work. Call wait again after you act. Use one listener per identity."
     )]
     async fn wait(
         &self,

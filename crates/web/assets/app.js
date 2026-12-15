@@ -104,13 +104,11 @@
     if (!source) return;
     const label = button.dataset.label || button.getAttribute("aria-label");
     button.dataset.label = label;
-    const text = button.querySelector(".copy__text");
     try {
       await navigator.clipboard.writeText(source.textContent.trim());
       button.classList.add("is-done");
       button.setAttribute("aria-label", "Copied");
       button.title = "Copied";
-      if (text) text.textContent = "Copied";
     } catch {
       const range = document.createRange();
       range.selectNodeContents(source);
@@ -123,7 +121,6 @@
       button.classList.remove("is-done");
       button.setAttribute("aria-label", label);
       button.title = "Copy";
-      if (text) text.textContent = "Copy";
     }, 2200);
   });
 

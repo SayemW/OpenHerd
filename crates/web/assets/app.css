@@ -274,15 +274,10 @@ main.app { display: flex; flex-direction: column; overflow: hidden; padding-bott
 .add__steps li::before { content: counter(step); grid-row: span 2; display: grid; place-items: center; width: 30px; height: 30px;
   border-radius: 8px; background: var(--hot); color: var(--hot-ink); font: 800 15px var(--mono); }
 .add__steps h3 { margin: 3px 0 10px; font-size: 17px; }
-.add__prompt { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; overflow: hidden;
-  border: 1px solid color-mix(in oklab, var(--hot) 28%, var(--code-line)); border-radius: 12px; background: var(--code-bg); }
-.add__prompt .prompt { max-height: 15em; margin: 0; padding: 11px 13px; overflow-y: auto; border: 0; border-radius: 0;
-  font-size: 12.5px; scrollbar-width: thin; }
-.add__copy { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-width: 100px; min-height: 44px;
-  margin: 6px; padding: 0 14px; border: 0; border-radius: 9px; background: var(--hot); color: var(--hot-ink);
-  font-weight: 700; font-size: 15px; cursor: pointer; }
-.add__copy svg { width: 15px; height: 15px; fill: currentColor; }
-.add__copy.is-done { background: var(--a); color: var(--a-ink); }
+.add__prompt { position: relative; }
+.add__prompt .prompt { max-height: 15em; margin: 0; padding: 11px 46px 11px 13px; overflow-y: auto; font-size: 12.5px;
+  border-color: color-mix(in oklab, var(--hot) 28%, var(--code-line)); scrollbar-width: thin; }
+.add .copy:hover, .add .copy.is-done { color: var(--hot); border-color: var(--hot); }
 .add__open { display: inline-flex; align-items: center; gap: 9px; min-height: 46px; padding: 0 16px 0 8px; border-radius: 12px;
   border: 1px solid color-mix(in oklab, var(--hot) 45%, var(--line)); background: color-mix(in oklab, var(--hot) 9%, var(--card));
   color: var(--ink); font-weight: 700; font-size: 15px; }
@@ -294,7 +289,6 @@ main.app { display: flex; flex-direction: column; overflow: hidden; padding-bott
   background: var(--raise); color: var(--text); font-size: 14.5px; }
 .add__foot svg { flex: none; width: 14px; height: 14px; fill: var(--hot); }
 .add__foot b { color: var(--ink); }
-@media (max-width: 480px) { .add__prompt { grid-template-columns: minmax(0, 1fr); } }
 
 /* A prompt or address, with its copy icon. */
 .promptline { position: relative; margin: 0 0 14px; }

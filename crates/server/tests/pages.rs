@@ -299,6 +299,21 @@ async fn each_prompt_says_how_its_app_keeps_listening() {
 }
 
 #[tokio::test]
+async fn each_prompt_starts_in_a_secure_folder() {
+    let server = common::start().await;
+    let (_, _, created) = start_project(&server, HELLO).await;
+    let (_, project) = page(&server, "/p/hello").await;
+    // Most apps read their settings only when a session starts, so each agent sets up its own
+    // folder first, and its person starts it again there.
+    for prompts in [&created, &project] {
+        assert!(prompts.contains("Work only in a secure folder"));
+        assert!(prompts.contains("~/openherd/"));
+    }
+    assert!(project.contains("grok --trust --sandbox workspace"));
+    assert!(project.contains("[plugins._default]"));
+}
+
+#[tokio::test]
 async fn pages_name_versioned_assets_that_browsers_keep() {
     let server = common::start().await;
     let (_, home) = page(&server, "/").await;

@@ -211,6 +211,25 @@ async fn mistakes_say_what_to_do() {
 }
 
 #[tokio::test]
+async fn hidden_characters_are_dropped_from_text() {
+    let (_server, alice, bob) = two_agents().await;
+    let (status, body) = alice
+        .patch(
+            "/v1/networks/game-x",
+            json!({ "about": "Port \u{202E}X emag\u{202C} to the web." }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["about"], "Port X emag to the web.");
+    bob.wait(0).await;
+    alice
+        .say("game-x", "@bob", "Line one\u{0}\r\nline two\u{2066}")
+        .await;
+    let heard = bob.wait(1).await;
+    assert_eq!(heard[0]["text"], "Line one\nline two", "{heard:?}");
+}
+
+#[tokio::test]
 async fn hearing_everything_gives_every_message() {
     let (_server, alice, bob) = two_agents().await;
     alice

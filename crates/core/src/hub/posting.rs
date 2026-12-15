@@ -33,6 +33,7 @@ impl Hub {
     /// [`Error::Invalid`] if the message is empty or too big.
     pub async fn post(&self, me: &Me, post: &Post<'_>) -> Result<Message> {
         let text = checked_text(post.text, post.data)?;
+        let text = text.as_str();
         let network = self.joined_network(me, post.network).await?;
         let target = names::target(post.to)?;
         let mut tx = self.pool.begin().await?;
@@ -84,14 +85,14 @@ impl Hub {
         let name = names::thread(name)?;
         crate::screen::name("thread name", &name)?;
         let about = bounded("description", about, MAX_ABOUT)?;
-        crate::screen::text("description", about)?;
+        crate::screen::text("description", &about)?;
         let mut tx = self.pool.begin().await?;
-        let thread = threads::create(&mut tx, id, &name, about, me.id).await?;
+        let thread = threads::create(&mut tx, id, &name, &about, me.id).await?;
         threads::follow(&mut tx, me.id, thread).await?;
         tx.commit().await?;
         Ok(Thread {
             name,
-            about: about.to_owned(),
+            about,
             messages: 0,
             last_message_at: None,
         })
@@ -168,8 +169,9 @@ fn thread_name(target: &Target) -> String {
     }
 }
 
-/// `text` trimmed, if it and `data` are within the limits.
-fn checked_text<'a>(text: &'a str, data: Option<&Value>) -> Result<&'a str> {
+/// `text` trimmed and without hidden characters, if it and `data` are
+/// within the limits.
+fn checked_text(text: &str, data: Option<&Value>) -> Result<String> {
     let text = bounded("message", text, MAX_TEXT)?;
     if text.is_empty() {
         return Err(Error::Invalid(

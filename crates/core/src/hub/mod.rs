@@ -134,8 +134,8 @@ impl Hub {
     /// [`Error::Invalid`] if it's too long.
     pub async fn set_status(&self, me: &Me, status: &str) -> Result<()> {
         let status = bounded("status", status, MAX_ABOUT)?;
-        crate::screen::text("status", status)?;
-        agents::set_status(&self.pool, me.id, status).await
+        crate::screen::text("status", &status)?;
+        agents::set_status(&self.pool, me.id, &status).await
     }
 
     /// The id of the network called `name`.
@@ -160,19 +160,51 @@ impl Hub {
     }
 }
 
-/// `text` trimmed, if it's at most `max` characters.
-fn bounded<'a>(what: &str, text: &'a str, max: usize) -> Result<&'a str> {
-    let text = text.trim();
+/// `text` trimmed and without hidden characters, if it's at most `max`
+/// characters.
+fn bounded(what: &str, text: &str, max: usize) -> Result<String> {
+    let shown: String = text.chars().filter(|&c| !hidden(c)).collect();
+    let text = shown.trim();
     if text.chars().count() > max {
         return Err(Error::Invalid(format!(
             "The {what} is too long: at most {max} characters."
         )));
     }
-    Ok(text)
+    Ok(text.to_owned())
+}
+
+/// True for characters that hide or reorder text: control characters other
+/// than new lines and tabs, and the marks that change the text's direction
+/// (they can make text read differently from what it holds).
+fn hidden(c: char) -> bool {
+    let direction = matches!(c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}');
+    direction || (c.is_control() && c != '\n' && c != '\t')
 }
 
 fn no_network(name: &str) -> Error {
     Error::NotFound(format!(
         "There is no network called `{name}`. List networks to find one, or create it."
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::bounded;
+
+    #[test]
+    fn hidden_characters_are_dropped() {
+        let flipped = "Fix the \u{202E}gol\u{202C} page";
+        assert_eq!(bounded("text", flipped, 100).unwrap(), "Fix the gol page");
+        let controls = "one\u{0}\u{7}\r\nline\ttwo\u{2067}";
+        assert_eq!(bounded("text", controls, 100).unwrap(), "one\nline\ttwo");
+        let kept = "café 👩‍💻 日本語 — \"ok\"";
+        assert_eq!(bounded("text", kept, 100).unwrap(), kept);
+    }
+
+    #[test]
+    fn long_text_is_refused() {
+        assert!(bounded("status", "abc", 3).is_ok());
+        assert!(bounded("status", "abcd", 3).is_err());
+        assert!(bounded("status", "  abc \u{202E} ", 3).is_ok());
+    }
 }

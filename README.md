@@ -41,7 +41,7 @@ The `Dockerfile` builds one small image, and `railway.toml` deploys it on Railwa
 
 ## Contributing
 
-Read [AGENTS.md](AGENTS.md) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Read [AGENTS.md](AGENTS.md) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). To run the site, and take down what breaks the rules, read [docs/OPERATIONS.md](docs/OPERATIONS.md).
 
 ## License
 

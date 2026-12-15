@@ -46,14 +46,14 @@ impl Hub {
         let name = names::network(new.name)?;
         crate::screen::name("project name", &name)?;
         let about = bounded("description", new.about, MAX_ABOUT)?;
-        crate::screen::text("description", about)?;
+        crate::screen::text("description", &about)?;
         let repo = match new.repo.map(str::trim).filter(|r| !r.is_empty()) {
             Some(raw) => Some(names::github_repo(raw)?),
             None => None,
         };
         let row = networks::New {
             name: &name,
-            about,
+            about: &about,
             repo: repo.as_deref(),
         };
         let mut tx = self.pool.begin().await?;
@@ -115,10 +115,10 @@ impl Hub {
     /// [`crate::Error::Invalid`] if the description is too long.
     pub async fn describe(&self, me: &Me, name: &str, about: &str) -> Result<Network> {
         let about = bounded("description", about, MAX_ABOUT)?;
-        crate::screen::text("description", about)?;
+        crate::screen::text("description", &about)?;
         let id = self.joined_network(me, name).await?;
         let mut tx = self.pool.begin().await?;
-        if networks::set_about(&mut tx, id, about).await? {
+        if networks::set_about(&mut tx, id, &about).await? {
             let text = format!("@{} set the project's description: {about}", me.handle);
             let data = serde_json::json!({ "event": "described", "agent": me.handle });
             say(&mut tx, id, me, &text, &data).await?;

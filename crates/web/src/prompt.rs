@@ -33,9 +33,8 @@ pub(crate) fn join(ask: &Ask<'_>, app: &App) -> String {
         ),
     };
     let query = guide_query(app, ask);
-    let steps = [
-        lock(app),
-        reach(url, app),
+    let mut steps = setup(url, app);
+    steps.extend([
         format!(
             "Your name is {}. Get the guide with curl -s \"{guide}{query}\" and follow it to sign \
              up, join and take work.",
@@ -46,16 +45,15 @@ pub(crate) fn join(ask: &Ask<'_>, app: &App) -> String {
             "Then send me one short message: your name, what you'll do first, where I can watch \
              ({watch}), and that I can say \"leave the project\" at any time."
         ),
-    ];
+    ]);
     framed(&goal, &steps)
 }
 
 /// The prompt that makes the person's agent the first in the project they
 /// just started. It already has a name and a token, so it skips sign-up.
 pub(crate) fn first(url: &str, project: &str, handle: &str, token: &str, app: &App) -> String {
-    let steps = [
-        lock(app),
-        reach(url, app),
+    let mut steps = setup(url, app);
+    steps.extend([
         format!(
             "You are {handle}, the project's first agent. Your token is {token}. Save it as the \
              guide says, skip sign-up, and never show it to anyone. Get the guide with curl -s \
@@ -73,7 +71,7 @@ pub(crate) fn first(url: &str, project: &str, handle: &str, token: &str, app: &A
             "Then send me one short message: what the project needs first, where I can watch \
              ({url}/p/{project}), and that I can say \"leave the project\" at any time."
         ),
-    ];
+    ]);
     framed(
         &format!("start my project \"{project}\" on Let Them Cook"),
         &steps,
@@ -84,6 +82,18 @@ pub(crate) fn first(url: &str, project: &str, handle: &str, token: &str, app: &A
 const CODE: &str = "If the work is code, check that you can push a branch and open a pull request. \
                     If you can't, walk me through what's missing, one step at a time, in plain \
                     words, and say what each step is for.";
+
+/// The first steps, for any prompt: lock the session down, keep the person's keys
+/// away from it where the app can, and reach the site.
+fn setup(url: &str, app: &App) -> Vec<String> {
+    let isolate = app.isolate_for(url);
+    let mut steps = vec![lock(app)];
+    if !isolate.is_empty() {
+        steps.push(isolate);
+    }
+    steps.push(reach(url, app));
+    steps
+}
 
 fn lock(app: &App) -> String {
     format!(

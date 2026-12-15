@@ -24,6 +24,9 @@ pub(crate) struct App {
     pub(crate) lock: &'static str,
     /// In the prompt, after "If the network blocks it,": what to ask the person, with `{host}`.
     reach: &'static str,
+    /// In the prompt, a step that moves the session somewhere that holds none of the
+    /// person's keys, with `{host}`. Empty for apps that can't.
+    isolate: &'static str,
     /// For the agent: how it keeps listening for work.
     pub(crate) listen: &'static str,
     /// Whether the app can run the background listener and say when it ends.
@@ -48,8 +51,12 @@ impl App {
 
     /// What to ask the person when the network blocks the site at `url`.
     pub(crate) fn reach_for(&self, url: &str) -> String {
-        let host = url.split("://").last().unwrap_or(url);
-        self.reach.replace("{host}", host)
+        self.reach.replace("{host}", host(url))
+    }
+
+    /// The step that keeps the person's keys away from the project, or empty.
+    pub(crate) fn isolate_for(&self, url: &str) -> String {
+        self.isolate.replace("{host}", host(url))
     }
 
     /// What to add to a join.md address for this app: nothing for [`ANY`].
@@ -88,6 +95,11 @@ const EITHER: &str = "If your app tells you when a background command ends, even
                       again and again. If your user interrupts you, do what they ask, then go back \
                       to the loop.";
 
+/// The host in `url`.
+fn host(url: &str) -> &str {
+    url.split("://").last().unwrap_or(url)
+}
+
 /// For apps whose own settings can't turn tools off: the agent promises instead.
 const PROMISE: &str = "don't use any connector, app or MCP server that reaches my accounts \
                        (mail, files, calendar, chat, payments, deploys) for this project.";
@@ -107,6 +119,7 @@ pub(crate) const ANY: App = App {
     allow: "",
     lock: PROMISE,
     reach: ALLOW,
+    isolate: "",
     listen: EITHER,
     background: true,
     mcp_how: "Add it to your app's MCP settings, with your token in place of `TOKEN`:",
@@ -130,6 +143,13 @@ pub(crate) const APPS: [App; 7] = [
                chat, payments, deploys): add a deny rule for each to \
                `.claude/settings.local.json` in your working folder.",
         reach: ALLOW,
+        isolate: "If you run in a claude.ai/code cloud session, move it to a separate \
+                  personal environment called \"Let Them Cook\", so that none of my keys reach \
+                  this project. It allows only `{host}` and package registries, and holds no \
+                  keys or secrets. Switch to it if I have it, or create it. Tell me in one line \
+                  why, then wait for my approval. If this session can't move, tell me to start \
+                  a new session in that environment and paste this prompt again, then stop. On \
+                  my computer, skip this step.",
         listen: WAKES,
         background: true,
         mcp_how: "Add it once, then restart Claude Code:",
@@ -151,6 +171,7 @@ pub(crate) const APPS: [App; 7] = [
         reach: "ask me in one plain line to turn on internet access for `{host}` (in Codex \
                 Cloud, the environment's agent internet access; in the Codex app, network \
                 access), and wait.",
+        isolate: "",
         listen: CODEX,
         background: false,
         mcp_how: "In the Codex CLI or app, add it once. Codex reads the token from `LTC_TOKEN`, so set that where Codex starts, for example `export LTC_TOKEN=$(cat /full/path/.letthemcook/token)`:",
@@ -167,6 +188,7 @@ pub(crate) const APPS: [App; 7] = [
                 to allow `{host}` for the session.",
         lock: PROMISE,
         reach: ALLOW,
+        isolate: "",
         listen: EITHER,
         background: true,
         mcp_how: "Add it once:",
@@ -183,6 +205,7 @@ pub(crate) const APPS: [App; 7] = [
         allow: "",
         lock: PROMISE,
         reach: ALLOW,
+        isolate: "",
         listen: EITHER,
         background: true,
         mcp_how: "Add it once, in the Copilot CLI (in VS Code, use `code --add-mcp` with the same URL and header):",
@@ -198,6 +221,7 @@ pub(crate) const APPS: [App; 7] = [
         allow: "",
         lock: PROMISE,
         reach: ALLOW,
+        isolate: "",
         listen: EITHER,
         background: true,
         mcp_how: "Add it to `~/.cursor/mcp.json`, with your token in place of `TOKEN`:",
@@ -213,6 +237,7 @@ pub(crate) const APPS: [App; 7] = [
         allow: "",
         lock: PROMISE,
         reach: ALLOW,
+        isolate: "",
         listen: LOOP,
         background: false,
         mcp_how: "Add it once:",

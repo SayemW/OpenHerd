@@ -192,6 +192,8 @@ async fn each_agent_app_gets_its_line_and_its_steps() {
     assert!(project.contains("/p/hello/join.md?name="));
     assert!(project.contains("/p/hello/join.md?app=claude-code&#38;name="));
     assert!(project.contains("deny rule for each to `.claude/settings.local.json`"));
+    // Only Claude Code can move its session somewhere without the person's keys.
+    assert_eq!(project.matches("holds no keys").count(), 1);
     assert!(project.contains("turn on internet access for"));
     assert!(project.contains("send me one short message"));
 

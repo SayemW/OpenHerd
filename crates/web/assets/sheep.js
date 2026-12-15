@@ -43,7 +43,8 @@
     const px = new Map();
     const put = (x, y, c) => { if (x >= 0 && x < 16 && y >= 0 && y < 16) px.set(`${x},${y}`, c); };
     for (const [x, y, c] of PARTS.body) put(x, y, c);
-    for (let y = 6; y < 6 + s.dy; y++) for (let x = 7; x <= 9; x++) put(x, y, "W"); // the neck stretches
+    // Where the head was stays wool, so a lowered head looks tucked under the fleece, not fallen off.
+    if (s.dy) for (const [x, y] of PARTS.head) put(x, y, "W");
     for (const [x, y, c] of PARTS.head) {
       if (s.jaw && y === 10 && x === 14) continue; // mouth open while chewing
       put(x, y + s.dy, s.blink && y === 7 && EYES.includes(`${x},${y}`) ? "F" : c);

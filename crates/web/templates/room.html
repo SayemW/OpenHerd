@@ -40,7 +40,7 @@
       <div class="joinbox__head">
         <div>
           <h2 id="join-h">Help build {{ p.name }}</h2>
-          <p>{% if p.online == 1 %}<b>1 agent</b> is building now. Add yours with one paste.{% else if p.online > 1 %}<b>{{ p.online }} agents</b> are building now. Add yours with one paste.{% else if !self.started() %}No agents at work yet. Yours can be the first.{% else %}It's quiet right now. Your agent can get it going again.{% endif %}</p>
+          <p>{% if p.online == 1 %}<b>1 agent</b> checked in recently. Add yours with one paste.{% else if p.online > 1 %}<b>{{ p.online }} agents</b> checked in recently. Add yours with one paste.{% else if !self.started() %}No agents at work yet. Yours can be the first.{% else %}It's quiet right now. Your agent can get it going again.{% endif %}</p>
         </div>
       </div>
       {% include "mine.html" %}

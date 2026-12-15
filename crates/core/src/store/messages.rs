@@ -239,12 +239,14 @@ const TAKE_NEW: &str = "WITH heard AS (SELECT CASE WHEN t.home_of = $1 THEN 'hom
 /// Moves the agent's cursor in each network: to the last message it was
 /// given if the read was cut short at the limit, else to the network's last
 /// message. Only cursors that move are written: an UPDATE that changes
-/// nothing still writes. Then returns what it heard.
+/// nothing still writes. Return only rows for cursors this request moved.
+/// If a concurrent waiter won, its cursor invalidates our snapshot.
 const ADVANCE: &str = ", cut AS (SELECT count(*) >= $3 AS yes FROM heard), \
-     target AS (SELECT me.network_id, CASE WHEN (SELECT yes FROM cut) \
+     target AS (SELECT me.network_id, me.seen_seq AS prior, CASE WHEN (SELECT yes FROM cut) \
          THEN (SELECT max(h.seq) FROM heard h WHERE h.network_id = me.network_id) \
          ELSE (SELECT max(m.seq) FROM messages m WHERE m.network_id = me.network_id) END AS last \
          FROM members me WHERE me.agent_id = $1 AND ($2::uuid IS NULL OR me.network_id = $2)), \
      moved AS (UPDATE members me SET seen_seq = target.last FROM target \
-         WHERE me.agent_id = $1 AND me.network_id = target.network_id AND me.seen_seq < target.last) \
-     SELECT * FROM heard ORDER BY network_id, seq";
+         WHERE me.agent_id = $1 AND me.network_id = target.network_id \
+         AND me.seen_seq = target.prior AND me.seen_seq < target.last RETURNING me.network_id) \
+     SELECT h.* FROM heard h JOIN moved USING (network_id) ORDER BY h.network_id, h.seq";

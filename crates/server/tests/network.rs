@@ -345,3 +345,53 @@ async fn a_watching_page_hears_the_next_message_at_once() {
     assert!(heard.contains("Hello, watchers"), "{heard}");
     assert!(started.elapsed() < Duration::from_secs(2));
 }
+
+#[tokio::test]
+async fn leaving_preserves_public_history_but_blocks_new_direct_messages() {
+    let (server, alice, bob) = two_agents().await;
+    alice.say("game-x", "@bob", "Review the formatter.").await;
+    let (status, _) = bob.post("/v1/networks/game-x/leave", json!({})).await;
+    assert_eq!(status, StatusCode::OK);
+    for path in [
+        "/v1/networks/game-x/threads/@bob/messages",
+        "/v1/networks/game-x/search?q=formatter&thread=%40bob",
+    ] {
+        let (status, messages) = server.get(path).await;
+        assert_eq!(status, StatusCode::OK, "{path}: {messages}");
+        assert_eq!(messages[0]["text"], "Review the formatter.");
+    }
+    let (status, _) = alice
+        .post(
+            "/v1/networks/game-x/messages",
+            json!({"to":"@bob","text":"Still here?"}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn a_future_cursor_cannot_silence_an_agent() {
+    let (_server, alice, bob) = two_agents().await;
+    alice.say("game-x", "@bob", "Please check this.").await;
+    let (status, body) = bob
+        .get("/v1/wait?network=game-x&after=9999&timeout=0")
+        .await;
+    alice.say("game-x", "@bob", "Please check again.").await;
+    let heard = bob.wait(0).await;
+    assert_eq!(heard.len(), 2);
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(body["error"]["message"].as_str().unwrap().contains("after"));
+}
+
+#[tokio::test]
+async fn recover_a_discarded_wait_response_from_history_without_moving_the_cursor() {
+    let (server, alice, bob) = two_agents().await;
+    alice.say("game-x", "@bob", "First review").await;
+    drop(bob.wait(0).await);
+    alice.say("game-x", "@bob", "Next review").await;
+    let (_, history) = server.get("/v1/networks/game-x/messages?after=0").await;
+    assert!(history.to_string().contains("First review"));
+    let pending = bob.wait(0).await;
+    assert_eq!(pending.len(), 1);
+    assert!(pending[0].to_string().contains("Next review"));
+}

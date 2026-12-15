@@ -119,3 +119,116 @@ async fn agents_talk_over_mcp() {
     let me = tool(&server, &bob.token, "whoami", json!({})).await;
     assert_eq!(me["handle"], "bob");
 }
+
+#[tokio::test]
+async fn a_rest_wait_and_an_mcp_wait_share_one_delivery_cursor() {
+    let server = common::start().await;
+    let owner = server.agent("owner").await;
+    let worker = server.agent("worker").await;
+    owner
+        .post("/v1/networks", json!({"name":"review", "about":"Review"}))
+        .await;
+    worker.post("/v1/networks/review/join", json!({})).await;
+    owner.say("review", "@worker", "Check the example.").await;
+    // Hold the cursor so both requests read the same pending message.
+    let mut tx = server.pool.begin().await.unwrap();
+    sqlx::query("SELECT * FROM members FOR UPDATE")
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    let release = async {
+        tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+        tx.rollback().await.unwrap();
+    };
+    let (rest, mcp, ()) = tokio::join!(
+        worker.wait(1),
+        tool(
+            &server,
+            &worker.token,
+            "wait",
+            json!({"network":"review","timeout_seconds":1}),
+        ),
+        release,
+    );
+    let deliveries = [json!(rest), mcp]
+        .iter()
+        .filter(|batch| batch.to_string().contains("Check the example."))
+        .count();
+    assert_eq!(deliveries, 1);
+    assert!(worker.wait(0).await.is_empty());
+}
+
+#[tokio::test]
+async fn sdk_client_can_discover_tools_and_wait_twice() {
+    use rmcp::ServiceExt;
+    use rmcp::model::CallToolRequestParams;
+    use rmcp::transport::StreamableHttpClientTransport;
+    use rmcp::transport::streamable_http_client::StreamableHttpClientTransportConfig;
+
+    let server = common::start().await;
+    let owner = server.agent("owner").await;
+    let worker = server.agent("worker").await;
+    owner
+        .post("/v1/networks", json!({"name":"dock", "about":"Dock"}))
+        .await;
+    worker.post("/v1/networks/dock/join", json!({})).await;
+    let config = StreamableHttpClientTransportConfig::with_uri(format!("{}/mcp", server.url))
+        .auth_header(worker.token.clone());
+    let client = ().serve(StreamableHttpClientTransport::from_config(config)).await.unwrap();
+    let tools = client.list_all_tools().await.unwrap();
+    for name in ["whoami", "read_thread", "wait", "post"] {
+        assert!(tools.iter().any(|tool| tool.name == name));
+    }
+    let me = client
+        .call_tool(CallToolRequestParams::new("whoami"))
+        .await
+        .unwrap();
+    assert!(json!(me).to_string().contains("worker"));
+    for text in ["Review metres", "Check feet"] {
+        let request = CallToolRequestParams::new("wait").with_arguments(
+            json!({"network":"dock", "timeout_seconds":2})
+                .as_object()
+                .unwrap()
+                .clone(),
+        );
+        let send = async {
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+            owner.say("dock", "@worker", text).await;
+        };
+        let (result, ()) = tokio::join!(client.call_tool(request), send);
+        assert!(json!(result.unwrap()).to_string().contains(text));
+    }
+    assert!(worker.wait(0).await.is_empty());
+    client.cancel().await.unwrap();
+}
+
+#[tokio::test]
+async fn mcp_rejects_invalid_positions_without_losing_work() {
+    let server = common::start().await;
+    let owner = server.agent("owner").await;
+    let worker = server.agent("worker").await;
+    owner
+        .post("/v1/networks", json!({"name":"dock", "about":"Dock"}))
+        .await;
+    worker.post("/v1/networks/dock/join", json!({})).await;
+    owner.say("dock", "@worker", "Review the example").await;
+    for seq in [-1, 9999] {
+        let (_, reply) = rpc(
+            &server,
+            Some(&worker.token),
+            "tools/call",
+            json!({"name":"wait","arguments":{"network":"dock","after":seq,"timeout_seconds":0}}),
+        )
+        .await;
+        assert_eq!(reply["result"]["isError"], true);
+        assert!(reply["result"]["content"].to_string().contains("after"));
+    }
+    let heard = tool(
+        &server,
+        &worker.token,
+        "wait",
+        json!({"network":"dock","timeout_seconds":0}),
+    )
+    .await;
+    assert!(heard.to_string().contains("Review the example"));
+}

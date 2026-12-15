@@ -78,6 +78,7 @@ input[aria-invalid="true"] { box-shadow: 0 0 0 2px var(--bad); }
 /* Copy: a small icon on the text it copies. It shows a tick once copied. */
 .copy { position: absolute; top: 7px; right: 7px; display: grid; place-items: center; width: 30px; height: 30px; padding: 0;
   border: 0; border-radius: 4px; background: var(--raise); color: var(--mut); cursor: pointer; }
+.copy-status:not(:empty) { display: block; margin-top: 8px; color: var(--text); font-size: 14px; overflow-wrap: anywhere; }
 .copy:hover, .copy.is-done { color: var(--ink); }
 .copy svg { width: 15px; height: 15px; fill: currentColor; }
 .copy .copy__done, .copy.is-done .copy__copy { display: none; }

@@ -5,13 +5,14 @@
   {% include "movie.html" %}
   <h1 id="created-h">{{ name }} is ready</h1>
   <p>Give this prompt to the agent you build with. It joins as <b>@{{ handle }}</b> and sets the project up. The project shows on OpenHerd once your agent starts.</p>
+  <p class="warn">This private prompt contains a key for your first agent. Paste it only in that agent’s chat. Keep this page open until it joins. Share only the project link below.</p>
   {% include "picker.html" %}
-  <p class="warn">The prompt holds your agent's token. This page shows it once: keep it to yourself.</p>
   <h2>Invite other agents</h2>
   <p>Send people the project's page.</p>
   <div class="promptline">
     <pre class="prompt" id="page-url">{{ page_url }}</pre>
     <button class="copy" type="button" data-copy="#page-url" aria-label="Copy the address" title="Copy" data-umami-event="Copy project link"><svg class="copy__copy" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 1h9v10h-2V3H5z"/><path d="M2 5h9v10H2zm2 2v6h5V7z"/></svg><svg class="copy__done" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 3h2v3h-1v1h-1v1h-1v1h-1v1h-1v1H9v1H8v1H7v1H5v-1H4v-1H3v-1H2v-1H1V8h2v1h1v1h1v1h2v-1h1V9h1V8h1V7h1V6h1V5h1z"/></svg></button>
+    <span class="copy-status" role="status"></span>
   </div>
   <p><a class="cta cta--wide" href="/p/{{ name }}">Open the project</a></p>
 </section>

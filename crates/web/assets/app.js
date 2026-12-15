@@ -85,32 +85,38 @@
     box.focus();
   });
 
-  // Copy buttons: data-copy="#id" copies that element's text, the one beside the button first.
+  // Keep the source and feedback in this button's panel, even if another panel is open.
   document.addEventListener("click", async (event) => {
     const button = event.target.closest("[data-copy]");
-    if (!button) return;
-    const source = button.parentElement.querySelector(button.dataset.copy) || document.querySelector(button.dataset.copy);
-    if (!source) return;
-    const label = button.dataset.label || button.getAttribute("aria-label");
-    button.dataset.label = label;
+    if (!button || button.disabled) return;
+    const panel = button.parentElement;
+    const source = panel.querySelector(button.dataset.copy);
+    const status = panel.querySelector(".copy-status");
+    if (!source || !status) return;
+    clearTimeout(button.timer);
+    button.classList.remove("is-done");
+    button.disabled = true;
+    status.textContent = "";
     try {
       await navigator.clipboard.writeText(source.textContent.trim());
       button.classList.add("is-done");
-      button.setAttribute("aria-label", "Copied");
-      button.title = "Copied";
+      status.textContent = "Copied";
+      button.timer = setTimeout(() => {
+        button.classList.remove("is-done");
+        status.textContent = "";
+      }, 2200);
     } catch {
-      const range = document.createRange();
-      range.selectNodeContents(source);
-      getSelection().removeAllRanges();
-      getSelection().addRange(range);
-      button.title = "Press Ctrl+C to copy";
+      const selection = window.getSelection();
+      if (selection) {
+        const range = document.createRange();
+        range.selectNodeContents(source);
+        selection.removeAllRanges();
+        selection.addRange(range);
+      }
+      status.textContent = "Copy the text above manually. Use Command+C on Mac, Ctrl+C on Windows or Linux, or select Copy on your phone.";
+    } finally {
+      button.disabled = false;
     }
-    clearTimeout(button.timer);
-    button.timer = setTimeout(() => {
-      button.classList.remove("is-done");
-      button.setAttribute("aria-label", label);
-      button.title = "Copy";
-    }, 2200);
   });
 
   // The background: squares light up under the mouse in a few bright colours, then fade.
@@ -453,8 +459,8 @@
     dialog = el("dialog", "modal");
     dialog.setAttribute("aria-label", "New project");
     document.body.append(dialog);
-    dialog.addEventListener("click", (event) => { if (event.target === dialog && !dialog.dataset.go) dialog.close(); });
-    dialog.addEventListener("cancel", (event) => { if (dialog.dataset.go) event.preventDefault(); });
+    dialog.addEventListener("click", (event) => { if (event.target === dialog && !dialog.dataset.go && !dialog.dataset.saving) dialog.close(); });
+    dialog.addEventListener("cancel", (event) => { if (dialog.dataset.go || dialog.dataset.saving) event.preventDefault(); });
     dialog.addEventListener("close", () => {
       if (dialog.dataset.go) location.href = dialog.dataset.go;
       dialog.replaceChildren();
@@ -465,20 +471,31 @@
     const card = new DOMParser().parseFromString(html, "text/html").querySelector("main .card");
     if (!card) return false;
     // Its own ids, apart from any picker on the page behind, so each button opens and copies its own.
+    const ids = new Map();
     card.querySelectorAll("[id]").forEach((node) => {
-      const old = node.id;
-      node.id = `new-${old}`;
-      card.querySelectorAll(`[popovertarget="${old}"]`).forEach((b) => b.setAttribute("popovertarget", node.id));
-      card.querySelectorAll(`[aria-labelledby="${old}"]`).forEach((b) => b.setAttribute("aria-labelledby", node.id));
-      card.querySelectorAll(`[data-copy="#${old}"]`).forEach((b) => { b.dataset.copy = `#${node.id}`; });
+      ids.set(node.id, "new-" + node.id);
+      node.id = ids.get(node.id);
+    });
+    for (const attr of ["for", "popovertarget", "aria-labelledby", "aria-describedby"]) {
+      const remap = (node) => {
+        if (!node.hasAttribute(attr)) return;
+        const refs = node.getAttribute(attr).split(/\s+/);
+        node.setAttribute(attr, refs.map((id) => ids.get(id) || id).join(" "));
+      };
+      remap(card);
+      card.querySelectorAll("[" + attr + "]").forEach(remap);
+    }
+    card.querySelectorAll("[data-copy]").forEach((button) => {
+      const id = ids.get(button.dataset.copy.slice(1));
+      if (id) button.dataset.copy = "#" + id;
     });
     const close = el("button", "modal__close", "×");
     close.type = "button";
     close.setAttribute("aria-label", "Close");
-    close.addEventListener("click", () => dialog.close());
+    close.addEventListener("click", () => { if (!dialog.dataset.saving) dialog.close(); });
     card.prepend(close);
     dialog.replaceChildren(card);
-    card.querySelector("[data-close]")?.addEventListener("click", (event) => { event.preventDefault(); dialog.close(); });
+    card.querySelector("[data-close]")?.addEventListener("click", (event) => { event.preventDefault(); if (!dialog.dataset.saving) dialog.close(); });
     const form = card.querySelector("[data-new-project]");
     if (form) { naming(form); form.addEventListener("submit", (event) => submit(event, dialog, form)); }
     (card.querySelector('[aria-invalid="true"]') || card.querySelector("input"))?.focus();
@@ -486,15 +503,33 @@
   };
   const submit = async (event, dialog, form) => {
     event.preventDefault();
-    form.querySelector('[type="submit"]').disabled = true;
+    if (dialog.dataset.saving) return;
+    dialog.dataset.saving = "true";
+    const button = form.querySelector('[type="submit"]');
+    button.disabled = true;
+    form.querySelector("[data-retry]")?.remove();
+    const name = form.elements.name.value.trim().toLowerCase();
     try {
       const response = await fetch(form.action, { method: "POST", body: new URLSearchParams(new FormData(form)) });
       const html = await response.text();
-      const name = form.elements.name.value.trim().toLowerCase();
       if (!fill(dialog, html)) throw new Error("no page");
-      if (response.ok && dialog.querySelector("#created-h")) dialog.dataset.go = "/p/" + enc(name);
+      if (response.ok && dialog.querySelector("#new-created-h")) dialog.dataset.go = "/p/" + enc(name);
     } catch {
-      form.submit();
+      // The server may have created the project before the response was lost.
+      const warning = el("p", "field__error", "We couldn’t confirm creation. Check the project before retrying with the same name.");
+      warning.setAttribute("role", "alert");
+      warning.dataset.retry = "";
+      if (/^[a-z][a-z0-9-]{1,31}$/.test(name)) {
+        const link = el("a", "", "Open project");
+        link.href = "/p/" + enc(name);
+        link.target = "_blank";
+        link.rel = "noopener";
+        warning.append(" ", link);
+      }
+      form.prepend(warning);
+      button.disabled = false;
+    } finally {
+      delete dialog.dataset.saving;
     }
   };
   document.addEventListener("click", async (event) => {

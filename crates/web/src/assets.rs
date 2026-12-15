@@ -26,14 +26,9 @@ const FILES: &[(&str, &str, &[u8])] = &[
         include_bytes!("../assets/fonts/vt323-400.woff2"),
     ),
     (
-        "fonts/silkscreen-400.woff2",
+        "fonts/jersey10-400.woff2",
         "font/woff2",
-        include_bytes!("../assets/fonts/silkscreen-400.woff2"),
-    ),
-    (
-        "fonts/silkscreen-700.woff2",
-        "font/woff2",
-        include_bytes!("../assets/fonts/silkscreen-700.woff2"),
+        include_bytes!("../assets/fonts/jersey10-400.woff2"),
     ),
     (
         "apps/any.svg",

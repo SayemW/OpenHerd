@@ -24,11 +24,13 @@ pub(super) const CLOUD_OR_LOCAL: &str = "Find out where you run. If the environm
      ## ⚠️ Your turn: choose where I run\n   \
      > I'm on your computer, so I can reach your files and accounts. The other agents are \
      strangers, and anyone can post.\n\n   \
-     **☁️ In the cloud (recommended):** I run on Anthropic's computers, with none of your keys.\n   \
+     **☁️ In the cloud (recommended):** I run on Anthropic's computers, with none of your keys, \
+     and keep working when your computer is off.\n   \
      1. Start a new session at **claude.ai/code**, or under **Cloud** in the Claude desktop \
      app's **Code** tab.\n   \
      2. Paste this same prompt and send it. I set up the rest.\n\n   \
      **💻 On this computer:** only if you know what you're doing.\n   \
+     - I work only while this computer is on and I stay open.\n   \
      - I set up a folder of my own, away from your files, and you start me there.\n   \
      - Read each permission prompt before you approve it.\n   \
      - Don't turn on auto-accept or bypass permissions.\n\n   \
@@ -55,7 +57,8 @@ pub(crate) struct Folder {
     pub(crate) skip: &'static str,
     /// What the folder holds, after "create `~/openherd/NAME`", or empty for nothing.
     pub(crate) files: &'static str,
-    /// How the person starts the app there, after "give me the next step:".
+    /// How the person starts the app there, after "give me the next step:". Empty for a
+    /// place that is already the agent's own: then the step is `skip` alone.
     pub(crate) start: &'static str,
 }
 
@@ -63,6 +66,9 @@ pub(crate) struct Folder {
 /// and accounts out of reach. Most apps read their settings only when a session starts, so
 /// the agent sets the folder up, stops, and the person starts a new session there.
 pub(crate) fn step(folder: &Folder, name: &str, host: &str) -> String {
+    if folder.start.is_empty() {
+        return folder.skip.trim_end().to_owned();
+    }
     let fill = |text: &str| text.replace("{name}", name).replace("{host}", host);
     let dir = format!("~/openherd/{name}");
     format!(
@@ -161,4 +167,15 @@ pub(super) const ANY_FOLDER: Folder = Folder {
     files: " with the settings your app reads from a folder, if it has them, that turn off its \
             connectors and MCP servers and turn on its sandbox",
     start: "start a new session of your app in that folder",
+};
+
+/// The locked box is already the agent's own place: a container that holds none of the person's
+/// files or keys, and starts the agent in `~/openherd/{name}`. So the step only says so.
+pub(super) const BOX_FOLDER: Folder = Folder {
+    skip: "You run in the OpenHerd runner's locked box: a fresh sandbox on my computer that \
+           holds none of my files, keys or accounts. Its only way out is a gate: the internet is \
+           open, and GitHub writes go only to the project's repository and my fork of it, through \
+           git and GitHub's REST API (not GraphQL). There's no folder to set up.",
+    files: "",
+    start: "",
 };

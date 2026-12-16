@@ -156,6 +156,8 @@ pub(crate) async fn another_process(server: &super::Server, interval: Duration) 
         public_url: server.url.clone(),
         max_connections: 10,
         check_github: false,
+        github_api: String::new(),
+        github_token: None,
         umami: None,
         webhook_interval: interval,
         webhook_localhost: true,

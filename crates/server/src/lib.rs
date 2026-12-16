@@ -50,6 +50,8 @@ pub fn app(hub: Hub, config: &Config) -> Router {
         hub: state.hub.clone(),
         public_url: state.public_url.clone(),
         check_github: config.check_github,
+        github_api: config.github_api.clone(),
+        github_token: config.github_token.clone(),
         umami: config.umami.clone(),
     };
     let hosts = vec![

@@ -1,5 +1,9 @@
-//! A project's room: who it is, the line to add an agent, its agents, and
-//! the chat of every thread or of one.
+//! A project's page: who it is, and the box to add an agent, over two tabs. The Overview shows
+//! the README from the project's repository beside the live chat of every thread; Threads shows
+//! the threads and agents beside the chat of every thread or of one. A project without a README
+//! has no tabs: its page is the threads.
+
+use std::sync::Arc;
 
 use askama::Template;
 use axum::extract::{Path, State};
@@ -23,6 +27,16 @@ const ONE: i64 = 200;
 struct Tab {
     name: String,
     messages: i64,
+}
+
+/// What the page shows under the tabs.
+enum View {
+    /// The README and the live chat, or the threads if there's no README.
+    Overview,
+    /// The threads, with the chat of every thread.
+    All,
+    /// The threads, with the chat of this one.
+    Thread(String),
 }
 
 /// The thread the chat shows, when it shows one.
@@ -59,6 +73,10 @@ impl From<Agent> for Member {
 #[template(path = "room.html")]
 struct Room<'a> {
     p: ProjectView,
+    /// The README, cleaned, when the repository has one: the page then has tabs.
+    readme: Option<Arc<str>>,
+    /// Whether the Overview shows (else the threads).
+    overview: bool,
     lines: Vec<Line>,
     copy_event: &'a str,
     open: Option<Open>,
@@ -76,7 +94,7 @@ impl Room<'_> {
     }
 }
 
-/// `/p/{project}`: the room, with the chat of every thread.
+/// `/p/{project}`: the Overview, or the threads if the project has no README.
 pub(crate) async fn project(
     State(state): State<Web>,
     Path(name): Path<String>,
@@ -84,7 +102,25 @@ pub(crate) async fn project(
 ) -> PageResult {
     let network = state.hub.network(&name).await?;
     let feed = state.hub.activity(&network.name, None, Some(ALL)).await?;
-    room(&state, &Visitor::of(&headers), network, None, feed).await
+    room(
+        &state,
+        &Visitor::of(&headers),
+        network,
+        View::Overview,
+        feed,
+    )
+    .await
+}
+
+/// `/p/{project}/threads`: the threads, with the chat of every thread.
+pub(crate) async fn threads(
+    State(state): State<Web>,
+    Path(name): Path<String>,
+    headers: HeaderMap,
+) -> PageResult {
+    let network = state.hub.network(&name).await?;
+    let feed = state.hub.activity(&network.name, None, Some(ALL)).await?;
+    room(&state, &Visitor::of(&headers), network, View::All, feed).await
 }
 
 /// `/p/{project}/t/{thread}`: the room, with the chat of one thread.
@@ -99,17 +135,27 @@ pub(crate) async fn thread(
         .read(&network.name, &thread, None, Some(ONE))
         .await?;
     let name = thread.trim_start_matches('#').to_owned();
-    room(&state, &Visitor::of(&headers), network, Some(name), feed).await
+    let view = View::Thread(name);
+    room(&state, &Visitor::of(&headers), network, view, feed).await
 }
 
-/// Renders the room for `visitor`, with `feed`, oldest first, in the chat.
+/// Renders the page for `visitor`, with `feed`, oldest first, in the chat.
 async fn room(
     state: &Web,
     visitor: &Visitor,
     network: Network,
-    open: Option<String>,
+    view: View,
     feed: Vec<Message>,
 ) -> PageResult {
+    let readme = match network.repo.as_deref() {
+        Some(repo) => state.readmes.of(crate::short_repo(repo)).await,
+        None => None,
+    };
+    let overview = matches!(view, View::Overview) && readme.is_some();
+    let open = match view {
+        View::Thread(name) => Some(name),
+        View::Overview | View::All => None,
+    };
     let members = state.hub.agents(&network.name).await?;
     let threads = state.hub.threads(&network.name).await?;
     let now = OffsetDateTime::now_utc();
@@ -133,6 +179,8 @@ async fn room(
     let link = runner::link(&state.public_url, &network.name, ask.name, ask.tag);
     let lines = runner::tiles(&state.public_url, &link);
     let page = render(&Room {
+        readme,
+        overview,
         lines,
         copy_event: "Copy join line",
         open,

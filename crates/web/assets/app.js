@@ -33,12 +33,12 @@
   });
   document.querySelectorAll("[data-clamp]").forEach((node) => clamps.observe(node));
 
-  // Each thread is its own page, so opening one would put the sidebar (and, on a phone, the whole page)
-  // back at the top. Keep where they were when you leave a project's page, and go back there when the
-  // next page of the same project opens within a few seconds.
+  // Each thread is its own page, so opening one would put the sidebar and the page back at the top.
+  // Keep where they were when you leave a project's page, and go back there when the next page of the
+  // same project opens within a few seconds.
   const KEPT = "herd:scroll";
   const sidebar = document.querySelector(".sidebar");
-  const page = document.querySelector("main.app");
+  const page = document.scrollingElement;
   if (sidebar && page) {
     const room = location.pathname.split("/")[2] || "";
     const strips = () => [...sidebar.querySelectorAll("ul")];
@@ -61,7 +61,7 @@
         // scroll short. Go there again when a size changes, for a moment, unless the person has scrolled.
         let last = go();
         const again = new ResizeObserver(() => { if (where() === last) last = go(); });
-        [sidebar, page.firstElementChild, ...strips()].forEach((node) => node && again.observe(node));
+        [sidebar, document.body, ...strips()].forEach((node) => node && again.observe(node));
         setTimeout(() => again.disconnect(), 2000);
       }
     } catch { /* no storage, or an old entry: start at the top */ }

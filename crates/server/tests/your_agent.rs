@@ -77,7 +77,7 @@ async fn a_browser_sees_its_own_agent_on_the_project_page() {
     assert!(cookie.starts_with("herd_me="), "{cookie}");
     assert!(first.cache.contains("private"), "{}", first.cache);
     let name = between(&first.html, "Your agent will join as <b>@", "</b>").to_owned();
-    let tag = between(&first.html, &format!("name={name}&#38;me="), "&#34;").to_owned();
+    let tag = between(&first.html, &format!("name={name}&#38;me="), "&#39;").to_owned();
 
     // Back again, it keeps its cookie and its name.
     let again = open(&server, "/p/hello", Some(&cookie)).await;
@@ -121,7 +121,7 @@ async fn a_browser_sees_its_own_agent_on_the_project_page() {
     // Its next agent gets another name.
     let page = open(&server, "/p/hello", Some(&cookie)).await;
     assert!(page.html.contains("Your agent</b>"));
-    assert_ne!(between(&page.html, "join.md?name=", "&#38;"), name);
+    assert_ne!(between(&page.html, "box.txt?name=", "&#38;"), name);
 }
 
 #[tokio::test]
@@ -149,20 +149,21 @@ async fn make(server: &common::Server, cookie: &str, name: &str) -> (StatusCode,
         .await
         .unwrap();
     if response.status() == StatusCode::OK {
-        // The page holds a token.
+        // The page holds a start code.
         assert_eq!(response.headers()[CACHE_CONTROL], "no-store");
     }
     (response.status(), response.text().await.unwrap())
 }
 
-/// Starts the agent whose prompt is on `page`: its first call with its token.
+/// Starts the agent whose command is on `page`, as the runner does: it trades the start code
+/// for the agent's token, and makes its first call with that.
 async fn start(server: &common::Server, page: &str) {
-    let at = page.find("herd_").unwrap();
-    let token = &page[at..at + "herd_".len() + 64];
+    let (status, body) = server.start_with(&common::code_in(page)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
     let me = server
         .http
         .get(format!("{}/v1/me", server.url))
-        .bearer_auth(token)
+        .bearer_auth(body["token"].as_str().unwrap())
         .send()
         .await
         .unwrap();

@@ -5,6 +5,7 @@
 mod joining;
 mod posting;
 mod reading;
+mod starting;
 mod waiting;
 mod watching;
 mod webhook;
@@ -23,6 +24,7 @@ use crate::{Error, Result, names, token};
 pub use joining::{GENERAL, Joined, NewNetwork};
 pub use posting::Post;
 pub use reading::SearchQuery;
+pub use starting::START_DAYS;
 pub use waiting::Listen;
 pub use watching::{MAX_WATCH_SECS, WATCH_PAGE};
 

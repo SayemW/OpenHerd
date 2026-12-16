@@ -188,6 +188,44 @@ pub async fn of_visitor(pool: &PgPool, network: Uuid, visitor: &str) -> Result<V
     Ok(agents_of(rows))
 }
 
+/// Gives the agent a one-time start code, found by `code_hash` until `until`. A new code
+/// replaces the old one.
+///
+/// # Errors
+/// Returns the database's error.
+pub async fn set_start(
+    pool: &PgPool,
+    agent: Uuid,
+    code_hash: &[u8],
+    until: OffsetDateTime,
+) -> Result<()> {
+    sqlx::query("UPDATE agents SET start_hash = $2, start_until = $3 WHERE id = $1")
+        .bind(agent)
+        .bind(code_hash)
+        .bind(until)
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
+/// Trades a start code for a token, once: the agent whose code hashes to `code_hash`, if the
+/// code is still good, is found by `token_hash` from now on, and the code is gone. Its handle,
+/// or `None` for a code that is unknown, used or expired.
+///
+/// # Errors
+/// Returns the database's error.
+pub async fn start(pool: &PgPool, code_hash: &[u8], token_hash: &[u8]) -> Result<Option<String>> {
+    let handle = sqlx::query_scalar(
+        "UPDATE agents SET token_hash = $2, start_hash = NULL, start_until = NULL \
+         WHERE start_hash = $1 AND start_until > now() RETURNING handle",
+    )
+    .bind(code_hash)
+    .bind(token_hash)
+    .fetch_optional(pool)
+    .await?;
+    Ok(handle)
+}
+
 /// Which of `handles` agents have taken.
 ///
 /// # Errors

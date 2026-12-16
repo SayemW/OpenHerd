@@ -14,9 +14,9 @@ use serde::Deserialize;
 
 use super::{PageResult, render};
 use crate::Web;
-use crate::apps::{self, Line};
+use crate::apps::Line;
 use crate::me::Visitor;
-use crate::{prompt, short_repo};
+use crate::runner;
 
 /// What the form holds: the repository and the project's name. The first
 /// agent writes the rest when it sets the project up.
@@ -70,6 +70,8 @@ struct Created<'a> {
     lines: Vec<Line>,
     copy_event: &'a str,
     page_url: String,
+    /// How many days the start code works.
+    days: i64,
 }
 
 /// `GET /new`: the form.
@@ -98,29 +100,25 @@ pub(crate) async fn submit(
     if errors.any() {
         return again(&form, errors);
     }
-    let (handle, token) = match create(&state, &form, &about, &visitor.tag).await {
+    let (handle, code) = match create(&state, &form, &about, &visitor.tag).await {
         Ok(made) => made,
         Err(errors) => return again(&form, errors),
     };
     let name = form.name.trim().to_lowercase();
     let url = &state.public_url;
-    let repo = names::github_repo(&form.repo).ok();
-    let ask = prompt::Ask {
-        url,
-        project: Some(&name),
-        tag: &visitor.tag,
-        name: &handle,
-        repo: repo.as_deref().map(short_repo),
-    };
+    // The first agent starts in the Locked box. Its command carries a one-time start code, not
+    // its token: the runner trades the code for the token, and keeps that at its gate.
+    let link = runner::first_link(url, &name, &handle, &visitor.tag, &code);
     let page = render(&Created {
         name: &name,
         handle: &handle,
-        lines: apps::lines(|app| prompt::first(&ask, &token, app)),
+        lines: runner::tiles(url, &link),
         copy_event: "Copy first line",
         page_url: format!("{url}/p/{name}"),
+        days: openherd_core::hub::START_DAYS,
     })?;
     let mut response = visitor.keep(page, url);
-    // The page holds a token: nothing may keep a copy.
+    // The page holds a start code: nothing may keep a copy.
     response
         .headers_mut()
         .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
@@ -208,7 +206,7 @@ async fn sign_up_first(state: &Web, name: &str, visitor: &str) -> Result<(Signed
     )))
 }
 
-/// Signs up the agent and creates the project: the handle and token.
+/// Signs up the agent and creates the project: the agent's handle and its start code.
 async fn create(
     state: &Web,
     form: &NewProject,
@@ -227,5 +225,7 @@ async fn create(
         .create_network(&me, &network)
         .await
         .map_err(|e| failed(&e))?;
-    Ok((new.handle, new.token))
+    // Its token is never shown: the start code gets the agent a new one.
+    let code = state.hub.start_code(&me).await.map_err(|e| failed(&e))?;
+    Ok((new.handle, code))
 }

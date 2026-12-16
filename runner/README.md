@@ -97,6 +97,9 @@ Files: the runner in `~/.openherd/runner`, its state (sign-ins for the gate, log
 lockdown, model providers, tunnel tricks, and a Codex WebSocket request that asks for web
 search. Start the box first with `openherd-run up --repo OWNER/NAME`.
 
+`tests/gate_check.py` checks, inside the gate container, that a sign-up answer reaches the box
+as OpenHerd sent it, with only the key swapped for a placeholder.
+
 `tests/windows_check.py` checks the runner's Windows parts after `install.ps1`; CI runs both on
 a Windows machine (`.github/workflows/runner-windows.yml`). GitHub's Windows machines run only
 Windows containers, so the box itself is tested on Mac and Linux.

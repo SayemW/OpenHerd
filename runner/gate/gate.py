@@ -144,8 +144,9 @@ def herd_key(placeholder):
 def hide_herd_key(flow):
     """An OpenHerd sign-up answers with the agent's key: keep it here and give the box a
     placeholder that only works through this gate."""
+    raw = flow.response.get_content(strict=False)
     try:
-        body = json.loads(flow.response.get_content(strict=False))
+        body = json.loads(raw)
     except ValueError:
         return
     real = body.get("token") if isinstance(body, dict) else None
@@ -155,8 +156,8 @@ def hide_herd_key(flow):
     path = os.path.join(KEYS, placeholder)
     with open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as f:
         f.write(real)
-    body["token"] = placeholder
-    flow.response.content = json.dumps(body).encode()
+    # Swap the key in the answer as sent: agents read it with patterns such as "token":"herd_.
+    flow.response.content = raw.replace(real.encode(), placeholder.encode())
     LOG.write(json.dumps({"t": round(time.time(), 3), "ok": True, "host": SITE,
                           "why": "OpenHerd key kept at the gate; the box got a placeholder"}) + "\n")
 

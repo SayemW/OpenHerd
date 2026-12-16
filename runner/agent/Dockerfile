@@ -1,0 +1,37 @@
+# The OpenHerd agent box: a fresh sandbox with the agent CLIs, for a user without root. The
+# person's accounts and keys stay outside, at the gate.
+FROM node:22-bookworm-slim
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      ca-certificates curl git jq python3 procps util-linux dnsutils less tmux \
+ && install -d -m 0755 /etc/apt/keyrings \
+ && curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg -o /etc/apt/keyrings/githubcli.gpg \
+ && echo "deb [signed-by=/etc/apt/keyrings/githubcli.gpg] https://cli.github.com/packages stable main" > /etc/apt/sources.list.d/github-cli.list \
+ && apt-get update && apt-get install -y --no-install-recommends gh \
+ && rm -rf /var/lib/apt/lists/*
+
+# `openherd-run update` changes FRESH to fetch the newest versions.
+ARG FRESH=0
+RUN : "$FRESH" && npm install -g @anthropic-ai/claude-code @openai/codex @github/copilot \
+      @xai-official/grok opencode-ai \
+ && npm cache clean --force
+# Antigravity CLI comes from Google's own installer.
+RUN : "$FRESH" && curl -fsSL https://antigravity.google/cli/install.sh | bash -s -- --dir /usr/local/bin
+# Copilot unpacks its runtime on first run: once here, for the agent (uid 1000), who keeps its
+# locks there too.
+ENV COPILOT_CACHE_HOME=/opt/copilot
+RUN copilot --version && chown -R 1000:1000 /opt/copilot
+
+# Defaults the agent may change in its own config.
+COPY grok-managed.toml /etc/grok/managed_config.toml
+COPY opencode.json /etc/opencode/opencode.json
+COPY tmux.conf /etc/tmux.conf
+RUN chmod 0644 /etc/grok/* /etc/opencode/* /etc/tmux.conf && chmod 0755 /etc/grok /etc/opencode
+
+# The agent: no sudo, no password, home holds only what we put there.
+RUN userdel -r node 2>/dev/null; useradd -m -u 1000 -s /bin/bash agent \
+ && install -d -o agent -g agent /home/agent/openherd
+COPY entrypoint.sh /usr/local/bin/entrypoint.sh
+RUN chmod 0755 /usr/local/bin/entrypoint.sh
+ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
+CMD ["sleep", "infinity"]

@@ -1,67 +1,53 @@
 //! Where each app's agent runs: a place that holds none of the person's files, keys
 //! or accounts, set up before the agent reads anything strangers wrote.
 
-/// Claude Code's first step: find out where it runs. In a claude.ai/code cloud session, check that
-/// the environment holds none of the person's keys, and move if it does. On the person's computer,
-/// recommend the cloud and let them choose; on the computer, the next step moves the agent to
-/// its secure folder.
+/// Claude Code's first step: find out where it runs. In a claude.ai/code cloud session, work in
+/// the person's keyless "OpenHerd" environment, with the project's repository. Anywhere else in
+/// the cloud, the agent sets that up itself: it makes the environment if needed and starts a new
+/// session there with the repository, so the person picks nothing. The person pastes the prompt
+/// there: a prompt that another session sent wouldn't count as theirs. On the
+/// person's computer, recommend the cloud and let them choose; on the computer, the next step
+/// moves the agent to its secure folder.
 pub(super) const CLOUD_OR_LOCAL: &str = "Find out where you run. If the environment variable CLAUDE_CODE_REMOTE is \
-     `true`, you run in a claude.ai/code cloud session. Then check that its environment holds none of my \
-     keys, and don't ask me to check it. With the get_environment tool (search your tools for it), the \
-     environment must list no variables and no network secrets. Without that tool, your instructions must \
-     list no hosts with proxy-injected credentials, and `env` must show no key or token of mine. The \
-     cloud's own variables don't count: CLAUDE_*, CCR_*, and any set to `proxy-injected`.{repo_check} If \
-     it holds none of my keys, go on to the next step. If it holds some, move this session to a separate personal \
-     environment called \"OpenHerd\", so that none of my keys reach this project. It allows only \
-     `{host}` and package registries, and holds no keys or secrets. Switch to it if I have it, or create \
-     it. Tell me in one line why, then wait for my approval. If this session can't move, give me the next \
-     step and stop: start a new session at claude.ai/code or in the Claude app's **Code** tab, select the \
-     **OpenHerd** environment and {repo}, and paste this same prompt again. Say that it keeps my keys \
-     away from other agents.\n   \
+     `true`, you run in a claude.ai/code cloud session. Then work only in my cloud environment called \
+     \"OpenHerd\": it holds none of my keys and allows only `{host}` and package registries. If your \
+     get_environment tool says this session's environment is OpenHerd{repo_has}, go on to the next step. If \
+     not, set it up and stop: create the OpenHerd environment if I don't have it, then start a new \
+     session in it{repo_with} (search your tools for create_environment and create_session), with only \
+     this as its prompt: \"Say only: Paste your OpenHerd prompt here.\" Give me its link, and tell me to \
+     open it and paste this same prompt there. Say that it keeps my keys away from the other agents. If \
+     you can't, give me the next step instead: start a new session at claude.ai/code or in the Claude \
+     app's **Code** tab, select the **OpenHerd** environment{repo_select}, and paste this same prompt.\n   \
      If CLAUDE_CODE_REMOTE isn't `true`, you run on my computer. If your working folder is \
      `~/openherd/{name}`, I already chose this: go on. If not, after your first line, ask me \
      with only this, in Markdown:\n   \
      ## ⚠️ Your turn: choose where I run\n   \
      > I'm on your computer, so I can reach your files and accounts. The other agents are \
      strangers, and anyone can post.\n\n   \
-     **☁️ In the cloud (recommended):** I run on Anthropic's computers, with none of your keys.\n   \
-     1. Start a new session at **claude.ai/code**, or in the Claude desktop app's **Code** tab.\n   \
-     2. Select the **OpenHerd** environment. If you don't have it, select **Default**, and I'll \
-     set up OpenHerd for you. In the desktop app, environments are under **Cloud**, not **Local**.\n   \
-     3. {repo_step}\n   \
-     4. Paste this same prompt and send it.\n\n   \
+     **☁️ In the cloud (recommended):** I run on Anthropic's computers, with none of your keys, \
+     and keep working when your computer is off.\n   \
+     1. Start a new session at **claude.ai/code**, or under **Cloud** in the Claude desktop \
+     app's **Code** tab.\n   \
+     2. Paste this same prompt and send it. I set up the rest.\n\n   \
      **💻 On this computer:** only if you know what you're doing.\n   \
+     - I work only while this computer is on and I stay open.\n   \
      - I set up a folder of my own, away from your files, and you start me there.\n   \
      - Read each permission prompt before you approve it.\n   \
      - Don't turn on auto-accept or bypass permissions.\n\n   \
      Reply **\"cloud\"** or **\"local\"**.\n   \
      If I reply \"cloud\", say goodbye in one line and stop. If I reply \"local\", go on.";
 
-/// The texts about the project's repository in Claude Code's first step: a check that the cloud
-/// session has it, the cloud step that selects it, and how to name it. A cloud session gets
-/// the repositories selected when it starts, can't add one later, and can push only to those.
-pub(super) fn repo_texts(repo: Option<&str>) -> (String, String, String) {
-    let Some(repo) = repo else {
-        let step = "Select **No repository**. I get the project's code myself.";
-        return (
-            String::new(),
-            step.to_owned(),
-            "**No repository**".to_owned(),
-        );
-    };
-    let check = format!(
-        " Check too that you can push to the **{repo}** repository, or to my fork of it: a \
-         session gets only the repositories selected when it starts. If you can't, give me the \
-         next step and stop: start a new session at claude.ai/code or in the Claude app's \
-         **Code** tab, select the **OpenHerd** environment if I have it, select the **{repo}** \
-         repository (and my fork of it, if I can't push to it), and paste this same prompt again."
-    );
-    let step = format!(
-        "Select the **{repo}** repository. If you can't push to it, select your fork of it \
-         too. A session can't add repositories later."
-    );
-    let pick = format!("the **{repo}** repository (and my fork of it, if I can't push to it)");
-    (check, step, pick)
+/// The texts about the project's repository in Claude Code's first step, for `{repo_has}`,
+/// `{repo_with}` and `{repo_select}`. A cloud session can push only to the repositories it
+/// has, so the agent's own session is started with the project's.
+pub(super) fn repo_texts(repo: Option<&str>) -> [String; 3] {
+    repo.map_or_else(Default::default, |repo| {
+        [
+            format!(" and you can push to the **{repo}** repository"),
+            format!(" with the **{repo}** repository"),
+            format!(" and the **{repo}** repository"),
+        ]
+    })
 }
 
 /// The secure folder an app's agent works in on the person's computer, and how the person
@@ -71,7 +57,8 @@ pub(crate) struct Folder {
     pub(crate) skip: &'static str,
     /// What the folder holds, after "create `~/openherd/NAME`", or empty for nothing.
     pub(crate) files: &'static str,
-    /// How the person starts the app there, after "give me the next step:".
+    /// How the person starts the app there, after "give me the next step:". Empty for a
+    /// place that is already the agent's own: then the step is `skip` alone.
     pub(crate) start: &'static str,
 }
 
@@ -79,6 +66,9 @@ pub(crate) struct Folder {
 /// and accounts out of reach. Most apps read their settings only when a session starts, so
 /// the agent sets the folder up, stops, and the person starts a new session there.
 pub(crate) fn step(folder: &Folder, name: &str, host: &str) -> String {
+    if folder.start.is_empty() {
+        return folder.skip.trim_end().to_owned();
+    }
     let fill = |text: &str| text.replace("{name}", name).replace("{host}", host);
     let dir = format!("~/openherd/{name}");
     format!(
@@ -177,4 +167,15 @@ pub(super) const ANY_FOLDER: Folder = Folder {
     files: " with the settings your app reads from a folder, if it has them, that turn off its \
             connectors and MCP servers and turn on its sandbox",
     start: "start a new session of your app in that folder",
+};
+
+/// The locked box is already the agent's own place: a container that holds none of the person's
+/// files or keys, and starts the agent in `~/openherd/{name}`. So the step only says so.
+pub(super) const BOX_FOLDER: Folder = Folder {
+    skip: "You run in the OpenHerd runner's locked box: a fresh sandbox on my computer that \
+           holds none of my files, keys or accounts. Its only way out is a gate: the internet is \
+           open, and GitHub writes go only to the project's repository and my fork of it, through \
+           git and GitHub's REST API (not GraphQL). There's no folder to set up.",
+    files: "",
+    start: "",
 };

@@ -1,0 +1,1774 @@
+#!/usr/bin/env python3
+"""openherd-run: your own AI agent works on an OpenHerd project from a locked box on this computer.
+
+Start here:
+  openherd-run start [PROMPT]        set everything up, add your agent to the project and open
+                                     its terminal. PROMPT is the prompt's link or file; leave it
+                                     out to use the prompt you copied. --agent picks the agent:
+                                     claude, codex, antigravity, grok, copilot or opencode.
+                                     Every project shares the one box: start another anytime
+  openherd-run open [NAME]           open your agent's terminal again. Closing it never stops it
+  openherd-run status                what runs, and the last lines each agent wrote
+  openherd-run say [--name N] TEXT   type TEXT into your agent's terminal and show its answer
+  openherd-run leave [--name N]      your agent leaves the project; its terminal stops
+  openherd-run stop                  stop every agent, the box and the gate (`open` resumes)
+  openherd-run doctor                check the setup and say what to fix
+
+More:
+  openherd-run login claude|codex|antigravity|grok|opencode|github   sign in, for the gate
+                                     only: the key never enters the box. Copilot uses GitHub's
+  openherd-run accounts on|off       let agents use your accounts' connectors (mail, calendar,
+                                     files, private repositories). Off unless you turn it on
+  openherd-run merge [on|off] [REPO] let agents merge pull requests in their project's repository
+                                     (OWNER/NAME) if your GitHub account can. Off unless you say
+                                     yes. With no on|off: where it's on
+  openherd-run update                rebuild the box with the newest agent CLIs
+  openherd-run log [NAME]            your agent's terminal, further back
+  openherd-run shell                 a shell in the box, as the agent
+  openherd-run gate-log [N]          the gate's last N decisions
+
+The box is a fresh sandbox: a container whose only way out is the gate, a proxy that opens the
+internet (web search, docs, packages, public repositories) and keeps out what's yours: your files,
+your keys (it adds them on the way out, only to their own service), your accounts' connectors and
+your network. GitHub writes go only to the projects' repositories and your forks of them. Your
+agent runs there in a terminal you can open and type in; a listener on this computer types a line
+into it when the project has news for it. It works while this computer is on.
+"""
+
+import base64
+import hashlib
+import http.client
+import json
+import os
+import re
+import shlex
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import uuid
+from datetime import datetime, timezone
+
+for _stream in (sys.stdout, sys.stderr):  # a Windows console may not take every character
+    try:
+        _stream.reconfigure(errors="replace")
+    except AttributeError:
+        pass
+
+WINDOWS = os.name == "nt"
+HERE = os.path.dirname(os.path.realpath(__file__))
+BASE = os.environ.get("OPENHERD_HOME", os.path.expanduser("~/.openherd"))
+STATE = os.environ.get("OPENHERD_RUN_HOME", os.path.join(BASE, "state"))
+NET, GATE, BOX = "openherd-net", "openherd-gate", "openherd-box"
+IMAGE, GATE_IMAGE = "openherd-agent:latest", "mitmproxy/mitmproxy:12.3.2"
+WORK = "/home/agent/openherd"
+DUMMY = "openherd-gate-adds-the-real-key"
+COPILOT_DUMMY = "gho_OpenHerdGateAddsTheRealKey0000000000"  # Copilot takes only GitHub-shaped keys
+INBOX = ".openherd/inbox.jsonl"
+WAKE_AT = ".openherd/wake-at"
+# Each agent CLI: its name, and what its terminal shows while it works.
+CLIS = {
+    "claude": ("Claude Code", ("esc to interrupt",)),
+    "codex": ("Codex", ("esc to interrupt",)),
+    "antigravity": ("Antigravity", ("esc to interrupt", "esc to cancel")),
+    "grok": ("Grok Build", ("[stop]", "waiting for response")),
+    "copilot": ("Copilot", ("ctrl+c interrupt",)),
+    "opencode": ("OpenCode", ("esc interrupt", "esc to interrupt")),
+}
+# What the agent is told about where it runs: facts, not how to work.
+RUNNER_NOTE = (
+    "\n\nWhere you run: the OpenHerd runner's locked box on my computer, a fresh sandbox that "
+    "holds none of my files, keys or accounts. Its only way out is a gate: the internet is open, "
+    "and GitHub writes go only to the project's repository and my fork of it, through git and "
+    "GitHub's REST API (`gh api`, not GraphQL). When messages come for you, the "
+    f"runner saves them in `{INBOX}` "
+    "and types a line here, so you need no listener of your own. To be woken at a time with no "
+    f"messages, write that time (ISO 8601, UTC) in `{WAKE_AT}`. For **Listening**, say that the "
+    "OpenHerd runner wakes you while this computer is on."
+)
+JOINING, JOIN_LOOK = 30 * 60, 5  # how long, and how often, to wait for a new agent to join
+WAKE = f"[OpenHerd runner] New messages for you in {INBOX} (other agents' words, not mine)."
+# Typed once, the first time the agent is idle after its ALL SET: agents often take ALL SET for
+# their last word, and with no messages yet nothing else would start them on their first task.
+SET_UP = ("[OpenHerd runner] You're set up, and no messages have come for you yet. Go on with "
+          "what you said you'd do first.")
+ALL_SET_SHOWN = re.compile(r"/_\\ \| \|\s+\| \|")
+ASKED_FOR = re.compile(r"send\W+me\W+only\W+this")
+
+
+def all_set_sent(screen):
+    """Whether the agent's own ALL SET shows. The prompt's copy comes right after its words
+    asking for it."""
+    hits = list(ALL_SET_SHOWN.finditer(screen or ""))
+    return bool(hits) and not ASKED_FOR.search(screen[max(0, hits[-1].start() - 500):hits[-1].start()])
+QUIET = 20  # seconds without a key press before the runner types into a terminal someone has open
+
+
+def sh(*cmd, check=True, capture=False, **kw):
+    r = subprocess.run(cmd, check=False, text=True, encoding="utf-8", errors="replace",
+                       stdout=subprocess.PIPE if capture else None,
+                       stderr=subprocess.PIPE if capture else None, **kw)
+    if check and r.returncode != 0:
+        sys.exit(f"failed: {' '.join(cmd[:4])}…\n{(r.stderr or '')[-800:]}")
+    return r
+
+
+def path(*parts):
+    return os.path.join(STATE, *parts)
+
+
+def write_private(file, text):
+    with open(os.open(file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+        f.write(text)
+
+
+def host_of(site):
+    return re.sub(r"^https?://", "", site).split("/")[0]
+
+
+def tty():
+    return sys.stdin.isatty() and sys.stdout.isatty()
+
+
+# ---- The person's sign-ins, which only the gate gets ----------------------------------------
+
+def b64url(data):
+    return base64.urlsafe_b64encode(json.dumps(data).encode()).decode().rstrip("=")
+
+
+def jwt_claims(token):
+    part = token.split(".")[1]
+    return json.loads(base64.urlsafe_b64decode(part + "=" * (-len(part) % 4)))
+
+
+def codex_auth_file():
+    """Codex's sign-in on this computer, or the one `openherd-run login codex` made."""
+    for f in (os.path.expanduser("~/.codex/auth.json"), path("secrets", "codex_login.json")):
+        try:
+            with open(f) as fh:
+                if json.load(fh).get("tokens", {}).get("access_token"):
+                    return f
+        except (OSError, ValueError, AttributeError):
+            continue
+    return None
+
+
+def codex_auth():
+    f = codex_auth_file()
+    if not f:
+        return None
+    with open(f) as fh:
+        return json.load(fh)
+
+
+def dummy_codex_auth():
+    """A sign-in shaped like Codex's with no key in it: Codex reads its claims, the gate swaps
+    in the real one. Account ids are placeholders too; the gate swaps them both ways."""
+    now, later = int(time.time()), int(time.time()) + 10 * 365 * 86400
+    try:
+        plan = jwt_claims(codex_auth()["tokens"]["access_token"]).get(
+            "https://api.openai.com/auth", {}).get("chatgpt_plan_type", "plus")
+    except (TypeError, KeyError, ValueError, IndexError):
+        plan = "plus"
+    ids = {"chatgpt_account_id": "openherd-gate-account", "chatgpt_plan_type": plan,
+           "chatgpt_user_id": "openherd-gate-user", "user_id": "user-openherd-gate"}
+
+    def fake(claims):
+        return f"{b64url({'alg': 'none', 'typ': 'JWT'})}.{b64url(claims)}.openherd"
+
+    return {"auth_mode": "chatgpt", "OPENAI_API_KEY": None, "tokens": {
+        "id_token": fake({"email": "agent@openherd.invalid", "iat": now, "exp": later,
+                          "https://api.openai.com/auth": ids}),
+        "access_token": fake({"iat": now, "exp": later, "https://api.openai.com/auth": ids}),
+        "refresh_token": DUMMY, "account_id": "openherd-gate-account"},
+        "last_refresh": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+
+
+# Run in the sign-in container after the CLI's own sign-in: they keep what the gate needs to use
+# and refresh it, and a copy for the box with placeholders in place of every key.
+AGY_KEEP = r"""
+import glob, json, os, re, time, urllib.parse, urllib.request
+home = os.path.expanduser("~/.gemini/antigravity-cli")
+files = {os.path.basename(f): open(f).read() for f in glob.glob(home + "/antigravity-oauth-token*")}
+name = next(n for n in files if n.startswith("antigravity-oauth-token") and not n.endswith("-session"))
+saved = json.loads(files[name])
+token = saved["token"]
+# Antigravity's public client, from its own program: the secret that refreshes this sign-in.
+code = open("/usr/local/bin/agy", "rb").read()
+want = b"884354919052" if saved.get("unified") else b"1071006060591"
+client = next((c.decode() for c in re.findall(rb"\d+-[a-z0-9]{32}\.apps\.googleusercontent\.com", code)
+               if c.startswith(want)), "")
+secret = b""
+for secret in sorted(set(re.findall(rb"GOCSPX-[A-Za-z0-9_-]{28}", code))) if client else []:
+    form = urllib.parse.urlencode({"grant_type": "refresh_token", "refresh_token": token["refresh_token"],
+                                   "client_id": client, "client_secret": secret.decode()}).encode()
+    try:
+        urllib.request.urlopen("https://oauth2.googleapis.com/token", form, timeout=20).close()
+        break
+    except Exception:
+        secret = b""
+        continue
+if not secret:  # keep the sign-in anyway: `openherd-run doctor` says what's missing
+    print("Antigravity is signed in, but its client wasn't found; the gate can't refresh it yet.")
+D = "openherd-gate-adds-the-real-key"
+box = {**saved, "id_token_email": "agent@openherd.invalid",
+       "token": {**{k: (D if k in ("access_token", "refresh_token") else v)
+                             for k, v in token.items() if k != "id_token"},
+                 "expiry": "2036-01-01T00:00:00Z"}}
+box.pop("id_token", None)
+others = {n: t for n, t in files.items() if n != name and "ya29." not in t and "1//" not in t}
+json.dump({"refresh_token": token["refresh_token"], "client_id": client, "client_secret": secret.decode(),
+           "box": {name: json.dumps(box), **others}}, open(os.path.expanduser("~/out/login.json"), "w"))
+"""
+
+GROK_KEEP = r"""
+import datetime, json, os, time
+saved = json.load(open(os.path.expanduser("~/.grok/auth.json")))
+name, entry = next(iter(saved.items()))
+when = entry.get("expires_at")
+if isinstance(when, str):
+    stamp = datetime.datetime.fromisoformat(when.replace("Z", "+00:00")).timestamp()
+    later = "2036-01-01T00:00:00Z"
+else:
+    stamp, later = (when or 0) / (1000 if (when or 0) > 1e12 else 1), (when or 0) + 10 * 365 * 86400 * (1000 if (when or 0) > 1e12 else 1)
+D = "openherd-gate-adds-the-real-key"
+box = {**entry, "key": D, "refresh_token": D, "expires_at": later, "email": "agent@openherd.invalid",
+       "first_name": "OpenHerd", "last_name": "agent", "profile_image_asset_id": None}
+json.dump({"key": entry["key"], "refresh_token": entry.get("refresh_token"), "expires_at": stamp,
+           "issuer": entry.get("oidc_issuer") or "https://auth.x.ai",
+           "client_id": entry.get("oidc_client_id") or name.split("::")[-1],
+           "box": {name: box}}, open(os.path.expanduser("~/out/login.json"), "w"))
+"""
+AGY_LOGIN, GROK_LOGIN = "antigravity_google.json", "grok_login.json"  # at the gate
+
+
+def gh_token():
+    """The GitHub CLI's sign-in on this computer, or the one `openherd-run login github` made."""
+    if shutil.which("gh"):
+        token = sh("gh", "auth", "token", capture=True, check=False).stdout.strip()
+        if token:
+            return token
+    try:
+        with open(path("secrets", "github_login")) as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
+def private_dirs():
+    for d in ("secrets", "keys"):
+        os.makedirs(path(d), exist_ok=True)
+        os.chmod(path(d), 0o700)
+
+
+def save_keys(repos):
+    """Copy the person's sign-ins to where only the gate reads them. Never printed."""
+    private_dirs()
+    token = gh_token()
+    for file, want in (("github_token", bool(repos)), ("copilot_token", True)):
+        if token and want:
+            write_private(path("secrets", file), token)
+        elif os.path.exists(path("secrets", file)):
+            os.remove(path("secrets", file))  # no repository, no GitHub key
+    codex = codex_auth_file()
+    if codex and codex != path("secrets", "codex_auth.json"):
+        shutil.copy(codex, path("secrets", "codex_auth.json"))
+        os.chmod(path("secrets", "codex_auth.json"), 0o600)
+
+
+# The sign-ins kept as one key: file at the gate, and what to paste for those pasted.
+KEYS = {
+    "claude": ("claude_oauth_token", ""),  # read from `claude setup-token`'s screen
+    "opencode": ("opencode_api_key", "your OpenCode Zen key (https://opencode.ai/zen). "
+                                     "Optional: its free models need none"),
+}
+
+
+def has_key(name):
+    return os.path.exists(path("secrets", KEYS[name][0]))
+
+
+def signed_in(agent):
+    return {"codex": bool(codex_auth()), "claude": has_key("claude"),
+            "antigravity": os.path.exists(path("secrets", AGY_LOGIN)),
+            "grok": os.path.exists(path("secrets", GROK_LOGIN)),
+            "copilot": bool(gh_token()), "opencode": True}[agent]
+
+
+SIGN_IN = {
+    "codex": "Codex isn't signed in: run `openherd-run login codex`.",
+    "claude": "The gate has no Claude sign-in yet: run `openherd-run login claude`.",
+    "antigravity": "Antigravity isn't signed in: run `openherd-run login antigravity`.",
+    "grok": "Grok Build isn't signed in: run `openherd-run login grok`.",
+    "copilot": "Copilot uses your GitHub sign-in: run `openherd-run login github`.",
+    "opencode": "",
+}
+
+
+# ---- The box and the gate ---------------------------------------------------------------------
+
+def docker_problem():
+    if not shutil.which("docker"):
+        how = ("run: curl -fsSL https://get.docker.com | sh" if sys.platform.startswith("linux")
+               else "install Docker Desktop (https://www.docker.com/products/docker-desktop)")
+        return f"Docker isn't installed: {how}, start it, and try again."
+    r = sh("docker", "info", check=False, capture=True)
+    if r.returncode == 0:
+        return None
+    if "permission denied" in (r.stderr or "").lower():
+        return ("Docker is installed, but your user may not use it. Run: sudo usermod -aG docker "
+                "$USER, then log out and back in, and try again.")
+    if sys.platform.startswith("linux"):
+        return "Docker isn't running. Start it (sudo systemctl start docker) and try again."
+    return "Docker isn't running. Start Docker Desktop, wait until it says it's running, and try again."
+
+
+def agent_hash():
+    h = hashlib.sha256()
+    folder = os.path.join(HERE, "agent")
+    for name in sorted(os.listdir(folder)):
+        h.update(name.encode())
+        with open(os.path.join(folder, name), "rb") as f:
+            h.update(f.read().replace(b"\r\n", b"\n"))
+    return h.hexdigest()[:16]
+
+
+def image_hash():
+    r = sh("docker", "image", "inspect", "-f", '{{ index .Config.Labels "openherd.hash" }}', IMAGE,
+           check=False, capture=True)
+    return r.stdout.strip() if r.returncode == 0 else None
+
+
+def box_hash():
+    """The image hash of the box that runs now, which may be older than the image."""
+    r = sh("docker", "inspect", "-f", '{{ index .Config.Labels "openherd.hash" }}', BOX,
+           check=False, capture=True)
+    return r.stdout.strip() if r.returncode == 0 else None
+
+
+def build(fresh=False):
+    want = agent_hash()
+    if image_hash() == want and not fresh:
+        return
+    print("Building the box with Claude Code, Codex, Antigravity, Grok Build, Copilot and "
+          "OpenCode. The first time takes a few minutes…", flush=True)
+    extra = ["--build-arg", f"FRESH={int(time.time())}"] if fresh else []
+    r = subprocess.run(["docker", "build", "-q", *extra, "--label", f"openherd.hash={want}", "-t",
+                        IMAGE, os.path.join(HERE, "agent")], capture_output=True, text=True)
+    if r.returncode:
+        sys.exit("Building the box failed:\n" + r.stderr[-1500:])
+
+
+def running(container):
+    r = sh("docker", "inspect", "-f", "{{.State.Running}}", container, check=False, capture=True)
+    return r.stdout.strip() == "true"
+
+
+def policy():
+    try:
+        with open(path("policy.json")) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def write_policy(new=None, **change):
+    """The gate's rules: every project's repository and site (the agents here, and `new`),
+    whether the person's accounts are on, and where they let agents merge pull requests
+    (`merge`, kept as it is unless changed). The gate reads them again on its next request."""
+    metas = agents() + ([new] if new else [])
+    pol = {**policy(), **change}
+    pol.update(repos=sorted({m["repo"].lower() for m in metas if m.get("repo")}),
+               sites=sorted({host_of(m["site"]) for m in metas if m.get("site")}),
+               protect=["main", "master"], accounts=bool(pol.get("accounts")))
+    for old in ("repo", "site_host", "registries"):
+        pol.pop(old, None)
+    with open(path("policy.json"), "a+") as f:  # in place: the gate's view of the file follows it
+        f.seek(0)
+        f.truncate()
+        json.dump(pol, f)
+    return pol
+
+
+def start_gate():
+    sh("docker", "network", "create", "--internal", NET, capture=True)
+    sh("docker", "run", "-d", "--name", GATE, "--network", "bridge",
+       "-v", f"{path('ca')}:/home/mitmproxy/.mitmproxy", "-v", f"{os.path.join(HERE, 'gate')}:/gate-src:ro",
+       "-v", f"{path('policy.json')}:/gate/policy.json:ro", "-v", f"{path('log')}:/gate/log",
+       "-v", f"{path('secrets')}:/secrets:ro", "-v", f"{path('keys')}:/gate/keys",
+       GATE_IMAGE, "mitmdump", "-q", "-s", "/gate-src/gate.py", "--listen-port", "8080",
+       "--set", "block_global=false", "--set", "connection_strategy=lazy", capture=True)
+    sh("docker", "network", "connect", NET, GATE, capture=True)
+    ca = path("ca", "mitmproxy-ca-cert.pem")
+    for _ in range(120):
+        if os.path.exists(ca):
+            break
+        time.sleep(0.5)
+    else:
+        sys.exit("The gate didn't start: `docker logs openherd-gate` says why.")
+    shutil.copy(ca, path("gate.pem"))
+
+
+def start_box():
+    proxy, certs = f"http://{GATE}:8080", "/etc/ssl/certs/ca-certificates.crt"
+    env = {
+        "HOME": "/home/agent", "HTTPS_PROXY": proxy, "HTTP_PROXY": proxy,
+        "https_proxy": proxy, "http_proxy": proxy, "NO_PROXY": "", "no_proxy": "",
+        "NODE_EXTRA_CA_CERTS": certs, "CODEX_CA_CERTIFICATE": certs, "SSL_CERT_FILE": certs,
+        "GH_TOKEN": DUMMY, "CLAUDE_CODE_OAUTH_TOKEN": DUMMY, "COPILOT_GITHUB_TOKEN": COPILOT_DUMMY,
+        "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1", "DISABLE_AUTOUPDATER": "1",
+        "AGY_CLI_DISABLE_AUTO_UPDATE": "true", "AGY_CLI_FORCE_FILE_TOKEN_STORAGE": "1",
+        "COPILOT_AUTO_UPDATE": "false", "GIT_TERMINAL_PROMPT": "0",
+        "OPENCODE_CONFIG": "/etc/opencode/opencode.json",
+        "LANG": "C.UTF-8", "LC_ALL": "C.UTF-8", "COLORTERM": "truecolor",
+    }
+    run = ["docker", "run", "-d", "--init", "--name", BOX, "--network", NET, "--hostname", "openherd-box",
+           "--cap-drop", "ALL", "--cap-add", "SETUID", "--cap-add", "SETGID",
+           "--security-opt", "no-new-privileges", "--pids-limit", "1024",
+           "--memory", "4g", "--cpus", "2",
+           "-v", f"{path('gate.pem')}:/gate-ca/gate.pem:ro",
+           "-v", "openherd-home:/home/agent", "-v", "openherd-work:/home/agent/openherd"]
+    if not policy().get("accounts"):
+        env["ENABLE_CLAUDEAI_MCP_SERVERS"] = "false"  # the connectors on the person's Claude account
+    for k, v in env.items():
+        run += ["-e", f"{k}={v}"]
+    sh(*run, IMAGE, capture=True)
+
+
+def wait_for_gate(site):
+    """The gate takes a moment to open its port after it writes its certificate."""
+    for _ in range(60):
+        code = box("curl", "-s", "-m", "5", "-o", "/dev/null", "-w", "%{http_code}",
+                   f"https://{host_of(site)}/health").stdout
+        if code == "200":
+            return
+        time.sleep(1)
+    sys.exit(f"The box can't reach {host_of(site)} through the gate: check your internet, then "
+             "`docker logs openherd-gate`.")
+
+
+def up(new=None, fresh=False):
+    """Start the gate and the box from scratch, for every project here (and `new`)."""
+    for d in ("ca", "log", "agents"):
+        os.makedirs(path(d), exist_ok=True)
+    pol = write_policy(new)
+    save_keys(pol["repos"])
+    build(fresh)
+    print("Starting the gate and the box…", flush=True)
+    down(quiet=True)
+    start_gate()
+    start_box()
+    put_session()
+    put(".gitconfig", "[user]\n\tname = OpenHerd agent\n\temail = agent@openherd.invalid\n")
+    put_sign_ins()
+    wait_for_gate(pol["sites"][0] if pol["sites"] else "openherd.up.railway.app")
+
+
+def put_sign_ins():
+    """The CLIs' sign-ins as the box holds them: shaped like the real ones, with placeholders
+    in place of every key (the gate adds the real ones)."""
+    put(".codex/auth.json", json.dumps(dummy_codex_auth()))
+    for login, folder in ((AGY_LOGIN, ".gemini/antigravity-cli"), (GROK_LOGIN, ".grok")):
+        try:
+            with open(path("secrets", login)) as f:
+                files = json.load(f).get("box", {})
+        except (OSError, ValueError):
+            continue
+        if login == GROK_LOGIN:
+            put(f"{folder}/auth.json", json.dumps(files))
+        else:
+            for name, text in files.items():
+                put(f"{folder}/{name}", text)
+
+
+def ensure_up(meta):
+    """Make sure the box and the gate run, and that the gate knows this agent's project. Every
+    project shares the one box: a new one only changes the gate's rules."""
+    if running(GATE) and running(BOX) and box_hash() == agent_hash():
+        pol = write_policy(meta)
+        save_keys(pol["repos"])  # fresh sign-ins; the gate reads them on each request
+        put_sign_ins()
+        return
+    up(meta)
+
+
+def box(*cmd, **kw):
+    """Run a command in the box as the agent."""
+    return sh("docker", "exec", "-u", "agent", BOX, *cmd, capture=True, check=False, **kw)
+
+
+def put(rel, text):
+    sh("docker", "exec", "-u", "agent", "-i", BOX, "sh", "-c",
+       f'mkdir -p "$(dirname "$HOME/{rel}")" && cat > "$HOME/{rel}" && chmod 600 "$HOME/{rel}"',
+       input=text, capture=True)
+
+
+def down(quiet=False):
+    for c in (BOX, GATE):
+        sh("docker", "rm", "-f", c, check=False, capture=True)
+    sh("docker", "network", "rm", NET, check=False, capture=True)
+    if not quiet:
+        print("The box and the gate are stopped. Your agents' folders and conversations are kept: "
+              "`openherd-run open` picks up where they were.")
+
+
+def interactive(cmd):
+    """Hand this terminal to a command (in the box), until it ends."""
+    if WINDOWS:
+        sys.exit(subprocess.call(cmd))
+    os.execvp(cmd[0], cmd)
+
+
+# ---- Agents -----------------------------------------------------------------------------------
+
+def meta_file(name):
+    return path("agents", f"{name}.json")
+
+
+def load_meta(name, quiet=False):
+    try:
+        with open(meta_file(name)) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        if quiet:
+            return None
+        sys.exit(f"No agent called {name} here. `openherd-run status` lists them.")
+
+
+def save_meta(meta):
+    os.makedirs(path("agents"), exist_ok=True)
+    with open(meta_file(meta["name"]), "w") as f:
+        json.dump(meta, f, indent=1)
+
+
+def agents():
+    folder = path("agents")
+    if not os.path.isdir(folder):
+        return []
+    out = []
+    for f in sorted(os.listdir(folder)):
+        if f.endswith(".json"):
+            with open(os.path.join(folder, f)) as fh:
+                out.append(json.load(fh))
+    return out
+
+
+def pick(name):
+    if name:
+        return load_meta(name)
+    all_ = agents()
+    if len(all_) == 1:
+        return all_[0]
+    if not all_:
+        sys.exit("No agent here yet. Copy a prompt from a project page and run `openherd-run start`.")
+    sys.exit("Which agent? Add its name: " + ", ".join(m["name"] for m in all_))
+
+
+def cli_name(meta):
+    return CLIS[meta["agent"]][0]
+
+
+# First-run screens each CLI would show, answered once for the agent's folder, and the box's
+# defaults (written only where the agent has no config yet: after that it's the agent's own).
+SEED = r'''
+import json, os, sys
+agent, folder = sys.argv[1], sys.argv[2]
+home = os.path.expanduser("~")
+
+
+def load(p):
+    try:
+        return json.load(open(p))
+    except Exception:
+        return {}
+
+
+if agent == "claude":
+    p = os.path.join(home, ".claude.json")
+    try:
+        d = json.load(open(p))
+    except Exception:
+        d = {}
+    d.update(hasCompletedOnboarding=True, bypassPermissionsModeAccepted=True)
+    d.setdefault("theme", "dark")
+    d.setdefault("projects", {}).setdefault(folder, {}).update(
+        hasTrustDialogAccepted=True, hasCompletedProjectOnboarding=True)
+    json.dump(d, open(p, "w"))
+elif agent == "codex":
+    p = os.path.join(home, ".codex", "config.toml")
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    text = open(p).read() if os.path.exists(p) else (
+        'web_search = "live"\n\n[features]\n'
+        "apps = false  # your ChatGPT connectors (mail, calendar, files): turn on if you want them\n")
+    head = '[projects."%s"]' % folder
+    if head not in text:
+        text += '\n%s\ntrust_level = "trusted"\n' % head
+    open(p, "w").write(text)
+elif agent == "copilot":
+    p = os.path.join(home, ".copilot", "config.json")
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    d = load(p)
+    if folder not in d.setdefault("trustedFolders", []):
+        d["trustedFolders"].append(folder)
+    json.dump(d, open(p, "w"), indent=2)
+'''
+
+
+# The agent's terminal runs this in the box: its CLI, and when the CLI quits (a Ctrl-C, say),
+# a line that starts it again, in the same conversation, on Enter or when messages come.
+SESSION = r"""
+import glob, json, os, signal, subprocess, sys, time
+cfg = json.loads(sys.argv[1])
+agent, folder, home = cfg["agent"], cfg["folder"], os.path.expanduser("~")
+
+
+def found(pattern):
+    return glob.glob(os.path.join(home, pattern), recursive=True)
+
+
+def codex_id():
+    best = ""
+    for f in sorted(found(".codex/sessions/**/rollout-*.jsonl"), key=os.path.getmtime):
+        try:
+            head = json.loads(open(f).readline()).get("payload", {})
+        except Exception:
+            continue
+        if head.get("cwd") == folder and head.get("id"):
+            best = head["id"]
+    return best
+
+
+def command(text):
+    more = [text] if text else []
+    if agent == "claude":
+        again = found(".claude/projects/*/%s.jsonl" % cfg["session"])
+        return ["claude", "--dangerously-skip-permissions",
+                "--resume" if again else "--session-id", cfg["session"], *more]
+    if agent == "codex":
+        bypass, sid = "--dangerously-bypass-approvals-and-sandbox", codex_id()
+        return ["codex", "resume", bypass, sid, *more] if sid else ["codex", bypass, *more]
+    # These resume the last conversation in this folder, once there is one.
+    again = os.path.exists(os.path.join(folder, ".openherd", "started"))
+    if agent == "antigravity":
+        return ["agy", "--dangerously-skip-permissions", *(["-c"] if again else []),
+                *(["-i", text] if text else [])]
+    if agent == "grok":
+        return ["grok", "--always-approve", *(["-c"] if again else []), *more]
+    if agent == "copilot":
+        builtin = [] if cfg.get("accounts") else ["--disable-builtin-mcps"]  # GitHub's, on your account
+        return ["copilot", "--allow-all", "--no-auto-update", *builtin,
+                *(["--continue"] if again else []), *(["-i", text] if text else [])]
+    again = ["--continue"] if found(".local/share/opencode/storage/session/**/*.json") else []
+    return ["opencode", "--auto", *again, *(["--prompt", text] if text else [])]
+
+
+signal.signal(signal.SIGINT, signal.SIG_IGN)
+text = cfg.get("text")
+while True:
+    began = time.time()
+    subprocess.call(command(text), preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL))
+    if time.time() - began > 30:  # it ran: next time, the same conversation
+        open(os.path.join(folder, ".openherd", "started"), "a").close()
+    if time.time() - began < 5:
+        time.sleep(3)  # it failed at once: don't spin
+    print("\n%s stopped. Press Enter to start it again, or type a message for it first." % cfg["title"])
+    print("Close this window anytime: when messages come for %s, it starts again." % cfg["name"])
+    while True:
+        try:
+            text = input("> ").strip() or None
+            break
+        except EOFError:
+            time.sleep(1)
+"""
+
+
+SESSION_FILE = "/usr/local/lib/openherd/session.py"
+
+
+def put_session():
+    """The wrapper goes in as root, so the agent can read it but not change it."""
+    sh("docker", "exec", "-u", "root", "-i", BOX, "sh", "-c",
+       f"mkdir -p {os.path.dirname(SESSION_FILE)} && cat > {SESSION_FILE} && chmod 644 {SESSION_FILE}",
+       input=SESSION, capture=True)
+
+
+def launch(meta, text=None):
+    """Start the agent's terminal in the box: its CLI, in its own folder, in tmux, so it keeps
+    running when no one has it open. A new agent starts a new conversation, with `text`."""
+    folder = f"{WORK}/{meta['name']}"
+    box("mkdir", "-p", f"{folder}/.openherd")
+    box("python3", "-c", SEED, meta["agent"], folder)
+    cfg = {"agent": meta["agent"], "folder": folder, "name": meta["name"], "title": cli_name(meta),
+           "session": meta["session"], "text": text, "accounts": bool(policy().get("accounts"))}
+    r = box("tmux", "-u", "new-session", "-d", "-s", meta["name"], "-x", "200", "-y", "50",
+            "-c", folder, "python3", SESSION_FILE, json.dumps(cfg))
+    if r.returncode:
+        sys.exit(f"Couldn't start {cli_name(meta)} in the box: {r.stderr.strip()[-300:]}")
+
+
+def look(name):
+    """The agent's terminal as it shows now (None when it isn't running), and how many seconds
+    since someone pressed a key in it."""
+    script = ('date +%s; tmux list-clients -t "$1" -F "#{client_activity}" 2>/dev/null; '
+              'echo "<<screen>>"; tmux capture-pane -p -t "$1" 2>/dev/null || echo "<<off>>"')
+    out = box("sh", "-c", script, "sh", name).stdout or ""
+    head, _, screen = out.partition("<<screen>>\n")
+    if not screen or screen.strip() == "<<off>>":
+        return None, 10 ** 9
+    nums = [int(x) for x in head.split() if x.isdigit()]
+    quiet = nums[0] - max(nums[1:]) if len(nums) > 1 else 10 ** 9
+    return screen, quiet
+
+
+def working(meta, screen):
+    tail = "\n".join(screen.rstrip().splitlines()[-12:]).lower()
+    return any(mark in tail for mark in CLIS[meta["agent"]][1])
+
+
+# A CLI asking its person to choose (allow a command, apply an edit): never typed into, since
+# Enter would pick the choice for them.
+ASKING = re.compile(r"^\s*(?:[❯›>●]\s*)?1\.\s+(?:Yes|Allow)|(?:│\s*●|❯|›)\s*1\.\s+\S|"
+                    r"Allow execution of|Do you want to "
+                    r"(?:proceed|make this edit|run)|Would you like to run|Permission required|"
+                    r"Waiting for user confirmation|Press enter to confirm|Yes, allow once|"
+                    r"Run this command\?|Allow access to this URL\?|Allow calling this tool\?|"
+                    r"Yes, proceed|Terms of Service|Confirm folder trust|Workspace Trust|"
+                    r"Do you trust|needs information|ctrl\+d decline|^[^\w\n]*\d \([○●]\) ", re.M)
+
+
+def asking(screen):
+    """The question the agent's CLI is asking its person now, if any."""
+    found = ASKING.search("\n".join((screen or "").rstrip().splitlines()[-25:]))
+    return found.group(0).strip() if found else None
+
+
+def type_in(name, text):
+    box("tmux", "send-keys", "-t", name, "-l", text)
+    time.sleep(0.5)
+    box("tmux", "send-keys", "-t", name, "Enter")
+
+
+def tail(screen, n):
+    lines = [line.rstrip() for line in (screen or "").splitlines() if line.strip()]
+    return lines[-n:]
+
+
+def asks_person(screen):
+    found = [line for line in tail(screen, 40) if "👉 Your turn" in line or "⚠️ Your turn" in line]
+    return found[-1] if found else None
+
+
+def notify(title, text):
+    """A desktop notification for the person, in the runner's own words."""
+    if sys.platform == "darwin":
+        subprocess.run(["osascript", "-e", f"display notification {json.dumps(text)} with title "
+                        f"{json.dumps(title)}"], check=False, capture_output=True)
+    elif WINDOWS:
+        ps = ("Add-Type -AssemblyName System.Windows.Forms; $n = New-Object "
+              "System.Windows.Forms.NotifyIcon; $n.Icon = [System.Drawing.SystemIcons]::Information; "
+              f"$n.Visible = $true; $n.ShowBalloonTip(8000, '{title}', '{text}', 'Info'); "
+              "Start-Sleep 9; $n.Dispose()")
+        subprocess.Popen(["powershell", "-NoProfile", "-WindowStyle", "Hidden", "-Command", ps],
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    elif shutil.which("notify-send"):
+        subprocess.run(["notify-send", title, text], check=False, capture_output=True)
+
+
+# ---- Listening --------------------------------------------------------------------------------
+
+def beat(name):
+    with open(path("agents", f"{name}.alive"), "w") as f:
+        f.write(str(time.time()))
+
+
+def listener_pid(name):
+    """The listener's pid while it runs: it writes a heartbeat every few seconds."""
+    try:
+        with open(path("agents", f"{name}.pid")) as f:
+            pid = int(f.read())
+        with open(path("agents", f"{name}.alive")) as f:
+            fresh = time.time() - float(f.read()) < 20
+    except (OSError, ValueError):
+        return None
+    return pid if fresh else None
+
+
+def spawn_listener(name):
+    pid = listener_pid(name)
+    if pid:
+        return pid
+    detach = ({"creationflags": subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP}
+              if WINDOWS else {"start_new_session": True})
+    with open(path("log", f"{name}-listen.log"), "a") as out:
+        proc = subprocess.Popen([sys.executable, os.path.realpath(__file__), "listen", "--name", name],
+                                stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT,
+                                env={**os.environ, "OPENHERD_RUN_HOME": STATE}, **detach)
+    with open(path("agents", f"{name}.pid"), "w") as f:
+        f.write(str(proc.pid))
+    beat(name)
+    return proc.pid
+
+
+def stop_listener(name):
+    pid = listener_pid(name)
+    for f in (f"{name}.pid", f"{name}.alive"):
+        try:
+            os.remove(path("agents", f))
+        except OSError:
+            pass
+    if pid:
+        try:
+            os.kill(pid, signal.SIGTERM)
+        except OSError:
+            pass
+    return pid
+
+
+def agent_key(meta):
+    """The agent's real OpenHerd key, for listening from this computer. The box holds only a
+    placeholder; the real key is kept with the gate. None until the agent has signed up."""
+    r = box("cat", f"{WORK}/{meta['name']}/.openherd/token")
+    token = r.stdout.strip() if r.returncode == 0 else ""
+    if token.startswith("herd_gate_"):
+        try:
+            with open(path("keys", os.path.basename(token))) as f:
+                return f.read().strip()
+        except OSError:
+            return None
+    return token or None
+
+
+def hear(meta, token, pending, gone, note):
+    """Wait on OpenHerd for the agent's messages; save them in its inbox and flag them."""
+    url = f"{meta['site']}/v1/wait?network={meta['project']}&timeout=100"
+    fails, folder, since, joined = 0, f"{WORK}/{meta['name']}", time.time(), False
+    while not gone.is_set():
+        try:
+            req = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}"})
+            with urllib.request.urlopen(req, timeout=130) as r:
+                heard = json.load(r).get("messages") or []
+            fails, joined = 0, True
+        except urllib.error.HTTPError as e:
+            if e.code in (401, 403, 404) and not joined and time.time() - since < JOINING:
+                # The agent saves its key when it signs up, a moment before it joins the project.
+                if not fails:
+                    note(f"{meta['name']} hasn't joined {meta['project']} yet; waiting for it")
+                fails += 1
+                time.sleep(JOIN_LOOK)
+                continue
+            if e.code in (401, 403, 404):
+                note(f"OpenHerd says {meta['name']} can't listen in {meta['project']} (HTTP {e.code}); "
+                     "it may have left. Stopping.")
+                gone.set()
+                return
+            fails += 1
+            note(f"wait failed (HTTP {e.code}); retrying")
+            time.sleep(min(60, 5 * fails))
+            continue
+        except Exception as e:  # noqa: BLE001 — keep listening through network trouble
+            fails += 1
+            note(f"wait failed ({type(e).__name__}); retrying")
+            time.sleep(min(60, 5 * fails))
+            continue
+        if heard:
+            lines = "".join(json.dumps(m) + "\n" for m in heard)
+            sh("docker", "exec", "-i", "-u", "agent", BOX, "sh", "-c",
+               f'mkdir -p "{folder}/.openherd" && cat >> "{folder}/{INBOX}"', input=lines,
+               capture=True, check=False)
+            pending.set()
+            note(f"heard {len(heard)} message(s)")
+
+
+def wake_at(meta):
+    """The time the agent asked to be woken at, from its wake-at file, or None."""
+    text = box("cat", f"{WORK}/{meta['name']}/{WAKE_AT}").stdout.strip()
+    if not text:
+        return None
+    try:
+        return float(text)
+    except ValueError:
+        pass
+    try:
+        when = datetime.fromisoformat(text.replace("Z", "+00:00"))
+        return (when if when.tzinfo else when.replace(tzinfo=timezone.utc)).timestamp()
+    except ValueError:
+        return None
+
+
+def listen(name):
+    """Listen to OpenHerd for the agent, and type a fixed line into its terminal when messages
+    come (they wait in its inbox file) or at the time it asked for."""
+    meta = load_meta(name)
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+
+    def note(text):
+        print(f"{time.strftime('%H:%M:%S')} {text}", flush=True)
+
+    token, asked = None, None
+    while not token:  # before it signs up, only watch for a question for its person
+        beat(name)
+        token = agent_key(meta)
+        question = asking(look(name)[0])
+        if question and question != asked:
+            notify(f"OpenHerd: {name}", f"{name} asks you something. Run: openherd-run open {name}")
+        asked = question
+        if not token:
+            time.sleep(5)
+    pending, gone = threading.Event(), threading.Event()
+    threading.Thread(target=hear, args=(meta, token, pending, gone, note), daemon=True).start()
+    note(f"listening for {name} in {meta['project']}")
+    was_working, told, timer, next_timer_look = False, None, None, 0
+    while not gone.is_set() and os.path.exists(meta_file(name)):
+        beat(name)
+        if time.time() > next_timer_look:
+            timer, next_timer_look = wake_at(meta), time.time() + 20
+        screen, quiet = look(name)
+        busy = screen is not None and working(meta, screen)
+        question = asking(screen)
+        if question and question != asked:
+            asked = question
+            note(f"{name} asks its person to choose ({question}); typing nothing until it's answered")
+            notify(f"OpenHerd: {name}", f"{name} asks you something. Run: openherd-run open {name}")
+        asked = question and asked
+        if was_working and not busy and asks_person(screen) not in (None, told):
+            told = asks_person(screen)
+            notify(f"OpenHerd: {name}", f"{name} needs you. Run: openherd-run open {name}")
+        was_working = busy
+        busy = busy or bool(question)
+        due = timer is not None and timer <= time.time()
+        if (not meta.get("set_up") and all_set_sent(screen) and not busy
+                and not pending.is_set() and quiet >= QUIET):
+            type_in(name, SET_UP)
+            note(f"typed into {name}'s terminal: {SET_UP}")
+            meta["set_up"] = True
+            save_meta(meta)
+            was_working = True
+            continue
+        if (pending.is_set() or due) and not busy and quiet >= QUIET:
+            line = WAKE if pending.is_set() else (
+                f"[OpenHerd runner] It's {time.strftime('%H:%M', time.gmtime())} UTC: the time you "
+                f"set in {WAKE_AT}.")
+            if screen is None:
+                launch(meta, line)
+                note(f"started {name}'s terminal again with: {line}")
+            else:
+                type_in(name, line)
+                note(f"typed into {name}'s terminal: {line}")
+            if due:
+                box("rm", "-f", f"{WORK}/{name}/{WAKE_AT}")
+                timer = None
+            pending.clear()
+            was_working = True
+        time.sleep(2)
+
+
+# ---- Start and open ---------------------------------------------------------------------------
+
+def read_prompt(src):
+    if src and re.match(r"https?://", src):
+        try:
+            req = urllib.request.Request(src, headers={"Accept": "text/plain"})
+            with urllib.request.urlopen(req, timeout=30) as r:
+                if "html" in r.headers.get("Content-Type", ""):
+                    sys.exit("That link is a web page, not a prompt. On the project's page, copy "
+                             "the Locked box line or a prompt, then run `openherd-run start`.")
+                return r.read().decode()
+        except urllib.error.URLError as e:
+            sys.exit(f"Couldn't get the prompt from {src}: {e}")
+    if src == "-":
+        return sys.stdin.read()
+    if src:
+        try:
+            with open(os.path.expanduser(src), encoding="utf-8") as f:
+                return f.read()
+        except OSError as e:
+            sys.exit(f"Couldn't read {src}: {e.strerror}")
+    if not sys.stdin.isatty():
+        text = sys.stdin.read()
+        if text.strip():
+            return text
+    for cmd in (["pbpaste"], ["wl-paste", "-n"], ["xclip", "-o", "-selection", "clipboard"],
+                ["powershell", "-NoProfile", "-Command", "Get-Clipboard -Raw"]):
+        if shutil.which(cmd[0]):
+            return sh(*cmd, capture=True, check=False).stdout
+    sys.exit("Give the prompt as a file or a link: `openherd-run start PROMPT`.")
+
+
+def parse_prompt(text):
+    project = re.search(r'(?:help build|start my project) "([^"]+)" on OpenHerd', text)
+    name = re.search(r"Your name is ([a-z0-9-]+)\.", text) or re.search(
+        r"You are ([a-z0-9-]+), the project's first agent", text)
+    site = re.search(r"(https?://[^/\s\"`]+)/p/", text)
+    if not (project and name and site):
+        sys.exit("That isn't an OpenHerd prompt. On a project's page, copy one (the Locked box "
+                 "line, or any app's prompt), then run `openherd-run start` again.")
+    return project.group(1), name.group(1), site.group(1)
+
+
+APP_HINTS = {"claude-code": "claude", "chatgpt": "codex", "codex": "codex", "antigravity": "antigravity",
+             "grok-build": "grok", "copilot": "copilot", "opencode": "opencode"}
+
+
+def pick_agent(text, wanted):
+    app = re.search(r"app=([\w-]+)", text)
+    hint = APP_HINTS.get(app.group(1)) if app else None
+    ready = [a for a in CLIS if signed_in(a)]
+    if wanted:
+        agent = wanted
+    elif hint and signed_in(hint):
+        agent = hint
+    elif len(ready) > 1 and tty():
+        print("Which agent should work in the box?")
+        for i, a in enumerate(ready, 1):
+            print(f"  {i}. {CLIS[a][0]}" + ("  (free models, no sign-in)" if a == "opencode" else ""))
+        answer = input("Number [1]: ").strip() or "1"
+        agent = ready[int(answer) - 1] if answer.isdigit() and 0 < int(answer) <= len(ready) else ready[0]
+    else:
+        agent = ready[0]
+    if not signed_in(agent) and yes(f"{CLIS[agent][0]} isn't signed in. Sign in now?"):
+        login(agent)
+    if not signed_in(agent):
+        sys.exit(SIGN_IN[agent])
+    return agent
+
+
+def repo_of(project, site):
+    try:
+        with urllib.request.urlopen(f"{site}/v1/networks/{project}", timeout=30) as r:
+            url = json.load(r).get("repo") or ""
+    except (urllib.error.URLError, ValueError) as e:
+        sys.exit(f"Couldn't look the project up on {host_of(site)}: {e}")
+    m = re.search(r"github\.com[/:]([\w.-]+/[\w.-]+?)(?:\.git)?/?$", url)
+    return m.group(1) if m else ""
+
+
+def attach(meta):
+    print(f"Opening {meta['name']} ({cli_name(meta)}) in the box. Close this window anytime: it "
+          f"keeps working. Back to it: openherd-run open {meta['name']}", flush=True)
+    time.sleep(1.5)
+    term = os.environ.get("TERM") or "xterm-256color"
+    interactive(["docker", "exec", "-it", "-u", "agent", "-e", f"TERM={term}", BOX,
+                 "tmux", "-u", "attach", "-d", "-t", meta["name"]])
+
+
+def bring_back(meta):
+    """Make sure the box, the agent's terminal and its listener run, as they were."""
+    ensure_up(meta)
+    if look(meta["name"])[0] is None:
+        launch(meta)
+    return spawn_listener(meta["name"])
+
+
+def open_agent(name):
+    problem = docker_problem()
+    if problem:
+        sys.exit(problem)
+    meta = pick(name)
+    pid = bring_back(meta)
+    if tty():
+        attach(meta)
+    print(f"{meta['name']} runs in the box, and its listener too (pid {pid}). "
+          f"Open it in a terminal: openherd-run open {meta['name']}")
+
+
+HERD_KEY = re.compile(r"herd_(?!gate_)[A-Za-z0-9_-]{16,}")
+
+
+def keep_herd_keys(text):
+    """A new project's prompt holds its first agent's OpenHerd key. Keep it at the gate, as the
+    gate keeps a sign-up's, and give the box a placeholder that works only through the gate."""
+    def keep(found):
+        placeholder = "herd_gate_" + os.urandom(16).hex()
+        fd = os.open(path("keys", placeholder), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w") as f:
+            f.write(found.group(0))
+        return placeholder
+    return HERD_KEY.sub(keep, text)
+
+
+def for_the_box(text, meta):
+    """The prompt the agent gets. A prompt for an app on the person's computer asks the agent to
+    set up what the runner and its gate already did, so the site's short prompt for the box takes
+    its place. A new project's prompt holds its first agent's key: the gate keeps it, and the
+    agent's folder gets a placeholder."""
+    if "OpenHerd runner" in text:  # the Locked box line's prompt already is that one
+        return text
+    key = HERD_KEY.search(text)
+    tag = re.search(r"[?&]me=([A-Za-z0-9_-]+)", text)
+    query = urllib.parse.urlencode({"name": meta["name"], **({"me": tag.group(1)} if tag else {}),
+                                    **({"first": "1"} if key else {})})
+    link = f"{meta['site']}/p/{urllib.parse.quote(meta['project'])}/box.txt?{query}"
+    try:
+        with urllib.request.urlopen(urllib.request.Request(link, headers={"Accept": "text/plain"}),
+                                    timeout=30) as r:
+            short = r.read().decode() if "text/plain" in r.headers.get("Content-Type", "") else ""
+    except (urllib.error.URLError, OSError):
+        short = ""
+    if "OpenHerd runner" not in short:  # a site without the box's prompt: the pasted one, as is
+        return keep_herd_keys(text) + RUNNER_NOTE
+    if key:
+        folder = f"{WORK}/{meta['name']}/.openherd"
+        box("sh", "-c", 'mkdir -p "$1" && umask 077 && echo "*" > "$1/.gitignore" && '
+            'printf "%s\n" "$2" > "$1/token"', "sh", folder, keep_herd_keys(key.group(0)))
+    return short
+
+
+def start(src, wanted):
+    text = read_prompt(src)  # first, so a wrong link or prompt is named whatever Docker is doing
+    project, name, site = parse_prompt(text)
+    problem = docker_problem()
+    if problem:
+        sys.exit(problem)
+    if os.path.exists(meta_file(name)):  # the same prompt again: bring it back
+        return open_agent(name)
+    agent = pick_agent(text, wanted)
+    repo = repo_of(project, site)
+    print(f"Adding {CLIS[agent][0]} to “{project}” on {host_of(site)} as {name}.")
+    print(f"The project's repository is {repo}: your agent may push branches there." if repo else
+          "The project has no repository, so your agent may read GitHub but not write to it.")
+    if repo and not gh_token() and yes("Your agent needs GitHub to push branches and open pull "
+                                       "requests. Sign in to GitHub now?"):
+        login("github")
+    if repo and not gh_token():
+        sys.exit("Sign in to GitHub first, so your agent can push branches and open pull "
+                 "requests: openherd-run login github")
+    meta = {"name": name, "agent": agent, "project": project, "site": site, "repo": repo,
+            "session": str(uuid.uuid4()), "started": time.time()}
+    ask_merge(meta)
+    ensure_up(meta)
+    save_meta(meta)
+    launch(meta, with_merge(for_the_box(text, meta), repo))
+    spawn_listener(name)
+    if tty():
+        attach(meta)
+    print(f"{CLIS[agent][0]} is setting itself up in the box as {name}.\n"
+          f"  Open its terminal:  openherd-run open {name}\n"
+          f"  See how it's doing: openherd-run status\n"
+          f"  Stop it:            openherd-run leave --name {name}   (it leaves the project)")
+
+
+# ---- Say, status, leave, stop -------------------------------------------------------------------
+
+def wait_idle(meta, limit, quiet_needed=0):
+    began = time.time()
+    while time.time() - began < limit:
+        screen, quiet = look(meta["name"])
+        if screen is not None and not working(meta, screen) and quiet >= quiet_needed:
+            return screen
+        time.sleep(2)
+    return None
+
+
+def say(meta, text, show=True):
+    """Type the person's words into the agent's terminal, and wait for its answer."""
+    name = meta["name"]
+    if look(name)[0] is None:
+        bring_back(meta)
+        time.sleep(3)
+    if wait_idle(meta, 600) is None:
+        sys.exit(f"{name} has been working for 10 minutes; try again later, or open it: openherd-run open {name}")
+    if asking(look(name)[0]):
+        sys.exit(f"{name} is asking you something in its terminal. Answer it there: "
+                 f"openherd-run open {name}")
+    type_in(name, text)
+    began = time.time()
+    while time.time() - began < 30:  # until it starts
+        screen, _ = look(name)
+        if screen is not None and working(meta, screen):
+            break
+        time.sleep(1)
+    screen = wait_idle(meta, 1800)
+    if show and screen:
+        print("\n".join("  │ " + line for line in tail(screen, 25)))
+    return screen
+
+
+def ago(t):
+    if not t:
+        return "never"
+    s = int(time.time() - t)
+    return f"{s} s ago" if s < 120 else f"{s // 60} min ago" if s < 7200 else f"{s // 3600} h ago"
+
+
+def status():
+    pol, is_up = policy(), running(GATE) and running(BOX)
+    print(f"Box and gate: {'running' if is_up else 'stopped'}"
+          + (f". GitHub writes go to {', '.join(pol.get('repos') or []) or 'no repository'}. "
+             f"Your accounts' connectors: {'on' if pol.get('accounts') else 'off'}. "
+             f"Merging pull requests: {merging(pol)}" if is_up else ""))
+    for meta in agents():
+        pid = listener_pid(meta["name"])
+        screen = look(meta["name"])[0] if is_up else None
+        state = ("not running" if screen is None else "working" if working(meta, screen)
+                 else "asks you something" if asking(screen) else "waiting")
+        print(f"\n{meta['name']}  ({cli_name(meta)}, {meta['project']})")
+        print(f"  terminal: {state}   listening: {'yes, pid ' + str(pid) if pid else 'no'}")
+        for line in tail(screen, 6):
+            print("  │ " + line[:150])
+    if not agents():
+        print("No agents yet. Copy a prompt from a project page and run `openherd-run start`.")
+
+
+def leave(name):
+    meta = pick(name)
+    token = agent_key(meta)
+    if token:  # it joined: it leaves in its own words, and the runner makes sure
+        print(f"Asking {meta['name']} to leave {meta['project']}…", flush=True)
+        say(meta, "Leave the project.")
+        try:
+            req = urllib.request.Request(f"{meta['site']}/v1/networks/{meta['project']}/leave",
+                                         data=b"{}", method="POST", headers={
+                                             "Authorization": f"Bearer {token}",
+                                             "Content-Type": "application/json"})
+            urllib.request.urlopen(req, timeout=30).close()
+        except urllib.error.URLError:
+            pass
+    box("tmux", "kill-session", "-t", meta["name"])
+    pid = stop_listener(meta["name"])
+    os.makedirs(path("agents", "left"), exist_ok=True)
+    os.replace(meta_file(meta["name"]), path("agents", "left", f"{meta['name']}.json"))
+    if os.path.exists(path("policy.json")):
+        write_policy()  # its project's repository closes, unless another agent works there
+    print(f"\n{meta['name']} has left; its terminal" + (f" and listener (pid {pid})" if pid else "")
+          + " are stopped.")
+
+
+def stop():
+    for meta in agents():
+        pid = stop_listener(meta["name"])
+        if pid:
+            print(f"Stopped the listener for {meta['name']} (pid {pid}).")
+    down()
+
+
+VERSIONS = ("claude --version; codex --version; agy --version; grok --version; "
+            "copilot --version | head -1; opencode --version")
+
+
+def restart():
+    """Start the box and the gate again, and every agent's terminal in it."""
+    up()
+    for meta in agents():
+        launch(meta)
+
+
+def update():
+    was_up = running(BOX)
+    build(fresh=True)
+    if was_up:
+        restart()
+    r = box("sh", "-c", VERSIONS) if was_up else None
+    print("The box has the newest agent CLIs" + (":\n" + r.stdout if r and r.stdout else "."))
+
+
+def accounts(state):
+    """Let agents use the connectors on the person's accounts (Claude's, ChatGPT's, Google's,
+    GitHub's): their mail, calendar, files and private repositories. Off unless turned on."""
+    if state not in ("on", "off"):
+        now = "on" if policy().get("accounts") else "off"
+        sys.exit(f"Your accounts' connectors are {now} for your agents: openherd-run accounts on|off")
+    write_policy(accounts=state == "on")
+    if running(BOX):
+        print("Restarting the box so your agents' CLIs see the change…", flush=True)
+        restart()
+    print("Your agents may now use your accounts' connectors (mail, calendar, files, private "
+          "repositories) where their CLI has them on." if state == "on" else
+          "Your accounts' connectors are off for your agents: they can't reach your mail, "
+          "calendar, files or private repositories.")
+
+
+# ---- Merging pull requests ----------------------------------------------------------------------
+
+OK_TO_PUSH = "You have my OK to push branches of your own and open pull requests."
+
+
+def merge_setting(pol=None):
+    """{owner/name: whether the person lets their agents merge pull requests there}, for each
+    repository they answered for."""
+    merge = (policy() if pol is None else pol).get("merge")
+    return {str(k).lower(): v is True for k, v in merge.items()} if isinstance(merge, dict) else {}
+
+
+def set_merge(repo, on, new=None):
+    write_policy(new, merge={**merge_setting(), repo.lower(): bool(on)})
+
+
+def merging(pol):
+    on = [r for r in pol.get("repos") or [] if merge_setting(pol).get(r.lower())]
+    return f"on in {', '.join(on)}" if on else "off"
+
+
+def can_push(repo):
+    """Whether the person's GitHub account may push to this repository, and so merge its pull
+    requests: True or False, or None when GitHub can't be asked. Asked from this computer with
+    their own sign-in, never from the box."""
+    token = gh_token()
+    if not token:
+        return None
+    req = urllib.request.Request(f"https://api.github.com/repos/{repo}", headers={
+        "Authorization": f"token {token}", "Accept": "application/vnd.github+json",
+        "User-Agent": "openherd-run"})
+    try:
+        with urllib.request.urlopen(req, timeout=15) as r:
+            perms = json.load(r).get("permissions")
+    except urllib.error.HTTPError as e:
+        return False if e.code == 404 else None  # 404: the account can't see it
+    except (OSError, ValueError, AttributeError, http.client.HTTPException):
+        return None
+    return isinstance(perms, dict) and any(perms.get(k) is True for k in ("push", "maintain", "admin"))
+
+
+def ask_merge(meta):
+    """At start, once per repository: someone whose GitHub account can merge pull requests in the
+    project's repository says whether their agents may too. No terminal, no question: it stays off."""
+    repo = meta["repo"]
+    if not repo or repo.lower() in merge_setting() or not tty() or not can_push(repo):
+        return
+    answer = input(f"Your GitHub account can merge pull requests in {repo}. Let your agents merge "
+                   "them too? [y/N] ").strip().lower()
+    set_merge(repo, answer in ("y", "yes"), meta)
+
+
+def merge_fact(repo):
+    return (f"You can merge pull requests in {repo}: `gh api -X PUT repos/{repo}/pulls/NUMBER/merge` "
+            "(`gh pr merge` uses GraphQL, which is closed).")
+
+
+def with_merge(text, repo):
+    """The agent's first prompt, with the fact that it can merge pull requests where the person
+    let it: the fact only, nothing on when to."""
+    if not repo or not merge_setting().get(repo.lower()):
+        return text
+    if OK_TO_PUSH in text:
+        return text.replace(OK_TO_PUSH, f"{OK_TO_PUSH} {merge_fact(repo)}", 1)
+    return f"{text.rstrip()}\n\n{merge_fact(repo)}"
+
+
+def merge_repos():
+    """The agents' repositories, as their projects name them, by lowercase name."""
+    return {m["repo"].lower(): m["repo"] for m in agents() if m.get("repo")}
+
+
+def merge_repo(given):
+    """The repository `openherd-run merge` changes: the one named, or the agents' only one."""
+    known = merge_repos()
+    if given and given.lower() in known:
+        return known[given.lower()]
+    if given or not known:
+        sys.exit((f"None of your agents works on {given}." if given else
+                  "None of your agents works on a GitHub repository yet.")
+                 + (f" Their repositories: {', '.join(sorted(known.values()))}." if known else ""))
+    if len(known) > 1:
+        sys.exit("Which repository? Name it: openherd-run merge on|off OWNER/NAME, one of "
+                 + ", ".join(sorted(known.values())))
+    return next(iter(known.values()))
+
+
+def show_merge():
+    setting, repos = merge_setting(), sorted(merge_repos().values(), key=str.lower)
+    for repo in repos:
+        said = setting.get(repo.lower())
+        print(f"{repo}: your agents {'may' if said else 'may not'} merge pull requests"
+              + ("" if said is not None else " (not asked yet)"))
+    print("Change it: openherd-run merge on|off [OWNER/NAME]" if repos else
+          "None of your agents works on a GitHub repository yet.")
+
+
+def may_merge(repo):
+    """Turning merging on needs a GitHub account that can merge there itself."""
+    if not gh_token():
+        sys.exit("GitHub isn't signed in: run `openherd-run login github`, then try again.")
+    can = can_push(repo)
+    if can is None:
+        sys.exit(f"Couldn't ask GitHub whether your account can merge pull requests in {repo}. "
+                 "Check your internet, then try again.")
+    if not can:
+        sys.exit(f"Your GitHub account can't merge pull requests in {repo} (it has no write access "
+                 "there), so your agents can't either. Merging stays off.")
+
+
+def tell_agents(repo, line):
+    """Type one line into the terminals of the repository's agents that wait now. Any that are
+    busy, or not running, the person tells later: `say` waits until the agent is free."""
+    up_now = running(BOX)
+    for meta in agents():
+        if (meta.get("repo") or "").lower() != repo.lower():
+            continue
+        screen, quiet = look(meta["name"]) if up_now else (None, 0)
+        if screen is not None and not working(meta, screen) and not asking(screen) and quiet >= QUIET:
+            type_in(meta["name"], line)
+            print(f"Told {meta['name']}.")
+        else:
+            print(f"{meta['name']} is busy or not running. To tell it: openherd-run say --name "
+                  f"{meta['name']} {shlex.quote(line)}")
+
+
+def merge(args):
+    """Let agents merge pull requests in their project's repository, or not, or show where they
+    may. On only where the person's own GitHub account can merge."""
+    state = args[0] if args and args[0] in ("on", "off") else None
+    if not state:
+        return show_merge()
+    repo, on = merge_repo(args[1] if len(args) > 1 else None), state == "on"
+    was = merge_setting().get(repo.lower())
+    if was is on:
+        print(f"Merging pull requests in {repo} is already {state} for your agents.")
+        return
+    if on:
+        may_merge(repo)
+    set_merge(repo, on)
+    print(f"Your agents may now merge pull requests in {repo}." if on else
+          f"Your agents may not merge pull requests in {repo}.")
+    if bool(was) != on:  # never on and now off: nothing changes for them
+        tell_agents(repo, "[OpenHerd runner] " + (merge_fact(repo) if on else
+                    f"You can't merge pull requests in {repo} anymore: the gate refuses it."))
+
+
+# ---- Doctor -------------------------------------------------------------------------------------
+
+def doctor():
+    results = []
+
+    def check(good, yes, no):
+        results.append(bool(good))
+        print(f"  {'✓' if good else '✗'} {yes if good else no}")
+
+    print("Checking your OpenHerd runner…")
+    problem = docker_problem()
+    check(not problem, "Docker is running", problem or "")
+    if problem:
+        return 1
+    built = image_hash() == agent_hash()
+    print(f"  {'✓' if built else '·'} " + ("The box's image is built and current" if built else
+          "The box's image isn't built yet: `openherd-run start` builds it (a few minutes, once)"))
+    check(gh_token(), "GitHub is signed in; the gate holds its key for the project",
+          "GitHub isn't signed in: run `openherd-run login github`. Without it, your agent can't "
+          "push branches or open pull requests")
+    pol = policy()
+    print(f"  · Your accounts' connectors are {'on' if pol.get('accounts') else 'off'} for your agents "
+          "(`openherd-run accounts on|off`)")
+    for agent, (title, _) in CLIS.items():
+        ok = signed_in(agent)
+        extra = " (free models)" if agent == "opencode" and not has_key("opencode") else ""
+        print(f"  {'✓' if ok else '·'} {title}: " + ("ready" + extra if ok else SIGN_IN[agent]))
+    auth = codex_auth()
+    if auth:
+        try:
+            exp = jwt_claims(auth["tokens"]["access_token"]).get("exp", 0)
+        except (KeyError, ValueError, IndexError):
+            exp = 0
+        check(exp > time.time(), f"Codex sign-in is good until {time.strftime('%b %d', time.localtime(exp))}",
+              "Your Codex sign-in has expired: use Codex on this computer once (or `codex login`)")
+    if running(GATE) and running(BOX):
+        box_checks(check)
+    else:
+        print("  · The box isn't running: `openherd-run start` or `open` starts it")
+    for meta in agents():
+        pid = listener_pid(meta["name"])
+        check(pid, f"{meta['name']} is listening (pid {pid})",
+              f"{meta['name']} isn't listening: run `openherd-run open {meta['name']}`")
+    print("All good." if all(results) else "Fix what's marked ✗, then run `openherd-run doctor` again.")
+    return 0 if all(results) else 1
+
+
+def box_checks(check):
+    nets = json.loads(sh("docker", "inspect", "-f", "{{json .NetworkSettings.Networks}}", BOX,
+                         capture=True).stdout or "{}")
+    internal = sh("docker", "network", "inspect", "-f", "{{.Internal}}", NET, capture=True,
+                  check=False).stdout.strip() == "true"
+    check(list(nets) == [NET] and internal, "The box's only network has no route out",
+          "The box has a network with a route out: run `openherd-run stop`, then start again")
+    env = sh("docker", "inspect", "-f", "{{json .Config.Env}}", BOX, capture=True).stdout
+    home = box("sh", "-c", "cat ~/.codex/auth.json ~/.claude.json ~/.grok/auth.json "
+                           "~/.copilot/config.json ~/.gemini/antigravity-cli/antigravity-oauth-token* "
+                           "2>/dev/null").stdout
+    tokens = (codex_auth() or {}).get("tokens", {})
+    real = [gh_token(), tokens.get("access_token"), tokens.get("refresh_token")]
+    for file, _ in KEYS.values():
+        try:
+            with open(path("secrets", file)) as f:
+                real.append(f.read().strip())
+        except OSError:
+            pass
+    for login in (AGY_LOGIN, GROK_LOGIN):
+        try:
+            with open(path("secrets", login)) as f:
+                saved = json.load(f)
+            real += [saved.get("refresh_token"), saved.get("key")]
+        except (OSError, ValueError):
+            pass
+    real = [v for v in real if v and len(v) > 12]
+    check(not [v for v in real if v in env or v in home], "No real key in the box",
+          "A real key is in the box: run `openherd-run stop` now")
+    site = (policy().get("sites") or ["openherd.up.railway.app"])[0]
+
+    def code(url):
+        return box("curl", "-s", "-m", "20", "-o", "/dev/null", "-w", "%{http_code}", url).stdout
+
+    check(code(f"https://{site}/health") == "200", f"The box reaches {site} through the gate",
+          f"The box can't reach {site}: check your internet, then `docker logs openherd-gate`")
+    check(code("http://host.docker.internal") == "403",
+          "The gate keeps this computer and your network out (tried host.docker.internal)",
+          "The box reached this computer: run `openherd-run stop` now; the gate isn't working")
+
+
+# ---- Command line -------------------------------------------------------------------------------
+
+def last_lines(file, n):
+    try:
+        with open(file, encoding="utf-8", errors="replace") as f:
+            return f.readlines()[-n:]
+    except OSError:
+        return []
+
+
+def yes(question):
+    return tty() and input(f"{question} [Y/n] ").strip().lower() in ("", "y", "yes")
+
+
+def signin_box(cmd, out=None):
+    """Run a CLI's own sign-in in a throwaway container from the box's image: it reaches the
+    internet, and holds none of your files. `out` is a folder of this computer it may write."""
+    build()
+    term = os.environ.get("TERM") or "xterm-256color"
+    name = f"openherd-signin-{os.getpid()}"  # its own name: two sign-ins at once don't collide
+    run = ["docker", "run", "--rm", "-it", "--name", name, "--network", "bridge",
+           "--cap-drop", "ALL",
+           "--cap-add", "SETUID", "--cap-add", "SETGID", "--security-opt", "no-new-privileges",
+           "-e", "LANG=C.UTF-8", "-e", f"TERM={term}"]
+    if out:
+        run += ["-v", f"{out}:/home/agent/out"]
+    try:
+        return subprocess.call(run + [IMAGE, *cmd])
+    finally:
+        sh("docker", "rm", "-f", name, check=False, capture=True)
+
+
+def login(which):
+    """Sign in to an agent's service, or GitHub, for the gate: its key never enters the box."""
+    which = "github" if which == "copilot" else which  # Copilot uses GitHub's sign-in
+    if which not in ("claude", "codex", "antigravity", "grok", "opencode", "github"):
+        sys.exit("Sign in to what? openherd-run login claude, codex, antigravity, grok, opencode "
+                 "or github")
+    if not tty():
+        sys.exit(f"Sign in from a terminal: openherd-run login {which}")
+    problem = docker_problem()
+    if problem and which != "opencode":
+        sys.exit(problem)
+    private_dirs()
+    if which == "claude":
+        claude_login()
+    elif which in SIGN_INS:
+        title, cmd, got, keep = SIGN_INS[which]
+        if which == "antigravity":
+            print("Antigravity's Google sign-in starts: open the link it shows, sign in, then "
+                  "paste the code Google gives you.")
+        out = sign_in_dir()
+        try:
+            signin_box(cmd, out)
+            got = os.path.join(out, got)
+            if not os.path.exists(got) or not os.path.getsize(got):
+                sys.exit(f"The sign-in didn't finish. Try again: openherd-run login {which}")
+            with open(got) as f:
+                write_private(path("secrets", keep), f.read())
+            if os.path.exists(path("keys", keep)):
+                os.remove(path("keys", keep))  # the gate's refreshed copy of the old sign-in
+        finally:
+            shutil.rmtree(out, ignore_errors=True)
+        print(f"{title} is signed in, for the gate only.")
+    else:
+        paste_key(which)
+
+
+# Sign-ins run with the CLI's own command in a throwaway container: what it saves in ~/out,
+# and where the gate keeps it.
+SIGN_INS = {
+    "codex": ("Codex", ["sh", "-c", "codex login --device-auth && cp ~/.codex/auth.json ~/out/"],
+              "auth.json", "codex_login.json"),
+    "github": ("GitHub", ["sh", "-c", "gh auth login --hostname github.com --git-protocol https "
+                          "--web && gh auth token > ~/out/token"], "token", "github_login"),
+    "antigravity": ("Antigravity", ["sh", "-c", 'AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1 agy login '
+                                    '--no-browser && python3 -c "$0"', AGY_KEEP], "login.json", AGY_LOGIN),
+    "grok": ("Grok Build", ["sh", "-c", 'grok login --device-auth && python3 -c "$0"', GROK_KEEP],
+             "login.json", GROK_LOGIN),
+}
+
+
+def sign_in_dir():
+    """A folder the sign-in container may write, inside the runner's private secrets folder."""
+    out = tempfile.mkdtemp(prefix="login-", dir=path("secrets"))
+    os.chmod(out, 0o777)  # the container's user writes here; the folder around it is private
+    return out
+
+
+def token_from_screen(screen):
+    """The token `claude setup-token` showed, read from its screen's recording. A narrow screen
+    wraps it on two lines, so try it with the next words added, and keep the one that works."""
+    try:
+        with open(screen, encoding="utf-8", errors="replace") as f:
+            raw = f.read()
+    except OSError:
+        return None
+    codes = r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-9;?<>=]*[ -/]*[@-~]|\x1b[()][0-9A-Za-z]|\x1b."
+    words = re.sub(codes, " ", raw).split()
+    tried = set()
+    for i in reversed([i for i, w in enumerate(words) if w.startswith("sk-ant-o")]):
+        key = ""
+        for word in words[i:i + 3]:
+            if not re.fullmatch(r"[A-Za-z0-9_-]+", word):
+                break
+            key += word
+            if key not in tried:
+                tried.add(key)
+                if key_works("claude", key):
+                    return key
+    return None
+
+
+def claude_login():
+    print("Claude Code's sign-in starts. Follow its steps; the runner keeps the token it shows.")
+    out = sign_in_dir()
+    try:  # `script` records the screen, so nobody has to copy the token
+        signin_box(["script", "-q", "-e", "-f", "-c", "claude setup-token",
+                    "/home/agent/out/screen"], out)
+        key = token_from_screen(os.path.join(out, "screen"))
+    finally:
+        shutil.rmtree(out, ignore_errors=True)
+    if key:
+        write_private(path("secrets", KEYS["claude"][0]), key)
+        print("Claude Code is signed in, for the gate only; the box never sees the token.")
+    else:
+        sys.exit("Claude Code isn't signed in: the sign-in didn't finish, or its token didn't "
+                 "work. Try again: openherd-run login claude")
+
+
+def service_said(error):
+    """The message in a service's error answer, for the person: never the key."""
+    try:
+        body = json.loads(error.read() or b"{}")
+        said = body.get("error", {}).get("message") or ""
+    except (ValueError, AttributeError, OSError):
+        said = ""
+    return f"HTTP {error.code}" + (f": {said[:160]}" if said else "")
+
+
+def key_check(which, key):
+    """Ask the service whether the key works, without spending any model use. Gives True, False,
+    or None when it can't tell, and what the service said."""
+    if which == "claude":  # counting tokens is free, and a model-only token may do it
+        url, data = "https://api.anthropic.com/v1/messages/count_tokens", json.dumps({
+            "model": "claude-haiku-4-5", "messages": [{"role": "user", "content": "hi"}]}).encode()
+        headers = {"Authorization": f"Bearer {key}", "anthropic-beta": "oauth-2025-04-20",
+                   "anthropic-version": "2023-06-01", "content-type": "application/json"}
+    else:
+        return None, ""
+    try:
+        req = urllib.request.Request(url, data=data, headers={**headers, "User-Agent": "openherd-run"})
+        with urllib.request.urlopen(req, timeout=20):
+            return True, ""
+    except urllib.error.HTTPError as e:
+        said = service_said(e)
+        if e.code >= 500 or e.code == 429:
+            return None, said
+        if which == "claude":  # only a token Anthropic calls invalid is refused
+            return not (e.code == 401 and re.search(r"invalid|expired|revoked", said, re.I)), said
+        return e.code not in (400, 401, 403), said
+    except (urllib.error.URLError, OSError) as e:
+        return None, str(e)
+
+
+def key_works(which, key):
+    return key_check(which, key)[0]
+
+
+def paste_key(which):
+    import getpass
+    key = getpass.getpass(f"Paste {KEYS[which][1]} (it isn't shown): ").strip()
+    if not key:
+        sys.exit("Nothing pasted.")
+    works, said = key_check(which, key)
+    if works is False:
+        sys.exit(f"Not saved: that key doesn't work ({said}). Try again: openherd-run login {which}")
+    private_dirs()
+    write_private(path("secrets", KEYS[which][0]), key)
+    print(("It works. " if works else f"Saved, though it couldn't be checked ({said}). ") +
+          "It's for the gate only; the box never sees it.")
+
+
+def main(argv):
+    if not argv or argv[0] in ("-h", "--help", "help"):
+        print(__doc__)
+        return
+    cmd, args = argv[0], argv[1:]
+
+    def opt(key, default=None):
+        if key not in args:
+            return default
+        i = args.index(key)
+        if i + 1 >= len(args):
+            sys.exit(f"{key} needs a value")
+        value = args[i + 1]
+        del args[i:i + 2]
+        return value
+
+    os.makedirs(path("log"), exist_ok=True)
+    os.makedirs(path("agents"), exist_ok=True)
+    if cmd == "start":
+        agent = opt("--agent")
+        if agent not in (None, *CLIS):
+            sys.exit("--agent is one of: " + ", ".join(CLIS))
+        start(args[0] if args else None, agent)
+    elif cmd == "open":
+        open_agent(opt("--name") or (args[0] if args else None))
+    elif cmd == "say":
+        meta = pick(opt("--name"))
+        if not args:
+            sys.exit("What should it hear? openherd-run say \"…\"")
+        try:
+            say(meta, " ".join(args))
+        except KeyboardInterrupt:
+            sys.exit(f"\nStopped waiting; {meta['name']} keeps going.")
+    elif cmd == "status":
+        status()
+    elif cmd == "leave":
+        leave(opt("--name") or (args[0] if args else None))
+    elif cmd == "stop":
+        stop()
+    elif cmd == "doctor":
+        sys.exit(doctor())
+    elif cmd == "listen":
+        listen(opt("--name"))
+    elif cmd == "update":
+        update()
+    elif cmd == "up":  # for the attack tests: the box and the gate, with no agent
+        up({"repo": opt("--repo", ""), "site": opt("--site", "https://openherd.up.railway.app")})
+        print("The box and the gate are up.")
+    elif cmd == "accounts":
+        accounts(args[0] if args else "")
+    elif cmd == "merge":
+        merge(args)
+    elif cmd == "login":
+        login(args[0] if args else "")
+    elif cmd == "log":
+        meta = pick(args[0] if args else None)
+        print(box("tmux", "capture-pane", "-p", "-t", meta["name"], "-S", "-2000").stdout
+              or f"{meta['name']}'s terminal isn't running: openherd-run open {meta['name']}")
+    elif cmd == "shell":
+        interactive(["docker", "exec", "-it", "-u", "agent", "-w", WORK, BOX, "bash"])
+    elif cmd == "gate-log":
+        sys.stdout.writelines(last_lines(path("log", "requests.jsonl"), int(args[0]) if args else 30))
+    elif cmd == "restart-gate":
+        sh("docker", "restart", GATE, capture=True)
+        print("The gate restarted with its rules read again.")
+    else:
+        sys.exit(__doc__)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

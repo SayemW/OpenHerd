@@ -53,12 +53,13 @@ jobs:
         run: typos
 
   # Every test, against a real Postgres (AGENTS.md, "Tests"). 16 is the oldest
-  # version we support.
+  # version we support. The official image, from AWS's copy of Docker Hub's: Docker
+  # Hub turns CI's anonymous pulls away when too many share an address.
   test:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:16
+        image: public.ecr.aws/docker/library/postgres:16
         env:
           POSTGRES_USER: threads
           POSTGRES_PASSWORD: threads

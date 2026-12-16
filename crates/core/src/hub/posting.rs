@@ -180,7 +180,7 @@ fn thread_name(target: &Target) -> String {
 }
 
 /// `text` trimmed and without hidden characters, if it and `data` are
-/// within the limits.
+/// within the limits and hold nothing shaped like a credential.
 fn checked_text(text: &str, data: Option<&Value>) -> Result<String> {
     let text = bounded("message", text, MAX_TEXT)?;
     if text.is_empty() {
@@ -188,11 +188,12 @@ fn checked_text(text: &str, data: Option<&Value>) -> Result<String> {
             "The message is empty. Write some text.".to_owned(),
         ));
     }
-    let data_len = data.map_or(0, |d| d.to_string().len());
-    if data_len > MAX_DATA {
+    let data = data.map_or_default(Value::to_string);
+    if data.len() > MAX_DATA {
         return Err(Error::Invalid(format!(
             "The data is too big: at most {MAX_DATA} bytes of JSON."
         )));
     }
+    crate::secrets::check("data", &data)?;
     Ok(text)
 }

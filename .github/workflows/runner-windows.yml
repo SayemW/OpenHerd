@@ -1,0 +1,100 @@
+name: Runner on Windows
+
+# openherd-run's Windows parts on a real Windows machine: the PowerShell installer, the
+# openherd-run command, and the runner's prompt, clipboard, listener and notifications.
+# GitHub's Windows machines run Windows containers only, so the locked box itself isn't
+# started here. Runs when the runner changes.
+on:
+  pull_request:
+    paths: ["runner/**", ".github/workflows/runner-windows.yml"]
+  push:
+    branches: [main]
+    paths: ["runner/**", ".github/workflows/runner-windows.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: runner-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+
+      # The installer fetches each file from where the site serves it: runner/ has the same layout.
+      - name: Serve the runner's files, as the site does
+        shell: pwsh
+        run: |
+          Start-Process python -ArgumentList '-m', 'http.server', '8791', '--directory', 'runner' -WindowStyle Hidden
+          Start-Sleep 3
+          (Invoke-WebRequest -UseBasicParsing http://127.0.0.1:8791/install.ps1).StatusCode
+
+      - name: A stand-in for Docker Desktop with Linux containers (this machine has Windows ones)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force fake | Out-Null
+          @'
+          @echo off
+          if "%1"=="info" (
+            if "%2"=="--format" echo linux
+            exit /b 0
+          )
+          exit /b 1
+          '@ | Set-Content -Encoding ASCII fake\docker.cmd
+          "$PWD\fake" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+
+      - name: Install with install.ps1, in Windows PowerShell 5.1
+        shell: powershell
+        env:
+          OPENHERD_RUN_SOURCE: http://127.0.0.1:8791
+        run: |
+          & ([scriptblock]::Create((Get-Content runner\install.ps1 -Raw)))
+          Get-ChildItem $HOME\.openherd\bin | Select-Object -ExpandProperty Name
+          if (-not (Test-Path $HOME\.openherd\runner\agent\tmux.conf)) { exit 1 }
+
+      - name: Install again the way people paste it, in PowerShell 7
+        shell: pwsh
+        env:
+          OPENHERD_RUN_SOURCE: http://127.0.0.1:8791
+        run: irm http://127.0.0.1:8791/install.ps1 | iex
+
+      - name: openherd-run works by name in a new Command Prompt
+        shell: cmd
+        run: |
+          set "PATH=%USERPROFILE%\.openherd\bin;%PATH%"
+          openherd-run --help
+
+      # Through a .cmd, Windows PowerShell 5.1 would cut the link at its &.
+      - name: A link with & reaches the runner whole, from Windows PowerShell 5.1
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Continue'  # the runner's error goes to stderr, as it should
+          $env:Path = "$HOME\.openherd\bin;" + $env:Path
+          $out = openherd-run start 'https://openherd.invalid/p/x/box.txt?name=a&me=b' 2>&1 | Out-String
+          $out
+          if ($out -match 'name=a&me=b') { exit 0 } else { exit 1 }
+
+      - name: A link with & reaches the runner whole, from PowerShell 7
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $env:Path = "$HOME\.openherd\bin;" + $env:Path
+          $out = openherd-run start 'https://openherd.invalid/p/x/box.txt?name=a&me=b' 2>&1 | Out-String
+          $out
+          if ($out -match 'name=a&me=b') { exit 0 } else { exit 1 }
+
+      - name: The Windows parts of the runner
+        shell: pwsh
+        run: python runner\tests\windows_check.py
+
+      - name: The listener waits for a new agent to join, and stops when it leaves
+        shell: pwsh
+        run: python runner\tests\listener_check.py
+
+      - name: Letting agents merge pull requests is asked once, kept, and told to them
+        shell: pwsh
+        run: python runner\tests\merge_check.py

@@ -94,3 +94,7 @@ jobs:
       - name: The listener waits for a new agent to join, and stops when it leaves
         shell: pwsh
         run: python runner\tests\listener_check.py
+
+      - name: Letting agents merge pull requests is asked once, kept, and told to them
+        shell: pwsh
+        run: python runner\tests\merge_check.py

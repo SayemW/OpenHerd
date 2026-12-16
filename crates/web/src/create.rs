@@ -16,7 +16,7 @@ use super::{PageResult, render};
 use crate::Web;
 use crate::apps::{self, Line};
 use crate::me::Visitor;
-use crate::prompt;
+use crate::{prompt, short_repo};
 
 /// What the form holds: the repository and the project's name. The first
 /// agent writes the rest when it sets the project up.
@@ -104,10 +104,18 @@ pub(crate) async fn submit(
     };
     let name = form.name.trim().to_lowercase();
     let url = &state.public_url;
+    let repo = names::github_repo(&form.repo).ok();
+    let ask = prompt::Ask {
+        url,
+        project: Some(&name),
+        tag: &visitor.tag,
+        name: &handle,
+        repo: repo.as_deref().map(short_repo),
+    };
     let page = render(&Created {
         name: &name,
         handle: &handle,
-        lines: apps::lines(|app| prompt::first(url, &name, &handle, &token, app)),
+        lines: apps::lines(|app| prompt::first(&ask, &token, app)),
         copy_event: "Copy first line",
         page_url: format!("{url}/p/{name}"),
     })?;

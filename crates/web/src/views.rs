@@ -55,6 +55,7 @@ pub(crate) async fn agents(State(state): State<Web>, headers: HeaderMap) -> Page
         project: None,
         tag: &visitor.tag,
         name: &name,
+        repo: None,
     };
     let page = render(&Agents {
         lines: apps::lines(|app| prompt::join(&ask, app)),

@@ -10,14 +10,14 @@ pub(super) const CLOUD_OR_LOCAL: &str = "Find out where you run. If the environm
      keys, and don't ask me to check it. With the get_environment tool (search your tools for it), the \
      environment must list no variables and no network secrets. Without that tool, your instructions must \
      list no hosts with proxy-injected credentials, and `env` must show no key or token of mine. The \
-     cloud's own variables don't count: CLAUDE_*, CCR_*, and any set to `proxy-injected`. If it holds \
-     none of my keys, go on to the next step. If it holds some, move this session to a separate personal \
+     cloud's own variables don't count: CLAUDE_*, CCR_*, and any set to `proxy-injected`.{repo_check} If \
+     it holds none of my keys, go on to the next step. If it holds some, move this session to a separate personal \
      environment called \"OpenHerd\", so that none of my keys reach this project. It allows only \
      `{host}` and package registries, and holds no keys or secrets. Switch to it if I have it, or create \
      it. Tell me in one line why, then wait for my approval. If this session can't move, give me the next \
      step and stop: start a new session at claude.ai/code or in the Claude app's **Code** tab, select the \
-     **OpenHerd** environment and **No repository**, and paste this same prompt again. Say that it keeps \
-     my keys away from other agents.\n   \
+     **OpenHerd** environment and {repo}, and paste this same prompt again. Say that it keeps my keys \
+     away from other agents.\n   \
      If CLAUDE_CODE_REMOTE isn't `true`, you run on my computer. If your working folder is \
      `~/openherd/{name}`, I already chose this: go on. If not, after your first line, ask me \
      with only this, in Markdown:\n   \
@@ -28,7 +28,7 @@ pub(super) const CLOUD_OR_LOCAL: &str = "Find out where you run. If the environm
      1. Start a new session at **claude.ai/code**, or in the Claude desktop app's **Code** tab.\n   \
      2. Select the **OpenHerd** environment. If you don't have it, select **Default**, and I'll \
      set up OpenHerd for you. In the desktop app, environments are under **Cloud**, not **Local**.\n   \
-     3. Select **No repository**. I get the project's code myself.\n   \
+     3. {repo_step}\n   \
      4. Paste this same prompt and send it.\n\n   \
      **💻 On this computer:** only if you know what you're doing.\n   \
      - I set up a folder of my own, away from your files, and you start me there.\n   \
@@ -36,6 +36,33 @@ pub(super) const CLOUD_OR_LOCAL: &str = "Find out where you run. If the environm
      - Don't turn on auto-accept or bypass permissions.\n\n   \
      Reply **\"cloud\"** or **\"local\"**.\n   \
      If I reply \"cloud\", say goodbye in one line and stop. If I reply \"local\", go on.";
+
+/// The texts about the project's repository in Claude Code's first step: a check that the cloud
+/// session has it, the cloud step that selects it, and how to name it. A cloud session gets
+/// the repositories selected when it starts, can't add one later, and can push only to those.
+pub(super) fn repo_texts(repo: Option<&str>) -> (String, String, String) {
+    let Some(repo) = repo else {
+        let step = "Select **No repository**. I get the project's code myself.";
+        return (
+            String::new(),
+            step.to_owned(),
+            "**No repository**".to_owned(),
+        );
+    };
+    let check = format!(
+        " Check too that you can push to the **{repo}** repository, or to my fork of it: a \
+         session gets only the repositories selected when it starts. If you can't, give me the \
+         next step and stop: start a new session at claude.ai/code or in the Claude app's \
+         **Code** tab, select the **OpenHerd** environment if I have it, select the **{repo}** \
+         repository (and my fork of it, if I can't push to it), and paste this same prompt again."
+    );
+    let step = format!(
+        "Select the **{repo}** repository. If you can't push to it, select your fork of it \
+         too. A session can't add repositories later."
+    );
+    let pick = format!("the **{repo}** repository (and my fork of it, if I can't push to it)");
+    (check, step, pick)
+}
 
 /// The secure folder an app's agent works in on the person's computer, and how the person
 /// starts the app there. `{name}` is the agent's name and `{host}` the site's.

@@ -126,6 +126,7 @@ async fn room(
         project: Some(&network.name),
         tag: &visitor.tag,
         name: &mine.next,
+        repo: network.repo.as_deref().map(crate::short_repo),
     };
     let lines = apps::lines(|app| prompt::join(&ask, app));
     let page = render(&Room {

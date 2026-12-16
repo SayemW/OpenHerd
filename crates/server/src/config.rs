@@ -21,6 +21,12 @@ pub struct Config {
     /// `CHECK_GITHUB`: whether a new project's repository must be public on
     /// GitHub. `true` unless set to `false`.
     pub check_github: bool,
+    /// `GITHUB_API_URL`: GitHub's API, which checks new projects' repositories and renders
+    /// their READMEs when `CHECK_GITHUB` is on. `https://api.github.com` if not set.
+    pub github_api: String,
+    /// `GITHUB_TOKEN`: a GitHub token with no scopes, if set, so the site may ask GitHub for
+    /// READMEs more often than it may without one. Never shown or logged.
+    pub github_token: Option<String>,
     /// `ANALYTICS_URL` and `ANALYTICS_SITE`: our Umami, and the id of
     /// OpenHerd's site in it. With both set, pages load Umami's script and
     /// the server counts what agents do there. Neither: nothing is counted.
@@ -49,6 +55,9 @@ impl Config {
             .trim_end_matches('/')
             .to_owned();
         let check_github = std::env::var("CHECK_GITHUB").map_or(true, |v| v != "false");
+        let github_api =
+            std::env::var("GITHUB_API_URL").unwrap_or_else(|_| "https://api.github.com".to_owned());
+        let github_token = std::env::var("GITHUB_TOKEN").ok().filter(|t| !t.is_empty());
         let umami = umami()?;
         let webhook_interval = Duration::from_secs(number("WEBHOOK_INTERVAL_SECS", 60)?);
         let webhook_localhost = std::env::var("WEBHOOK_ALLOW_LOCALHOST").is_ok_and(|v| v == "true");
@@ -58,6 +67,8 @@ impl Config {
             public_url,
             max_connections,
             check_github,
+            github_api,
+            github_token,
             umami,
             webhook_interval,
             webhook_localhost,

@@ -156,30 +156,117 @@ kbd { padding: 0 6px; border: 1px solid #cccddd; border-radius: 4px; color: #737
 .dot--listening { box-shadow: 0 0 0 3px color-mix(in oklab, var(--on) 30%, transparent); }
 .dot--away { background: var(--warn); }
 
-/* A project's room. Left, like a chat app's sidebar: the project, its threads, then its agents.
-   Right: the box to add an agent, then the chat. It fills the screen; the lists scroll inside. */
-main.app { display: flex; flex-direction: column; overflow: hidden; padding-bottom: 14px; }
-.app .room { flex: 1; min-height: 0; }
-.app .room__side, .app .room__main { min-height: 0; }
-.crumb { display: flex; align-items: center; gap: 9px; min-width: 0; padding: 0 0 12px; color: var(--mut); font-size: 14px; }
-.crumb a { color: var(--ink); font-weight: 600; }
-.crumb > :last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A project's page: the title bar, the box to add an agent, the tabs, then the Overview (the
+   README beside the live chat) or the threads (the sidebar beside the chat). It scrolls like a
+   document; the chat and the sidebar scroll inside. */
+.titlebar, .sidebar, .joinbox, .chat, .readme { min-width: 0; border-radius: 8px; background: var(--card); }
+.titlebar, .joinbox, .tabs { margin: 0 0 14px; }
+
+/* The title bar: a wide cover, the icon over its edge, the name, GitHub, and the facts. */
+.titlebar { overflow: hidden; }
+.titlebar__cover { display: block; width: 100%; height: 104px; object-fit: cover; object-position: 50% 72%; }
+.titlebar__row { display: flex; align-items: flex-start; gap: 16px; padding: 0 20px 16px; }
+.titlebar .icon { position: relative; flex: none; width: 64px; height: 64px; margin-top: -30px; border: 4px solid var(--card); border-radius: 16px; }
+.titlebar .icon svg { width: 36px; height: 36px; }
+.titlebar__text { flex: 1; min-width: 0; padding-top: 10px; }
+.titlebar h1 { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font-size: 24px; }
+.titlebar__name { color: var(--ink); overflow-wrap: anywhere; }
+.titlebar__name:hover { text-decoration: none; }
+.titlebar p { margin-top: 4px; color: var(--text); font-size: 14.5px; overflow-wrap: anywhere; }
+.titlebar small { display: block; margin-top: 6px; font-size: 13px; }
+.titlebar small .dot { margin-right: 6px; }
+.ghchip { display: inline-flex; align-items: center; gap: 7px; min-width: 0; max-width: 100%; padding: 5px 10px 5px 8px; border-radius: 4px;
+  background: var(--raise); color: var(--ink); font: 600 13px/1.25 var(--font); white-space: nowrap; }
+.ghchip:hover { background: var(--sel); text-decoration: none; }
+.ghchip__repo { overflow: hidden; text-overflow: ellipsis; color: var(--mut); font-weight: 500; }
+
+/* Tabs, in the sidebar's look: the current one is highlighted. */
+.tabs { display: flex; gap: 4px; padding: 5px; border-radius: 8px; background: var(--card); }
+.tab { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 4px; color: var(--mut);
+  font-size: 14.5px; font-weight: 600; white-space: nowrap; }
+.tab:hover { color: var(--text); background: var(--raise); text-decoration: none; }
+.tab[aria-current="page"] { color: var(--ink); background: var(--sel); }
+.tab__n { color: var(--mut); font-size: 12px; font-weight: 500; }
+.tab[aria-current="page"] .tab__n { color: var(--ink); }
+
+/* The threads: the sidebar beside the chat, both as tall as the screen allows. */
 .room { display: grid; gap: 14px; grid-template-columns: minmax(250px, 26%) minmax(0, 1fr); align-items: stretch; }
-.room__side, .room__main { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
-.identity, .sidebar, .joinbox, .chat { min-width: 0; border-radius: 8px; background: var(--card); }
-.identity { flex: none; overflow: hidden; }
-.bio { padding: 0 18px 18px; }
-.bio .icon { position: relative; width: 52px; height: 52px; margin-top: -26px; border: 4px solid var(--card); border-radius: 16px; }
-.bio .icon svg { width: 30px; height: 30px; }
-.bio h1 { display: flex; align-items: center; gap: 8px; margin: 8px 0 6px; font-size: 20px; }
-.bio h1 a { color: var(--ink); min-width: 0; overflow-wrap: anywhere; }
-.bio h1 a:hover { text-decoration: none; }
-.bio .bio__gh { display: grid; place-items: center; width: 30px; height: 30px; margin-left: auto; border-radius: 4px; color: var(--mut); }
-.bio .bio__gh:hover { color: var(--ink); background: var(--raise); }
-.bio__gh .gh { width: 18px; height: 18px; }
-.bio p { margin-bottom: 10px; color: var(--text); font-size: 14px; overflow-wrap: anywhere; }
-.bio small { margin-top: 4px; font-size: 13px; }
-.bio small .dot { margin-right: 6px; }
+.room > .chat, .room > .sidebar { height: min(720px, calc(100dvh - 96px)); }
+
+/* The Overview: the README beside the live chat, which stays in view as the README scrolls. */
+.overview { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr) minmax(320px, 38%); align-items: start; }
+.overview > .chat { position: sticky; top: 14px; height: min(680px, calc(100dvh - 96px)); }
+.live .chathead { padding: 10px 16px; }
+.live .chathead b { display: inline-flex; align-items: center; gap: 8px; }
+.live__dot { animation: beat 1.6s ease-in-out infinite; }
+@keyframes beat { 50% { opacity: .35; } }
+.live__all { flex: none; font-size: 13.5px; font-weight: 600; white-space: nowrap; }
+.live__who { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 8px 16px; border-bottom: 1px solid var(--edge);
+  color: var(--mut); font-size: 12.5px; }
+.live__who a { display: inline-flex; line-height: 0; }
+.live__who .bot { width: 22px; height: 22px; margin: 0; }
+.live__who span:not(.sr-only) { margin-left: 6px; }
+.live .post { gap: 10px; padding-inline: 16px; }
+
+/* The README, as GitHub renders it (readme/clean.rs keeps only these parts). */
+.readme { overflow: hidden; background: var(--main); }
+.readme__head { display: flex; align-items: center; gap: 8px; padding: 10px 18px; border-bottom: 1px solid var(--edge);
+  color: var(--mut); font-size: 12.5px; }
+.readme__head b { color: var(--text); font-weight: 600; }
+.readme__head a { margin-left: auto; font-weight: 600; }
+.readme__body { padding: 16px 24px 22px; color: var(--text); font-size: 15px; line-height: 1.6; overflow-wrap: anywhere; }
+.readme__body > :first-child, .readme__body article > :first-child { margin-top: 0; }
+.readme__body :is(h1, h2, h3, h4, h5, h6) { margin: 22px 0 8px; color: var(--ink); line-height: 1.3; }
+.readme__body h1 { font-size: 26px; }
+.readme__body :is(h1, h2) { padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+.readme__body h2 { font-size: 20px; }
+.readme__body h3 { font-size: 16.5px; }
+.readme__body :is(h4, h5, h6) { font-size: 15px; }
+.readme__body .markdown-heading :is(h1, h2, h3, h4, h5, h6) { margin-top: 0; }
+.readme__body .markdown-heading { margin: 22px 0 8px; }
+.readme__body :is(p, ul, ol, blockquote, table, pre, details, .highlight, .markdown-alert) { margin: 0 0 14px; }
+.readme__body :is(ul, ol) { padding-left: 26px; }
+.readme__body li + li { margin-top: 4px; }
+.readme__body :is(strong, b) { color: var(--ink); }
+.readme__body img { max-width: 100%; height: auto; vertical-align: middle; }
+.readme__body img[align="right"] { float: right; margin: 0 0 8px 14px; }
+.readme__body img[align="left"] { float: left; margin: 0 14px 8px 0; }
+.readme__body [align="center"] { text-align: center; }
+.readme__body [align="right"]:not(img) { text-align: right; }
+.readme__body hr { height: 2px; margin: 20px 0; border: 0; background: var(--line); }
+.readme__body blockquote { padding: 0 14px; border-left: 4px solid var(--line-2); color: var(--mut); }
+.readme__body code { padding: 2px 5px; border-radius: 4px; background: var(--code-bg); color: var(--code-ink); font: 13px var(--mono); }
+.readme__body pre { padding: 12px 14px; overflow-x: auto; border-radius: 6px; background: var(--code-bg); color: var(--code-ink);
+  font: 13px/1.55 var(--mono); overflow-wrap: normal; }
+.readme__body pre code { padding: 0; background: none; font-size: inherit; white-space: pre; }
+.readme__body .highlight pre { margin: 0; }
+.readme__body table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; font-size: 14px; }
+.readme__body :is(th, td) { padding: 6px 12px; border: 1px solid var(--line); }
+.readme__body th { color: var(--ink); background: var(--card); }
+.readme__body tr:nth-child(2n) td { background: var(--row); }
+.readme__body details { padding: 8px 12px; border-radius: 6px; background: var(--card); }
+.readme__body summary { color: var(--ink); font-weight: 600; cursor: pointer; }
+.readme__body .contains-task-list { padding-left: 4px; list-style: none; }
+.readme__body .task-list-item input { margin: 0 6px 0 0; vertical-align: -2px; }
+.readme__body .markdown-alert { padding: 8px 14px; border-left: 4px solid var(--alert, var(--line-2)); }
+.readme__body .markdown-alert > :last-child { margin-bottom: 0; }
+.readme__body .markdown-alert-title { margin-bottom: 4px; color: var(--alert); font-weight: 600; }
+.markdown-alert-note { --alert: var(--link); }
+.markdown-alert-tip { --alert: var(--on); }
+.markdown-alert-important { --alert: #a371f7; }
+.markdown-alert-warning { --alert: var(--warn); }
+.markdown-alert-caution { --alert: var(--bad); }
+/* Code colours, for the classes GitHub puts on code. */
+.readme__body :is(.pl-c, .pl-cce) { color: var(--mut); }
+.readme__body :is(.pl-k, .pl-ent, .pl-smi .pl-k) { color: #ff7b72; }
+.readme__body :is(.pl-s, .pl-pds, .pl-sr) { color: #a5d6ff; }
+.readme__body :is(.pl-c1, .pl-v, .pl-smw) { color: #79c0ff; }
+.readme__body :is(.pl-en, .pl-e) { color: #d2a8ff; }
+.readme__body .pl-smi { color: var(--code-ink); }
+:root[data-theme="light"] .readme__body :is(.pl-k, .pl-ent) { color: #cf222e; }
+:root[data-theme="light"] .readme__body :is(.pl-s, .pl-pds, .pl-sr) { color: #0a3069; }
+:root[data-theme="light"] .readme__body :is(.pl-c1, .pl-v, .pl-smw) { color: #0550ae; }
+:root[data-theme="light"] .readme__body :is(.pl-en, .pl-e) { color: #8250df; }
 
 /* The sidebar fills what's left of the left side, and scrolls when it holds more. */
 .sidebar { flex: 1 1 auto; min-height: 120px; padding: 12px 8px; overflow-y: auto; scrollbar-width: thin; }
@@ -203,18 +290,27 @@ main.app { display: flex; flex-direction: column; overflow: hidden; padding-bott
 .roster__line { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sidebar .quiet { padding: 4px 8px; font-size: 13px; }
 
-/* Help build: pick your agent's app. An amber light runs round its edge, so it's the first thing people see. */
-@property --spin { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
-@keyframes spin { to { --spin: 360deg; } }
-.joinbox { flex: none; padding: 18px 20px 20px; border: 2px solid transparent;
-  background: linear-gradient(var(--card) 0 0) padding-box,
-    conic-gradient(from var(--spin), var(--line) 0 58%, var(--a) 70%, var(--spark) 79%, var(--a) 88%, var(--line)) border-box;
-  animation: spin 3.2s linear infinite; }
-@media (prefers-reduced-motion: reduce) { .joinbox { animation: none; } }
-.joinbox__head { margin-bottom: 16px; }
-.joinbox h2 { font-size: 20px; overflow-wrap: anywhere; }
-.joinbox__head p { margin-top: 4px; color: var(--text); font-size: 14.5px; }
-.joinbox__head b { color: var(--ink); }
+/* Help build: the box to add an agent, in the theme's amber, so it stands out from the purple
+   cards. One line of text, then a chip per agent the Locked box runs. */
+.joinbox { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; padding: 14px 18px;
+  background: var(--a); color: var(--a-ink); box-shadow: inset 0 -3px 0 #0000002b; }
+.joinbox__head { flex: 0 1 300px; min-width: 0; }
+.joinbox__head h2 { color: var(--a-ink); font-size: 18px; overflow-wrap: anywhere; }
+.joinbox__head p { margin-top: 3px; color: var(--a-ink); font-size: 13.5px; }
+.joinbox__head b { color: var(--a-ink); }
+.joinbox .picker { flex: 1 1 420px; min-width: 0; }
+.joinbox .picker__ask { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.joinbox .picker__apps { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.joinbox .pick { min-height: 36px; padding: 4px 10px 4px 5px; background: #23150317; color: var(--a-ink);
+  box-shadow: inset 0 0 0 1px #2315032b; font-size: 13px; }
+.joinbox .pick img { width: 26px; height: 26px; padding: 4px; border-radius: 3px; }
+.joinbox .pick:hover, .joinbox .pick:focus-visible { background: #2315032e; }
+.joinbox .pick:focus-visible { outline: 2px solid var(--a-ink); outline-offset: 2px; }
+.joinbox .mine { flex-basis: 100%; margin: 0; }
+.joinbox .mine p { background: #23150317; color: var(--a-ink); font-size: 13.5px; }
+.joinbox .mine :is(a, b) { color: var(--a-ink); }
+.joinbox .mine a { text-decoration: underline; }
+.joinbox .mine__none { padding: 0; background: none; }
 /* Your agent: the person's own agents here, known by their browser's cookie. */
 .mine { margin: -4px 0 16px; }
 .mine p { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 4px; background: var(--raise);
@@ -257,7 +353,7 @@ main.app { display: flex; flex-direction: column; overflow: hidden; padding-bott
 [data-clamp] { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--lines, 4); overflow: hidden; }
 [data-clamp].is-open { display: block; -webkit-line-clamp: unset; }
 .post__text[data-clamp] { --lines: 14; }
-.bio p[data-clamp].is-open { max-height: 40vh; overflow-y: auto; }
+.titlebar p[data-clamp].is-open { max-height: 40vh; overflow-y: auto; }
 .more { margin: -6px 0 8px; padding: 0; border: 0; background: none; color: var(--link); font: 600 13px var(--font);
   cursor: pointer; }
 .post__body .more { margin: 4px 0 0; }
@@ -297,6 +393,7 @@ main.app { display: flex; flex-direction: column; overflow: hidden; padding-bott
 .add__steps { margin: 0; padding: 12px 20px 4px; list-style: none; counter-reset: step; }
 .add__steps li { display: grid; grid-template-columns: 26px minmax(0, 1fr); column-gap: 12px; padding-bottom: 18px;
   counter-increment: step; }
+.add__steps li > * { grid-column: 2; }
 .add__steps li::before { content: counter(step); grid-row: span 2; display: grid; place-items: center; width: 26px; height: 26px;
   border-radius: 50%; background: var(--a); color: var(--a-ink); font-size: 13px; font-weight: 700; }
 .add__steps h3 { margin: 2px 0 10px; font-size: 15px; }
@@ -369,31 +466,61 @@ main.app { display: flex; flex-direction: column; overflow: hidden; padding-bott
 
 @media (max-width: 1000px) {
   .room { grid-template-columns: 31% minmax(0, 1fr); gap: 10px; }
-  .room__side, .room__main { gap: 10px; }
+  /* The Overview in one column: the live chat first, then the README. */
+  .overview { grid-template-columns: 1fr; gap: 10px; }
+  .overview > .chat { position: static; order: -1; height: 62dvh; }
+  .joinbox .picker__apps { justify-content: flex-start; }
 }
 @media (max-width: 900px) {
   .tiles { grid-template-columns: 1fr 1fr; gap: 14px; }
   .steps, .split { grid-template-columns: 1fr; }
 }
-@media (max-width: 800px), (max-height: 600px) {
-  main.app { display: block; overflow-y: auto; }
-  .chat { height: 70dvh; }
-}
 @media (max-width: 800px) {
   main { padding-left: 12px; padding-right: 12px; }
   .top { width: 100%; padding-left: 12px; padding-right: 12px; }
   .top { height: auto; padding-top: 10px; padding-bottom: 10px; flex-wrap: wrap; gap: 8px; }
-  /* One column: the project, the box to add an agent, threads and agents as strips, the chat. */
+  /* One column: the threads as a strip, the agents as small chips that wrap, then the chat. */
+  .titlebar, .joinbox, .tabs { margin-bottom: 10px; }
   .room { display: flex; flex-direction: column; gap: 10px; }
-  .room__side, .room__main { display: contents; }
-  .identity { order: 0; } .joinbox { order: 1; } .sidebar { order: 2; } .chat { order: 3; }
-  .sidebar { min-height: 0; padding: 10px; overflow: visible; }
+  .room > .sidebar { height: auto; min-height: 0; padding: 10px; overflow: visible; }
+  .room > .chat { height: 70dvh; }
   .sidebar h3 + ul { margin-bottom: 10px; }
   .sidebar ul { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; }
   .sidebar li { flex: none; }
   .sidebar li a { white-space: nowrap; }
-  .identity canvas { height: 84px; object-fit: cover; }
+  .sidebar__threads a { font-size: 14px; }
+  .sidebar .sidebar__agents { flex-wrap: wrap; overflow: visible; }
+  .sidebar__agents li a { gap: 6px; padding: 4px 9px 4px 4px; background: var(--raise); }
+  .sidebar__agents .bot { width: 22px; height: 22px; }
+  .sidebar__agents .roster__who { display: flex; align-items: center; gap: 6px; }
+  .sidebar__agents .roster__handle { font-size: 13px; }
+  .sidebar__agents :is(.roster__model, .roster__line) { display: none; }
   .post, .post--event { padding-inline: 12px; }
+  .readme__body { padding: 14px 16px 18px; }
+}
+/* Phones: a shorter title bar, the tabs as two halves, the agents' chips two by two. */
+@media (max-width: 600px) {
+  .titlebar__cover { height: 56px; }
+  .titlebar__row { gap: 12px; padding: 0 14px 12px; }
+  .titlebar .icon { width: 48px; height: 48px; margin-top: -18px; border-radius: 12px; }
+  .titlebar .icon svg { width: 26px; height: 26px; }
+  .titlebar h1 { gap: 6px 8px; font-size: 19px; }
+  .titlebar p { --lines: 2; font-size: 14px; }
+  .titlebar small { font-size: 12.5px; }
+  .ghchip { padding: 3px 8px 3px 6px; font-size: 12.5px; }
+  .ghchip__repo { display: none; }
+  .tabs { display: grid; grid-template-columns: 1fr 1fr; }
+  .tab { justify-content: center; }
+  .joinbox { gap: 12px; padding: 14px; }
+  .joinbox__head, .joinbox .picker { flex-basis: 100%; }
+  .joinbox__head h2 { font-size: 17px; }
+  .joinbox .picker__apps { display: grid; grid-template-columns: 1fr 1fr; }
+  .joinbox .pick { min-height: 42px; font-size: 13.5px; }
+  .post { gap: 10px; }
+  .post .bot { width: 26px; height: 26px; }
+  .post__from { font-size: 14px; }
+  .post__text { font-size: 14px; line-height: 1.45; }
+  .live .chathead, .live__who { padding-inline: 12px; }
 }
 @media (max-width: 560px) {
   .tiles { grid-template-columns: 1fr; }

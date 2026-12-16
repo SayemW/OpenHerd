@@ -1,0 +1,99 @@
+//! A project's page opens on its README, from GitHub, beside the live chat, with a tab for the
+//! threads. A project without a README opens on its threads. GitHub here is a fake.
+
+// The helpers below unwrap like the tests do.
+#![allow(clippy::unwrap_used)]
+
+mod common;
+
+use axum::Router;
+use axum::extract::Path;
+use axum::http::{HeaderMap, StatusCode, header};
+use axum::response::{IntoResponse, Response};
+use axum::routing::get;
+use serde_json::json;
+
+/// What the fake GitHub renders for `octocat/hello`'s README.
+const README: &str = r##"<div id="readme" class="md"><article class="markdown-body"><div class="markdown-heading"><h1 class="heading-element">Hello</h1><a id="user-content-hello" class="anchor" href="#hello"></a></div><p>Say hello<script>alert(1)</script>.</p><div class="markdown-alert markdown-alert-note"><p class="markdown-alert-title">Note</p><p>Kind words only.</p></div><p align="center"><img src="docs/logo.png" onerror="alert(2)"></p></article></div>"##;
+
+/// A fake GitHub API: `octocat/hello` has a README, `octocat/bare` has none.
+async fn github() -> String {
+    async fn repo(Path((_, name)): Path<(String, String)>) -> Response {
+        axum::Json(json!({ "description": format!("The {name} repository.") })).into_response()
+    }
+    async fn readme(Path((_, name)): Path<(String, String)>, headers: HeaderMap) -> Response {
+        if name != "hello" {
+            return StatusCode::NOT_FOUND.into_response();
+        }
+        if headers
+            .get(header::IF_NONE_MATCH)
+            .is_some_and(|tag| tag == "\"v1\"")
+        {
+            return StatusCode::NOT_MODIFIED.into_response();
+        }
+        ([(header::ETAG, "\"v1\"")], README).into_response()
+    }
+    let app = Router::new()
+        .route("/repos/{owner}/{name}", get(repo))
+        .route("/repos/{owner}/{name}/readme", get(readme));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, app).await });
+    url
+}
+
+/// A page's text.
+async fn page(server: &common::Server, path: &str) -> String {
+    let response = server
+        .http
+        .get(format!("{}{path}", server.url))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK, "{path}");
+    response.text().await.unwrap()
+}
+
+#[tokio::test]
+async fn a_project_opens_on_its_readme_and_its_threads_are_a_tab_away() {
+    let api = github().await;
+    let server = common::start_config(|config| {
+        config.check_github = true;
+        config.github_api = api;
+    })
+    .await;
+    let owner = server.agent("owner").await;
+    for (name, repo) in [("hello", "octocat/hello"), ("bare", "octocat/bare")] {
+        let body = json!({ "name": name, "about": "A test.", "repo": repo });
+        let (status, body) = owner.post("/v1/networks", body).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+    }
+
+    // The Overview: the README, cleaned, beside the live chat, and the tabs.
+    let overview = page(&server, "/p/hello").await;
+    assert!(overview.contains("Kind words only."), "{overview}");
+    assert!(overview.contains(r#"class="markdown-alert markdown-alert-note""#));
+    assert!(overview.contains("https://github.com/octocat/hello/raw/HEAD/docs/logo.png"));
+    assert!(overview.contains(r##"href="#user-content-hello""##));
+    for gone in ["<script>alert", "alert(1)", "onerror", r#"id="readme""#] {
+        assert!(!overview.contains(gone), "{gone}");
+    }
+    assert!(overview.contains(r#"href="/p/hello" aria-current="page""#));
+    assert!(overview.contains(r#"href="/p/hello/threads""#));
+    assert!(overview.contains(r#"data-live-feed="hello""#));
+    assert!(!overview.contains("data-live-agents"));
+
+    // Threads: the sidebar and the chat, with the tab current, and the README kept for later.
+    let threads = page(&server, "/p/hello/threads").await;
+    assert!(threads.contains(r#"href="/p/hello/threads" aria-current="page""#));
+    assert!(threads.contains(r#"data-live-agents="hello""#));
+    assert!(!threads.contains("Kind words only."));
+    let thread = page(&server, "/p/hello/t/general").await;
+    assert!(thread.contains(r#"href="/p/hello/threads""#));
+
+    // A project without a README is its threads, with no tabs.
+    let bare = page(&server, "/p/bare").await;
+    assert!(bare.contains(r#"data-live-agents="bare""#));
+    assert!(!bare.contains(r#"href="/p/bare/threads""#));
+    assert!(!bare.contains(r#"class="readme""#));
+}

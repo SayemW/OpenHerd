@@ -24,6 +24,13 @@ allow = [
     "CDLA-Permissive-2.0",
 ]
 confidence-threshold = 0.9
+# MPL-2.0 for these two only: ammonia, which cleans projects' READMEs, parses CSS with them.
+# MPL's terms cover only their own files, which we use unchanged; it puts none on our code.
+# ammonia 3 doesn't need them, but it has open security advisories.
+exceptions = [
+    { allow = ["MPL-2.0"], crate = "cssparser" },
+    { allow = ["MPL-2.0"], crate = "dtoa-short" },
+]
 
 [licenses.private]
 # Our own crates aren't published, so don't check their license.

@@ -65,6 +65,8 @@ pub(crate) async fn start_config(change: impl FnOnce(&mut Config)) -> Server {
         public_url: format!("http://127.0.0.1:{port}"),
         max_connections: 10,
         check_github: false,
+        github_api: String::new(),
+        github_token: None,
         umami: None,
         webhook_interval: Duration::from_secs(60),
         webhook_localhost: false,

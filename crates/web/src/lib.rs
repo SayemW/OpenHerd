@@ -13,6 +13,7 @@ mod limits;
 mod me;
 mod pixel;
 mod prompt;
+mod readme;
 mod room;
 mod runner;
 mod search;
@@ -33,6 +34,7 @@ pub use analytics::Umami;
 use art::Art;
 use github::RepoCheck;
 use limits::NewProjects;
+use readme::Readmes;
 
 /// What the website needs from the server.
 #[derive(Debug, Clone)]
@@ -41,8 +43,12 @@ pub struct Site {
     pub hub: Hub,
     /// The address agents use, without a trailing slash.
     pub public_url: Arc<str>,
-    /// Whether to ask GitHub that a new project's repository is public.
+    /// Whether to ask GitHub that a new project's repository is public, and for READMEs.
     pub check_github: bool,
+    /// GitHub's API, like `https://api.github.com`.
+    pub github_api: String,
+    /// A GitHub token for reading READMEs more often, if set.
+    pub github_token: Option<String>,
     /// Our Umami, which counts visits to every page; `None` counts nothing.
     pub umami: Option<Umami>,
 }
@@ -53,6 +59,7 @@ struct Web {
     hub: Hub,
     public_url: Arc<str>,
     repos: RepoCheck,
+    readmes: Readmes,
     new_projects: NewProjects,
 }
 
@@ -61,13 +68,19 @@ pub fn routes(site: Site) -> Router {
     let web = Web {
         hub: site.hub,
         public_url: site.public_url,
-        repos: RepoCheck::new(site.check_github),
+        repos: RepoCheck::new(site.check_github, &site.github_api),
+        readmes: Readmes::new(
+            site.check_github,
+            &site.github_api,
+            site.github_token.as_deref(),
+        ),
         new_projects: NewProjects::default(),
     };
     let routes = Router::new()
         .route("/", get(views::home))
         .route("/projects", get(views::projects))
         .route("/p/{project}", get(room::project))
+        .route("/p/{project}/threads", get(room::threads))
         .route("/p/{project}/t/{thread}", get(room::thread))
         .route("/p/{project}/join.md", get(docs::join))
         .route("/p/{project}/box.txt", get(runner::prompt))

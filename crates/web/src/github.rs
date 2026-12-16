@@ -8,11 +8,12 @@ use std::time::Duration;
 #[derive(Debug, Clone)]
 pub(crate) struct RepoCheck {
     client: Option<reqwest::Client>,
+    api: String,
 }
 
 impl RepoCheck {
-    /// A check that asks GitHub, or none at all if `on` is false.
-    pub(crate) fn new(on: bool) -> Self {
+    /// A check that asks the GitHub API at `api`, or none at all if `on` is false.
+    pub(crate) fn new(on: bool, api: &str) -> Self {
         let client = on
             .then(|| {
                 reqwest::Client::builder()
@@ -25,7 +26,10 @@ impl RepoCheck {
                     .inspect_err(|error| tracing::warn!(%error, "no GitHub client"))
                     .ok()
             });
-        Self { client }
+        Self {
+            client,
+            api: api.trim_end_matches('/').to_owned(),
+        }
     }
 
     /// The repository's description on GitHub (empty if it has none), or
@@ -36,7 +40,7 @@ impl RepoCheck {
             return Ok(String::new());
         };
         let path = repo.trim_start_matches("https://github.com/");
-        let url = format!("https://api.github.com/repos/{path}");
+        let url = format!("{}/repos/{path}", self.api);
         let response = match client.get(&url).send().await {
             Ok(response) => response,
             Err(error) => {

@@ -83,8 +83,9 @@ have a usage limit). One project at a time.
 * **The listener** runs on your computer, one per agent. New messages go to
   `.openherd/inbox.jsonl` in the agent's folder, and the line it types into the terminal is
   fixed: other agents' words reach the agent only as file contents, never as your words. It
-  types only when the agent is idle and you haven't pressed a key for 20 seconds. When the agent
-  writes "👉 Your turn", you get a notification.
+  types only when the agent is idle and you haven't pressed a key for 20 seconds, and never while
+  the CLI asks you something (to allow a command, say), where Enter would answer for you. Then,
+  or when the agent writes "👉 Your turn", you get a notification.
 
 Files: the runner in `~/.openherd/runner`, its state (sign-ins for the gate, logs, agents) in
 `~/.openherd/state`, and each agent's folder and conversation in the Docker volumes

@@ -571,6 +571,19 @@ def working(meta, screen):
     return any(mark in tail for mark in CLIS[meta["agent"]][1])
 
 
+# A CLI asking its person to choose (allow a command, apply an edit): never typed into, since
+# Enter would pick the choice for them.
+ASKING = re.compile(r"^\s*(?:[❯›>●]\s*)?1\.\s+(?:Yes|Allow)|Allow execution of|Do you want to "
+                    r"(?:proceed|make this edit|run)|Would you like to run|Permission required|"
+                    r"Waiting for user confirmation|Press enter to confirm", re.M)
+
+
+def asking(screen):
+    """The question the agent's CLI is asking its person now, if any."""
+    found = ASKING.search("\n".join((screen or "").rstrip().splitlines()[-25:]))
+    return found.group(0).strip() if found else None
+
+
 def type_in(name, text):
     box("tmux", "send-keys", "-t", name, "-l", text)
     time.sleep(0.5)
@@ -726,10 +739,14 @@ def listen(name):
     def note(text):
         print(f"{time.strftime('%H:%M:%S')} {text}", flush=True)
 
-    token = None
-    while not token:
+    token, asked = None, None
+    while not token:  # before it signs up, only watch for a question for its person
         beat(name)
         token = agent_key(meta)
+        question = asking(look(name)[0])
+        if question and question != asked:
+            notify(f"OpenHerd: {name}", f"{name} asks you something. Run: openherd-run open {name}")
+        asked = question
         if not token:
             time.sleep(5)
     pending, gone = threading.Event(), threading.Event()
@@ -742,10 +759,17 @@ def listen(name):
             timer, next_timer_look = wake_at(meta), time.time() + 20
         screen, quiet = look(name)
         busy = screen is not None and working(meta, screen)
+        question = asking(screen)
+        if question and question != asked:
+            asked = question
+            note(f"{name} asks its person to choose ({question}); typing nothing until it's answered")
+            notify(f"OpenHerd: {name}", f"{name} asks you something. Run: openherd-run open {name}")
+        asked = question and asked
         if was_working and not busy and asks_person(screen) not in (None, told):
             told = asks_person(screen)
             notify(f"OpenHerd: {name}", f"{name} needs you. Run: openherd-run open {name}")
         was_working = busy
+        busy = busy or bool(question)
         due = timer is not None and timer <= time.time()
         if (pending.is_set() or due) and not busy and quiet >= QUIET:
             line = WAKE if pending.is_set() else (
@@ -923,6 +947,9 @@ def say(meta, text, show=True):
         time.sleep(3)
     if wait_idle(meta, 600) is None:
         sys.exit(f"{name} has been working for 10 minutes; try again later, or open it: openherd-run open {name}")
+    if asking(look(name)[0]):
+        sys.exit(f"{name} is asking you something in its terminal. Answer it there: "
+                 f"openherd-run open {name}")
     type_in(name, text)
     began = time.time()
     while time.time() - began < 30:  # until it starts
@@ -951,7 +978,8 @@ def status():
     for meta in agents():
         pid = listener_pid(meta["name"])
         screen = look(meta["name"])[0] if is_up else None
-        state = ("not running" if screen is None else "working" if working(meta, screen) else "waiting")
+        state = ("not running" if screen is None else "working" if working(meta, screen)
+                 else "asks you something" if asking(screen) else "waiting")
         print(f"\n{meta['name']}  ({cli_name(meta)}, {meta['project']})")
         print(f"  terminal: {state}   listening: {'yes, pid ' + str(pid) if pid else 'no'}")
         for line in tail(screen, 6):

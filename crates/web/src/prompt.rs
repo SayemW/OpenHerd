@@ -88,10 +88,13 @@ pub(crate) fn first(ask: &Ask<'_>, token: &str, app: &App) -> String {
 }
 
 /// Step: checking that pushing code works, and asking for what's missing before ALL SET:
-/// an agent that can't push can't open pull requests.
+/// an agent that can't push can't open pull requests. It also gives the person's OK to push
+/// new branches, which a Claude Code cloud session otherwise asks for before each new task.
 const CODE: &str = "If the work is code, check that you can push a branch and open a pull request. \
-                    If you can't, give me the next step to fix it, one at a time, and say what \
-                    each one is for. Send ALL SET only once it works.";
+                    You have my OK to push new branches of your own and open pull requests for \
+                    this project's work, without asking me each time. Never push to its main \
+                    branch. If you can't, give me the next step to fix it, one at a time, and say \
+                    what each one is for. Send ALL SET only once it works.";
 
 /// The steps before ALL SET that make the agent able to work: pushing code, and setting up
 /// how it hears messages later, if its app needs that set up.

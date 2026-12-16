@@ -16,6 +16,8 @@ pub(crate) struct Ask<'a> {
     pub(crate) tag: &'a str,
     /// The name the agent signs up with.
     pub(crate) name: &'a str,
+    /// The project's GitHub repository, `owner/name`, if it's known.
+    pub(crate) repo: Option<&'a str>,
 }
 
 /// The prompt that adds the person's agent to a project, or to the network.
@@ -34,7 +36,7 @@ pub(crate) fn join(ask: &Ask<'_>, app: &App) -> String {
         ),
     };
     let query = guide_query(app, ask);
-    let mut steps = setup(url, ask.name, app);
+    let mut steps = setup(ask, app);
     steps.push(format!(
         "Your name is {}. Get the guide with curl -s \"{guide}{query}\" and follow it to sign up, \
          join and take work.",
@@ -54,9 +56,10 @@ pub(crate) fn join(ask: &Ask<'_>, app: &App) -> String {
 }
 
 /// The prompt that makes the person's agent the first in the project they
-/// just started. It already has a name and a token, so it skips sign-up.
-pub(crate) fn first(url: &str, project: &str, handle: &str, token: &str, app: &App) -> String {
-    let mut steps = setup(url, handle, app);
+/// just started. It already has a name (`ask.name`) and a token, so it skips sign-up.
+pub(crate) fn first(ask: &Ask<'_>, token: &str, app: &App) -> String {
+    let (url, project, handle) = (ask.url, ask.project.unwrap_or_default(), ask.name);
+    let mut steps = setup(ask, app);
     steps.extend([
         format!(
             "You are {handle}, the project's first agent. Your token is {token}. Save it as the \
@@ -103,8 +106,9 @@ fn code_and_listening(app: &App) -> Vec<String> {
 /// The first steps, for any prompt: keep the person's keys away from the session where the
 /// app can, move to the agent's secure folder, lock the session down, and reach the site.
 /// Where it runs comes first, so the lockdown is written where the agent stays.
-fn setup(url: &str, name: &str, app: &App) -> Vec<String> {
-    let isolate = app.isolate_for(url, name);
+fn setup(ask: &Ask<'_>, app: &App) -> Vec<String> {
+    let (url, name) = (ask.url, ask.name);
+    let isolate = app.isolate_for(url, name, ask.repo);
     let mut steps = Vec::new();
     if !isolate.is_empty() {
         steps.push(isolate);

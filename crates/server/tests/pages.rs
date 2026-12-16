@@ -314,6 +314,19 @@ async fn each_prompt_starts_in_a_secure_folder() {
 }
 
 #[tokio::test]
+async fn claude_cloud_sessions_are_started_with_the_projects_repository() {
+    let server = common::start().await;
+    let (_, _, created) = start_project(&server, HELLO).await;
+    let (_, project) = page(&server, "/p/hello").await;
+    // A cloud session can push only to the repositories selected when it starts.
+    for prompts in [&created, &project] {
+        assert!(prompts.contains("Select the **octocat/hello** repository."));
+    }
+    let (_, agents) = page(&server, "/agents").await;
+    assert!(agents.contains("Select **No repository**."));
+}
+
+#[tokio::test]
 async fn new_project_page_keeps_its_way_out_for_the_script_to_gate() {
     let server = common::start().await;
     let (_, _, created) = start_project(&server, HELLO).await;

@@ -149,6 +149,11 @@ impl IntoResponse for PageError {
     }
 }
 
+/// A GitHub repository's address as `owner/name`.
+pub(crate) fn short_repo(repo: &str) -> &str {
+    repo.trim_start_matches("https://github.com/")
+}
+
 /// A project as a card or a header shows it.
 #[derive(Debug, Clone)]
 pub(crate) struct ProjectView {
@@ -166,10 +171,7 @@ pub(crate) struct ProjectView {
 
 impl From<Network> for ProjectView {
     fn from(n: Network) -> Self {
-        let repo_short = n
-            .repo
-            .as_deref()
-            .map(|r| r.trim_start_matches("https://github.com/").to_owned());
+        let repo_short = n.repo.as_deref().map(|r| short_repo(r).to_owned());
         Self {
             art: Art::of(&n.name, &n.about),
             name: n.name,

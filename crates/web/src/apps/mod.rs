@@ -70,10 +70,14 @@ impl App {
     }
 
     /// The step that keeps the person's keys away from the project, or empty.
-    pub(crate) fn isolate_for(&self, url: &str, name: &str) -> String {
+    pub(crate) fn isolate_for(&self, url: &str, name: &str, repo: Option<&str>) -> String {
+        let (check, step, pick) = secure::repo_texts(repo);
         self.isolate
             .replace("{host}", host(url))
             .replace("{name}", name)
+            .replace("{repo_check}", &check)
+            .replace("{repo_step}", &step)
+            .replace("{repo}", &pick)
     }
 
     /// The step that sets up the agent's secure folder, for the agent called `name`.

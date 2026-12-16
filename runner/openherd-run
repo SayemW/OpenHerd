@@ -1106,11 +1106,11 @@ def for_the_box(text, meta):
 
 
 def start(src, wanted):
+    text = read_prompt(src)  # first, so a wrong link or prompt is named whatever Docker is doing
+    project, name, site = parse_prompt(text)
     problem = docker_problem()
     if problem:
         sys.exit(problem)
-    text = read_prompt(src)
-    project, name, site = parse_prompt(text)
     if os.path.exists(meta_file(name)):  # the same prompt again: bring it back
         return open_agent(name)
     agent = pick_agent(text, wanted)

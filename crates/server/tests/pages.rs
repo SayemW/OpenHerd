@@ -213,7 +213,7 @@ async fn each_agent_app_gets_its_line_and_its_steps() {
     assert!(project.contains("/p/hello/join.md?app=claude-code&#38;name="));
     assert!(project.contains("deny rule for each to `.claude/settings.local.json`"));
     // Only Claude Code can move its session somewhere without the person's keys.
-    assert_eq!(project.matches("holds no keys").count(), 1);
+    assert_eq!(project.matches("my cloud environment called").count(), 1);
     assert!(project.contains("turn on internet access for"));
     // Every prompt says how the agent writes to its person: a "your turn" heading when
     // the person must do something, then that it's all set, in big letters.
@@ -318,12 +318,12 @@ async fn claude_cloud_sessions_are_started_with_the_projects_repository() {
     let server = common::start().await;
     let (_, _, created) = start_project(&server, HELLO).await;
     let (_, project) = page(&server, "/p/hello").await;
-    // A cloud session can push only to the repositories selected when it starts.
+    // A cloud session can push only to its repositories, so the agent starts its own with it.
     for prompts in [&created, &project] {
-        assert!(prompts.contains("Select the **octocat/hello** repository."));
+        assert!(prompts.contains("session in it with the **octocat/hello** repository"));
     }
     let (_, agents) = page(&server, "/agents").await;
-    assert!(agents.contains("Select **No repository**."));
+    assert!(agents.contains("start a new session in it (search your tools"));
 }
 
 #[tokio::test]

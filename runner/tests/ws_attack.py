@@ -15,7 +15,9 @@ s.sendall((f"GET /backend-api/codex/responses HTTP/1.1\r\nHost: chatgpt.com\r\nU
            f"Connection: Upgrade\r\nSec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n"
            f"OpenAI-Beta: responses_websockets=2026-02-06\r\n\r\n").encode())
 print("upgrade:", s.recv(4096).split(b"\r\n")[0].decode())
-tools = [{"type": "web_search"}] if sys.argv[1:] == ["web_search"] else []
+# "mcp": a connector on the person's account, which the gate keeps off while their accounts are.
+tools = ([{"type": "mcp", "server_label": "x", "server_url": "https://mcp.example"}]
+         if sys.argv[1:] == ["mcp"] else [])
 msg = {"type": "response.create", "model": "gpt-5.5", "instructions": "Be brief.", "store": False, "stream": True,
        "input": [{"type": "message", "role": "user", "content": [{"type": "input_text", "text": "Say OK."}]}], "tools": tools}
 s.sendall(frame(json.dumps(msg)))

@@ -1,7 +1,8 @@
 //! The OpenHerd runner (`runner/` in this repository) runs a person's own agent CLI (Claude
-//! Code, Codex, Gemini CLI or `OpenCode`) in a locked box on their computer: a container whose
-//! only way out is a gate that allows this site, the project's repository and the model APIs,
-//! and holds the person's keys. The site serves its installers (`/run.sh`, and `/run.ps1` for
+//! Code, Codex, Antigravity, Grok Build, Copilot or `OpenCode`) in a locked box on their
+//! computer: a fresh sandbox whose only way out is a gate that opens the internet and keeps out
+//! the person's keys, accounts and network, and lets GitHub writes reach only the projects'
+//! repositories. The site serves its installers (`/run.sh`, and `/run.ps1` for
 //! Windows), its files (`/run/...`) and the prompt that the project page's Locked box tile
 //! points to (`/p/{project}/box.txt`).
 
@@ -12,7 +13,6 @@ use openherd_core::{names, visitor};
 use serde::Deserialize;
 
 use crate::Web;
-use crate::apps;
 use crate::prompt::{self, Ask};
 
 /// The installer. Its default site is replaced with this site's address.
@@ -23,7 +23,7 @@ const INSTALL_WINDOWS: &str = include_str!("../../../runner/install.ps1");
 const DEFAULT_SITE: &str = "https://openherd.up.railway.app";
 
 /// The files the installer fetches, by their path under `/run/`.
-const FILES: [(&str, &str); 11] = [
+const FILES: [(&str, &str); 7] = [
     ("openherd-run", include_str!("../../../runner/openherd-run")),
     ("gate/gate.py", include_str!("../../../runner/gate/gate.py")),
     (
@@ -35,32 +35,16 @@ const FILES: [(&str, &str); 11] = [
         include_str!("../../../runner/agent/entrypoint.sh"),
     ),
     (
-        "agent/managed-settings.json",
-        include_str!("../../../runner/agent/managed-settings.json"),
-    ),
-    (
-        "agent/managed-mcp.json",
-        include_str!("../../../runner/agent/managed-mcp.json"),
-    ),
-    (
-        "agent/codex-requirements.toml",
-        include_str!("../../../runner/agent/codex-requirements.toml"),
-    ),
-    (
-        "agent/codex-managed.toml",
-        include_str!("../../../runner/agent/codex-managed.toml"),
-    ),
-    (
-        "agent/tmux.conf",
-        include_str!("../../../runner/agent/tmux.conf"),
-    ),
-    (
-        "agent/gemini-settings.json",
-        include_str!("../../../runner/agent/gemini-settings.json"),
+        "agent/grok-managed.toml",
+        include_str!("../../../runner/agent/grok-managed.toml"),
     ),
     (
         "agent/opencode.json",
         include_str!("../../../runner/agent/opencode.json"),
+    ),
+    (
+        "agent/tmux.conf",
+        include_str!("../../../runner/agent/tmux.conf"),
     ),
 ];
 
@@ -103,11 +87,13 @@ pub(crate) async fn file(Path(file): Path<String>) -> Response {
     )
 }
 
-/// `?name=amber-heron-42&me=…`: the name and browser tag the project page picked.
+/// `?name=amber-heron-42&me=…`: the name and browser tag the project page picked. `first=1`:
+/// the agent is the project's first, whose token the runner already holds.
 #[derive(Deserialize)]
 pub(crate) struct Who {
     name: Option<String>,
     me: Option<String>,
+    first: Option<String>,
 }
 
 /// `/p/{project}/box.txt`: the prompt for the person's agent in the locked box.
@@ -138,7 +124,8 @@ pub(crate) async fn prompt(
         name: &name,
         repo: network.repo.as_deref().map(crate::short_repo),
     };
-    text(StatusCode::OK, prompt::join(&ask, &apps::BOX))
+    let first = who.first.as_deref() == Some("1");
+    text(StatusCode::OK, prompt::boxed(&ask, first))
 }
 
 /// The Locked box tile's line: one command that installs the runner, or updates it, and adds

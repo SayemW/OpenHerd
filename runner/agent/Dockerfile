@@ -1,4 +1,5 @@
-# The OpenHerd agent box: Claude Code and Codex, run by a user who can't change the lockdown.
+# The OpenHerd agent box: a fresh sandbox with the agent CLIs, for a user without root. The
+# person's accounts and keys stay outside, at the gate.
 FROM node:22-bookworm-slim
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -11,18 +12,21 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 # `openherd-run update` changes FRESH to fetch the newest versions.
 ARG FRESH=0
-RUN : "$FRESH" && npm install -g @anthropic-ai/claude-code @openai/codex @google/gemini-cli opencode-ai \
+RUN : "$FRESH" && npm install -g @anthropic-ai/claude-code @openai/codex @github/copilot \
+      @xai-official/grok opencode-ai \
  && npm cache clean --force
+# Antigravity CLI comes from Google's own installer.
+RUN : "$FRESH" && curl -fsSL https://antigravity.google/cli/install.sh | bash -s -- --dir /usr/local/bin
+# Copilot unpacks its runtime on first run: once here, for the agent (uid 1000), who keeps its
+# locks there too.
+ENV COPILOT_CACHE_HOME=/opt/copilot
+RUN copilot --version && chown -R 1000:1000 /opt/copilot
 
-# Admin lockdown: root-owned, read-only for the agent.
-COPY managed-settings.json managed-mcp.json /etc/claude-code/
-COPY codex-requirements.toml /etc/codex/requirements.toml
-COPY codex-managed.toml /etc/codex/managed_config.toml
-COPY gemini-settings.json /etc/gemini-cli/settings.json
+# Defaults the agent may change in its own config.
+COPY grok-managed.toml /etc/grok/managed_config.toml
 COPY opencode.json /etc/opencode/opencode.json
 COPY tmux.conf /etc/tmux.conf
-RUN chmod 0644 /etc/claude-code/* /etc/codex/* /etc/gemini-cli/* /etc/opencode/* /etc/tmux.conf \
- && chmod 0755 /etc/claude-code /etc/codex /etc/gemini-cli /etc/opencode
+RUN chmod 0644 /etc/grok/* /etc/opencode/* /etc/tmux.conf && chmod 0755 /etc/grok /etc/opencode
 
 # The agent: no sudo, no password, home holds only what we put there.
 RUN userdel -r node 2>/dev/null; useradd -m -u 1000 -s /bin/bash agent \

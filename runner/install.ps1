@@ -17,8 +17,7 @@ function Install-OpenHerdRun {
     $Dest = Join-Path $Base 'runner'
     $Bin = Join-Path $Base 'bin'
     $Files = @('openherd-run', 'gate/gate.py', 'agent/Dockerfile', 'agent/entrypoint.sh',
-        'agent/managed-settings.json', 'agent/managed-mcp.json', 'agent/codex-requirements.toml',
-        'agent/codex-managed.toml', 'agent/tmux.conf', 'agent/gemini-settings.json', 'agent/opencode.json')
+        'agent/grok-managed.toml', 'agent/opencode.json', 'agent/tmux.conf')
 
     function Say($Text) { Write-Host $Text }
     function Ask($Question) {
@@ -97,6 +96,8 @@ function Install-OpenHerdRun {
             catch { Say "Couldn't download $f from $Source. Check your connection and try again."; return }
         }
         New-Item -ItemType Directory -Force -Path $Dest, $Bin | Out-Null
+        # An older version's files in agent/ would change the box.
+        Remove-Item -Recurse -Force (Join-Path $Dest 'agent') -ErrorAction SilentlyContinue
         Copy-Item -Recurse -Force (Join-Path $tmp '*') $Dest
     } finally {
         Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue

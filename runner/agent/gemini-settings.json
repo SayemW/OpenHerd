@@ -1,9 +1,0 @@
-{
-  "admin": {"mcp": {"enabled": false}, "extensions": {"enabled": false}},
-  "general": {"enableAutoUpdate": false, "enableAutoUpdateNotification": false},
-  "privacy": {"usageStatisticsEnabled": false},
-  "telemetry": {"enabled": false},
-  "tools": {"exclude": ["web_fetch", "google_web_search"]},
-  "security": {"auth": {"selectedType": "oauth-personal"}, "folderTrust": {"enabled": false}},
-  "ui": {"theme": "Default"}
-}

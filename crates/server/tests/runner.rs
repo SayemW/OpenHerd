@@ -52,7 +52,7 @@ async fn the_installer_gets_every_file_from_this_site() {
         .unwrap()
         .split_whitespace()
         .collect();
-    assert_eq!(files.len(), 11, "{files:?}");
+    assert_eq!(files.len(), 7, "{files:?}");
     for file in &files {
         let (status, kind, body) = get(&server, &format!("/run/{file}")).await;
         assert_eq!(status, StatusCode::OK, "{file}");
@@ -173,5 +173,25 @@ async fn the_box_prompt_needs_a_project_and_a_name() {
         let (status, kind, body) = get(&server, path).await;
         assert_eq!(status, want, "{path}: {body}");
         assert!(kind.starts_with("text/plain"), "{path}: {kind}");
+    }
+}
+
+#[tokio::test]
+async fn the_first_agents_box_prompt_holds_no_token() {
+    let server = common::start().await;
+    project(&server).await;
+    let (status, _, prompt) = get(&server, "/p/hello/box.txt?name=hello-maker&first=1").await;
+    assert_eq!(status, StatusCode::OK, "{prompt}");
+    // What openherd-run reads from it, and where it finds the token it saved.
+    assert!(
+        prompt.contains("start my project \"hello\" on OpenHerd"),
+        "{prompt}"
+    );
+    assert!(prompt.contains("You are hello-maker, the project's first agent"));
+    assert!(prompt.contains(".openherd/token"));
+    assert!(!prompt.contains("herd_"), "{prompt}");
+    if std::env::var_os("SHOW_PROMPTS").is_some() {
+        let (_, _, join) = get(&server, "/p/hello/box.txt?name=amber-heron-42").await;
+        eprintln!("=== first ===\n{prompt}\n=== join ===\n{join}");
     }
 }

@@ -129,8 +129,9 @@ pub(crate) const ANY: App = App {
 };
 
 /// The OpenHerd runner's locked box (`runner/`): the person's own agent CLI runs in a terminal
-/// in a container on their computer whose only way out is a gate, which allows this site, the
-/// project's repository and the model APIs, and holds the person's keys. The runner listens
+/// in a fresh sandbox on their computer whose only way out is a gate, which opens the internet,
+/// holds the person's keys, keeps their accounts and network out, and lets GitHub writes reach
+/// only the projects' repositories. The runner listens
 /// and types into the agent's terminal when messages come. Its tile copies a command, not a
 /// prompt (see `runner::line` and `runner::windows_line`).
 pub(crate) const BOX: App = App {

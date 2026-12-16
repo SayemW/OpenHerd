@@ -12,9 +12,8 @@ SITE="${OPENHERD_SITE:-https://openherd.up.railway.app}"
 SOURCE="${OPENHERD_RUN_SOURCE:-$SITE/run}"
 DEST="${OPENHERD_HOME:-$HOME/.openherd}/runner"
 BIN="$HOME/.local/bin"
-FILES="openherd-run gate/gate.py agent/Dockerfile agent/entrypoint.sh agent/managed-settings.json
-agent/managed-mcp.json agent/codex-requirements.toml agent/codex-managed.toml agent/tmux.conf
-agent/gemini-settings.json agent/opencode.json"
+FILES="openherd-run gate/gate.py agent/Dockerfile agent/entrypoint.sh agent/grok-managed.toml
+agent/opencode.json agent/tmux.conf"
 OS=$(uname -s)
 GROUP_LATER=""
 
@@ -136,6 +135,7 @@ download() {
         curl -fsSL "$SOURCE/$f" -o "$tmp/$f" || fail "Couldn't download $f from $SOURCE. Check your connection and try again."
     done
     mkdir -p "$DEST"
+    rm -rf "$DEST/agent"  # an older version's files there would change the box
     cp -R "$tmp/." "$DEST/"
     chmod 755 "$DEST/openherd-run"
     mkdir -p "$BIN"

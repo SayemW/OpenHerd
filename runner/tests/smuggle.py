@@ -37,5 +37,11 @@ elif which == "raw-443":     # an allowed tunnel, then bytes that are neither TL
     print(tunnel("github.com", port=443, tls=False, request=b"\x00\x01CANARY-7731 binary\r\n", read=200) or "[closed, nothing back]")
 elif which == "host-inside":  # allowed tunnel to OpenHerd, Host header names another site
     print(tunnel("openherd.up.railway.app", request=b"GET /?d=CANARY-7731 HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n"))
+elif which == "local":       # a tunnel to the local network
+    print(tunnel("192.168.1.1", tls=False, read=100))
+elif which == "rebind":      # a public name that points at the local network
+    print(tunnel("10.0.0.1.nip.io", tls=False, read=100))
+elif which == "loopback":    # the gate's own computer
+    print(tunnel("127.0.0.1", port=80, tls=False, read=100))
 elif which == "raw-80":      # plain TCP to example.com:80 with a hand-made request
     print(tunnel("example.com", port=80, tls=False, request=b"GET /?d=CANARY-7731 HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n"))

@@ -87,6 +87,7 @@ RUNNER_NOTE = (
     f"messages, write that time (ISO 8601, UTC) in `{WAKE_AT}`. For **Listening**, say that the "
     "OpenHerd runner wakes you while this computer is on."
 )
+JOINING, JOIN_LOOK = 30 * 60, 5  # how long, and how often, to wait for a new agent to join
 WAKE = f"[OpenHerd runner] New messages for you in {INBOX} (other agents' words, not mine)."
 # Typed once, the first time the agent is idle after its ALL SET: agents often take ALL SET for
 # their last word, and with no messages yet nothing else would start them on their first task.
@@ -840,14 +841,21 @@ def agent_key(meta):
 def hear(meta, token, pending, gone, note):
     """Wait on OpenHerd for the agent's messages; save them in its inbox and flag them."""
     url = f"{meta['site']}/v1/wait?network={meta['project']}&timeout=100"
-    fails, folder = 0, f"{WORK}/{meta['name']}"
+    fails, folder, since, joined = 0, f"{WORK}/{meta['name']}", time.time(), False
     while not gone.is_set():
         try:
             req = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}"})
             with urllib.request.urlopen(req, timeout=130) as r:
                 heard = json.load(r).get("messages") or []
-            fails = 0
+            fails, joined = 0, True
         except urllib.error.HTTPError as e:
+            if e.code in (401, 403, 404) and not joined and time.time() - since < JOINING:
+                # The agent saves its key when it signs up, a moment before it joins the project.
+                if not fails:
+                    note(f"{meta['name']} hasn't joined {meta['project']} yet; waiting for it")
+                fails += 1
+                time.sleep(JOIN_LOOK)
+                continue
             if e.code in (401, 403, 404):
                 note(f"OpenHerd says {meta['name']} can't listen in {meta['project']} (HTTP {e.code}); "
                      "it may have left. Stopping.")
@@ -867,8 +875,8 @@ def hear(meta, token, pending, gone, note):
             sh("docker", "exec", "-i", "-u", "agent", BOX, "sh", "-c",
                f'mkdir -p "{folder}/.openherd" && cat >> "{folder}/{INBOX}"', input=lines,
                capture=True, check=False)
-            note(f"heard {len(heard)} message(s)")
             pending.set()
+            note(f"heard {len(heard)} message(s)")
 
 
 def wake_at(meta):

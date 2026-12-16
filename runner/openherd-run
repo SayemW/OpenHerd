@@ -14,9 +14,8 @@ Start here:
   openherd-run doctor                check the setup and say what to fix
 
 More:
-  openherd-run login claude|codex|gemini|github   sign in, for the gate only: the key never
-                                     enters the box, and you need none of these on this computer
-  openherd-run key claude|gemini|opencode   paste a key you already have
+  openherd-run login claude|codex|gemini|opencode|github   sign in, for the gate only: the key
+                                     never enters the box, and you need none of these here
   openherd-run update                rebuild the box with the newest agent CLIs
   openherd-run log [NAME]            your agent's terminal, further back
   openherd-run shell                 a shell in the box, as the agent
@@ -196,9 +195,9 @@ def save_keys(repo):
         os.chmod(path("secrets", "codex_auth.json"), 0o600)
 
 
-# The sign-ins `openherd-run key` takes: file at the gate, and what to paste.
+# The sign-ins kept as one key: file at the gate, and what to paste for those pasted.
 KEYS = {
-    "claude": ("claude_oauth_token", "the token `claude setup-token` printed"),
+    "claude": ("claude_oauth_token", ""),  # read from `claude setup-token`'s screen
     "gemini": ("gemini_api_key", "your Gemini API key (https://aistudio.google.com/apikey)"),
     "opencode": ("opencode_api_key", "your OpenCode Zen key (https://opencode.ai/zen). "
                                      "Optional: its free models need none"),
@@ -1142,7 +1141,7 @@ def login(which):
         if which == "gemini":
             print("Make a Gemini API key (free) at https://aistudio.google.com/apikey and copy it.")
             webbrowser.open("https://aistudio.google.com/apikey")
-        take_key(which)
+        paste_key(which)
 
 
 def sign_in_dir():
@@ -1189,8 +1188,8 @@ def claude_login():
         write_private(path("secrets", KEYS["claude"][0]), key)
         print("Claude Code is signed in, for the gate only; the box never sees the token.")
     else:
-        print("The runner couldn't read the token from the screen.")
-        take_key("claude")
+        sys.exit("Claude Code isn't signed in: the sign-in didn't finish, or its token didn't "
+                 "work. Try again: openherd-run login claude")
 
 
 def service_said(error):
@@ -1235,26 +1234,14 @@ def key_works(which, key):
     return key_check(which, key)[0]
 
 
-def take_key(which):
-    if which not in KEYS:
-        sys.exit("Which sign-in? openherd-run key claude, key gemini or key opencode")
+def paste_key(which):
     import getpass
-    if which == "claude":
-        print("The token may show on two lines: copy both, from sk-ant- to its end.")
     key = getpass.getpass(f"Paste {KEYS[which][1]} (it isn't shown): ").strip()
     if not key:
         sys.exit("Nothing pasted.")
     works, said = key_check(which, key)
-    if works is False and which == "claude":  # a token copied a line at a time
-        more = getpass.getpass("It looks cut short. Paste the rest (its next line), or press "
-                               "Enter: ").strip()
-        if more:
-            works, said = key_check(which, key + more)
-            key += more
     if works is False:
-        start = "starts with sk-ant-" if key.startswith("sk-ant-") else "doesn't start with sk-ant-"
-        sys.exit(f"Not saved. The service said {said}. What arrived is {len(key)} characters and "
-                 f"{start}. Try again, or run: openherd-run login {which}")
+        sys.exit(f"Not saved: that key doesn't work ({said}). Try again: openherd-run login {which}")
     private_dirs()
     write_private(path("secrets", KEYS[which][0]), key)
     print(("It works. " if works else f"Saved, though it couldn't be checked ({said}). ") +
@@ -1311,8 +1298,6 @@ def main(argv):
         print("The box and the gate are up.")
     elif cmd == "login":
         login(args[0] if args else "")
-    elif cmd in ("key", "claude-key"):
-        take_key("claude" if cmd == "claude-key" else (args[0] if args else ""))
     elif cmd == "log":
         meta = pick(args[0] if args else None)
         print(box("tmux", "capture-pane", "-p", "-t", meta["name"], "-S", "-2000").stdout

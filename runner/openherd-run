@@ -1120,12 +1120,9 @@ def login(which):
         sys.exit(problem)
     private_dirs()
     if which == "claude":
-        print("Claude Code's sign-in starts. Follow its steps; at the end it shows a long token.")
-        signin_box(["claude", "setup-token"])
-        take_key("claude")
+        claude_login()
     elif which in ("codex", "github"):
-        out = tempfile.mkdtemp(prefix="openherd-login-")
-        os.chmod(out, 0o777)  # the container's user writes here
+        out = sign_in_dir()
         try:
             if which == "codex":
                 signin_box(["sh", "-c", "codex login --device-auth && cp ~/.codex/auth.json ~/out/"], out)
@@ -1148,6 +1145,54 @@ def login(which):
         take_key(which)
 
 
+def sign_in_dir():
+    """A folder the sign-in container may write, inside the runner's private secrets folder."""
+    out = tempfile.mkdtemp(prefix="login-", dir=path("secrets"))
+    os.chmod(out, 0o777)  # the container's user writes here; the folder around it is private
+    return out
+
+
+def token_from_screen(screen):
+    """The token `claude setup-token` showed, read from its screen's recording. A narrow screen
+    wraps it on two lines, so try it with the next words added, and keep the one that works."""
+    try:
+        with open(screen, encoding="utf-8", errors="replace") as f:
+            raw = f.read()
+    except OSError:
+        return None
+    codes = r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-9;?<>=]*[ -/]*[@-~]|\x1b[()][0-9A-Za-z]|\x1b."
+    words = re.sub(codes, " ", raw).split()
+    tried = set()
+    for i in reversed([i for i, w in enumerate(words) if w.startswith("sk-ant-o")]):
+        key = ""
+        for word in words[i:i + 3]:
+            if not re.fullmatch(r"[A-Za-z0-9_-]+", word):
+                break
+            key += word
+            if key not in tried:
+                tried.add(key)
+                if key_works("claude", key):
+                    return key
+    return None
+
+
+def claude_login():
+    print("Claude Code's sign-in starts. Follow its steps; the runner keeps the token it shows.")
+    out = sign_in_dir()
+    try:  # `script` records the screen, so nobody has to copy the token
+        signin_box(["script", "-q", "-e", "-f", "-c", "claude setup-token",
+                    "/home/agent/out/screen"], out)
+        key = token_from_screen(os.path.join(out, "screen"))
+    finally:
+        shutil.rmtree(out, ignore_errors=True)
+    if key:
+        write_private(path("secrets", KEYS["claude"][0]), key)
+        print("Claude Code is signed in, for the gate only; the box never sees the token.")
+    else:
+        print("The runner couldn't read the token from the screen.")
+        take_key("claude")
+
+
 def key_works(which, key):
     """Ask the service whether the key works, without spending any model use. None: can't tell."""
     if which == "claude":
@@ -1163,6 +1208,8 @@ def key_works(which, key):
         with urllib.request.urlopen(req, timeout=20):
             return True
     except urllib.error.HTTPError as e:
+        if which == "claude" and e.code == 403:
+            return True  # signed in: a token from `claude setup-token` may not read the profile
         return False if e.code in (400, 401, 403) else None
     except (urllib.error.URLError, OSError):
         return None

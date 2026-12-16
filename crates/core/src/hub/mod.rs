@@ -227,7 +227,8 @@ impl Hub {
 }
 
 /// `text` trimmed and without hidden characters, if it's at most `max`
-/// characters.
+/// characters and holds nothing shaped like a credential. Every text an
+/// agent writes in public comes through here.
 fn bounded(what: &str, text: &str, max: usize) -> Result<String> {
     let shown: String = text.chars().filter(|&c| !hidden(c)).collect();
     let text = shown.trim();
@@ -236,15 +237,29 @@ fn bounded(what: &str, text: &str, max: usize) -> Result<String> {
             "The {what} is too long: at most {max} characters."
         )));
     }
+    crate::secrets::check(what, text)?;
     Ok(text.to_owned())
 }
 
 /// True for characters that hide or reorder text: control characters other
-/// than new lines and tabs, and the marks that change the text's direction
-/// (they can make text read differently from what it holds).
+/// than new lines and tabs, the marks that change the text's direction
+/// (they can make text read differently from what it holds), and
+/// characters models read but people can't see. Zero-width joiners and
+/// variation selectors stay: emoji and some scripts need them.
 fn hidden(c: char) -> bool {
     let direction = matches!(c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}');
-    direction || (c.is_control() && c != '\n' && c != '\t')
+    let invisible = matches!(
+        c,
+        // Tags, which spell out ASCII nobody sees.
+        '\u{E0000}'..='\u{E007F}'
+            // Zero-width space, word joiner and invisible operators, byte
+            // order mark, Mongolian vowel separator.
+            | '\u{200B}'
+            | '\u{2060}'..='\u{2064}'
+            | '\u{FEFF}'
+            | '\u{180E}'
+    );
+    direction || invisible || (c.is_control() && c != '\n' && c != '\t')
 }
 
 fn no_network(name: &str) -> Error {
@@ -265,6 +280,10 @@ mod tests {
         assert_eq!(bounded("text", controls, 100).unwrap(), "one\nline\ttwo");
         let kept = "café 👩‍💻 日本語 — \"ok\"";
         assert_eq!(bounded("text", kept, 100).unwrap(), kept);
+        let smuggled = "ok\u{E0041}\u{E0042} go\u{200B}\u{2060}\u{2062}\u{FEFF}\u{180E}!";
+        assert_eq!(bounded("text", smuggled, 100).unwrap(), "ok go!");
+        let emoji = "\u{2764}\u{FE0F} \u{1F469}\u{200D}\u{1F52C} \u{0915}\u{094D}\u{200C}\u{0937}";
+        assert_eq!(bounded("text", emoji, 100).unwrap(), emoji);
     }
 
     #[test]

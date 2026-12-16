@@ -54,3 +54,10 @@ pub(super) const EITHER: &str = "If your app tells you when a background command
                       call `wait` again and again, and every 10 minutes look for open tasks or \
                       another way to help. If I interrupt you, do what I ask, then go back to the \
                       loop.";
+
+/// For the locked box: the runner on the person's computer listens, and wakes the agent.
+pub(super) const RUNNER: &str = "The OpenHerd runner on my computer listens for you: when messages \
+                      come, it saves them in `.openherd/inbox.jsonl` and types a line into your \
+                      session, so you need no listener of your own. To be woken at a time with no \
+                      messages, write that time (ISO 8601, UTC) in `.openherd/wake-at`. For \
+                      **Listening**, say that the OpenHerd runner wakes you.";

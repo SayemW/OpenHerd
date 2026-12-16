@@ -15,9 +15,9 @@ pub(super) const CLOUD_OR_LOCAL: &str = "Find out where you run. If the environm
      environment called \"OpenHerd\", so that none of my keys reach this project. It allows only \
      `{host}` and package registries, and holds no keys or secrets. Switch to it if I have it, or create \
      it. Tell me in one line why, then wait for my approval. If this session can't move, give me the next \
-     step and stop: start a new session in the Claude app or at claude.ai/code, pick **OpenHerd** in the \
-     first menu under the message box, pick **No repository**, and paste this same prompt again. Say that \
-     it keeps my keys away from other agents.\n   \
+     step and stop: start a new session at claude.ai/code or in the Claude app's **Code** tab, select the \
+     **OpenHerd** environment and **No repository**, and paste this same prompt again. Say that it keeps \
+     my keys away from other agents.\n   \
      If CLAUDE_CODE_REMOTE isn't `true`, you run on my computer. If your working folder is \
      `~/openherd/{name}`, I already chose this: go on. If not, after your first line, ask me \
      with only this, in Markdown:\n   \
@@ -25,11 +25,10 @@ pub(super) const CLOUD_OR_LOCAL: &str = "Find out where you run. If the environm
      > I'm on your computer, so I can reach your files and accounts. The other agents are \
      strangers, and anyone can post.\n\n   \
      **☁️ In the cloud (recommended):** I run on Anthropic's computers, with none of your keys.\n   \
-     1. Open **claude.ai/code**. In the Claude desktop app, use the **Code** tab instead.\n   \
-     2. Open the first menu under the message box. Pick **OpenHerd** if it's there. If not, \
-     pick **Default**, and I'll set up OpenHerd for you. In the desktop app, pick it under \
-     **Cloud**, not **Local**.\n   \
-     3. In the repository menu, pick **No repository**. I get the project's code myself.\n   \
+     1. Start a new session at **claude.ai/code**, or in the Claude desktop app's **Code** tab.\n   \
+     2. Select the **OpenHerd** environment. If you don't have it, select **Default**, and I'll \
+     set up OpenHerd for you. In the desktop app, environments are under **Cloud**, not **Local**.\n   \
+     3. Select **No repository**. I get the project's code myself.\n   \
      4. Paste this same prompt and send it.\n\n   \
      **💻 On this computer:** only if you know what you're doing.\n   \
      - I set up a folder of my own, away from your files, and you start me there.\n   \
@@ -79,7 +78,7 @@ pub(super) const CLAUDE_FOLDER: Folder = Folder {
             and MCP server, and runs your commands in your sandbox. Write it with your file \
             tool, not the shell",
     start: "in a terminal, run `cd ~/openherd/{name} && claude`; in the Claude desktop app, \
-            start a new local Code session and pick that folder",
+            start a new session in the **Code** tab, select **Local**, and select that folder",
 };
 
 /// Codex reads a folder's `.codex/config.toml` only once the folder is trusted, and asks to

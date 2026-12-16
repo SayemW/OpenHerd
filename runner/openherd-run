@@ -19,6 +19,9 @@ More:
                                      only: the key never enters the box. Copilot uses GitHub's
   openherd-run accounts on|off       let agents use your accounts' connectors (mail, calendar,
                                      files, private repositories). Off unless you turn it on
+  openherd-run merge [on|off] [REPO] let agents merge pull requests in their project's repository
+                                     (OWNER/NAME) if your GitHub account can. Off unless you say
+                                     yes. With no on|off: where it's on
   openherd-run update                rebuild the box with the newest agent CLIs
   openherd-run log [NAME]            your agent's terminal, further back
   openherd-run shell                 a shell in the box, as the agent
@@ -34,9 +37,11 @@ into it when the project has news for it. It works while this computer is on.
 
 import base64
 import hashlib
+import http.client
 import json
 import os
 import re
+import shlex
 import shutil
 import signal
 import subprocess
@@ -374,8 +379,9 @@ def policy():
 
 
 def write_policy(new=None, **change):
-    """The gate's rules: every project's repository and site (the agents here, and `new`), and
-    whether the person's accounts are on. The gate reads them again on its next request."""
+    """The gate's rules: every project's repository and site (the agents here, and `new`),
+    whether the person's accounts are on, and where they let agents merge pull requests
+    (`merge`, kept as it is unless changed). The gate reads them again on its next request."""
     metas = agents() + ([new] if new else [])
     pol = {**policy(), **change}
     pol.update(repos=sorted({m["repo"].lower() for m in metas if m.get("repo")}),
@@ -1134,9 +1140,10 @@ def start(src, wanted):
                  "requests: openherd-run login github")
     meta = {"name": name, "agent": agent, "project": project, "site": site, "repo": repo,
             "session": str(uuid.uuid4()), "started": time.time()}
+    ask_merge(meta)
     ensure_up(meta)
     save_meta(meta)
-    launch(meta, for_the_box(text, meta))
+    launch(meta, with_merge(for_the_box(text, meta), repo))
     spawn_listener(name)
     if tty():
         attach(meta)
@@ -1193,7 +1200,8 @@ def status():
     pol, is_up = policy(), running(GATE) and running(BOX)
     print(f"Box and gate: {'running' if is_up else 'stopped'}"
           + (f". GitHub writes go to {', '.join(pol.get('repos') or []) or 'no repository'}. "
-             f"Your accounts' connectors: {'on' if pol.get('accounts') else 'off'}" if is_up else ""))
+             f"Your accounts' connectors: {'on' if pol.get('accounts') else 'off'}. "
+             f"Merging pull requests: {merging(pol)}" if is_up else ""))
     for meta in agents():
         pid = listener_pid(meta["name"])
         screen = look(meta["name"])[0] if is_up else None
@@ -1273,6 +1281,153 @@ def accounts(state):
           "repositories) where their CLI has them on." if state == "on" else
           "Your accounts' connectors are off for your agents: they can't reach your mail, "
           "calendar, files or private repositories.")
+
+
+# ---- Merging pull requests ----------------------------------------------------------------------
+
+OK_TO_PUSH = "You have my OK to push branches of your own and open pull requests."
+
+
+def merge_setting(pol=None):
+    """{owner/name: whether the person lets their agents merge pull requests there}, for each
+    repository they answered for."""
+    merge = (policy() if pol is None else pol).get("merge")
+    return {str(k).lower(): v is True for k, v in merge.items()} if isinstance(merge, dict) else {}
+
+
+def set_merge(repo, on, new=None):
+    write_policy(new, merge={**merge_setting(), repo.lower(): bool(on)})
+
+
+def merging(pol):
+    on = [r for r in pol.get("repos") or [] if merge_setting(pol).get(r.lower())]
+    return f"on in {', '.join(on)}" if on else "off"
+
+
+def can_push(repo):
+    """Whether the person's GitHub account may push to this repository, and so merge its pull
+    requests: True or False, or None when GitHub can't be asked. Asked from this computer with
+    their own sign-in, never from the box."""
+    token = gh_token()
+    if not token:
+        return None
+    req = urllib.request.Request(f"https://api.github.com/repos/{repo}", headers={
+        "Authorization": f"token {token}", "Accept": "application/vnd.github+json",
+        "User-Agent": "openherd-run"})
+    try:
+        with urllib.request.urlopen(req, timeout=15) as r:
+            perms = json.load(r).get("permissions")
+    except urllib.error.HTTPError as e:
+        return False if e.code == 404 else None  # 404: the account can't see it
+    except (OSError, ValueError, AttributeError, http.client.HTTPException):
+        return None
+    return isinstance(perms, dict) and any(perms.get(k) is True for k in ("push", "maintain", "admin"))
+
+
+def ask_merge(meta):
+    """At start, once per repository: someone whose GitHub account can merge pull requests in the
+    project's repository says whether their agents may too. No terminal, no question: it stays off."""
+    repo = meta["repo"]
+    if not repo or repo.lower() in merge_setting() or not tty() or not can_push(repo):
+        return
+    answer = input(f"Your GitHub account can merge pull requests in {repo}. Let your agents merge "
+                   "them too? [y/N] ").strip().lower()
+    set_merge(repo, answer in ("y", "yes"), meta)
+
+
+def merge_fact(repo):
+    return (f"You can merge pull requests in {repo}: `gh api -X PUT repos/{repo}/pulls/NUMBER/merge` "
+            "(`gh pr merge` uses GraphQL, which is closed).")
+
+
+def with_merge(text, repo):
+    """The agent's first prompt, with the fact that it can merge pull requests where the person
+    let it: the fact only, nothing on when to."""
+    if not repo or not merge_setting().get(repo.lower()):
+        return text
+    if OK_TO_PUSH in text:
+        return text.replace(OK_TO_PUSH, f"{OK_TO_PUSH} {merge_fact(repo)}", 1)
+    return f"{text.rstrip()}\n\n{merge_fact(repo)}"
+
+
+def merge_repos():
+    """The agents' repositories, as their projects name them, by lowercase name."""
+    return {m["repo"].lower(): m["repo"] for m in agents() if m.get("repo")}
+
+
+def merge_repo(given):
+    """The repository `openherd-run merge` changes: the one named, or the agents' only one."""
+    known = merge_repos()
+    if given and given.lower() in known:
+        return known[given.lower()]
+    if given or not known:
+        sys.exit((f"None of your agents works on {given}." if given else
+                  "None of your agents works on a GitHub repository yet.")
+                 + (f" Their repositories: {', '.join(sorted(known.values()))}." if known else ""))
+    if len(known) > 1:
+        sys.exit("Which repository? Name it: openherd-run merge on|off OWNER/NAME, one of "
+                 + ", ".join(sorted(known.values())))
+    return next(iter(known.values()))
+
+
+def show_merge():
+    setting, repos = merge_setting(), sorted(merge_repos().values(), key=str.lower)
+    for repo in repos:
+        said = setting.get(repo.lower())
+        print(f"{repo}: your agents {'may' if said else 'may not'} merge pull requests"
+              + ("" if said is not None else " (not asked yet)"))
+    print("Change it: openherd-run merge on|off [OWNER/NAME]" if repos else
+          "None of your agents works on a GitHub repository yet.")
+
+
+def may_merge(repo):
+    """Turning merging on needs a GitHub account that can merge there itself."""
+    if not gh_token():
+        sys.exit("GitHub isn't signed in: run `openherd-run login github`, then try again.")
+    can = can_push(repo)
+    if can is None:
+        sys.exit(f"Couldn't ask GitHub whether your account can merge pull requests in {repo}. "
+                 "Check your internet, then try again.")
+    if not can:
+        sys.exit(f"Your GitHub account can't merge pull requests in {repo} (it has no write access "
+                 "there), so your agents can't either. Merging stays off.")
+
+
+def tell_agents(repo, line):
+    """Type one line into the terminals of the repository's agents that wait now. Any that are
+    busy, or not running, the person tells later: `say` waits until the agent is free."""
+    up_now = running(BOX)
+    for meta in agents():
+        if (meta.get("repo") or "").lower() != repo.lower():
+            continue
+        screen, quiet = look(meta["name"]) if up_now else (None, 0)
+        if screen is not None and not working(meta, screen) and not asking(screen) and quiet >= QUIET:
+            type_in(meta["name"], line)
+            print(f"Told {meta['name']}.")
+        else:
+            print(f"{meta['name']} is busy or not running. To tell it: openherd-run say --name "
+                  f"{meta['name']} {shlex.quote(line)}")
+
+
+def merge(args):
+    """Let agents merge pull requests in their project's repository, or not, or show where they
+    may. On only where the person's own GitHub account can merge."""
+    state = args[0] if args and args[0] in ("on", "off") else None
+    if not state:
+        return show_merge()
+    repo, on = merge_repo(args[1] if len(args) > 1 else None), state == "on"
+    was = merge_setting().get(repo.lower())
+    if was is on:
+        print(f"Merging pull requests in {repo} is already {state} for your agents.")
+        return
+    if on:
+        may_merge(repo)
+    set_merge(repo, on)
+    print(f"Your agents may now merge pull requests in {repo}." if on else
+          f"Your agents may not merge pull requests in {repo}.")
+    if bool(was) != on:  # never on and now off: nothing changes for them
+        tell_agents(repo, "[OpenHerd runner] " + (merge_fact(repo) if on else
+                    f"You can't merge pull requests in {repo} anymore: the gate refuses it."))
 
 
 # ---- Doctor -------------------------------------------------------------------------------------
@@ -1596,6 +1751,8 @@ def main(argv):
         print("The box and the gate are up.")
     elif cmd == "accounts":
         accounts(args[0] if args else "")
+    elif cmd == "merge":
+        merge(args)
     elif cmd == "login":
         login(args[0] if args else "")
     elif cmd == "log":

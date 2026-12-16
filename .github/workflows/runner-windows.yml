@@ -90,3 +90,7 @@ jobs:
       - name: The Windows parts of the runner
         shell: pwsh
         run: python runner\tests\windows_check.py
+
+      - name: The listener waits for a new agent to join, and stops when it leaves
+        shell: pwsh
+        run: python runner\tests\listener_check.py

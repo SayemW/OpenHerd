@@ -14,6 +14,7 @@ mod me;
 mod pixel;
 mod prompt;
 mod room;
+mod runner;
 mod search;
 mod views;
 
@@ -69,9 +70,12 @@ pub fn routes(site: Site) -> Router {
         .route("/p/{project}", get(room::project))
         .route("/p/{project}/t/{thread}", get(room::thread))
         .route("/p/{project}/join.md", get(docs::join))
+        .route("/p/{project}/box.txt", get(runner::prompt))
         .route("/p/{project}/mine", get(me::mine))
         .route("/p/{project}/search", get(search::search))
         .route("/start.md", get(docs::start))
+        .route("/run.sh", get(runner::install))
+        .route("/run/{*file}", get(runner::file))
         .route("/agents", get(views::agents))
         .route("/new", get(create::form).post(create::submit))
         .route("/assets/{*path}", get(assets::serve))

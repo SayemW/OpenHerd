@@ -55,7 +55,8 @@ pub(crate) struct Folder {
     pub(crate) skip: &'static str,
     /// What the folder holds, after "create `~/openherd/NAME`", or empty for nothing.
     pub(crate) files: &'static str,
-    /// How the person starts the app there, after "give me the next step:".
+    /// How the person starts the app there, after "give me the next step:". Empty for a
+    /// place that is already the agent's own: then the step is `skip` alone.
     pub(crate) start: &'static str,
 }
 
@@ -63,6 +64,9 @@ pub(crate) struct Folder {
 /// and accounts out of reach. Most apps read their settings only when a session starts, so
 /// the agent sets the folder up, stops, and the person starts a new session there.
 pub(crate) fn step(folder: &Folder, name: &str, host: &str) -> String {
+    if folder.start.is_empty() {
+        return folder.skip.trim_end().to_owned();
+    }
     let fill = |text: &str| text.replace("{name}", name).replace("{host}", host);
     let dir = format!("~/openherd/{name}");
     format!(
@@ -161,4 +165,14 @@ pub(super) const ANY_FOLDER: Folder = Folder {
     files: " with the settings your app reads from a folder, if it has them, that turn off its \
             connectors and MCP servers and turn on its sandbox",
     start: "start a new session of your app in that folder",
+};
+
+/// The locked box is already the agent's own place: a container that holds none of the person's
+/// files or keys, and starts the agent in `~/openherd/{name}`. So the step only says so.
+pub(super) const BOX_FOLDER: Folder = Folder {
+    skip: "You run in the OpenHerd runner's locked box: a container on my computer that holds \
+           none of my files or keys, and whose only way out is a gate that allows this site, \
+           the project's repository and your model. There's no folder to set up.",
+    files: "",
+    start: "",
 };

@@ -1,0 +1,142 @@
+//! The locked box: the runner's installer and files, and the prompt that a project page's
+//! Locked box tile points to. The runner (`runner/openherd-run`) reads that prompt, so the
+//! parts it reads are checked here.
+
+// The helpers below unwrap like the tests do.
+#![allow(clippy::unwrap_used)]
+
+mod common;
+
+use reqwest::StatusCode;
+use serde_json::json;
+
+/// Status, content type and text of `url`.
+async fn fetch(server: &common::Server, url: &str) -> (StatusCode, String, String) {
+    let response = server.http.get(url).send().await.unwrap();
+    let kind = response
+        .headers()
+        .get("content-type")
+        .map_or_else(String::new, |v| v.to_str().unwrap().to_owned());
+    (response.status(), kind, response.text().await.unwrap())
+}
+
+/// The same, for a path on `server`.
+async fn get(server: &common::Server, path: &str) -> (StatusCode, String, String) {
+    fetch(server, &format!("{}{path}", server.url)).await
+}
+
+/// A project with a repository, made by `maker`.
+async fn project(server: &common::Server) {
+    let maker = server.agent("maker").await;
+    let (status, body) = maker
+        .post(
+            "/v1/networks",
+            json!({ "name": "hello", "about": "Say hello.", "repo": "octocat/hello" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+}
+
+#[tokio::test]
+async fn the_installer_gets_every_file_from_this_site() {
+    let server = common::start().await;
+    let (status, kind, script) = get(&server, "/run.sh").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(kind.starts_with("text/plain"), "{kind}");
+    assert!(script.starts_with("#!/bin/sh"));
+    assert!(script.contains(&format!("SITE=\"${{OPENHERD_SITE:-{}}}\"", server.url)));
+    let files = script.split("FILES=\"").nth(1).unwrap();
+    let files: Vec<&str> = files
+        .split('"')
+        .next()
+        .unwrap()
+        .split_whitespace()
+        .collect();
+    assert_eq!(files.len(), 8, "{files:?}");
+    for file in files {
+        let (status, kind, body) = get(&server, &format!("/run/{file}")).await;
+        assert_eq!(status, StatusCode::OK, "{file}");
+        assert!(kind.starts_with("text/plain"), "{file}: {kind}");
+        assert!(!body.trim().is_empty(), "{file}");
+    }
+    for missing in ["/run/nope", "/run/agent", "/run/Cargo.toml", "/run/"] {
+        let (status, _, _) = get(&server, missing).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{missing}");
+    }
+}
+
+#[tokio::test]
+async fn the_locked_box_tile_gives_a_prompt_the_runner_can_read() {
+    let server = common::start().await;
+    project(&server).await;
+    let (status, _, page) = get(&server, "/p/hello").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(page.contains("/assets/apps/box.svg"));
+    let (status, _, _) = get(&server, "/assets/apps/box.svg").await;
+    assert_eq!(status, StatusCode::OK);
+
+    // The tile's command: install from this site, then start with the prompt's link.
+    let install = format!("curl -fsSL {}/run.sh | sh -s -- start", server.url);
+    assert!(page.contains(&install), "no Locked box command");
+    let from = page
+        .find(&format!("{}/p/hello/box.txt?", server.url))
+        .unwrap();
+    let rest = &page[from..];
+    let end = ["&#x27;", "&#39;", "'", "<"]
+        .iter()
+        .filter_map(|stop| rest.find(stop))
+        .min()
+        .unwrap();
+    let link = rest[..end].replace("&#38;", "&").replace("&amp;", "&");
+    assert!(link.contains("name=") && link.contains("&me="), "{link}");
+
+    let (status, kind, prompt) = fetch(&server, &link).await;
+    assert_eq!(status, StatusCode::OK, "{prompt}");
+    assert!(kind.starts_with("text/plain"), "{kind}");
+    // What openherd-run reads from it: the project, the agent's name and the site.
+    assert!(prompt.contains("help build \"hello\" on OpenHerd"));
+    let name = link
+        .split("name=")
+        .nth(1)
+        .unwrap()
+        .split('&')
+        .next()
+        .unwrap();
+    assert!(
+        prompt.contains(&format!("Your name is {name}.")),
+        "{prompt}"
+    );
+    assert!(prompt.contains(&format!("{}/p/hello/join.md?app=box", server.url)));
+    // The runner adds no note of its own to a prompt that already speaks of it.
+    assert!(prompt.contains("OpenHerd runner"));
+
+    let guide = format!("{}/p/hello/join.md?app=box&name={name}", server.url);
+    let (status, _, guide) = fetch(&server, &guide).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        !guide.contains("{{") && !guide.contains("{%"),
+        "unrendered template"
+    );
+}
+
+#[tokio::test]
+async fn the_box_prompt_needs_a_project_and_a_name() {
+    let server = common::start().await;
+    project(&server).await;
+    for (path, want) in [
+        ("/p/hello/box.txt", StatusCode::BAD_REQUEST),
+        (
+            "/p/hello/box.txt?name=Not%20A%20Name",
+            StatusCode::BAD_REQUEST,
+        ),
+        ("/p/nope/box.txt?name=amber-heron-42", StatusCode::NOT_FOUND),
+        (
+            "/p/hello/box.txt?name=amber-heron-42&me=not-a-tag",
+            StatusCode::OK,
+        ),
+    ] {
+        let (status, kind, body) = get(&server, path).await;
+        assert_eq!(status, want, "{path}: {body}");
+        assert!(kind.starts_with("text/plain"), "{path}: {kind}");
+    }
+}

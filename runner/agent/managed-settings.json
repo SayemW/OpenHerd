@@ -1,0 +1,15 @@
+{
+  "permissions": {
+    "deny": ["mcp__*", "WebSearch", "WebFetch"]
+  },
+  "allowManagedPermissionRulesOnly": true,
+  "allowManagedHooksOnly": true,
+  "allowedMcpServers": [],
+  "allowManagedMcpServersOnly": true,
+  "disableClaudeAiConnectors": true,
+  "env": {
+    "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+    "DISABLE_AUTOUPDATER": "1",
+    "ENABLE_CLAUDEAI_MCP_SERVERS": "false"
+  }
+}

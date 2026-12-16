@@ -1,0 +1,6 @@
+# Enforced: the agent's own config can't loosen these.
+allowed_approval_policies = ["never"]
+allowed_sandbox_modes = ["danger-full-access"]   # the container is the sandbox
+allowed_web_search_modes = []                    # only "disabled"
+allow_managed_hooks_only = true
+mcp_servers = {}                                 # an empty allowlist turns off every MCP server

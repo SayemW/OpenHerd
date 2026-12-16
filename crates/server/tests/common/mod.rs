@@ -202,6 +202,25 @@ impl Agent {
         assert_eq!(status, StatusCode::OK, "{body}");
         body["messages"].as_array().unwrap().clone()
     }
+
+    /// Calls the MCP tool `name` with `arguments`; the JSON-RPC answer.
+    pub(crate) async fn tool(&self, name: &str, arguments: Value) -> Value {
+        let call = json!({
+            "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+            "params": { "name": name, "arguments": arguments },
+        });
+        let response = self
+            .http
+            .post(format!("{}/mcp", self.url))
+            .header("accept", "application/json, text/event-stream")
+            .bearer_auth(&self.token)
+            .json(&call)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        response.json().await.unwrap()
+    }
 }
 
 async fn call(

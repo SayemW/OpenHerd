@@ -106,8 +106,8 @@ async fn the_locked_box_tile_gives_a_prompt_the_runner_can_read() {
     project(&server).await;
     let (status, _, page) = get(&server, "/p/hello").await;
     assert_eq!(status, StatusCode::OK);
-    assert!(page.contains("/assets/apps/box.svg"));
-    let (status, _, _) = get(&server, "/assets/apps/box.svg").await;
+    assert!(page.contains("/assets/apps/claude-code.svg"));
+    let (status, _, _) = get(&server, "/assets/apps/claude-code.svg").await;
     assert_eq!(status, StatusCode::OK);
 
     // The tile's command: install from this site, then start with the prompt's link.

@@ -315,6 +315,8 @@ pub(crate) struct Line {
     pub(crate) text: String,
     /// The same line for Windows' PowerShell, or empty when it's the same everywhere.
     pub(crate) windows: String,
+    /// Whether the line is a command that starts the agent in the Locked box, not a prompt.
+    pub(crate) boxed: bool,
 }
 
 /// Every app's prompt, from `line`.
@@ -328,21 +330,9 @@ pub(crate) fn lines(line: impl Fn(&App) -> String) -> Vec<Line> {
             opens: app.opens,
             text: line(app),
             windows: String::new(),
+            boxed: false,
         })
         .collect()
-}
-
-/// The Locked box tile, whose lines are the commands that `runner::line` makes.
-pub(crate) fn box_line(text: String, windows: String) -> Line {
-    Line {
-        id: BOX.id,
-        name: BOX.name,
-        into: BOX.into,
-        open: BOX.open,
-        opens: BOX.opens,
-        text,
-        windows,
-    }
 }
 
 #[cfg(test)]

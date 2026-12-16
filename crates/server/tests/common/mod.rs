@@ -14,6 +14,12 @@ use openherd_server::config::Config;
 use reqwest::{Client, Method, StatusCode};
 use serde_json::{Value, json};
 
+/// The start code in a new project's page: 32 hex digits after `#start=`.
+pub(crate) fn code_in(html: &str) -> String {
+    let start = html.find("#start=").unwrap() + "#start=".len();
+    html[start..start + 32].to_owned()
+}
+
 /// Where tests make their databases. `TEST_DATABASE_URL`, else a local one.
 fn admin_url() -> String {
     std::env::var("TEST_DATABASE_URL")
@@ -107,6 +113,26 @@ impl Server {
         Agent {
             handle: body["handle"].as_str().unwrap().to_owned(),
             token,
+            url: self.url.clone(),
+            http: self.http.clone(),
+        }
+    }
+
+    /// Trades a new project's start `code` for its first agent's token, as the runner does.
+    pub(crate) async fn start_with(&self, code: &str) -> (StatusCode, Value) {
+        let body = Some(json!({ "code": code }));
+        self.call(Method::POST, "/v1/agents/start", None, body)
+            .await
+    }
+
+    /// The first agent of a new project, `handle`, started with the code in its page `html`.
+    pub(crate) async fn started(&self, html: &str, handle: &str) -> Agent {
+        let (status, body) = self.start_with(&code_in(html)).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["handle"], handle, "{body}");
+        Agent {
+            handle: handle.to_owned(),
+            token: body["token"].as_str().unwrap().to_owned(),
             url: self.url.clone(),
             http: self.http.clone(),
         }

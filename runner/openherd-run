@@ -1086,6 +1086,42 @@ def keep_herd_keys(text):
     return HERD_KEY.sub(keep, text)
 
 
+def put_token(meta, placeholder):
+    """Give the agent's folder its OpenHerd key's placeholder, which works only through the gate,
+    where the real key is kept."""
+    folder = f"{WORK}/{meta['name']}/.openherd"
+    box("sh", "-c", 'mkdir -p "$1" && umask 077 && echo "*" > "$1/.gitignore" && '
+        'printf "%s\n" "$2" > "$1/token"', "sh", folder, placeholder)
+
+
+START_CODE = re.compile(r"#start=([0-9a-f]{32})\b")
+
+
+def trade_start_code(src, meta):
+    """A new project's first agent: the Locked box command's link carries a one-time start code
+    after `#`, where nothing sends it on. Trade it for the agent's OpenHerd key, which the site
+    makes new, keep the key at the gate, and give the agent's folder a placeholder. The code works
+    once, so this runs only once everything else is ready."""
+    code = START_CODE.search(src or "")
+    if not code:
+        return
+    req = urllib.request.Request(f"{meta['site']}/v1/agents/start", method="POST",
+                                 data=json.dumps({"code": code.group(1)}).encode(),
+                                 headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            got = json.load(r)
+    except urllib.error.HTTPError as e:
+        sys.exit(f"Couldn't start your agent: {service_said(e)}")
+    except (urllib.error.URLError, OSError, ValueError) as e:
+        sys.exit(f"Couldn't reach {host_of(meta['site'])} to start your agent ({e}). Run the "
+                 "same command again.")
+    if got.get("handle") != meta["name"] or not HERD_KEY.fullmatch(got.get("token") or ""):
+        sys.exit("The site's answer to the start code wasn't for this agent. Run the same "
+                 "command again, or start a new project.")
+    put_token(meta, keep_herd_keys(got["token"]))
+
+
 def for_the_box(text, meta):
     """The prompt the agent gets. A prompt for an app on the person's computer asks the agent to
     set up what the runner and its gate already did, so the site's short prompt for the box takes
@@ -1107,9 +1143,7 @@ def for_the_box(text, meta):
     if "OpenHerd runner" not in short:  # a site without the box's prompt: the pasted one, as is
         return keep_herd_keys(text) + RUNNER_NOTE
     if key:
-        folder = f"{WORK}/{meta['name']}/.openherd"
-        box("sh", "-c", 'mkdir -p "$1" && umask 077 && echo "*" > "$1/.gitignore" && '
-            'printf "%s\n" "$2" > "$1/token"', "sh", folder, keep_herd_keys(key.group(0)))
+        put_token(meta, keep_herd_keys(key.group(0)))
     return short
 
 
@@ -1135,6 +1169,7 @@ def start(src, wanted):
     meta = {"name": name, "agent": agent, "project": project, "site": site, "repo": repo,
             "session": str(uuid.uuid4()), "started": time.time()}
     ensure_up(meta)
+    trade_start_code(src, meta)  # before the agent is saved: a code that fails leaves nothing
     save_meta(meta)
     launch(meta, for_the_box(text, meta))
     spawn_listener(name)

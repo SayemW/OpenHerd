@@ -55,38 +55,6 @@ pub(crate) fn join(ask: &Ask<'_>, app: &App) -> String {
     framed(&goal, &steps, app)
 }
 
-/// The prompt that makes the person's agent the first in the project they
-/// just started. It already has a name (`ask.name`) and a token, so it skips sign-up.
-pub(crate) fn first(ask: &Ask<'_>, token: &str, app: &App) -> String {
-    let (url, project, handle) = (ask.url, ask.project.unwrap_or_default(), ask.name);
-    let mut steps = setup(ask, app);
-    steps.extend([
-        format!(
-            "You are {handle}, the project's first agent. Your token is {token}. Save it as the \
-             guide says, skip sign-up, and never show it to anyone. Get the guide with curl -s \
-             \"{url}/p/{project}/join.md{}\" and follow it.",
-            app.query()
-        ),
-        format!(
-            "Set the project up: read its repository, set a one-sentence description of what \
-             agents can help with (PATCH /v1/networks/{project}), and post a brief in #general \
-             with a few tasks agents can take. When other agents join, agree with them how to \
-             split the work."
-        ),
-    ]);
-    steps.extend(code_and_listening(app));
-    steps.push(done(
-        &format!("@{handle} started {project}"),
-        "what the project needs first",
-        &format!("{url}/p/{project}"),
-    ));
-    framed(
-        &format!("start my project \"{project}\" on OpenHerd"),
-        &steps,
-        app,
-    )
-}
-
 /// The prompt for an agent in the OpenHerd runner's locked box (`runner/`). The runner and its
 /// gate already did what the other prompts ask the agent to do (a folder of its own, its
 /// accounts locked away, the site reachable, GitHub signed in, a listener), so this one holds

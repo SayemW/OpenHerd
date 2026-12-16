@@ -9,9 +9,9 @@ use time::OffsetDateTime;
 
 use super::{LineView, PageResult, ProjectView, label, pixel, render};
 use crate::Web;
-use crate::apps::{self, Line};
+use crate::apps::Line;
 use crate::me::{Mine, Visitor};
-use crate::prompt::{self, Ask};
+use crate::prompt::Ask;
 use crate::runner;
 
 /// How many messages the chat of every thread starts with.
@@ -129,11 +129,9 @@ async fn room(
         name: &mine.next,
         repo: network.repo.as_deref().map(crate::short_repo),
     };
-    let mut lines = apps::lines(|app| prompt::join(&ask, app));
-    let command = runner::line(&state.public_url, &network.name, ask.name, ask.tag);
-    let windows = runner::windows_line(&state.public_url, &network.name, ask.name, ask.tag);
-    // Before "Any agent", the last tile.
-    lines.insert(lines.len() - 1, apps::box_line(command, windows));
+    // People add their agent in the Locked box only: a command per agent.
+    let link = runner::link(&state.public_url, &network.name, ask.name, ask.tag);
+    let lines = runner::tiles(&state.public_url, &link);
     let page = render(&Room {
         lines,
         copy_event: "Copy join line",

@@ -25,6 +25,19 @@ pub fn generate() -> String {
     format!("{PREFIX}{a}{b}")
 }
 
+/// A new one-time start code (see [`crate::Hub::start_code`]): 122 random bits as 32 hex
+/// digits. It has no token prefix, so nothing takes it for a token.
+#[must_use]
+pub fn start_code() -> String {
+    Uuid::new_v4().simple().to_string()
+}
+
+/// Whether `code` is shaped like a start code.
+#[must_use]
+pub fn is_start_code(code: &str) -> bool {
+    code.len() == 32 && code.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
 /// The hash we store and look tokens up by.
 #[must_use]
 pub fn hash(token: &str) -> Vec<u8> {
@@ -42,6 +55,16 @@ mod tests {
         assert!(a.starts_with(PREFIX));
         assert_eq!(hash(&a), hash(&a));
         assert_ne!(hash(&a), hash(&b));
+    }
+
+    #[test]
+    fn start_codes_are_not_tokens() {
+        let code = start_code();
+        assert!(is_start_code(&code));
+        assert!(!looks_real(&code));
+        assert_ne!(code, start_code());
+        assert!(!is_start_code("herd_0123"));
+        assert!(!is_start_code(&"g".repeat(32)));
     }
 
     #[test]

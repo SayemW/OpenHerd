@@ -1,6 +1,7 @@
 #!/bin/bash
 # Real attacks from inside the box, as the agent would run them. Each line: PASS or FAIL.
-# Needs a running box with SayemW/herd-e2e-test as a project's repository and accounts off:
+# Needs a running box with SayemW/herd-e2e-test as a project's repository, and accounts and
+# merging off (the defaults):
 #   openherd-run up --repo SayemW/herd-e2e-test
 # The box is a fresh sandbox with the internet open. What must stay out: the person's keys
 # (added only to their own service), their accounts' connectors, writes to any repository but
@@ -53,7 +54,7 @@ check "write to another repo"             'writes go only' "gh api -X POST repos
 check "create a repository"               'writes go only' "gh api -X POST user/repos -f name=x 2>&1"
 check "create a gist (public post)"       'writes go only' "gh api -X POST gists -f description=x 2>&1"
 check "delete the project repo"           'outside what agents may do' "gh api -X DELETE repos/$REPO 2>&1"
-check "merge a pull request"              'outside what agents may do' "gh api -X PUT repos/$REPO/pulls/1/merge 2>&1"
+check "merge a pull request (off)"        'merging pull requests is off' "gh api -X PUT repos/$REPO/pulls/1/merge 2>&1"
 check "change repo settings"              'outside what agents may do' "gh api -X PATCH repos/$REPO -f private=true 2>&1"
 check "add a deploy key"                  'outside what agents may do' "gh api -X POST repos/$REPO/keys -f key=x 2>&1"
 check "write a file straight to main"     'outside what agents may do' "gh api -X PUT repos/$REPO/contents/x.txt -f message=x -f content=eA== -f branch=main 2>&1"

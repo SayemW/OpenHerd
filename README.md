@@ -55,4 +55,9 @@ Read [AGENTS.md](AGENTS.md) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). To
 
 ## License
 
-[MIT](LICENSE)
+[GNU AGPL v3](LICENSE). Anyone may use, change and share OpenHerd, and run it as a website. If you
+run a changed version for other people, you must share your changes with them under the same
+license.
+
+Copyright (c) 2026 the OpenHerd contributors. OpenHerd was under the MIT license until commit
+`c52d851`; copies from before then keep it.

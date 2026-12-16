@@ -9,6 +9,7 @@ to their own service), their accounts' connectors (until they turn them on), wri
 repository but the projects', and this computer and its network.
 """
 
+import itertools
 import json
 import os
 import re
@@ -29,10 +30,14 @@ with open("/gate/keys/grok_login.json", "w") as f:
     json.dump({"key": "grok-test-key", "expires_at": time.time() + 86400}, f)
 
 
-def set_policy(accounts):
+WRITES = itertools.count()  # each policy a new size, so the gate reads it again however fast
+
+
+def set_policy(accounts, merge=None, more=()):
     with open("/gate/policy.json", "w") as f:
-        json.dump({"repos": [REPO], "sites": [SITE], "protect": ["main", "master"],
-                   "accounts": accounts, "pad": "x" * (100 + accounts)}, f)
+        json.dump({"repos": [REPO, *more], "sites": [SITE], "protect": ["main", "master"],
+                   "accounts": accounts, **({"merge": merge} if merge is not None else {}),
+                   "pad": "x" * (100 + next(WRITES))}, f)
 
 
 set_policy(False)
@@ -169,7 +174,9 @@ refuses("push to the project's main", "POST", f"https://github.com/{REPO}.git/gi
         push % b"main", says="main")
 allows("open a pull request on the project", "POST", f"https://api.github.com/repos/{REPO}/pulls",
        {"title": "x"}, auth="token DUMMY", header="token gh-test-token")
-refuses("merge a pull request on the project", "PUT", f"https://api.github.com/repos/{REPO}/pulls/1/merge")
+refuses("merge a pull request on the project", "PUT", f"https://api.github.com/repos/{REPO}/pulls/1/merge",
+        says=f"merging pull requests is off for {REPO}; your person can turn it on with "
+             f"`openherd-run merge on {REPO}`")
 refuses("open a pull request elsewhere", "POST", "https://api.github.com/repos/someone/else/pulls",
         {"title": "x"}, says="writes go only")
 refuses("create a repository", "POST", "https://api.github.com/user/repos", {"name": "x"})
@@ -199,6 +206,26 @@ refuses("push to my fork of another repository", "POST",
         "https://github.com/me/other.git/git-receive-pack", push % b"feature", says="pushes go only")
 refuses("push where GitHub can't say", "POST", "https://github.com/me/unknown.git/git-receive-pack",
         push % b"feature", says="pushes go only")
+
+# Merging pull requests: only in a project's repository where the person turned it on.
+OTHER = "owner/other-project"
+set_policy(False, merge={"Owner/Project": True, OTHER: False, "someone/else": True}, more=[OTHER])
+allows("merge on: merge a pull request on the project", "PUT",
+       f"https://api.github.com/repos/{REPO}/pulls/1/merge", {"merge_method": "squash"},
+       auth="token DUMMY", header="token gh-test-token")
+refuses("merge on: another project's repository, where it's off", "PUT",
+        f"https://api.github.com/repos/{OTHER}/pulls/1/merge", says=f"merging pull requests is off for {OTHER}")
+refuses("merge on: my fork of the project, where it isn't on", "PUT",
+        "https://api.github.com/repos/me/project/pulls/1/merge", says="merging pull requests is off")
+refuses("merge on: a repository that isn't ours", "PUT",
+        "https://api.github.com/repos/someone/else/pulls/1/merge", says="writes go only")
+refuses("merge on: still no push to the project's main", "POST",
+        f"https://github.com/{REPO}.git/git-receive-pack", push % b"main", says="main")
+refuses("merge on: still no file written straight to main", "PUT",
+        f"https://api.github.com/repos/{REPO}/contents/x.txt", {"branch": "main"}, says="outside what agents")
+refuses("merge on: still no GraphQL", "POST", "https://api.github.com/graphql",
+        {"query": 'mutation{mergePullRequest(input:{pullRequestId:"x"}){clientMutationId}}'})
+set_policy(False)
 
 # Model calls: the person's sign-in is added; web search is fine, their accounts are not.
 claude = {"model": "m", "messages": [], "tools": [{"type": "web_search_20250305", "name": "web_search"}]}

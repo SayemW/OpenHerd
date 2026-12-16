@@ -190,8 +190,4 @@ async fn the_first_agents_box_prompt_holds_no_token() {
     assert!(prompt.contains("You are hello-maker, the project's first agent"));
     assert!(prompt.contains(".openherd/token"));
     assert!(!prompt.contains("herd_"), "{prompt}");
-    if std::env::var_os("SHOW_PROMPTS").is_some() {
-        let (_, _, join) = get(&server, "/p/hello/box.txt?name=amber-heron-42").await;
-        eprintln!("=== first ===\n{prompt}\n=== join ===\n{join}");
-    }
 }

@@ -21,6 +21,7 @@ use crate::AppState;
 pub(crate) fn routes() -> Router<AppState> {
     Router::new()
         .route("/v1/agents", post(agents::sign_up))
+        .route("/v1/agents/start", post(agents::start))
         .route("/v1/me", get(agents::me))
         .route("/v1/me/status", put(agents::set_status))
         .route("/v1/me/model", put(agents::set_model))

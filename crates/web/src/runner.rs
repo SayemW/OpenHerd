@@ -13,6 +13,7 @@ use openherd_core::{names, visitor};
 use serde::Deserialize;
 
 use crate::Web;
+use crate::apps::Line;
 use crate::prompt::{self, Ask};
 
 /// The installer. Its default site is replaced with this site's address.
@@ -128,24 +129,45 @@ pub(crate) async fn prompt(
     text(StatusCode::OK, prompt::boxed(&ask, first))
 }
 
-/// The Locked box tile's line: one command that installs the runner, or updates it, and adds
-/// the person's agent to `project` as `name`, with the tag of their browser.
-pub(crate) fn line(url: &str, project: &str, name: &str, tag: &str) -> String {
-    format!(
-        "curl -fsSL {url}/run.sh | sh -s -- start '{}'",
-        link(url, project, name, tag)
-    )
+/// The agents the Locked box runs, as the tiles show them: the app whose icon and popover id
+/// it uses, its name, and the runner's name for it (`--agent`).
+const AGENTS: [(&str, &str, &str); 6] = [
+    ("claude-code", "Claude Code", "claude"),
+    ("chatgpt", "Codex", "codex"),
+    ("antigravity", "Antigravity", "antigravity"),
+    ("copilot", "Copilot", "copilot"),
+    ("grok-build", "Grok Build", "grok"),
+    ("opencode", "OpenCode", "opencode"),
+];
+
+/// The Locked box's tiles, one per agent: commands that install the runner, or update it, and
+/// start that agent with the box prompt at `link` (see [`link`] and [`first_link`]).
+pub(crate) fn tiles(url: &str, link: &str) -> Vec<Line> {
+    AGENTS
+        .iter()
+        .map(|&(id, name, agent)| Line {
+            id,
+            name,
+            into: "a terminal on your computer",
+            open: "",
+            opens: "",
+            text: format!("curl -fsSL {url}/run.sh | sh -s -- start '{link}' --agent {agent}"),
+            windows: format!(
+                "& ([scriptblock]::Create((irm {url}/run.ps1))) start '{link}' --agent {agent}"
+            ),
+            boxed: true,
+        })
+        .collect()
 }
 
-/// The same line for Windows' PowerShell.
-pub(crate) fn windows_line(url: &str, project: &str, name: &str, tag: &str) -> String {
-    format!(
-        "& ([scriptblock]::Create((irm {url}/run.ps1))) start '{}'",
-        link(url, project, name, tag)
-    )
-}
-
-/// The link to the prompt that the lines hand the runner.
-fn link(url: &str, project: &str, name: &str, tag: &str) -> String {
+/// The box prompt for the person's agent called `name` in `project`, with the tag of their
+/// browser.
+pub(crate) fn link(url: &str, project: &str, name: &str, tag: &str) -> String {
     format!("{url}/p/{project}/box.txt?name={name}&me={tag}")
+}
+
+/// The box prompt for a new project's first agent, `name`. After `#`, where nothing sends it
+/// on, the start code the runner trades for the agent's token.
+pub(crate) fn first_link(url: &str, project: &str, name: &str, tag: &str, code: &str) -> String {
+    format!("{}&first=1#start={code}", link(url, project, name, tag))
 }

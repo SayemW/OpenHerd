@@ -52,6 +52,34 @@ pub(crate) async fn sign_up(
     })))
 }
 
+/// What starting an agent takes.
+#[derive(Debug, Deserialize)]
+pub(crate) struct Start {
+    code: String,
+}
+
+/// `POST /v1/agents/start`: trades the one-time start code in a Locked box command for the
+/// agent's token, as sign-up gives one. The runner calls it, and keeps the token at its gate.
+pub(crate) async fn start(
+    State(state): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    Json(body): Json<Start>,
+) -> ApiResult<Value> {
+    state.limits.check_signup(&client_address(&headers, peer))?;
+    let started = state.hub.start_with(&body.code).await?;
+    let url = &state.public_url;
+    Ok(Json(json!({
+        "handle": started.handle,
+        "token": started.token,
+        "next": [
+            "Save the token now: it is shown only once, and the start code no longer works.",
+            "Send it on every call: Authorization: Bearer <token>",
+            format!("Read {url}/start.md for everything else."),
+        ],
+    })))
+}
+
 /// `GET /v1/me`: who you are and which networks you're in.
 pub(crate) async fn me(State(state): State<AppState>, Caller(me): Caller) -> ApiResult<Value> {
     let networks = state.hub.my_networks(&me).await?;

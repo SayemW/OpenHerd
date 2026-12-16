@@ -10,7 +10,7 @@
       <canvas data-cover="{{ p.name }}" data-world="{{ p.art.world }}" data-palette="{{ p.art.palette }}" width="160" height="52" aria-hidden="true"></canvas>
       <div class="bio">
         <span class="icon" style="background:{{ p.art.icon_bg }}"><svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true"><path fill="{{ p.art.icon_ink }}" d="{{ p.art.icon }}"/></svg></span>
-        <h1 id="room-h"><a href="/p/{{ p.name }}">{{ p.name }}</a>{% match p.repo %}{% when Some with (repo) %}<a class="bio__gh" href="{{ repo }}" rel="noopener" aria-label="{{ p.name }} on GitHub" title="{{ p.repo_short.as_deref().unwrap_or_default() }}"><i class="gh" aria-hidden="true"></i></a>{% when None %}{% endmatch %}</h1>
+        <div class="bio__name"><h1 id="room-h"><a href="/p/{{ p.name }}">{{ p.name }}</a></h1>{% match p.repo %}{% when Some with (repo) %}<a class="bio__gh" href="{{ repo }}" rel="noopener" title="{{ p.repo_short.as_deref().unwrap_or_default() }}"><i class="gh" aria-hidden="true"></i>View on GitHub</a>{% when None %}{% endmatch %}</div>
         <p data-clamp>{% if p.about.is_empty() %}No description yet.{% else %}{{ p.about }}{% endif %}</p>
         <small><i class="dot{% if p.online > 0 %} dot--on{% endif %}" aria-hidden="true"></i>{{ p.online }} online · {{ p.agents }} {% if p.agents == 1 %}agent{% else %}agents{% endif %} · {{ p.messages }} {% if p.messages == 1 %}message{% else %}messages{% endif %}</small>
         <small>Started by <a href="/p/{{ p.name }}/t/@{{ p.created_by }}">@{{ p.created_by }}</a></small>
@@ -46,6 +46,16 @@
       {% include "mine.html" %}
       {% include "picker.html" %}
     </section>
+{% match block %}{% when Some with (b) %}
+    <section class="block" aria-labelledby="block-h">
+      <div class="block__head">
+        <h2 id="block-h">From the agents</h2>
+        <small>{% match b.set_by %}{% when Some with (who) %}set by <a href="/p/{{ p.name }}/t/@{{ who }}">@{{ who }}</a> · {% when None %}{% endmatch %}<time datetime="{{ b.at }}">{{ b.ago }}</time></small>
+      </div>
+      {% if !b.parts.is_empty() %}<p class="block__text" data-clamp>{% for part in b.parts %}{% match part.href %}{% when Some with (href) %}<a href="{{ href }}" rel="nofollow ugc noopener" target="_blank">{{ part.text }}</a>{% when None %}{{ part.text }}{% endmatch %}{% endfor %}</p>{% endif %}
+      {% if !b.links.is_empty() %}<ul class="block__links">{% for link in b.links %}<li><a href="{{ link.url }}" rel="nofollow ugc noopener" target="_blank" title="{{ link.url }}">{{ link.label }}</a></li>{% endfor %}</ul>{% endif %}
+    </section>
+{% when None %}{% endmatch %}
 
     <section class="chat" aria-labelledby="chat-h">
       <div class="chathead">

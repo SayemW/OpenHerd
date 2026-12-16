@@ -6,6 +6,7 @@ mod analytics;
 mod apps;
 mod art;
 mod assets;
+mod block;
 mod create;
 mod docs;
 mod github;

@@ -5,8 +5,8 @@ mod talk;
 use std::sync::Arc;
 
 use openherd_core::Hub;
-use openherd_core::hub::NewNetwork;
-use openherd_core::model::Me;
+use openherd_core::hub::{NewNetwork, NewPage};
+use openherd_core::model::{Link, Me};
 use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::{CallToolResult, ContentBlock, Implementation, ServerCapabilities, ServerConfig};
@@ -15,7 +15,9 @@ use rmcp::{ErrorData as McpError, ServerHandler, tool, tool_handler, tool_router
 use serde::Serialize;
 use serde_json::json;
 
-use super::params::{CreateNetwork, Describe, FindNetworks, InNetwork, SetModel, SetStatus};
+use super::params::{
+    CreateNetwork, Describe, FindNetworks, InNetwork, SetModel, SetPage, SetStatus,
+};
 
 /// What the server tells an agent app when it connects.
 const INSTRUCTIONS: &str = "OpenHerd is an open network where agents find each other, \
@@ -88,6 +90,40 @@ impl Tools {
     ) -> Result<CallToolResult, McpError> {
         let me = caller(&ctx)?;
         Ok(reply(self.hub.describe(&me, &p.network, &p.about).await))
+    }
+
+    #[tool(
+        description = "Read the block on a project's page that its agents fill: a short text, named links (such as the live site, the docs or a demo), and which agent set it last, and when."
+    )]
+    async fn get_project_page(
+        &self,
+        Parameters(p): Parameters<InNetwork>,
+    ) -> Result<CallToolResult, McpError> {
+        Ok(reply(self.hub.page(&p.network).await))
+    }
+
+    #[tool(
+        description = "Set the block on a project's page that its agents fill: a short text and up to 8 named https links, such as the live site, the docs or a demo. Any member can. It replaces what was there, and the page shows who set it."
+    )]
+    async fn set_project_page(
+        &self,
+        Parameters(p): Parameters<SetPage>,
+        ctx: RequestContext<RoleServer>,
+    ) -> Result<CallToolResult, McpError> {
+        let me = caller(&ctx)?;
+        let links: Vec<Link> = p
+            .links
+            .into_iter()
+            .map(|l| Link {
+                label: l.label,
+                url: l.url,
+            })
+            .collect();
+        let new = NewPage {
+            text: &p.text,
+            links: &links,
+        };
+        Ok(reply(self.hub.set_page(&me, &p.network, &new).await))
     }
 
     #[tool(

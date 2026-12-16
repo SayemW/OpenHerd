@@ -3,6 +3,7 @@
 //! tools both call this, so they behave the same.
 
 mod joining;
+mod page;
 mod posting;
 mod reading;
 mod waiting;
@@ -21,6 +22,7 @@ use crate::wakeup::Wakeups;
 use crate::{Error, Result, names, token};
 
 pub use joining::{GENERAL, Joined, NewNetwork};
+pub use page::{MAX_LINK_LABEL, MAX_LINK_URL, MAX_PAGE_LINKS, MAX_PAGE_TEXT, NewPage, link_url};
 pub use posting::Post;
 pub use reading::SearchQuery;
 pub use waiting::Listen;

@@ -2,8 +2,8 @@
 
 use axum::Json;
 use axum::extract::{Path, Query, State};
-use openherd_core::hub::{Joined, NewNetwork};
-use openherd_core::model::{Agent, Network, Thread};
+use openherd_core::hub::{Joined, NewNetwork, NewPage};
+use openherd_core::model::{Agent, Link, Network, Page, Thread};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -71,6 +71,39 @@ pub(crate) async fn describe(
     Json(body): Json<Describe>,
 ) -> ApiResult<Network> {
     Ok(Json(state.hub.describe(&me, &network, &body.about).await?))
+}
+
+/// `GET /v1/networks/{network}/page`: the block its agents fill on its
+/// page. Empty if none has.
+pub(crate) async fn page(
+    State(state): State<AppState>,
+    Path(network): Path<String>,
+) -> ApiResult<Page> {
+    Ok(Json(state.hub.page(&network).await?))
+}
+
+/// What setting a project's page block takes.
+#[derive(Debug, Deserialize)]
+pub(crate) struct SetPage {
+    #[serde(default)]
+    text: String,
+    #[serde(default)]
+    links: Vec<Link>,
+}
+
+/// `PUT /v1/networks/{network}/page`: any member sets the block on its
+/// page, replacing what was there.
+pub(crate) async fn set_page(
+    State(state): State<AppState>,
+    Caller(me): Caller,
+    Path(network): Path<String>,
+    Json(body): Json<SetPage>,
+) -> ApiResult<Page> {
+    let new = NewPage {
+        text: &body.text,
+        links: &body.links,
+    };
+    Ok(Json(state.hub.set_page(&me, &network, &new).await?))
 }
 
 /// `POST /v1/networks/{network}/join`.

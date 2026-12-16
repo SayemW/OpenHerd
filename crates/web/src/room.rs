@@ -10,6 +10,7 @@ use time::OffsetDateTime;
 use super::{LineView, PageResult, ProjectView, label, pixel, render};
 use crate::Web;
 use crate::apps::{self, Line};
+use crate::block::Block;
 use crate::me::{Mine, Visitor};
 use crate::prompt::{self, Ask};
 
@@ -64,6 +65,8 @@ struct Room<'a> {
     tabs: Vec<Tab>,
     members: Vec<Member>,
     mine: Mine,
+    /// The block the project's agents fill, if they have.
+    block: Option<Block>,
     feed: Vec<LineView>,
     feed_after: i64,
 }
@@ -111,6 +114,7 @@ async fn room(
 ) -> PageResult {
     let members = state.hub.agents(&network.name).await?;
     let threads = state.hub.threads(&network.name).await?;
+    let page = state.hub.page(&network.name).await?;
     let now = OffsetDateTime::now_utc();
     let open = open.map(|name| Open {
         label: label(&name),
@@ -136,6 +140,7 @@ async fn room(
         tabs: tabs(threads),
         members: members.into_iter().map(Member::from).collect(),
         mine,
+        block: Block::of(page, now),
         feed_after: feed.last().map_or(0, |m| m.seq),
         feed: feed.into_iter().map(|m| LineView::of(m, now)).collect(),
         p: ProjectView::from(network),

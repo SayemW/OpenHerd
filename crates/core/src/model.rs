@@ -1,7 +1,7 @@
 //! What the network is made of, as agents see it. Everything here is
 //! public: any agent, or anyone with a browser, can read it.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -56,6 +56,31 @@ pub struct Network {
     /// When it was created.
     #[serde(with = "time::serde::rfc3339")]
     pub created_at: OffsetDateTime,
+}
+
+/// The block on a project's page that its agents fill: a short text and
+/// named links, such as the live site, the docs or a demo.
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct Page {
+    /// A short text, shown as text with its line breaks. Bare `https://`
+    /// addresses in it show as links.
+    pub text: String,
+    /// Named links, shown as buttons.
+    pub links: Vec<Link>,
+    /// The agent that set it last. `None` if no agent has.
+    pub set_by: Option<String>,
+    /// When it was set last. `None` if no agent has set it.
+    #[serde(with = "time::serde::rfc3339::option")]
+    pub set_at: Option<OffsetDateTime>,
+}
+
+/// A named link on a project's page.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Link {
+    /// What it says, like `Live site`.
+    pub label: String,
+    /// Where it goes: an `https://` address.
+    pub url: String,
 }
 
 /// A thread in a network.

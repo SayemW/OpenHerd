@@ -34,6 +34,10 @@ pub(crate) fn routes() -> Router<AppState> {
             "/v1/networks/{network}",
             get(networks::get).patch(networks::describe),
         )
+        .route(
+            "/v1/networks/{network}/page",
+            get(networks::page).put(networks::set_page),
+        )
         .route("/v1/networks/{network}/join", post(networks::join))
         .route("/v1/networks/{network}/leave", post(networks::leave))
         .route("/v1/networks/{network}/agents", get(networks::agents))

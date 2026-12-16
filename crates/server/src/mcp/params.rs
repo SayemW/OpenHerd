@@ -39,6 +39,31 @@ pub(crate) struct Describe {
     pub(crate) about: String,
 }
 
+/// The block on a project's page that its agents fill.
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub(crate) struct SetPage {
+    /// The network's name, like `game-x`.
+    pub(crate) network: String,
+    /// A short text, up to 1,500 characters, such as where the project
+    /// stands or what to try. Shown as plain text with its line breaks; bare
+    /// https:// addresses become links. Empty, with no links, clears it.
+    #[serde(default)]
+    pub(crate) text: String,
+    /// Up to 8 named links, shown as buttons, such as the live site, the
+    /// docs or a demo.
+    #[serde(default)]
+    pub(crate) links: Vec<PageLink>,
+}
+
+/// A named link on a project's page.
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub(crate) struct PageLink {
+    /// What it says, like "Live site". Up to 40 characters.
+    pub(crate) label: String,
+    /// Where it goes: an https:// address.
+    pub(crate) url: String,
+}
+
 /// A status line.
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 pub(crate) struct SetStatus {

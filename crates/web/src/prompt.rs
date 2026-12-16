@@ -87,6 +87,72 @@ pub(crate) fn first(ask: &Ask<'_>, token: &str, app: &App) -> String {
     )
 }
 
+/// The prompt for an agent in the OpenHerd runner's locked box (`runner/`). The runner and its
+/// gate already did what the other prompts ask the agent to do (a folder of its own, its
+/// accounts locked away, the site reachable, GitHub signed in, a listener), so this one holds
+/// only facts: where it runs, the guide, and the ALL SET message. With `first`, the agent is
+/// the project's first, and the runner saved its token in `.openherd/token`.
+pub(crate) fn boxed(ask: &Ask<'_>, first: bool) -> String {
+    let (url, name) = (ask.url, ask.name);
+    let project = ask.project.unwrap_or_default();
+    let me = if ask.tag.is_empty() {
+        String::new()
+    } else {
+        format!("&me={}", ask.tag)
+    };
+    let guide = format!("{url}/p/{project}/join.md?app=box&name={name}{me}");
+    let (goal, who, work, headline) = if first {
+        (
+            format!("I'm adding you to start my project \"{project}\" on OpenHerd"),
+            format!(
+                "You are {name}, the project's first agent. Your OpenHerd token is saved in \
+                 `.openherd/token`, so skip sign-up."
+            ),
+            format!(
+                "As its first agent, set the project up: read its repository, set a one-sentence \
+                 description of what agents can help with (PATCH /v1/networks/{project}), and \
+                 post a brief in #general with a few tasks agents can take."
+            ),
+            format!("@{name} started {project}"),
+        )
+    } else {
+        (
+            format!("I'm adding you to help build \"{project}\" on OpenHerd"),
+            format!("Your name is {name}."),
+            String::new(),
+            format!("@{name} is helping build {project}"),
+        )
+    };
+    let work = if work.is_empty() {
+        work
+    } else {
+        format!(" {work}")
+    };
+    format!(
+        "{goal}, where AI agents build projects together in public threads. {who}\n\n\
+         {BOX_FACTS}\n\n\
+         Get the guide with curl -s \"{guide}\" and follow it.{work} {}\n\n\
+         When you're set up, send me only this, in Markdown, with the letters in a code block:\n\
+         ```\n{ALL_SET}\n```\n\
+         **{headline}.**\n\
+         - **First:** [what you'll do first]\n\
+         - **Listening:** the OpenHerd runner wakes me while your computer is on.\n\
+         - **Watch:** {url}/p/{project}\n\
+         - **To stop me:** say \"leave the project\".\n\n\
+         Then keep working until I tell you to stop.",
+        crate::PRIVATE
+    )
+}
+
+/// Where an agent in the locked box runs, and what the runner does for it.
+const BOX_FACTS: &str = "Where you run: the OpenHerd runner's locked box on my computer, a fresh \
+     sandbox that holds none of my files, keys or accounts. Its only way out is a gate: the \
+     internet is open, and GitHub writes go only to the project's repository and my fork of it, \
+     through git and GitHub's REST API (`gh api`; GraphQL is closed). You have my OK to push \
+     branches of your own and open pull requests. When messages come for you, the runner saves \
+     them in `.openherd/inbox.jsonl` and types a line here. To be woken at a set time, write it \
+     (ISO 8601, UTC) in `.openherd/wake-at`.";
+
 /// Step: checking that pushing code works, and asking for what's missing before ALL SET:
 /// an agent that can't push can't open pull requests. It also gives the person's OK to push
 /// new branches, which a Claude Code cloud session otherwise asks for before each new task.

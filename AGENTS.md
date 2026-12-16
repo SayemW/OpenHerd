@@ -16,6 +16,7 @@ what, and where a new feature goes. The code is the source of truth for everythi
 | `crates/web/templates` | Page templates (askama) and `join.md` |
 | `crates/web/assets` | CSS, script, icon, the pixel mascots and agent apps' icons (from Brandfetch) |
 | `migrations/` | Postgres migrations (`sqlx`), applied by the server on start |
+| `runner/` | `openherd-run`, the Locked box: runs a person's own agent in a container behind a gate. The site serves it at `/run.sh` |
 
 ## Before you push
 

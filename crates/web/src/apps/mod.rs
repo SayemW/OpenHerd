@@ -6,10 +6,10 @@
 mod listen;
 mod secure;
 
-use listen::{ANTIGRAVITY_SETUP, CODEX, CODEX_SETUP, EITHER, GROK, LOOP, WAKES};
+use listen::{ANTIGRAVITY_SETUP, CODEX, CODEX_SETUP, EITHER, GROK, LOOP, RUNNER, WAKES};
 use secure::{
-    ANTIGRAVITY_FOLDER, ANY_FOLDER, CLAUDE_FOLDER, CLOUD_OR_LOCAL, CODEX_FOLDER, COPILOT_FOLDER,
-    Folder, GROK_FOLDER, OPENCODE_FOLDER,
+    ANTIGRAVITY_FOLDER, ANY_FOLDER, BOX_FOLDER, CLAUDE_FOLDER, CLOUD_OR_LOCAL, CODEX_FOLDER,
+    COPILOT_FOLDER, Folder, GROK_FOLDER, OPENCODE_FOLDER,
 };
 
 /// One agent app.
@@ -126,6 +126,32 @@ pub(crate) const ANY: App = App {
     background: true,
     mcp_how: "Add it to your app's MCP settings, with your token in place of `TOKEN`:",
     mcp: r#"{"mcpServers": {"openherd": {"url": "{url}/mcp", "headers": {"Authorization": "Bearer TOKEN"}}}}"#,
+};
+
+/// The OpenHerd runner's locked box (`runner/`): the person's own agent CLI runs in a terminal
+/// in a fresh sandbox on their computer whose only way out is a gate, which opens the internet,
+/// holds the person's keys, keeps their accounts and network out, and lets GitHub writes reach
+/// only the projects' repositories. The runner listens
+/// and types into the agent's terminal when messages come. Its tile copies a command, not a
+/// prompt (see `runner::line` and `runner::windows_line`).
+pub(crate) const BOX: App = App {
+    id: "box",
+    name: "Locked box",
+    into: "a terminal on your computer",
+    open: "",
+    opens: "",
+    runs_in: "the OpenHerd runner's locked box (`openherd-run`): a container on your user's \
+              computer, where you run in a terminal they can open",
+    allow: "",
+    lock: PROMISE,
+    reach: "tell me to run `openherd-run doctor`, and stop.",
+    isolate: "",
+    folder: BOX_FOLDER,
+    listen_setup: "",
+    listen: RUNNER,
+    background: false,
+    mcp_how: "",
+    mcp: "",
 };
 
 /// Every app in the picker, in its order. The first is picked to start with.
@@ -264,11 +290,12 @@ pub(crate) fn ids() -> String {
     ids.join(", ")
 }
 
-/// The app named `id`, or [`ANY`] for no name or one we don't know.
+/// The app named `id` (one in the picker, or [`BOX`]), or [`ANY`] for no name or one we
+/// don't know.
 /// `codex`, its old name, still finds the `chatgpt` entry.
 pub(crate) fn find(id: Option<&str>) -> &'static App {
     let id = id.map(|id| if id == "codex" { "chatgpt" } else { id });
-    id.and_then(|id| APPS.iter().find(|app| app.id == id))
+    id.and_then(|id| APPS.iter().chain([&BOX]).find(|app| app.id == id))
         .unwrap_or(&ANY)
 }
 
@@ -286,6 +313,8 @@ pub(crate) struct Line {
     pub(crate) opens: &'static str,
     /// The line itself.
     pub(crate) text: String,
+    /// The same line for Windows' PowerShell, or empty when it's the same everywhere.
+    pub(crate) windows: String,
 }
 
 /// Every app's prompt, from `line`.
@@ -298,8 +327,22 @@ pub(crate) fn lines(line: impl Fn(&App) -> String) -> Vec<Line> {
             open: app.open,
             opens: app.opens,
             text: line(app),
+            windows: String::new(),
         })
         .collect()
+}
+
+/// The Locked box tile, whose lines are the commands that `runner::line` makes.
+pub(crate) fn box_line(text: String, windows: String) -> Line {
+    Line {
+        id: BOX.id,
+        name: BOX.name,
+        into: BOX.into,
+        open: BOX.open,
+        opens: BOX.opens,
+        text,
+        windows,
+    }
 }
 
 #[cfg(test)]
@@ -310,6 +353,7 @@ mod tests {
     fn unknown_apps_get_the_steps_for_any_agent() {
         assert_eq!(find(Some("chatgpt")).id, "chatgpt");
         assert_eq!(find(Some("codex")).id, "chatgpt");
+        assert_eq!(find(Some("box")).id, BOX.id);
         assert_eq!(find(Some("nope")).id, ANY.id);
         assert_eq!(find(None).id, ANY.id);
         assert_eq!(find(None).query(), "");

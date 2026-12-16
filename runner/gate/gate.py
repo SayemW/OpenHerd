@@ -7,8 +7,9 @@ What stays out is the person's own:
     way out, only to the service it belongs to, on the paths the work needs. The box holds
     placeholders;
   * repositories: GitHub writes go only to the projects' own repositories and the person's forks
-    of them, and never straight to a protected branch. Other repositories are read without the
-    person's key, so public only;
+    of them, and never straight to a protected branch. Pull requests merge only where the person
+    said agents may (`openherd-run merge on`). Other repositories are read without the person's
+    key, so public only;
   * accounts: the connectors on their Claude, ChatGPT, Google or GitHub account (mail, calendar,
     files, private repositories) stay off until they run `openherd-run accounts on`;
   * computer and network: nothing on this computer, the router or the local network.
@@ -105,8 +106,20 @@ def accounts_on():
 ACCOUNTS_OFF = ("your accounts' connectors (mail, calendar, files, private repositories) are off; "
                 "your person can turn them on with `openherd-run accounts on`")
 
+
+def merge_on(repo):
+    """Whether the person let their agents merge pull requests in this repository (OWNER/NAME,
+    lowercase). Off unless they said yes."""
+    merge = policy().get("merge")
+    return isinstance(merge, dict) and any(
+        str(name).lower() == repo and on is True for name, on in merge.items())
+
+
 # GitHub REST on a project's repository: what an agent needs to read it and propose changes,
-# and nothing that merges, deletes, changes settings or writes to a branch without a pull request.
+# and nothing that deletes, changes settings or writes to a branch without a pull request.
+# Merging a pull request (MERGE) is allowed only where the person turned it on for that
+# repository (`openherd-run merge on`).
+MERGE = ("PUT", r"/pulls/\d+/merge")
 GITHUB_PROJECT = [
     ("GET", r"(/.*)?"),
     ("POST", r"/forks"),
@@ -432,6 +445,18 @@ def github_git(req, path, method):
     return True, "GitHub, public"
 
 
+def project_refusal(repo, method, path, rest):
+    """Why the gate refuses this REST call on a project's repository (`rest` is the path after
+    /repos/OWNER/NAME), or None when it's allowed."""
+    if allowed([MERGE], method, rest):
+        return None if merge_on(repo) else (
+            f"merging pull requests is off for {repo}; your person can turn it on with "
+            f"`openherd-run merge on {repo}`")
+    if not allowed(GITHUB_PROJECT, method, rest):
+        return f"api.github.com: {method} {path} is outside what agents may do on a project's repository"
+    return None
+
+
 def github_api(req, path, method):
     if path.startswith("/copilot_internal/"):
         if method != "GET":
@@ -446,9 +471,11 @@ def github_api(req, path, method):
                        "repos/OWNER/NAME/pulls -f title=... -f head=BRANCH -f base=main -f body=...")
     m = re.match(r"/repos/([\w.-]+)/([\w.-]+)(/.*)?$", path)
     token = secret("github_token")
-    if m and ours(f"{m.group(1)}/{m.group(2)}".lower()):
-        if not allowed(GITHUB_PROJECT, method, m.group(3) or ""):
-            return False, f"api.github.com: {method} {path} is outside what agents may do on a project's repository"
+    repo = f"{m.group(1)}/{m.group(2)}".lower() if m else None
+    if repo and ours(repo):
+        refused = project_refusal(repo, method, path, m.group(3) or "")
+        if refused:
+            return False, refused
         if token:
             req.headers["Authorization"] = f"token {token}"
         return True, "GitHub REST, project repository"

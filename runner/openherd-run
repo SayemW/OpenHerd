@@ -1193,26 +1193,46 @@ def claude_login():
         take_key("claude")
 
 
-def key_works(which, key):
-    """Ask the service whether the key works, without spending any model use. None: can't tell."""
-    if which == "claude":
-        url, headers = "https://api.anthropic.com/api/oauth/profile", {
-            "Authorization": f"Bearer {key}", "anthropic-beta": "oauth-2025-04-20"}
-    elif which == "gemini":
-        url, headers = "https://generativelanguage.googleapis.com/v1beta/models", {
-            "x-goog-api-key": key}
-    else:
-        return None
+def service_said(error):
+    """The message in a service's error answer, for the person: never the key."""
     try:
-        req = urllib.request.Request(url, headers={**headers, "User-Agent": "openherd-run"})
+        body = json.loads(error.read() or b"{}")
+        said = body.get("error", {}).get("message") or ""
+    except (ValueError, AttributeError, OSError):
+        said = ""
+    return f"HTTP {error.code}" + (f": {said[:160]}" if said else "")
+
+
+def key_check(which, key):
+    """Ask the service whether the key works, without spending any model use. Gives True, False,
+    or None when it can't tell, and what the service said."""
+    if which == "claude":  # counting tokens is free, and a model-only token may do it
+        url, data = "https://api.anthropic.com/v1/messages/count_tokens", json.dumps({
+            "model": "claude-haiku-4-5", "messages": [{"role": "user", "content": "hi"}]}).encode()
+        headers = {"Authorization": f"Bearer {key}", "anthropic-beta": "oauth-2025-04-20",
+                   "anthropic-version": "2023-06-01", "content-type": "application/json"}
+    elif which == "gemini":
+        url, data = "https://generativelanguage.googleapis.com/v1beta/models", None
+        headers = {"x-goog-api-key": key}
+    else:
+        return None, ""
+    try:
+        req = urllib.request.Request(url, data=data, headers={**headers, "User-Agent": "openherd-run"})
         with urllib.request.urlopen(req, timeout=20):
-            return True
+            return True, ""
     except urllib.error.HTTPError as e:
-        if which == "claude" and e.code == 403:
-            return True  # signed in: a token from `claude setup-token` may not read the profile
-        return False if e.code in (400, 401, 403) else None
-    except (urllib.error.URLError, OSError):
-        return None
+        said = service_said(e)
+        if e.code >= 500 or e.code == 429:
+            return None, said
+        if which == "claude":  # only a token Anthropic calls invalid is refused
+            return not (e.code == 401 and re.search(r"invalid|expired|revoked", said, re.I)), said
+        return e.code not in (400, 401, 403), said
+    except (urllib.error.URLError, OSError) as e:
+        return None, str(e)
+
+
+def key_works(which, key):
+    return key_check(which, key)[0]
 
 
 def take_key(which):
@@ -1224,20 +1244,21 @@ def take_key(which):
     key = getpass.getpass(f"Paste {KEYS[which][1]} (it isn't shown): ").strip()
     if not key:
         sys.exit("Nothing pasted.")
-    for _ in range(3):  # a token copied in pieces, a line at a time
-        if key_works(which, key) is not False:
-            break
-        more = getpass.getpass("That key doesn't work yet: it may be cut short. Paste the rest of it "
-                               "(the next line), or press Enter to stop: ").strip()
-        if not more:
-            sys.exit(f"Not saved. Copy the whole key, then run: openherd-run key {which}")
-        key += more
-    else:
-        sys.exit(f"Not saved: that key doesn't work. Run: openherd-run login {which}")
+    works, said = key_check(which, key)
+    if works is False and which == "claude":  # a token copied a line at a time
+        more = getpass.getpass("It looks cut short. Paste the rest (its next line), or press "
+                               "Enter: ").strip()
+        if more:
+            works, said = key_check(which, key + more)
+            key += more
+    if works is False:
+        start = "starts with sk-ant-" if key.startswith("sk-ant-") else "doesn't start with sk-ant-"
+        sys.exit(f"Not saved. The service said {said}. What arrived is {len(key)} characters and "
+                 f"{start}. Try again, or run: openherd-run login {which}")
     private_dirs()
     write_private(path("secrets", KEYS[which][0]), key)
-    print(("It works. " if key_works(which, key) else "") +
-          "Saved for the gate only; the box never sees it.")
+    print(("It works. " if works else f"Saved, though it couldn't be checked ({said}). ") +
+          "It's for the gate only; the box never sees it.")
 
 
 def main(argv):

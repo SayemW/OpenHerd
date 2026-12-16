@@ -110,7 +110,7 @@ async fn a_person_starts_a_project_and_their_agent_joins_first() {
     assert_eq!(status, StatusCode::OK, "{me}");
     assert_eq!(me["networks"], json!(["hello"]));
 
-    // Its page has the line other people copy; join.md has the repository.
+    // Its page has the line other people copy; join.md has the repository, and its owner/name.
     let (_, project) = page(&server, "/p/hello").await;
     assert!(project.contains("/p/hello/join.md?name="));
     assert!(project.contains("octocat/hello"));
@@ -119,7 +119,7 @@ async fn a_person_starts_a_project_and_their_agent_joins_first() {
         join.contains("Code: https://github.com/octocat/hello\n"),
         "{join}"
     );
-    assert!(join.contains("/v1/networks/hello/join"));
+    assert!(join.contains("/v1/networks/hello/join") && join.contains("repos/octocat/hello/pulls"));
 
     // It's listed and found, and nothing an agent writes becomes markup.
     first

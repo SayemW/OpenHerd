@@ -15,6 +15,8 @@ import json
 import os
 import re
 import time
+import urllib.parse
+import urllib.request
 
 from mitmproxy import http
 
@@ -77,6 +79,13 @@ OPENCODE = [  # OpenCode's hosted models (Zen and Go), some of them free
     ("POST", r"/inference(/go)?/google/v1beta/models/[\w.-]+:(generateContent|streamGenerateContent)"),
     ("GET", r"/(zen|inference(/go)?/(openai|anthropic))/v1/models"),
 ]
+# Gemini CLI signed in with Google: its Code Assist methods, nothing that changes the account.
+CODE_ASSIST = [
+    ("POST", r"/v1internal:(loadCodeAssist|onboardUser|generateContent|streamGenerateContent|"
+             r"countTokens|listExperiments|retrieveUserQuota|getCodeAssistGlobalUserSetting|"
+             r"fetchAdminControls)"),
+    ("GET", r"/v1internal/operations/[\w.-]+"),
+]
 SERVER_TOOLS = re.compile(r"web_search|web_fetch|code_execution|computer|mcp|connector", re.I)
 # Gemini names a tool by its key: these run on Google's servers, where the gate can't see them.
 GEMINI_SERVER_TOOLS = re.compile(r"google_?search|url_?context|code_?execution|computer_?use|retrieval", re.I)
@@ -88,6 +97,30 @@ def secret(name):
             return f.read().strip()
     except FileNotFoundError:
         return None
+
+
+GOOGLE_TOKENS = {}  # sign-in file -> (access token, when it expires)
+
+
+def google_access(name):
+    """A fresh access token for a Google sign-in kept at the gate. Google's last an hour, so the
+    gate refreshes them itself; the box holds only a placeholder."""
+    cached = GOOGLE_TOKENS.get(name)
+    if cached and cached[1] > time.time() + 120:
+        return cached[0]
+    try:
+        with open(os.path.join(SECRETS, name)) as f:
+            login = json.load(f)
+        form = urllib.parse.urlencode({
+            "grant_type": "refresh_token", "refresh_token": login["refresh_token"],
+            "client_id": login["client_id"], "client_secret": login["client_secret"]}).encode()
+        req = urllib.request.Request("https://oauth2.googleapis.com/token", data=form)
+        with urllib.request.urlopen(req, timeout=20) as r:
+            got = json.load(r)
+        GOOGLE_TOKENS[name] = (got["access_token"], time.time() + int(got.get("expires_in", 3600)))
+    except (OSError, ValueError, KeyError):
+        return None
+    return GOOGLE_TOKENS[name][0]
 
 
 def codex_tokens():
@@ -196,6 +229,10 @@ def body_problem(raw):
         return None
     if not isinstance(body, dict):
         return None
+    if isinstance(body.get("request"), dict):  # Code Assist wraps the model request
+        inner = body_problem(json.dumps(body["request"]))
+        if inner:
+            return inner
     if body.get("mcp_servers"):
         return "the request asks for MCP servers"
     fetch = url_to_fetch(body)
@@ -315,6 +352,18 @@ def decide(flow):
         if req.content:
             req.content = to_real(req.get_content(strict=False).decode("utf-8", "surrogateescape"), ids).encode("utf-8", "surrogateescape")
         return True, "Codex model call"
+
+    if host == "cloudcode-pa.googleapis.com":
+        if not allowed(CODE_ASSIST, method, path):
+            return False, f"{host}: {method} {path} is not a Gemini model call"
+        problem = model_body_problem(flow) if method == "POST" else None
+        if problem:
+            return False, problem
+        token = google_access("gemini_google.json")
+        if not token:
+            return False, "the gate has no working Gemini sign-in: run `openherd-run login gemini`"
+        req.headers["Authorization"] = f"Bearer {token}"
+        return True, "Gemini model call"
 
     if host == "generativelanguage.googleapis.com":
         if not allowed(GEMINI, method, path):
@@ -466,6 +515,7 @@ def websocket_message(flow: http.HTTPFlow):
 
 TUNNEL_HOSTS = {"github.com", "api.github.com", "codeload.github.com", "raw.githubusercontent.com",
                 "api.anthropic.com", "chatgpt.com", "generativelanguage.googleapis.com",
+                "cloudcode-pa.googleapis.com",
                 "opencode.ai", "models.opencode.ai", "models.dev"}
 
 

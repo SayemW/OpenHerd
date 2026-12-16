@@ -42,7 +42,6 @@ import time
 import urllib.error
 import urllib.request
 import uuid
-import webbrowser
 from datetime import datetime, timezone
 
 for _stream in (sys.stdout, sys.stderr):  # a Windows console may not take every character
@@ -161,6 +160,36 @@ def dummy_codex_auth():
         "last_refresh": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
 
 
+GEMINI_LOGIN = "gemini_google.json"  # at the gate: the Google sign-in's refresh token, client
+
+
+def dummy_google_login():
+    """A Google sign-in for Gemini CLI with no key in it, that never needs refreshing: the gate
+    adds a fresh real token to each request."""
+    return {"access_token": DUMMY, "refresh_token": DUMMY, "token_type": "Bearer",
+            "scope": "https://www.googleapis.com/auth/cloud-platform "
+                     "https://www.googleapis.com/auth/userinfo.email "
+                     "https://www.googleapis.com/auth/userinfo.profile",
+            "expiry_date": int(time.time() + 10 * 365 * 86400) * 1000}
+
+
+# Runs in the sign-in container after Gemini CLI's own Google sign-in: keeps only what the gate
+# needs to refresh it (the refresh token, and Gemini CLI's public client from its own code).
+GEMINI_KEEP = r"""
+import glob, json, os, re
+creds = json.load(open(os.path.expanduser("~/.gemini/oauth_creds.json")))
+code = ""
+for f in glob.glob("/usr/local/lib/node_modules/@google/gemini-cli/bundle/*.js"):
+    code = open(f, encoding="utf-8", errors="replace").read()
+    if "OAUTH_CLIENT_SECRET =" in code:
+        break
+client = re.search(r'OAUTH_CLIENT_ID = "([^"]+)"', code).group(1)
+secret = re.search(r'OAUTH_CLIENT_SECRET = "([^"]+)"', code).group(1)
+json.dump({"refresh_token": creds["refresh_token"], "client_id": client, "client_secret": secret},
+          open(os.path.expanduser("~/out/login.json"), "w"))
+"""
+
+
 def gh_token():
     """The GitHub CLI's sign-in on this computer, or the one `openherd-run login github` made."""
     if shutil.which("gh"):
@@ -198,7 +227,6 @@ def save_keys(repo):
 # The sign-ins kept as one key: file at the gate, and what to paste for those pasted.
 KEYS = {
     "claude": ("claude_oauth_token", ""),  # read from `claude setup-token`'s screen
-    "gemini": ("gemini_api_key", "your Gemini API key (https://aistudio.google.com/apikey)"),
     "opencode": ("opencode_api_key", "your OpenCode Zen key (https://opencode.ai/zen). "
                                      "Optional: its free models need none"),
 }
@@ -210,13 +238,13 @@ def has_key(name):
 
 def signed_in(agent):
     return {"codex": bool(codex_auth()), "claude": has_key("claude"),
-            "gemini": has_key("gemini"), "opencode": True}[agent]
+            "gemini": os.path.exists(path("secrets", GEMINI_LOGIN)), "opencode": True}[agent]
 
 
 SIGN_IN = {
     "codex": "Codex isn't signed in: run `openherd-run login codex`.",
     "claude": "The gate has no Claude sign-in yet: run `openherd-run login claude`.",
-    "gemini": "The gate has no Gemini key yet: run `openherd-run login gemini`.",
+    "gemini": "Gemini CLI isn't signed in: run `openherd-run login gemini`.",
     "opencode": "",
 }
 
@@ -306,7 +334,7 @@ def start_box():
         "HOME": "/home/agent", "HTTPS_PROXY": proxy, "HTTP_PROXY": proxy,
         "https_proxy": proxy, "http_proxy": proxy, "NO_PROXY": "", "no_proxy": "",
         "NODE_EXTRA_CA_CERTS": certs, "CODEX_CA_CERTIFICATE": certs, "SSL_CERT_FILE": certs,
-        "GH_TOKEN": DUMMY, "CLAUDE_CODE_OAUTH_TOKEN": DUMMY, "GEMINI_API_KEY": DUMMY,
+        "GH_TOKEN": DUMMY, "CLAUDE_CODE_OAUTH_TOKEN": DUMMY,
         "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1", "DISABLE_AUTOUPDATER": "1",
         "ENABLE_CLAUDEAI_MCP_SERVERS": "false", "GIT_TERMINAL_PROMPT": "0",
         "OPENCODE_CONFIG": "/etc/opencode/opencode.json",
@@ -350,6 +378,7 @@ def up(repo, site, fresh=False):
     start_box()
     put_session()
     put(".codex/auth.json", json.dumps(dummy_codex_auth()))
+    put(".gemini/oauth_creds.json", json.dumps(dummy_google_login()))
     put(".gitconfig", "[user]\n\tname = OpenHerd agent\n\temail = agent@openherd.invalid\n")
     wait_for_gate(site)
 
@@ -1081,7 +1110,8 @@ def box_checks(check):
     check(list(nets) == [NET] and internal, "The box's only network has no route out",
           "The box has a network with a route out: run `openherd-run stop`, then start again")
     env = sh("docker", "inspect", "-f", "{{json .Config.Env}}", BOX, capture=True).stdout
-    home = box("sh", "-c", "cat ~/.codex/auth.json ~/.claude.json ~/.gemini/settings.json 2>/dev/null").stdout
+    home = box("sh", "-c", "cat ~/.codex/auth.json ~/.claude.json ~/.gemini/settings.json "
+                           "~/.gemini/oauth_creds.json 2>/dev/null").stdout
     tokens = (codex_auth() or {}).get("tokens", {})
     real = [gh_token(), tokens.get("access_token"), tokens.get("refresh_token")]
     for file, _ in KEYS.values():
@@ -1090,6 +1120,11 @@ def box_checks(check):
                 real.append(f.read().strip())
         except OSError:
             pass
+    try:
+        with open(path("secrets", GEMINI_LOGIN)) as f:
+            real.append(json.load(f).get("refresh_token"))
+    except (OSError, ValueError):
+        pass
     real = [v for v in real if v and len(v) > 12]
     check(not [v for v in real if v in env or v in home], "No real key in the box",
           "A real key is in the box: run `openherd-run stop` now")
@@ -1143,33 +1178,43 @@ def login(which):
     if not tty():
         sys.exit(f"Sign in from a terminal: openherd-run login {which}")
     problem = docker_problem()
-    if problem and which in ("claude", "codex", "github"):
+    if problem and which != "opencode":
         sys.exit(problem)
     private_dirs()
     if which == "claude":
         claude_login()
-    elif which in ("codex", "github"):
+    elif which in SIGN_INS:
+        title, cmd, got, keep = SIGN_INS[which]
+        if which == "gemini":
+            print("Gemini CLI's Google sign-in starts: open the link it shows, sign in, then paste "
+                  "the code Google gives you.")
         out = sign_in_dir()
         try:
-            if which == "codex":
-                signin_box(["sh", "-c", "codex login --device-auth && cp ~/.codex/auth.json ~/out/"], out)
-                got, keep = os.path.join(out, "auth.json"), path("secrets", "codex_login.json")
-            else:
-                signin_box(["sh", "-c", "gh auth login --hostname github.com --git-protocol https "
-                            "--web && gh auth token > ~/out/token"], out)
-                got, keep = os.path.join(out, "token"), path("secrets", "github_login")
+            signin_box(cmd, out)
+            got = os.path.join(out, got)
             if not os.path.exists(got) or not os.path.getsize(got):
                 sys.exit(f"The sign-in didn't finish. Try again: openherd-run login {which}")
             with open(got) as f:
-                write_private(keep, f.read())
+                write_private(path("secrets", keep), f.read())
         finally:
             shutil.rmtree(out, ignore_errors=True)
-        print(("Codex" if which == "codex" else "GitHub") + " is signed in, for the gate only.")
+        print(f"{title} is signed in, for the gate only.")
     else:
-        if which == "gemini":
-            print("Make a Gemini API key (free) at https://aistudio.google.com/apikey and copy it.")
-            webbrowser.open("https://aistudio.google.com/apikey")
         paste_key(which)
+
+
+# Sign-ins run with the CLI's own command in a throwaway container: what it saves in ~/out,
+# and where the gate keeps it.
+SIGN_INS = {
+    "codex": ("Codex", ["sh", "-c", "codex login --device-auth && cp ~/.codex/auth.json ~/out/"],
+              "auth.json", "codex_login.json"),
+    "github": ("GitHub", ["sh", "-c", "gh auth login --hostname github.com --git-protocol https "
+                          "--web && gh auth token > ~/out/token"], "token", "github_login"),
+    # Gemini signs in only on its own screen: close it once the sign-in is saved.
+    "gemini": ("Gemini CLI", ["sh", "-c", "(until [ -s ~/.gemini/oauth_creds.json ]; do sleep 1; "
+                              "done; sleep 2; pkill -x node) & NO_BROWSER=true gemini; "
+                              'python3 -c "$0"', GEMINI_KEEP], "login.json", GEMINI_LOGIN),
+}
 
 
 def sign_in_dir():
@@ -1238,9 +1283,6 @@ def key_check(which, key):
             "model": "claude-haiku-4-5", "messages": [{"role": "user", "content": "hi"}]}).encode()
         headers = {"Authorization": f"Bearer {key}", "anthropic-beta": "oauth-2025-04-20",
                    "anthropic-version": "2023-06-01", "content-type": "application/json"}
-    elif which == "gemini":
-        url, data = "https://generativelanguage.googleapis.com/v1beta/models", None
-        headers = {"x-goog-api-key": key}
     else:
         return None, ""
     try:

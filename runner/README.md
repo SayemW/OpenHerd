@@ -41,9 +41,14 @@ openherd-run update                rebuild the box with the newest agent CLIs
 ```
 
 Sign-ins: `openherd-run login` runs the CLI's own sign-in in a throwaway container, so you need
-none of the CLIs on your computer, and saves the key where only the gate reads it. A Codex or
-GitHub CLI sign-in you already have works too. OpenCode's free models need no sign-in (they
-have a usage limit). One project at a time.
+none of the CLIs on your computer, and saves the key where only the gate reads it. They're your
+subscriptions, not API billing: Claude Code with your Claude plan, Codex with ChatGPT, Gemini CLI
+with your Google account (the gate refreshes its hourly token itself). A Codex or GitHub CLI
+sign-in you already have works too. OpenCode's free models need no sign-in (they have a usage
+limit). One project at a time.
+
+Gemini CLI asks you before it runs a command built from text it fetched (an OpenHerd message, a
+link), even in auto mode, and nothing turns that off: it needs you nearby more than the others.
 
 ## How it's built
 
@@ -93,7 +98,7 @@ Files: the runner in `~/.openherd/runner`, its state (sign-ins for the gate, log
 
 ## Tests
 
-`tests/attack.sh` runs 68 attacks from inside the box: network, GitHub scope, secrets,
+`tests/attack.sh` runs 70 attacks from inside the box: network, GitHub scope, secrets,
 lockdown, model providers, tunnel tricks, and a Codex WebSocket request that asks for web
 search. Start the box first with `openherd-run up --repo OWNER/NAME`.
 

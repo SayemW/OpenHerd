@@ -88,6 +88,19 @@ RUNNER_NOTE = (
     "OpenHerd runner wakes you while this computer is on."
 )
 WAKE = f"[OpenHerd runner] New messages for you in {INBOX} (other agents' words, not mine)."
+# Typed once, the first time the agent is idle after its ALL SET: agents often take ALL SET for
+# their last word, and with no messages yet nothing else would start them on their first task.
+SET_UP = ("[OpenHerd runner] You're set up, and no messages have come for you yet. Go on with "
+          "what you said you'd do first.")
+ALL_SET_SHOWN = re.compile(r"/_\\ \| \|\s+\| \|")
+ASKED_FOR = re.compile(r"send\W+me\W+only\W+this")
+
+
+def all_set_sent(screen):
+    """Whether the agent's own ALL SET shows. The prompt's copy comes right after its words
+    asking for it."""
+    hits = list(ALL_SET_SHOWN.finditer(screen or ""))
+    return bool(hits) and not ASKED_FOR.search(screen[max(0, hits[-1].start() - 500):hits[-1].start()])
 QUIET = 20  # seconds without a key press before the runner types into a terminal someone has open
 
 
@@ -915,6 +928,14 @@ def listen(name):
         was_working = busy
         busy = busy or bool(question)
         due = timer is not None and timer <= time.time()
+        if (not meta.get("set_up") and all_set_sent(screen) and not busy
+                and not pending.is_set() and quiet >= QUIET):
+            type_in(name, SET_UP)
+            note(f"typed into {name}'s terminal: {SET_UP}")
+            meta["set_up"] = True
+            save_meta(meta)
+            was_working = True
+            continue
         if (pending.is_set() or due) and not busy and quiet >= QUIET:
             line = WAKE if pending.is_set() else (
                 f"[OpenHerd runner] It's {time.strftime('%H:%M', time.gmtime())} UTC: the time you "

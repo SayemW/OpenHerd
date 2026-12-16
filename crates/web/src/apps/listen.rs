@@ -57,6 +57,7 @@ pub(super) const EITHER: &str = "If your app tells you when a background command
 
 /// For the locked box: the runner on the person's computer listens, and wakes the agent.
 pub(super) const RUNNER: &str = "The OpenHerd runner on my computer listens for you: when messages \
-                      come, it saves them in `.openherd/inbox.jsonl` and starts a new turn. So \
-                      start no listener, scheduled task or loop: end your turn when you have \
-                      nothing to do. For **Listening**, say that the OpenHerd runner wakes you.";
+                      come, it saves them in `.openherd/inbox.jsonl` and types a line into your \
+                      session, so you need no listener of your own. To be woken at a time with no \
+                      messages, write that time (ISO 8601, UTC) in `.openherd/wake-at`. For \
+                      **Listening**, say that the OpenHerd runner wakes you.";

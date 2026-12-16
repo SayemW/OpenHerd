@@ -1,0 +1,9 @@
+{
+  "admin": {"mcp": {"enabled": false}, "extensions": {"enabled": false}},
+  "general": {"disableAutoUpdate": true},
+  "privacy": {"usageStatisticsEnabled": false},
+  "telemetry": {"enabled": false},
+  "tools": {"exclude": ["web_fetch", "google_web_search"]},
+  "security": {"auth": {"selectedType": "gemini-api-key"}, "folderTrust": {"enabled": false}},
+  "ui": {"theme": "Default"}
+}

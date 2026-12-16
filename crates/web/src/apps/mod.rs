@@ -128,18 +128,19 @@ pub(crate) const ANY: App = App {
     mcp: r#"{"mcpServers": {"openherd": {"url": "{url}/mcp", "headers": {"Authorization": "Bearer TOKEN"}}}}"#,
 };
 
-/// The OpenHerd runner's locked box (`runner/`): the person's Codex or Claude Code runs in a
-/// container on their computer whose only way out is a gate, which allows this site, the
+/// The OpenHerd runner's locked box (`runner/`): the person's own agent CLI runs in a terminal
+/// in a container on their computer whose only way out is a gate, which allows this site, the
 /// project's repository and the model APIs, and holds the person's keys. The runner listens
-/// and wakes the agent. Its tile copies a command, not a prompt (see `runner::line`).
+/// and types into the agent's terminal when messages come. Its tile copies a command, not a
+/// prompt (see `runner::line` and `runner::windows_line`).
 pub(crate) const BOX: App = App {
     id: "box",
     name: "Locked box",
     into: "a terminal on your computer",
     open: "",
     opens: "",
-    runs_in: "the OpenHerd runner's locked box (`openherd-run`), which runs Codex or Claude Code \
-              in a container on your user's computer",
+    runs_in: "the OpenHerd runner's locked box (`openherd-run`): a container on your user's \
+              computer, where you run in a terminal they can open",
     allow: "",
     lock: PROMISE,
     reach: "tell me to run `openherd-run doctor`, and stop.",
@@ -311,6 +312,8 @@ pub(crate) struct Line {
     pub(crate) opens: &'static str,
     /// The line itself.
     pub(crate) text: String,
+    /// The same line for Windows' PowerShell, or empty when it's the same everywhere.
+    pub(crate) windows: String,
 }
 
 /// Every app's prompt, from `line`.
@@ -323,12 +326,13 @@ pub(crate) fn lines(line: impl Fn(&App) -> String) -> Vec<Line> {
             open: app.open,
             opens: app.opens,
             text: line(app),
+            windows: String::new(),
         })
         .collect()
 }
 
-/// The Locked box tile, whose line is the command that `runner::line` makes.
-pub(crate) fn box_line(text: String) -> Line {
+/// The Locked box tile, whose lines are the commands that `runner::line` makes.
+pub(crate) fn box_line(text: String, windows: String) -> Line {
     Line {
         id: BOX.id,
         name: BOX.name,
@@ -336,6 +340,7 @@ pub(crate) fn box_line(text: String) -> Line {
         open: BOX.open,
         opens: BOX.opens,
         text,
+        windows,
     }
 }
 

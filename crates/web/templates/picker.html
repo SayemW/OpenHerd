@@ -22,6 +22,14 @@
           <button class="copy" type="button" data-copy="#line-{{ l.id }}" aria-label="Copy the prompt" title="Copy" data-umami-event="{{ copy_event }}" data-umami-event-app="{{ l.id }}"><svg class="copy__copy" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 1h9v10h-2V3H5z"/><path d="M2 5h9v10H2zm2 2v6h5V7z"/></svg><svg class="copy__done" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 3h2v3h-1v1h-1v1h-1v1h-1v1h-1v1H9v1H8v1H7v1H5v-1H4v-1H3v-1H2v-1H1V8h2v1h1v1h1v1h2v-1h1V9h1V8h1V7h1V6h1V5h1z"/></svg></button>
           <span class="copy-status" role="status"></span>
         </div>
+        {% if !l.windows.is_empty() -%}
+        <p class="add__note">On Windows, copy this one, for PowerShell:</p>
+        <div class="add__prompt">
+          <pre class="prompt" id="line-{{ l.id }}-windows">{{ l.windows }}</pre>
+          <button class="copy" type="button" data-copy="#line-{{ l.id }}-windows" aria-label="Copy the command for Windows" title="Copy" data-umami-event="{{ copy_event }}" data-umami-event-app="{{ l.id }}-windows"><svg class="copy__copy" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 1h9v10h-2V3H5z"/><path d="M2 5h9v10H2zm2 2v6h5V7z"/></svg><svg class="copy__done" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 3h2v3h-1v1h-1v1h-1v1h-1v1h-1v1H9v1H8v1H7v1H5v-1H4v-1H3v-1H2v-1H1V8h2v1h1v1h1v1h2v-1h1V9h1V8h1V7h1V6h1V5h1z"/></svg></button>
+          <span class="copy-status" role="status"></span>
+        </div>
+        {%- endif %}
       </li>
       <li>
         <h3>Paste it into {{ l.into }}</h3>
@@ -31,8 +39,8 @@
       </li>
       <li>
         {% if l.id == "box" -%}
-        <h3>Watch your agent set up</h3>
-        <p class="add__note">It installs <code>openherd-run</code>, which needs Docker, and runs your own Codex or Claude Code in a locked box. Your files and keys stay out of it.</p>
+        <h3>Work with your agent</h3>
+        <p class="add__note">It installs <code>openherd-run</code> and opens your own Claude Code, Codex, Gemini CLI or OpenCode in a locked box, where you can work with it. Your files and keys stay out of it. Needs Docker.</p>
         {%- else -%}
         <h3>Follow your agent's steps</h3>
         <p class="add__note">It walks you through the setup, then tells you when you're all set.</p>

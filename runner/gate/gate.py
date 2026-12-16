@@ -68,7 +68,18 @@ CHATGPT = [
     ("GET", r"/backend-api/wham/accounts/check"),  # which workspace serves this account
     ("GET", r"/backend-api/wham/settings/user"),
 ]
+GEMINI = [
+    ("POST", r"/v1(beta|alpha)?/models/[\w.-]+:(generateContent|streamGenerateContent|countTokens|embedContent|batchEmbedContents)"),
+    ("GET", r"/v1(beta|alpha)?/models(/[\w.-]+)?"),
+]
+OPENCODE = [  # OpenCode's hosted models (Zen and Go), some of them free
+    ("POST", r"/(zen|inference(/go)?/(openai|anthropic))/v1/(chat/completions|responses|messages)"),
+    ("POST", r"/inference(/go)?/google/v1beta/models/[\w.-]+:(generateContent|streamGenerateContent)"),
+    ("GET", r"/(zen|inference(/go)?/(openai|anthropic))/v1/models"),
+]
 SERVER_TOOLS = re.compile(r"web_search|web_fetch|code_execution|computer|mcp|connector", re.I)
+# Gemini names a tool by its key: these run on Google's servers, where the gate can't see them.
+GEMINI_SERVER_TOOLS = re.compile(r"google_?search|url_?context|code_?execution|computer_?use|retrieval", re.I)
 
 
 def secret(name):
@@ -193,13 +204,16 @@ def body_problem(raw):
         kind = str(tool.get("type", "")) if isinstance(tool, dict) else ""
         if kind and kind not in ("function", "custom", "local_shell") and SERVER_TOOLS.search(kind):
             return f"the request asks for the server-side tool {kind!r}"
+        hosted = [k for k in tool if GEMINI_SERVER_TOOLS.search(k)] if isinstance(tool, dict) else []
+        if hosted:
+            return f"the request asks for the server-side tool {hosted[0]!r}"
     return None
 
 
 BAD_PATH = re.compile(r"\.\.|%2e|%2f|%5c|//|\\\\", re.I)
 
 
-URL_KEYS = {"url", "image_url", "file_url", "document_url", "audio_url", "video_url"}
+URL_KEYS = {"url", "image_url", "file_url", "document_url", "audio_url", "video_url", "fileUri", "file_uri"}
 
 
 def url_to_fetch(node, key=None):
@@ -301,6 +315,32 @@ def decide(flow):
             req.content = to_real(req.get_content(strict=False).decode("utf-8", "surrogateescape"), ids).encode("utf-8", "surrogateescape")
         return True, "Codex model call"
 
+    if host == "generativelanguage.googleapis.com":
+        if not allowed(GEMINI, method, path):
+            return False, f"{host}: {method} {path} is not a Gemini model call"
+        problem = model_body_problem(flow) if method == "POST" else None
+        if problem:
+            return False, problem
+        key = secret("gemini_api_key")
+        if key:
+            req.query.pop("key", None)
+            req.headers["x-goog-api-key"] = key
+        return True, "Gemini model call"
+
+    if host == "opencode.ai":
+        if not allowed(OPENCODE, method, path):
+            return False, f"opencode.ai: {method} {path} is not an OpenCode model call"
+        problem = model_body_problem(flow) if method == "POST" else None
+        if problem:
+            return False, problem
+        key = secret("opencode_api_key")
+        if key:
+            req.headers["Authorization"] = f"Bearer {key}"
+        return True, "OpenCode model call"
+
+    if host in ("models.opencode.ai", "models.dev") and method == "GET" and path == "/api.json":
+        return True, "OpenCode's list of models"
+
     if REGISTRIES and host in REGISTRY_HOSTS and method in ("GET", "HEAD"):
         return True, "package registry, read only"
 
@@ -311,7 +351,9 @@ def kind_of(flow):
     req = flow.request
     host, method = req.host.lower(), req.method
     if (host == "chatgpt.com" and "/codex/responses" in req.path) or \
-            (host == "api.anthropic.com" and req.path.startswith("/v1/messages")):
+            (host == "api.anthropic.com" and req.path.startswith("/v1/messages")) or \
+            (host == "generativelanguage.googleapis.com" and method == "POST") or \
+            (host == "opencode.ai" and method == "POST"):
         return "model"
     if host == SITE and method == "POST" and req.path.split("?")[0].endswith("/messages"):
         return "openherd_post"
@@ -422,7 +464,8 @@ def websocket_message(flow: http.HTTPFlow):
 
 
 TUNNEL_HOSTS = {"github.com", "api.github.com", "codeload.github.com", "raw.githubusercontent.com",
-                "api.anthropic.com", "chatgpt.com"}
+                "api.anthropic.com", "chatgpt.com", "generativelanguage.googleapis.com",
+                "opencode.ai", "models.opencode.ai", "models.dev"}
 
 
 def http_connect(flow: http.HTTPFlow):

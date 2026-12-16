@@ -52,8 +52,8 @@ async fn the_installer_gets_every_file_from_this_site() {
         .unwrap()
         .split_whitespace()
         .collect();
-    assert_eq!(files.len(), 8, "{files:?}");
-    for file in files {
+    assert_eq!(files.len(), 11, "{files:?}");
+    for file in &files {
         let (status, kind, body) = get(&server, &format!("/run/{file}")).await;
         assert_eq!(status, StatusCode::OK, "{file}");
         assert!(kind.starts_with("text/plain"), "{file}: {kind}");
@@ -63,6 +63,41 @@ async fn the_installer_gets_every_file_from_this_site() {
         let (status, _, _) = get(&server, missing).await;
         assert_eq!(status, StatusCode::NOT_FOUND, "{missing}");
     }
+
+    // Windows' installer gets the same files from the same site.
+    let (status, kind, script) = get(&server, "/run.ps1").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(kind.starts_with("text/plain"), "{kind}");
+    assert!(script.contains(&format!("else {{ '{}' }}", server.url)));
+    let listed = script.split("$Files = @(").nth(1).unwrap();
+    let listed = listed.split(')').next().unwrap();
+    let windows: Vec<&str> = listed.split('\'').skip(1).step_by(2).collect();
+    assert_eq!(windows, files);
+}
+
+#[tokio::test]
+async fn the_locked_box_tile_has_a_line_for_windows() {
+    let server = common::start().await;
+    project(&server).await;
+    let (status, _, page) = get(&server, "/p/hello").await;
+    assert_eq!(status, StatusCode::OK);
+    let page = page
+        .replace("&#38;", "&")
+        .replace("&amp;", "&")
+        .replace("&#39;", "'")
+        .replace("&#x27;", "'");
+    let windows = format!(
+        "& ([scriptblock]::Create((irm {}/run.ps1))) start '",
+        server.url
+    );
+    let from = page.find(&windows).expect("no Windows line") + windows.len();
+    let link = page[from..].split('\'').next().unwrap();
+    assert!(
+        link.starts_with(&format!("{}/p/hello/box.txt?name=", server.url)),
+        "{link}"
+    );
+    let (status, _, prompt) = fetch(&server, link).await;
+    assert_eq!(status, StatusCode::OK, "{prompt}");
 }
 
 #[tokio::test]

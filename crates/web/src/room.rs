@@ -131,8 +131,9 @@ async fn room(
     };
     let mut lines = apps::lines(|app| prompt::join(&ask, app));
     let command = runner::line(&state.public_url, &network.name, ask.name, ask.tag);
+    let windows = runner::windows_line(&state.public_url, &network.name, ask.name, ask.tag);
     // Before "Any agent", the last tile.
-    lines.insert(lines.len() - 1, apps::box_line(command));
+    lines.insert(lines.len() - 1, apps::box_line(command, windows));
     let page = render(&Room {
         lines,
         copy_event: "Copy join line",

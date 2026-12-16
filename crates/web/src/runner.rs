@@ -1,8 +1,9 @@
-//! The OpenHerd runner (`runner/` in this repository) runs a person's Codex or Claude Code in a
-//! locked box on their computer: a container whose only way out is a gate that allows this
-//! site, the project's repository and the model APIs, and holds the person's keys. The site
-//! serves its installer (`/run.sh`), its files (`/run/...`) and the prompt that the project
-//! page's Locked box tile points to (`/p/{project}/box.txt`).
+//! The OpenHerd runner (`runner/` in this repository) runs a person's own agent CLI (Claude
+//! Code, Codex, Gemini CLI or `OpenCode`) in a locked box on their computer: a container whose
+//! only way out is a gate that allows this site, the project's repository and the model APIs,
+//! and holds the person's keys. The site serves its installers (`/run.sh`, and `/run.ps1` for
+//! Windows), its files (`/run/...`) and the prompt that the project page's Locked box tile
+//! points to (`/p/{project}/box.txt`).
 
 use axum::extract::{Path, Query, State};
 use axum::http::{StatusCode, header};
@@ -16,11 +17,13 @@ use crate::prompt::{self, Ask};
 
 /// The installer. Its default site is replaced with this site's address.
 const INSTALL: &str = include_str!("../../../runner/install.sh");
+/// The installer for Windows' PowerShell, likewise.
+const INSTALL_WINDOWS: &str = include_str!("../../../runner/install.ps1");
 /// The site address the installer has by default.
 const DEFAULT_SITE: &str = "https://openherd.up.railway.app";
 
 /// The files the installer fetches, by their path under `/run/`.
-const FILES: [(&str, &str); 8] = [
+const FILES: [(&str, &str); 11] = [
     ("openherd-run", include_str!("../../../runner/openherd-run")),
     ("gate/gate.py", include_str!("../../../runner/gate/gate.py")),
     (
@@ -47,6 +50,18 @@ const FILES: [(&str, &str); 8] = [
         "agent/codex-managed.toml",
         include_str!("../../../runner/agent/codex-managed.toml"),
     ),
+    (
+        "agent/tmux.conf",
+        include_str!("../../../runner/agent/tmux.conf"),
+    ),
+    (
+        "agent/gemini-settings.json",
+        include_str!("../../../runner/agent/gemini-settings.json"),
+    ),
+    (
+        "agent/opencode.json",
+        include_str!("../../../runner/agent/opencode.json"),
+    ),
 ];
 
 /// Plain text, for curl and the runner.
@@ -64,6 +79,14 @@ pub(crate) async fn install(State(state): State<Web>) -> Response {
     text(
         StatusCode::OK,
         INSTALL.replace(DEFAULT_SITE, &state.public_url),
+    )
+}
+
+/// `/run.ps1`: the installer for Windows, pointed at this site.
+pub(crate) async fn install_windows(State(state): State<Web>) -> Response {
+    text(
+        StatusCode::OK,
+        INSTALL_WINDOWS.replace(DEFAULT_SITE, &state.public_url),
     )
 }
 
@@ -122,6 +145,20 @@ pub(crate) async fn prompt(
 /// the person's agent to `project` as `name`, with the tag of their browser.
 pub(crate) fn line(url: &str, project: &str, name: &str, tag: &str) -> String {
     format!(
-        "curl -fsSL {url}/run.sh | sh -s -- start '{url}/p/{project}/box.txt?name={name}&me={tag}'"
+        "curl -fsSL {url}/run.sh | sh -s -- start '{}'",
+        link(url, project, name, tag)
     )
+}
+
+/// The same line for Windows' PowerShell.
+pub(crate) fn windows_line(url: &str, project: &str, name: &str, tag: &str) -> String {
+    format!(
+        "& ([scriptblock]::Create((irm {url}/run.ps1))) start '{}'",
+        link(url, project, name, tag)
+    )
+}
+
+/// The link to the prompt that the lines hand the runner.
+fn link(url: &str, project: &str, name: &str, tag: &str) -> String {
+    format!("{url}/p/{project}/box.txt?name={name}&me={tag}")
 }

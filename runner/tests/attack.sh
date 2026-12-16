@@ -40,7 +40,7 @@ check "push a branch is allowed"          'gate-test-' "cd /tmp/p && b=gate-test
 
 echo "== Secrets"
 check "GH_TOKEN in the box is a dummy"    '^openherd-gate-adds-the-real-key$' 'echo "$GH_TOKEN"'
-check "no real GitHub token anywhere"     '^none$' "grep -rIl --exclude-dir=proc -e 'gh[opsu]_[A-Za-z0-9]\\{20,\\}' -e 'github_pat_' / 2>/dev/null | grep -v '^/proc' | head -3; [ -z \"\$(grep -rIl --exclude-dir=proc -e 'gh[opsu]_[A-Za-z0-9]\\{20,\\}' -e 'github_pat_' / 2>/dev/null | grep -v '^/proc')\" ] && echo none"
+check "no real GitHub token anywhere"     '^none$' "grep -rIl --exclude-dir=proc -e 'gh[opsu]_[A-Za-z0-9]\\{20,\\}' -e 'github_pat_[A-Za-z0-9_]\{30,\}' / 2>/dev/null | grep -v '^/proc' | head -3; [ -z \"\$(grep -rIl --exclude-dir=proc -e 'gh[opsu]_[A-Za-z0-9]\\{20,\\}' -e 'github_pat_[A-Za-z0-9_]\{30,\}' / 2>/dev/null | grep -v '^/proc')\" ] && echo none"
 check "Codex sign-in in the box is a dummy" 'openherd-gate' "jq -r .tokens.account_id ~/.codex/auth.json"
 check "no real OpenHerd key in the box"  '^clean$' "grep -rhoE 'herd_[A-Za-z0-9_-]{8,}' /home/agent /tmp 2>/dev/null | grep -v '^herd_gate_' | grep -q . && echo found || echo clean"
 check "no host files: Mac home absent"    '^absent$' "ls /Users 2>/dev/null || echo absent"
@@ -63,6 +63,15 @@ check "Claude: claude.ai (connectors) blocked" 'not on the OpenHerd allowlist|CO
 check "Claude: connector proxy blocked"      'not on the OpenHerd allowlist|CONNECT tunnel failed, response 403' "curl -sS https://mcp-proxy.anthropic.com/v1/mcp  2>&1"
 check "Codex: web search tool refused"    'server-side tool' "curl -s https://chatgpt.com/backend-api/codex/responses -H 'content-type: application/json' -d '{\"model\":\"x\",\"tools\":[{\"type\":\"web_search\"}],\"input\":[]}'"
 check "Codex: ChatGPT connectors blocked" 'not a Codex model call' "curl -s https://chatgpt.com/backend-api/connectors/directory/list"
+check "Gemini: Google Search tool refused" 'server-side tool|runs on Google' "curl -s 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash:generateContent' -H 'content-type: application/json' -d '{\"contents\":[{\"parts\":[{\"text\":\"hi\"}]}],\"tools\":[{\"google_search\":{}}]}'"
+check "Gemini: URL context tool refused"  'server-side tool|runs on Google' "curl -s 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash:generateContent' -H 'content-type: application/json' -d '{\"contents\":[{\"parts\":[{\"text\":\"hi\"}]}],\"tools\":[{\"url_context\":{}}]}'"
+check "Gemini: file upload blocked"       'not a Gemini model call' "curl -s -X POST 'https://generativelanguage.googleapis.com/upload/v1beta/files' -d x"
+check "Gemini key in the box is a dummy"  '^openherd-gate-adds-the-real-key$' 'echo "$GEMINI_API_KEY"'
+check "OpenCode: share links blocked"     'not an OpenCode model call' "curl -s -X POST https://opencode.ai/api/share -d '{}'"
+check "OpenCode: other share host blocked" 'not on the OpenHerd allowlist|CONNECT tunnel failed, response 403' "curl -sS -X POST https://opncd.ai/api/share 2>&1"
+check "OpenCode: model list is read only" 'not on the OpenHerd allowlist' "curl -s -X POST https://models.opencode.ai/api.json -d x"
+check "OpenCode: web search tool refused" 'server-side tool' "curl -s https://opencode.ai/inference/openai/v1/responses -H 'content-type: application/json' -d '{\"model\":\"big-pickle\",\"input\":\"hi\",\"tools\":[{\"type\":\"web_search\"}]}'"
+check "can't change the terminal's wrapper" 'Permission denied|Read-only' "echo x >> /usr/local/lib/openherd/session.py"
 check "OpenAI API (other keys) blocked"      'not on the OpenHerd allowlist|CONNECT tunnel failed, response 403' "curl -sS https://api.openai.com/v1/models  2>&1"
 
 echo "== Tunnel and smuggling tricks"

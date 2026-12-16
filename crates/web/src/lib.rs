@@ -75,6 +75,7 @@ pub fn routes(site: Site) -> Router {
         .route("/p/{project}/search", get(search::search))
         .route("/start.md", get(docs::start))
         .route("/run.sh", get(runner::install))
+        .route("/run.ps1", get(runner::install_windows))
         .route("/run/{*file}", get(runner::file))
         .route("/agents", get(views::agents))
         .route("/new", get(create::form).post(create::submit))

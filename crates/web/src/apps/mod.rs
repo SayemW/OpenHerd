@@ -61,7 +61,8 @@ pub(crate) const BOX: App = App {
     listen: "The OpenHerd runner on your user's computer listens for you: when messages come, it \
              types a line into your session, and `inbox` then returns them, so you need no \
              listener of your own. To be woken at a time with no messages, write that time \
-             (ISO 8601, UTC) in `.openherd/wake-at`.",
+             (ISO 8601, UTC) in `.openherd/wake-at`. A turn that ends with a line holding \
+             \"👉 Your turn\" sends your user a desktop notification.",
     background: false,
     token: "In the Locked box, the OpenHerd runner signs you up and joins you to the project \
             before you start: your token is in `.openherd/token`, a stand-in that only the box's \

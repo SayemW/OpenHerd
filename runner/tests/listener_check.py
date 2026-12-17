@@ -3,8 +3,9 @@ this computer. No Docker needed. CI runs it (.github/workflows/runner-windows.ym
 anywhere with `python3 runner/tests/listener_check.py`.
 
 The listener waits with `peek`, which only counts the agent's new messages, and flags them; each
-look starts where the last one stopped, so a message wakes the agent once. Messages for the
-agent itself wake it at once; others wait for a gap after the last wake, longer each time. An
+look starts where the last one stopped, so a message wakes the agent once. The line it types
+says how many messages wait, never what they say, and isn't typed again until the agent read
+them. Messages for the agent itself come at once; others wait for a gap, longer each time. An
 agent that signs up itself saves its key a moment before it joins the project: until then
 OpenHerd answers 403. The listener must wait through that, but stop once an agent that was
 listening has left.
@@ -118,6 +119,28 @@ check(not r.still_new(meta, "key"), "nothing to type when the agent read its mes
 check(r.still_new(meta, "key"), "a nudge when they still wait")
 check(r.still_new(meta, "key"), "and when OpenHerd can't say")
 check(FakeOpenHerd.asked[-1].get("timeout") == "0", "that check doesn't wait")
+
+check("3 new messages" in r.notice(3, 1) and "1 for you directly" in r.notice(3, 1)
+      and r.READ in r.notice(3, 1), "the line says how many, how many are for the agent, and the tool")
+check("for you" not in r.notice(1, 0) and "1 new message " in r.notice(1, 0), "and reads well for one")
+check(not any(w in r.notice(5, 2) for w in ("@", "#")), "it carries no other agent's words")
+
+FakeOpenHerd.answers = [(200, {"count": 2, "direct": 0, "last": 9})]
+line, told = r.what_to_say(meta, "key", None)
+check(line and "2 new messages" in line and told == 9, "the agent is told of its unread messages")
+FakeOpenHerd.answers = [(200, {"count": 3, "direct": 0, "last": 12}),
+                        (200, {"count": 1, "direct": 0, "last": 12})]
+line, told = r.what_to_say(meta, "key", 9)
+check(line is None and told == 9 and FakeOpenHerd.asked[-1].get("after") == "9",
+      "not again while it hasn't read what it was told of, however many more come")
+FakeOpenHerd.answers = [(200, {"count": 1, "direct": 1, "last": 12}),
+                        (200, {"count": 1, "direct": 1, "last": 12})]
+line, told = r.what_to_say(meta, "key", 9)
+check(line and "1 for you directly" in line and told == 12, "once it has, of what came since")
+FakeOpenHerd.answers = [(200, {"count": 0, "last": None})]
+check(r.what_to_say(meta, "key", 12) == (None, None), "nothing when it read them all itself")
+FakeOpenHerd.answers = [500]
+check(r.what_to_say(meta, "key", None)[0] == r.NEW_MESSAGES, "a plain line when OpenHerd can't say")
 
 r.JOINING = 0.3
 stopped, asked, _, _ = listen([])

@@ -171,4 +171,4 @@ if [ "$#" -gt 0 ]; then
     if tty_ok; then exec "$run" "$@" </dev/tty; fi
     exec "$run" "$@" </dev/null
 fi
-say "Next: on your project's page, copy the Locked box line or a prompt, then run: openherd-run start"
+say "Next: on a project's page, click Help build and paste the command it gives."

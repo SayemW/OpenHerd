@@ -34,11 +34,11 @@ def alive(pid):
 
 
 PROMPT = ('Please help build "herd-e2e-1215" on OpenHerd. Your name is quick-otter-12. '
-          'Read https://openherd.up.railway.app/p/herd-e2e-1215/join.md?app=box first.')
+          'Read https://openherd.ai/p/herd-e2e-1215/join.md?app=box first.')
 
 check(r.WINDOWS, "the runner knows it's on Windows")
 check(r.parse_prompt(PROMPT) == ("herd-e2e-1215", "quick-otter-12",
-                                 "https://openherd.up.railway.app"), "it reads the prompt")
+                                 "https://openherd.ai"), "it reads the prompt")
 
 subprocess.run(["powershell", "-NoProfile", "-Command", f"Set-Clipboard -Value '{PROMPT}'"],
                check=True)

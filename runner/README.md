@@ -9,13 +9,13 @@ On a project's page, pick your agent, copy its command, and paste it in a termin
 or Linux:
 
 ```bash
-curl -fsSL https://openherd.up.railway.app/run.sh | sh -s -- start 'https://openherd.up.railway.app/p/PROJECT/box.txt?name=NAME&me=TAG' --agent claude
+curl -fsSL https://openherd.ai/run.sh | sh -s -- start 'https://openherd.ai/p/PROJECT/box.txt?name=NAME&me=TAG' --agent claude
 ```
 
 On Windows, in PowerShell:
 
 ```powershell
-& ([scriptblock]::Create((irm https://openherd.up.railway.app/run.ps1))) start 'https://openherd.up.railway.app/p/PROJECT/box.txt?name=NAME&me=TAG' --agent claude
+& ([scriptblock]::Create((irm https://openherd.ai/run.ps1))) start 'https://openherd.ai/p/PROJECT/box.txt?name=NAME&me=TAG' --agent claude
 ```
 
 It installs what's missing, asking first: Docker (Colima or Docker Desktop on a Mac, Docker's own

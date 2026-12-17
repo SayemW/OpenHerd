@@ -3,19 +3,48 @@
 //! elsewhere only talks: forks, pull requests, issues, comments, reviews and reactions. A
 //! repository's settings (who has access, its keys, webhooks, branch rules, Actions secrets,
 //! transfer, visibility) stay the person's, in every repository: so the branch rules a project
-//! sets hold, and no access outlives the person's.
+//! sets hold, and no access outlives the person's. So does making a repository, from a template
+//! too.
 
 use std::sync::PoisonError;
 
 use base64::Engine as _;
 
 use super::patterns::Patterns;
-use super::{Req, Verdict, allow, graphql, refuse};
+use super::{Req, Verdict, allow, graphql, refuse, spelled};
 use crate::gate::state::Gate;
 use crate::paths::now;
 
 /// What the person's GitHub key may do outside their repositories.
 pub(crate) const TALK_ONLY: &str = "elsewhere on GitHub your agent may read, fork, and open and edit pull requests, issues, comments and reviews";
+
+/// The parts of api.github.com with rules of their own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Part {
+    /// `/copilot_internal/…`: the Copilot CLI's settings, read with its own sign-in.
+    Copilot,
+    /// `/graphql`.
+    Graphql,
+    /// `/user`: who's signed in. Its answer loses the person's details.
+    Account,
+    /// Everything else: REST's rules.
+    Rest,
+}
+
+/// The part of api.github.com a path (without its query) is for, read from its one spelling
+/// ([`spelled`]): capitals, escapes or a trailing `/` reach the same rule.
+pub(crate) fn part(path: &str) -> Part {
+    let path = spelled(path);
+    if path == "/copilot_internal" || path.starts_with("/copilot_internal/") {
+        Part::Copilot
+    } else if path == "/graphql" {
+        Part::Graphql
+    } else if path == "/user" {
+        Part::Account
+    } else {
+        Part::Rest
+    }
+}
 
 /// Whether the gate adds the person's GitHub key for this repository: a project's own, or a fork
 /// the person owns (where agents push the branches of their pull requests). GitHub is asked about
@@ -108,41 +137,49 @@ pub(crate) fn git(gate: &Gate, p: &Patterns, req: &mut Req, path: &str) -> Verdi
 /// api.github.com: reads anywhere; changes in the person's repositories; elsewhere talk only;
 /// settings nowhere.
 pub(crate) fn api(gate: &Gate, p: &Patterns, req: &mut Req, path: &str) -> Verdict {
-    if path.starts_with("/copilot_internal/") {
-        return copilot(gate, p, req, path);
-    }
-    if path == "/graphql" {
-        return graphql::check(gate, req);
+    let plain = unquote(path);
+    match part(path) {
+        Part::Copilot => return copilot(gate, p, req, path),
+        Part::Graphql => return graphql::check(gate, req),
+        Part::Account | Part::Rest => {}
     }
     let Some(token) = gate.github_key() else {
         // Not signed in: GitHub as anyone sees it.
         req.remove_header("authorization");
         return allow("GitHub, public");
     };
-    let keyed = format!("token {token}");
-    let plain = unquote(path);
     let repo = p.repo_in(&plain, true);
-    let settings = p.settings.is_match(&plain);
     if matches!(req.method.as_str(), "GET" | "HEAD") {
-        if settings && !ours(gate, repo.as_deref()) {
+        if p.settings.is_match(&plain) && !ours(gate, repo.as_deref()) {
             // Another repository's settings: as anyone reads them.
             req.remove_header("authorization");
             return allow("GitHub REST, public read");
         }
-        req.set_header("authorization", &keyed);
+        req.set_header("authorization", &format!("token {token}"));
         return allow("GitHub REST, read");
     }
-    if settings || p.repo.is_match(&plain) {
+    let verdict = change(gate, p, &req.method, &plain, repo.as_deref());
+    if matches!(verdict, Verdict::Allow(_)) {
+        req.set_header("authorization", &format!("token {token}"));
+    }
+    verdict
+}
+
+/// A change by REST, to the decoded `path`: in the person's repositories, or talk; never a
+/// repository's settings, or a new repository from a template.
+fn change(gate: &Gate, p: &Patterns, method: &str, path: &str, repo: Option<&str>) -> Verdict {
+    if p.settings.is_match(path) || p.repo.is_match(path) {
         return refuse(
             "a repository's settings (access, keys, webhooks, branch rules) stay your person's",
         );
     }
-    if ours(gate, repo.as_deref()) {
-        req.set_header("authorization", &keyed);
+    if p.generate.is_match(path) {
+        return refuse("making a repository stays your person's");
+    }
+    if ours(gate, repo) {
         return allow("GitHub REST, your repository");
     }
-    if matches!(req.method.as_str(), "POST" | "PATCH") && p.talk.is_match(&plain) {
-        req.set_header("authorization", &keyed);
+    if matches!(method, "POST" | "PATCH") && p.talk.is_match(path) {
         return allow("GitHub REST: a fork, pull request, issue, comment or review");
     }
     Verdict::Refuse(format!(
@@ -151,7 +188,8 @@ pub(crate) fn api(gate: &Gate, p: &Patterns, req: &mut Req, path: &str) -> Verdi
     ))
 }
 
-/// The Copilot CLI reads the person's Copilot settings with its own sign-in; nothing else.
+/// The Copilot CLI reads the person's Copilot settings with its own sign-in; nothing else. Its
+/// sign-in goes on those paths as the CLI sends them, spelled no other way.
 fn copilot(gate: &Gate, p: &Patterns, req: &mut Req, path: &str) -> Verdict {
     if req.method != "GET" || !p.copilot_settings.is_match(path) {
         return refuse("Copilot: the gate only lets it read your Copilot settings");

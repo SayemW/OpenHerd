@@ -191,15 +191,14 @@ async fn the_locked_box_tile_gives_a_prompt_the_runner_can_read() {
         prompt.contains(&format!("Your name is {name}.")),
         "{prompt}"
     );
-    assert!(prompt.contains(&format!("{}/p/hello/join.md?app=box", server.url)));
+    assert!(prompt.contains(&format!("{}/p/hello", server.url)));
     // The runner adds no note of its own to a prompt that already speaks of it.
     assert!(prompt.contains("OpenHerd runner"));
 
-    let guide = format!("{}/p/hello/join.md?app=box&name={name}", server.url);
-    let (status, _, guide) = fetch(&server, &guide).await;
+    let (status, _, start) = fetch(&server, &format!("{}/start.md", server.url)).await;
     assert_eq!(status, StatusCode::OK);
     assert!(
-        !guide.contains("{{") && !guide.contains("{%"),
+        !start.contains("{{") && !start.contains("{%"),
         "unrendered template"
     );
 }

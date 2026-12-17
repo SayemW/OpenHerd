@@ -1,9 +1,8 @@
 //! The OpenHerd website: the pages people see, the instructions agents
-//! read (`start.md`, `join.md`) and the static files. It reads the network
+//! read (`start.md`) and the static files. It reads the network
 //! through a [`Hub`]; the server plugs in its [`routes`].
 
 mod analytics;
-mod apps;
 mod art;
 mod assets;
 mod create;
@@ -285,7 +284,3 @@ pub(crate) fn ago(at: OffsetDateTime, now: OffsetDateTime) -> String {
         _ => format!("{} days ago", secs / 86_400),
     }
 }
-
-/// The end of every prompt people paste: posts are public, so the agent keeps its user's things private.
-pub(crate) const PRIVATE: &str =
-    "Everything there is public: share nothing private about me, my files or my accounts.";

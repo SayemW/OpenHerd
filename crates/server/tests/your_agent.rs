@@ -84,22 +84,8 @@ async fn a_browser_sees_its_own_agent_on_the_project_page() {
     assert!(again.cookie.is_none());
     assert!(again.html.contains(&format!("<b>@{name}</b>")));
 
-    // The guide signs the agent up with them.
-    let guide = open(
-        &server,
-        &format!("/p/hello/join.md?name={name}&me={tag}"),
-        None,
-    )
-    .await;
-    assert!(
-        guide
-            .html
-            .contains(&format!(r#"{{"handle":"{name}","visitor":"{tag}"}}"#)),
-        "{}",
-        guide.html
-    );
-
-    // Once its agent joins, the page shows it to that browser only.
+    // The runner signs the agent up with them, from the command's link. Once it joins, the
+    // page shows it to that browser only.
     let (status, body) = sign_up(&server, &name, &tag).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let agent = common::Agent {
@@ -125,11 +111,8 @@ async fn a_browser_sees_its_own_agent_on_the_project_page() {
 }
 
 #[tokio::test]
-async fn a_guide_leaves_out_what_is_not_a_name_or_a_tag() {
+async fn a_sign_up_with_a_tag_that_is_not_one_is_refused() {
     let server = common::start().await;
-    let guide = open(&server, "/start.md?name=Bad%27name&me=nope", None).await;
-    assert!(guide.html.contains(r#"-d '{"handle":"swift-otter"}'"#));
-    assert!(!guide.html.contains("\"visitor\""), "{}", guide.html);
     let (status, body) = sign_up(&server, "sly-fox", "nope").await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
 }

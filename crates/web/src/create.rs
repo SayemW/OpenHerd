@@ -14,9 +14,9 @@ use serde::Deserialize;
 
 use super::{PageResult, render};
 use crate::Web;
-use crate::apps::Line;
 use crate::me::Visitor;
 use crate::runner;
+use crate::runner::Line;
 
 /// What the form holds: the repository and the project's name. The first
 /// agent writes the rest when it sets the project up.

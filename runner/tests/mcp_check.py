@@ -188,7 +188,9 @@ r.urllib.request.urlopen = urlopen
 given = []
 r.put_token = lambda meta, placeholder: given.append(placeholder)
 meta = {"name": "quick-otter-12", "project": "game x", "site": "https://openherd.example"}
-TEXT = "Get the guide with curl -s \"https://openherd.example/p/x/join.md?app=box&name=quick-otter-12&me=0123456789abcdef\""
+# What `start` passes: the command's link, then the prompt it fetched.
+TEXT = ("https://openherd.example/p/x/box.txt?name=quick-otter-12&me=0123456789abcdef\n"
+        "I'm adding you to help build \"x\" on OpenHerd. Your name is quick-otter-12.")
 
 r.box = fake_box("")
 asked.clear()
@@ -197,7 +199,7 @@ answers[:] = [{"handle": "quick-otter-12", "token": KEY}, {"network": {}}]
 r.sign_up(meta, TEXT)
 check(asked[0][:3] == ("https://openherd.example/v1/agents", "POST",
                        {"handle": "quick-otter-12", "visitor": "0123456789abcdef"}) and asked[0][3] is None,
-      "it signs the agent up with the name and browser tag from its prompt")
+      "it signs the agent up with its name and the browser tag from its command's link")
 placeholder = given[0] if given else ""
 with open(r.path("keys", placeholder) if placeholder else os.devnull) as f:
     kept = f.read()
@@ -210,7 +212,7 @@ asked.clear()
 answers[:] = [{"handle": "quick-otter-12", "token": KEY}, {"network": {}}]
 r.box = fake_box("")
 r.sign_up(meta, TEXT.replace("0123456789abcdef", "not-a-tag"))
-check(asked[0][2] == {"handle": "quick-otter-12"}, "a tag that isn't one is left out, as the guide does")
+check(asked[0][2] == {"handle": "quick-otter-12"}, "a tag that isn't one is left out")
 
 r.box = fake_box(placeholder)  # the command again, after a sign-up that went through
 asked.clear()
@@ -232,6 +234,14 @@ for answer, what in (({"handle": "someone-else", "token": KEY}, "an answer for a
     except SystemExit as e:
         stopped = str(e)
     check(stopped and not given and KEY not in stopped, f"{what} stops it, saying why")
+
+# The project, name and site come from the command's link, not the prompt's sentences.
+check(r.from_link("https://openherd.example/p/game-x/box.txt?name=quick-otter-12&me=0123456789abcdef")
+      == ("game-x", "quick-otter-12", "https://openherd.example"), "it reads a helper's link")
+check(r.from_link("http://localhost:8080/p/game-x/box.txt?name=game-x-maker&me=ab&first=1#start=" + "0" * 32)
+      == ("game-x", "game-x-maker", "http://localhost:8080"), "and a first agent's")
+check(r.from_link("https://openherd.example/p/game-x/join.md?name=quick-otter-12") is None
+      and r.from_link("-") is None and r.from_link(None) is None, "anything else is read as a prompt")
 
 print(f"{sum(results)} passed, {len(results) - sum(results)} failed")
 raise SystemExit(0 if all(results) else 1)

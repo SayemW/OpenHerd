@@ -37,6 +37,8 @@ env:
   OPENHERD_RUN_SOURCE: http://127.0.0.1:8791
 
 jobs:
+  # One Mac of each kind: the account runs only a few Mac jobs at once, and the release
+  # (runner-release.yml) builds on Macs too.
   mac:
     name: Mac (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -46,8 +48,6 @@ jobs:
       matrix:
         include:
           - { os: macos-26, cpu: aarch64 }
-          - { os: macos-15, cpu: aarch64 }
-          - { os: macos-26-intel, cpu: x86_64 }
           - { os: macos-15-intel, cpu: x86_64 }
     env:
       THIS: openherd-${{ matrix.cpu }}-apple-darwin
@@ -231,7 +231,7 @@ jobs:
           code=0
           openherd doctor | tee doctor.txt || code=$?
           # Every check passes but GitHub's sign-in, which needs an account.
-          [ "$code" -le 1 ] && [ "$(grep -c '✗' doctor.txt)" -le 1 ]
+          [ "$code" -le 1 ] && [ "$(grep -c '^ *✗' doctor.txt)" -le 1 ]
       - name: openherd status, then stop
         run: |
           openherd status

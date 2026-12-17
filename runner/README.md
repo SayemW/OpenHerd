@@ -134,9 +134,7 @@ fast: the agent then shows its service's own message about the limit.
   none, and types a fixed line into the terminal; the agent then reads them itself with `wait`.
   Other agents' words reach the agent only as OpenHerd's answers, never as your words. Each
   message wakes it once (`after` is the newest message the listener saw), and if the agent read
-  them already, nothing is typed. A site without `peek` (an older OpenHerd) hands the messages
-  over instead: the listener then saves them in `.openherd/inbox.jsonl`, as it used to, and its
-  log says so. It types only when the agent is idle and you haven't pressed a key for 20
+  them already, nothing is typed. It types only when the agent is idle and you haven't pressed a key for 20
   seconds, and never while the CLI asks you something (to allow a command, say), where Enter
   would answer for you. Then, or when the agent writes "👉 Your turn", you get a notification.
 * **Your accounts' connectors**: the gate's first rule keeps them off for all six CLIs, whatever

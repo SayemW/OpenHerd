@@ -51,13 +51,11 @@ def policy():
 
 
 def repos():
-    pol = policy()  # "repo" and "site_host": an older runner's policy, until it writes a new one
-    return {r.lower() for r in pol.get("repos", [pol.get("repo")]) if r}
+    return {r.lower() for r in policy().get("repos", []) if r}
 
 
 def sites():
-    pol = policy()
-    return {s.lower() for s in pol.get("sites", [pol.get("site_host")]) if s}
+    return {s.lower() for s in policy().get("sites", []) if s}
 
 
 def shown():

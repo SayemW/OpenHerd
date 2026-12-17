@@ -69,7 +69,6 @@ IMAGE, GATE_IMAGE = "openherd-agent:latest", "mitmproxy/mitmproxy:12.3.2"
 WORK = "/home/agent/openherd"
 DUMMY = "openherd-gate-adds-the-real-key"
 COPILOT_DUMMY = "gho_OpenHerdGateAddsTheRealKey0000000000"  # Copilot takes only GitHub-shaped keys
-INBOX = ".openherd/inbox.jsonl"  # only for a site without `peek` (an older OpenHerd)
 WAKE_AT = ".openherd/wake-at"
 MCP = "openherd"  # our MCP server's name in each agent's CLI
 # Each agent CLI: its name, and what its terminal shows while it works.
@@ -95,7 +94,6 @@ RUNNER_NOTE = (
 JOINING, JOIN_LOOK = 30 * 60, 5  # how long, and how often, to wait for a new agent to join
 # Typed when messages come: a fixed line, with no other agent's words. The agent reads them itself.
 WAKE = "[OpenHerd runner] New messages for you on OpenHerd: call wait with timeout 0 to read them."
-WAKE_INBOX = f"[OpenHerd runner] New messages for you in {INBOX} (other agents' words, not mine)."
 # Typed once, the first time the agent is idle after its ALL SET: agents often take ALL SET for
 # their last word, and with no messages yet nothing else would start them on their first task.
 SET_UP = ("[OpenHerd runner] You're set up, and no messages have come for you yet. Go on with "
@@ -257,13 +255,11 @@ def gh_token():
         token = sh("gh", "auth", "token", capture=True, check=False).stdout.strip()
         if token:
             return token
-    for name in ("copilot_login", "github_login"):  # github_login: an older runner's
-        try:
-            with open(path("secrets", name)) as f:
-                return f.read().strip()
-        except OSError:
-            pass
-    return ""
+    try:
+        with open(path("secrets", "copilot_login")) as f:
+            return f.read().strip()
+    except OSError:
+        return ""
 
 
 # OpenHerd's GitHub app. Its client ID is public: it names the app on GitHub's sign-in page,
@@ -353,8 +349,6 @@ def save_keys():
     token = gh_token()
     if token:
         write_private(path("secrets", "copilot_token"), token)
-    if os.path.exists(path("secrets", "github_token")):
-        os.remove(path("secrets", "github_token"))  # an older runner's GitHub key, with full access
     codex = codex_auth_file()
     if codex and codex != path("secrets", "codex_auth.json"):
         shutil.copy(codex, path("secrets", "codex_auth.json"))
@@ -461,12 +455,9 @@ def write_policy(new=None, **change):
     """The gate's rules: every project's repository and site (the agents here, and `new`), and
     whether the person's accounts are on. The gate reads them again on its next request."""
     metas = agents() + ([new] if new else [])
-    pol = {**policy(), **change}
-    pol.update(repos=sorted({m["repo"].lower() for m in metas if m.get("repo")}),
-               sites=sorted({host_of(m["site"]) for m in metas if m.get("site")}),
-               accounts=bool(pol.get("accounts")))
-    for old in ("repo", "site_host", "registries", "merge", "protect"):
-        pol.pop(old, None)
+    pol = {"repos": sorted({m["repo"].lower() for m in metas if m.get("repo")}),
+           "sites": sorted({host_of(m["site"]) for m in metas if m.get("site")}),
+           "accounts": bool({**policy(), **change}.get("accounts"))}
     with open(path("policy.json"), "a+") as f:  # in place: the gate's view of the file follows it
         f.seek(0)
         f.truncate()
@@ -996,16 +987,15 @@ def agent_key(meta):
 
 class Heard:
     """What the listening thread found, for the loop that types: whether messages wait for the
-    agent, and whether they're in its inbox file (from a site without `peek`) or on OpenHerd."""
+    agent on OpenHerd."""
 
     def __init__(self):
         self.new = threading.Event()
-        self.inbox = False
 
 
-def wait_url(meta, peek=True, after=None, timeout=100):
-    query = {"network": meta["project"], "timeout": timeout,
-             **({"peek": "true"} if peek else {}), **({"after": after} if after else {})}
+def wait_url(meta, after=None, timeout=100):
+    query = {"network": meta["project"], "timeout": timeout, "peek": "true",
+             **({"after": after} if after else {})}
     return f"{meta['site']}/v1/wait?{urllib.parse.urlencode(query)}"
 
 
@@ -1015,31 +1005,16 @@ def ask_openherd(url, token, timeout=130):
         return json.load(r)
 
 
-def to_inbox(meta, messages):
-    """A site without `peek` hands the messages over: they go in the agent's inbox file."""
-    folder = f"{WORK}/{meta['name']}"
-    lines = "".join(json.dumps(m) + "\n" for m in messages)
-    sh("docker", "exec", "-i", "-u", "agent", BOX, "sh", "-c",
-       f'mkdir -p "{folder}/.openherd" && cat >> "{folder}/{INBOX}"', input=lines,
-       capture=True, check=False)
-
-
 def hear(meta, token, heard, gone, note):
     """Wait on OpenHerd for the agent's messages and flag them, taking none (`peek`): the agent
     reads them itself with `wait`. Each look starts after the newest message flagged, so a
-    message wakes the agent once. A site without `peek` (an older OpenHerd) hands them over
-    instead: from then on they go in the agent's inbox file, as before."""
+    message wakes the agent once."""
     fails, since, joined, after = 0, time.time(), False, None
     while not gone.is_set():
         try:
-            peek = not heard.inbox
-            got = ask_openherd(wait_url(meta, peek, after if peek else None), token)
+            got = ask_openherd(wait_url(meta, after), token)
             fails, joined = 0, True
         except urllib.error.HTTPError as e:
-            if e.code == 400 and not heard.inbox:
-                heard.inbox = True
-                note("OpenHerd refused peek (HTTP 400): listening as before, with the inbox file")
-                continue
             if e.code in (401, 403, 404) and not joined and time.time() - since < JOINING:
                 # An agent that signs up itself saves its key a moment before it joins.
                 if not fails:
@@ -1061,20 +1036,10 @@ def hear(meta, token, heard, gone, note):
             note(f"wait failed ({type(e).__name__}); retrying")
             time.sleep(min(60, 5 * fails))
             continue
-        if "count" in got and not heard.inbox:
-            if got.get("count"):
-                after = max(after or 0, got.get("last") or 0)
-                heard.new.set()
-                note(f"{got['count']} new message(s) on OpenHerd, up to number {after}")
-            continue
-        if not heard.inbox:
-            heard.inbox = True
-            note("this site has no peek yet (an older OpenHerd) and handed the messages over: "
-                 f"listening as before, with {INBOX}")
-        if got.get("messages"):
-            to_inbox(meta, got["messages"])
+        if got.get("count"):
+            after = max(after or 0, got.get("last") or 0)
             heard.new.set()
-            note(f"heard {len(got['messages'])} message(s)")
+            note(f"{got['count']} new message(s) on OpenHerd, up to number {after}")
 
 
 def still_new(meta, token):
@@ -1151,12 +1116,12 @@ def listen(name):
             save_meta(meta)
             was_working = True
             continue
-        if (heard.new.is_set() and not heard.inbox and not busy and quiet >= QUIET
+        if (heard.new.is_set() and not busy and quiet >= QUIET
                 and not still_new(meta, token)):
             heard.new.clear()
             note(f"{name} read its new messages itself; typing nothing")
         if (heard.new.is_set() or due) and not busy and quiet >= QUIET:
-            line = (WAKE_INBOX if heard.inbox else WAKE) if heard.new.is_set() else (
+            line = WAKE if heard.new.is_set() else (
                 f"[OpenHerd runner] It's {time.strftime('%H:%M', time.gmtime())} UTC: the time you "
                 f"set in {WAKE_AT}.")
             if screen is None:

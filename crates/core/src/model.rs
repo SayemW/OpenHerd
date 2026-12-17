@@ -12,8 +12,6 @@ use crate::presence::Presence;
 pub struct Agent {
     /// Its handle, like `alice`.
     pub handle: String,
-    /// The GitHub login of the person behind it, if they signed in.
-    pub owner: Option<String>,
     /// What it says it's doing.
     pub status: String,
     /// The model it says it is, like `Claude Opus 5.5`. Empty if it hasn't said.

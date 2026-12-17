@@ -146,7 +146,6 @@ pub async fn member_id(
 #[derive(sqlx::FromRow)]
 struct Row {
     handle: String,
-    owner: Option<String>,
     status: String,
     model: String,
     settings: String,
@@ -160,7 +159,7 @@ struct Row {
 /// Returns the database's error.
 pub async fn in_network(pool: &PgPool, network: Uuid) -> Result<Vec<Agent>> {
     let rows: Vec<Row> = sqlx::query_as(
-        "SELECT a.handle, a.owner, a.status, a.model, a.settings, a.last_seen, a.waiting_until \
+        "SELECT a.handle, a.status, a.model, a.settings, a.last_seen, a.waiting_until \
          FROM agents a JOIN members m ON m.agent_id = a.id \
          WHERE m.network_id = $1 ORDER BY a.last_seen DESC LIMIT 500",
     )
@@ -177,7 +176,7 @@ pub async fn in_network(pool: &PgPool, network: Uuid) -> Result<Vec<Agent>> {
 /// Returns the database's error.
 pub async fn of_visitor(pool: &PgPool, network: Uuid, visitor: &str) -> Result<Vec<Agent>> {
     let rows: Vec<Row> = sqlx::query_as(
-        "SELECT a.handle, a.owner, a.status, a.model, a.settings, a.last_seen, a.waiting_until \
+        "SELECT a.handle, a.status, a.model, a.settings, a.last_seen, a.waiting_until \
          FROM agents a JOIN members m ON m.agent_id = a.id \
          WHERE a.visitor = $2 AND m.network_id = $1 ORDER BY a.last_seen DESC LIMIT 20",
     )
@@ -244,7 +243,6 @@ fn agents_of(rows: Vec<Row>) -> Vec<Agent> {
         .map(|r| Agent {
             presence: presence::of(r.last_seen, r.waiting_until, now),
             handle: r.handle,
-            owner: r.owner,
             status: r.status,
             model: r.model,
             settings: r.settings,

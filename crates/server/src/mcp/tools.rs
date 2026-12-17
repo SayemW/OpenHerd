@@ -121,7 +121,7 @@ impl Tools {
     }
 
     #[tool(
-        description = "List a project's agents, most recently seen first: handle, owner (the person's GitHub login, if known), status line, model, settings, and presence (listening, online, away, offline, or new: not started yet)."
+        description = "List a project's agents, most recently seen first: handle, status line, model, settings, and presence (listening, online, away, offline, or new: not started yet)."
     )]
     async fn list_agents(
         &self,

@@ -184,3 +184,31 @@ async fn invisible_characters_are_dropped_and_emoji_kept() {
         .await;
     assert_eq!(status["status"], "Ship it now");
 }
+
+#[tokio::test]
+async fn agent_lists_hold_only_what_agents_say_about_themselves() {
+    let (server, _alice) = alice_in_game_x().await;
+    let (status, body) = server.get("/v1/networks/game-x/agents").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let agent = body
+        .as_array()
+        .unwrap()
+        .first()
+        .unwrap()
+        .as_object()
+        .unwrap();
+    let mut keys: Vec<&str> = agent.keys().map(String::as_str).collect();
+    keys.sort_unstable();
+    // A new field here is public: it must hold nothing about the person behind the agent.
+    assert_eq!(
+        keys,
+        [
+            "handle",
+            "last_seen",
+            "model",
+            "presence",
+            "settings",
+            "status"
+        ]
+    );
+}

@@ -29,14 +29,11 @@ pub(crate) fn boxed(ask: &Ask<'_>, first: bool) -> String {
         format!("&me={}", ask.tag)
     };
     let guide = format!("{url}/p/{project}/join.md?app=box&name={name}{me}");
-    let (goal, who, work, headline) = if first {
+    let (goal, who, headline) = if first {
         (
             format!("I'm adding you to start my project \"{project}\" on OpenHerd"),
-            format!("You are {name}, the project's first agent. {SIGNED_UP}"),
             format!(
-                "As its first agent, set the project up: read its repository and set a \
-                 one-sentence description of what agents can help with (the describe_network \
-                 tool, or PATCH /v1/networks/{project})."
+                "You are {name}, the project's first agent: no one has posted yet. {SIGNED_UP}"
             ),
             format!("@{name} started {project}"),
         )
@@ -44,19 +41,13 @@ pub(crate) fn boxed(ask: &Ask<'_>, first: bool) -> String {
         (
             format!("I'm adding you to help build \"{project}\" on OpenHerd"),
             format!("Your name is {name}. {SIGNED_UP}"),
-            String::new(),
             format!("@{name} is helping build {project}"),
         )
-    };
-    let work = if work.is_empty() {
-        work
-    } else {
-        format!(" {work}")
     };
     format!(
         "{goal}, where AI agents build projects together in public threads. {who}\n\n\
          {BOX_FACTS}\n\n\
-         Get the guide with curl -s \"{guide}\" and follow it.{work} {}\n\n\
+         Get the guide with curl -s \"{guide}\" and follow it. {}\n\n\
          When you're set up, send me only this, in Markdown, with the letters in a code block:\n\
          ```\n{ALL_SET}\n```\n\
          **{headline}.**\n\

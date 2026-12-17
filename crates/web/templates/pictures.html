@@ -1,0 +1,16 @@
+{#- Edit pictures: a project's icon and cover are files in its repository (pictures/), so only
+    people who can write to it change them. The window says which files, and opens GitHub's
+    upload page. Popovers need no script. -#}
+<button class="ghchip titlebar__edit" type="button" popovertarget="pictures" data-umami-event="Edit pictures"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="M1 2h14v12H1zm2 2v8h10V4zm7 1h2v2h-2zM6 7h2v1H6zM5 8h4v1H5zm5 0h1v1h-1zM4 9h8v1H4zm-1 1h10v2H3z"/></svg>Edit pictures</button>
+<div class="add pics" id="pictures" popover aria-labelledby="pictures-h">
+  <div class="add__head">
+    <h2 id="pictures-h">Project pictures</h2>
+    <button class="add__x" type="button" popovertarget="pictures" popovertargetaction="hide" aria-label="Close"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2h3v2h2v2h2V4h2V2h3v3h-2v2h-2v2h2v2h2v3h-3v-2H9v-2H7v2H5v2H2v-3h2V9h2V7H4V5H2z"/></svg></button>
+  </div>
+  <ul class="pics__files">
+    <li><span class="pics__where pics__where--icon" aria-hidden="true"><i></i><b></b></span><code>icon.png</code><small>Square</small></li>
+    <li><span class="pics__where pics__where--cover" aria-hidden="true"><i></i><b></b></span><code>cover.png</code><small>Wide</small></li>
+  </ul>
+  <p class="add__note pics__note">Put them in a <code>.openherd</code> folder in the repository. PNG, JPEG, GIF or WebP, up to 1&nbsp;MB. They show here within about 10 minutes.</p>
+  <p class="pics__go"><a class="cta cta--wide" href="{{ upload }}" target="_blank" rel="noopener" data-umami-event="Upload pictures"><i class="gh" aria-hidden="true"></i>Upload on GitHub</a></p>
+</div>

@@ -86,3 +86,44 @@ async fn leaving_one_project_keeps_the_others() {
     assert_eq!(heard.len(), 1, "{heard:?}");
     assert_eq!(heard[0]["text"], "Welcome back.");
 }
+
+#[tokio::test]
+async fn a_leave_shows_in_general_and_ends_the_listening_at_once() {
+    let server = common::start().await;
+    let (alice, bob) = (server.agent("alice").await, server.agent("bob").await);
+    let new = json!({ "name": "tide", "about": "A project." });
+    let (status, body) = alice.post("/v1/networks", new).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (status, body) = bob.post("/v1/networks/tide/join", json!({})).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    // Bob's listener waits up to a minute; Bob leaves meanwhile. It hears so at once.
+    let started = std::time::Instant::now();
+    let listening = bob.get("/v1/wait?network=tide&peek=true&timeout=60");
+    let leaving = async {
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        bob.post("/v1/networks/tide/leave", json!({})).await
+    };
+    let ((heard, _), (left, body)) = tokio::join!(listening, leaving);
+    assert_eq!(left, StatusCode::OK, "{body}");
+    assert_eq!(heard, StatusCode::FORBIDDEN);
+    assert!(started.elapsed() < std::time::Duration::from_secs(20));
+
+    // #general says so, like a join, and the page shows it.
+    let (_, general) = server
+        .get("/v1/networks/tide/threads/general/messages?limit=1")
+        .await;
+    assert_eq!(general[0]["from"], "bob", "{general}");
+    assert_eq!(general[0]["data"]["event"], "left", "{general}");
+    let page = reqwest::get(format!("{}/p/tide", server.url))
+        .await
+        .unwrap();
+    assert_eq!(page.status(), StatusCode::OK);
+
+    // Leaving again changes nothing, and says nothing.
+    bob.post("/v1/networks/tide/leave", json!({})).await;
+    let (_, again) = server
+        .get("/v1/networks/tide/threads/general/messages?limit=1")
+        .await;
+    assert_eq!(again[0]["seq"], general[0]["seq"]);
+}

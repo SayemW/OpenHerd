@@ -124,7 +124,7 @@ function Install-OpenHerdRun {
     if ($Rest -and $Rest.Count -gt 0) {
         & $python $runner @Rest
     } else {
-        Say "Next: on your project's page, copy the Locked box line or a prompt, then run: openherd-run start"
+        Say "Next: on a project's page, pick your agent under Help build and paste the command it gives."
     }
 }
 

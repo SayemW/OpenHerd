@@ -18,6 +18,7 @@ import json
 import os
 import tempfile
 import threading
+import types
 import urllib.parse
 
 os.environ["OPENHERD_RUN_HOME"] = tempfile.mkdtemp()  # the runner's state: a throwaway folder
@@ -210,6 +211,86 @@ r.forget({"name": "pilot-one"})
 check(os.path.exists(key), "a Copilot agent is left: its key stays")
 r.forget({"name": "pilot-two"})
 check(not os.path.exists(key), "the last Copilot agent left: its key is gone")
+for f, v in saved.items():
+    setattr(r, f, v)
+
+# The window: an agent opened in a terminal works while that window is open, and leaves once it
+# has been closed a while. The window says it's open every few seconds; the listener watches.
+real_time, clock = r.time, [1000.0]
+r.time = types.SimpleNamespace(time=lambda: clock[0])
+win = "windowed-one"
+check(r.window(win) is None and not r.window_open(win), "an agent started with no terminal has no window")
+check(r.claim_window(win, 100.0) and r.window_open(win), "a window says it shows the agent")
+check(r.claim_window(win, 200.0) and not r.claim_window(win, 100.0),
+      "a window opened later takes the agent over, and the first one stops saying it's open")
+check(r.window(win)["since"] == 200.0, "the agent's window is then the newer one")
+watch = r.Watch(win)
+
+
+def run(seconds, beating):
+    """The listener looking every 5 seconds, for `seconds`: whether it found the window closed."""
+    closed = False
+    for _ in range(int(seconds / 5)):
+        clock[0] += 5
+        if beating:
+            r.claim_window(win, 200.0)
+        closed = closed or watch.closed()
+    return closed
+
+
+check(not run(300, True), "an open window keeps its agent")
+check(not run(25, False), "a closed window: the agent stays a while, in case it was a slip")
+check(run(30, False), "and leaves once no window has shown it for that long")
+watch = r.Watch(win)
+clock[0] += 3600
+check(not watch.closed(), "the time this computer slept doesn't count: its windows slept too")
+
+saved = {f: getattr(r, f) for f in ("running", "look", "box", "down")}
+killed, downs = [], []
+r.running, r.box = (lambda _: True), (lambda *a, **k: killed.append(a))
+r.look = lambda name: ("a screen", 0) if name == "stray-one" else (None, 999)
+r.down = lambda quiet=False: downs.append(quiet)
+for name in ("stray-one", "open-one", "headless-one"):
+    r.save_meta({"name": name, "project": "p"})
+r.claim_window("stray-one", 1.0)
+clock[0] += 60
+r.claim_window("open-one", 2.0)
+check([m["name"] for m in r.strays()] == ["stray-one"],
+      "an agent whose window closed with no listener to see it is found on the next run")
+check(any("kill-session" in a for a in killed), "and a terminal it left running is stopped")
+r.time = real_time
+r.claim_window("open-one", 3.0)
+r.last_out()
+check(not downs, "the box stays up while any agent's window is open")
+os.remove(r.window_file("open-one"))
+mark = r.starting("new-one")
+r.last_out()
+check(not downs, "and while an agent is being started")
+os.remove(mark)
+r.look = lambda name: (None, 999)
+r.last_out()
+check(downs == [True], "the last agent out stops the box")
+for name in ("stray-one", "open-one", "headless-one"):
+    os.remove(r.meta_file(name))
+for f, v in saved.items():
+    setattr(r, f, v)
+
+# An agent that left comes back under its name: it joins its project again and goes on with its
+# conversation, hearing it's back.
+saved = {f: getattr(r, f) for f in ("ensure_up", "launch", "spawn_listener", "look", "agent_key")}
+said = []
+r.ensure_up, r.spawn_listener, r.agent_key = (lambda m: None), (lambda n: 1), (lambda m: "key")
+r.launch, r.look = (lambda m, text=None: said.append(text)), (lambda n: (None, 999))
+os.makedirs(r.path("agents", "left"), exist_ok=True)
+r.save_meta(dict(meta, name="back-again-1", session="s"))
+os.replace(r.meta_file("back-again-1"), r.left_file("back-again-1"))
+FakeOpenHerd.answers, FakeOpenHerd.asked = [(200, {"network": "p"})], []
+r.come_back(r.left_meta("back-again-1"))
+check(len(FakeOpenHerd.asked) == 1 and os.path.exists(r.meta_file("back-again-1"))
+      and not os.path.exists(r.left_file("back-again-1")),
+      "an agent that left joins its project again, under its name")
+check(said and said[0], "and its terminal starts again in its conversation, hearing it's back")
+os.remove(r.meta_file("back-again-1"))
 for f, v in saved.items():
     setattr(r, f, v)
 

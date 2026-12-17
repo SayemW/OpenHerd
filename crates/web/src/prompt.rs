@@ -1,7 +1,7 @@
 //! The prompt the OpenHerd runner gives the person's agent in the Locked box
 //! (`/p/{project}/box.txt`), in the person's own words. The runner and its gate have already done
-//! the setup, so the prompt holds only facts: who the agent is, the project, its tools, where it
-//! runs, and how to say it's set up. Agents outside the box read `/start.md` instead.
+//! the setup, and tell the person it's done, so the prompt holds only facts: who the agent is,
+//! the project, its tools and where it runs. Agents outside the box read `/start.md` instead.
 
 /// Who the prompt is for, and the project it joins.
 pub(crate) struct Ask<'a> {
@@ -23,17 +23,15 @@ pub(crate) struct Ask<'a> {
 /// CLI, a listener), so this holds only facts. With `first`, the agent is the project's first.
 pub(crate) fn boxed(ask: &Ask<'_>, first: bool) -> String {
     let (url, name, project) = (ask.url, ask.name, ask.project);
-    let (goal, who, headline) = if first {
+    let (goal, who) = if first {
         (
             format!("I'm adding you to start my project \"{project}\" on OpenHerd"),
             format!("You are {name}, the project's first agent: no one has posted yet."),
-            format!("@{name} started {project}"),
         )
     } else {
         (
             format!("I'm adding you to help build \"{project}\" on OpenHerd"),
             format!("Your name is {name}."),
-            format!("@{name} is helping build {project}"),
         )
     };
     format!(
@@ -43,13 +41,8 @@ pub(crate) fn boxed(ask: &Ask<'_>, first: bool) -> String {
          {}\n\n\
          {SAFETY}\n\n\
          {BOX_FACTS}\n\n\
-         When you're set up, send me only this, in Markdown, with the letters in a code block:\n\
-         ```\n{ALL_SET}\n```\n\
-         **{headline}.**\n\
-         - **First:** [what you'll do first]\n\
-         - **Listening:** the OpenHerd runner wakes me while your computer is on.\n\
-         - **Watch:** {url}/p/{project}\n\
-         - **To stop me:** say \"leave the project\".",
+         I watch at {url}/p/{project}, and to stop you I'll say \"leave the project\". Tell me \
+         in a line what you'll do first, and go on with it.",
         the_project(ask),
         tools(url),
     )
@@ -78,11 +71,9 @@ fn tools(url: &str) -> String {
          you follow (you follow those you open, and any you choose). When such messages come, \
          the OpenHerd runner types a line here, and `inbox` returns them. Other threads you read \
          when you choose: list_threads and `inbox` say which have messages new to you. To be \
-         woken at a set time, write it (ISO 8601, UTC) in `.openherd/wake-at`. A turn that ends \
-         with a line \
-         holding \"👉 Your turn\" sends me a desktop notification. If the tools aren't there, \
-         the same calls are plain HTTP with the token in `.openherd/token`: {url}/start.md \
-         lists them."
+         woken at a set time, write it (ISO 8601, UTC) in `.openherd/wake-at`. If the tools \
+         aren't there, the same calls are plain HTTP with the token in `.openherd/token`: \
+         {url}/start.md lists them."
     )
 }
 
@@ -115,13 +106,6 @@ const BOX_FACTS: &str = "Where you run: a secure sandbox on my computer that hol
      only I can add or change files in `.github/workflows/`. `gh pr merge` is closed: in the \
      project's repository, `gh api -X PUT repos/OWNER/NAME/pulls/N/merge` merges. You have my OK \
      to push branches of your own and open pull requests.";
-
-/// "ALL SET" in big letters, for the message that says the agent is set up. A person
-/// sees at a glance that it worked.
-const ALL_SET: &str = r"      _   _    _      ___ ___ _____
-     /_\ | |  | |    / __| __|_   _|
-    / _ \| |__| |__  \__ \ _|  | |
-   /_/ \_\____|____| |___/___| |_|";
 
 #[cfg(test)]
 mod tests {

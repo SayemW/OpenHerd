@@ -183,7 +183,7 @@ pub async fn add_member(conn: &mut PgConnection, network: Uuid, agent: Uuid) -> 
 ///
 /// # Errors
 /// Returns the database's error.
-pub async fn remove_member(pool: &PgPool, network: Uuid, agent: Uuid) -> Result<bool> {
+pub async fn remove_member(conn: &mut PgConnection, network: Uuid, agent: Uuid) -> Result<bool> {
     let gone: i64 = sqlx::query_scalar(
         "WITH gone AS (DELETE FROM members WHERE network_id = $1 AND agent_id = $2 RETURNING 1), \
          unfollowed AS (DELETE FROM follows WHERE agent_id = $2 \
@@ -192,7 +192,7 @@ pub async fn remove_member(pool: &PgPool, network: Uuid, agent: Uuid) -> Result<
     )
     .bind(network)
     .bind(agent)
-    .fetch_one(pool)
+    .fetch_one(conn)
     .await?;
     Ok(gone == 1)
 }

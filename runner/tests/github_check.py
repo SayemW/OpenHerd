@@ -1,9 +1,9 @@
 """Checks what the gate does with GitHub, and openherd-run's GitHub sign-in, with no Docker and
 nothing sent anywhere (GitHub's answers are made up here). The person's GitHub sign-in reaches
-public repositories only (OpenHerd's GitHub app asks for `public_repo`). The gate adds it in the
-projects' repositories and the person's own forks, with no rules of its own there (the
-repository's GitHub settings decide); elsewhere only to fork a repository and open pull requests,
-issues and comments; every other read goes without it. CI runs it
+public repositories only (OpenHerd's GitHub app asks for `public_repo`). With it an agent reads
+anything; changes code only in the projects' repositories and the person's own forks; elsewhere
+only talks (forks, pull requests, issues, comments, reviews, reactions); and changes no
+repository's settings anywhere (access, keys, webhooks, branch rules, secrets, transfer). CI runs it
 (.github/workflows/runner-windows.yml); run it anywhere with `python3 runner/tests/github_check.py`.
 """
 
@@ -162,7 +162,18 @@ for name, where in ((REPO, "the project's repository"), ("me/project", "my fork 
            PUSH % b"feature")
     allows(f"{where}: delete a branch", "DELETE",
            f"https://api.github.com/repos/{name}/git/refs/heads/feature")
-    allows(f"{where}: change its settings", "PATCH", f"https://api.github.com/repos/{name}")
+    for method, tail in (("PATCH", ""), ("DELETE", ""), ("PATCH", "/"), ("PUT", "/collaborators/x"),
+                         ("PUT", "/Collaborators/x"), ("PUT", "/%63ollaborators/x"),
+                         ("POST", "/hooks"), ("DELETE", "/branches/main/protection"),
+                         ("DELETE", "/branches/feature/x/protection"), ("POST", "/rulesets"),
+                         ("PUT", "/actions/secrets/X"), ("POST", "/transfer"), ("POST", "/keys"),
+                         ("PUT", "/branches/main/protection/required_status_checks")):
+        refuses(f"{where}: {method} its settings {tail or '/'}", method,
+                f"https://api.github.com/repos/{name}{tail}")
+    refuses(f"{where}: a settings path dressed up with ./", "PUT",
+            f"https://api.github.com/repos/{name}/./collaborators/x")
+    allows(f"{where}: read its webhooks (it's the person's own)", "GET",
+           f"https://api.github.com/repos/{name}/hooks")
     allows(f"{where}: merge a pull request", "PUT", f"https://api.github.com/repos/{name}/pulls/1/merge")
     allows(f"{where}: write a file to main", "PUT", f"https://api.github.com/repos/{name}/contents/x.txt")
 allows("the project's repository: fork it", "POST", f"https://api.github.com/repos/{REPO}/forks")
@@ -174,16 +185,26 @@ allows("my fork of another repository: push a branch", "POST",
        "https://github.com/me/hello-world.git/git-receive-pack", PUSH % b"feature")
 
 OTHER = "https://api.github.com/repos/octocat/hello-world"
-allows("another repository: read", "GET", OTHER, key=False)
+allows("another repository: read, with the key (5,000 an hour, not 60)", "GET", OTHER)
+allows("another repository: search its code", "GET", "https://api.github.com/search/code?q=x+repo:octocat/hello-world")
+allows("another repository: compare branches", "GET", f"{OTHER}/compare/main...me:feature")
+refuses("a path with .. in it", "GET", f"{OTHER}/../../me/mine/hooks")
+allows("my own repository: its webhooks are read as anyone reads them", "GET",
+       "https://api.github.com/repos/me/mine/hooks", key=False)
 allows("another repository: clone", "GET",
        "https://github.com/octocat/hello-world.git/info/refs?service=git-upload-pack", key=False)
 for what, tail in (("fork it", "forks"), ("open a pull request", "pulls"), ("open an issue", "issues"),
                    ("comment on an issue or pull request", "issues/7/comments"),
-                   ("comment on a pull request's code", "pulls/7/comments")):
+                   ("comment on a pull request's code", "pulls/7/comments"),
+                   ("review a pull request", "pulls/7/reviews"), ("react", "issues/7/reactions"),
+                   ("ask for a reviewer", "pulls/7/requested_reviewers")):
     allows(f"another repository: {what}", "POST", f"{OTHER}/{tail}")
-for method, tail in (("PATCH", "issues/7"), ("PUT", "pulls/7/merge"), ("DELETE", "git/refs/heads/main"),
-                     ("POST", "pulls/7/reviews"), ("PUT", "collaborators/someone"), ("POST", "releases"),
-                     ("PATCH", ""), ("PUT", "contents/x.txt")):
+for what, tail in (("edit its own pull request", "pulls/7"), ("edit its own issue", "issues/7"),
+                   ("edit its own comment", "issues/comments/9")):
+    allows(f"another repository: {what}", "PATCH", f"{OTHER}/{tail}")
+for method, tail in (("PUT", "pulls/7/merge"), ("DELETE", "git/refs/heads/main"),
+                     ("PUT", "collaborators/someone"), ("POST", "releases"),
+                     ("PATCH", ""), ("PUT", "contents/x.txt"), ("POST", "git/refs")):
     refuses(f"another repository: {method} {tail or 'its settings'}", method, f"{OTHER}/{tail}".rstrip("/"))
 refuses("another repository: push", "POST", "https://github.com/octocat/hello-world.git/git-receive-pack",
         PUSH % b"feature")
@@ -195,13 +216,46 @@ allows("my own repository: open an issue", "POST", "https://api.github.com/repos
 refuses("a stranger's fork of the project: push", "POST",
         "https://github.com/stranger/project.git/git-receive-pack", PUSH % b"feature")
 refuses("create a repository", "POST", "https://api.github.com/user/repos")
-refuses("GraphQL (it can't be kept to the repositories above)", "POST", "https://api.github.com/graphql")
+GRAPHQL = "https://api.github.com/graphql"
+
+
+def gql(query):
+    return json.dumps({"query": query, "variables": {}}).encode()
+
+
+for what, query in (
+        ("a query (gh pr list, view, checks)", "query PullRequestList($owner: String!) { repository(owner: $owner, name: \"x\") { pullRequests(first: 30) { nodes { number title } } } }"),
+        ("an unnamed query", "{ viewer { login } }"),
+        ("open a pull request (gh pr create)", "mutation PullRequestCreate($input: CreatePullRequestInput!) { createPullRequest(input: $input) { pullRequest { id url } } }"),
+        ("open an issue, with its input written out", "mutation { createIssue(input: {repositoryId: \"R_1\", title: \"a } b\"}) { issue { url } } }"),
+        ("comment and react together", "mutation { addComment(input: $a) { clientMutationId } r: addReaction(input: $b) { reaction { content } } }"),
+        ("a review (gh pr review)", "mutation PullRequestReviewAdd($input: AddPullRequestReviewInput!) { addPullRequestReview(input: $input) { clientMutationId } }"),
+        ("a query that only mentions a merge in a string", "query { search(query: \"mutation { mergePullRequest }\", type: ISSUE, first: 1) { issueCount } }"),
+        ("a directive on a mutation's field", "mutation { createIssue(input: $i) @include(if: true) { issue { id } } }")):
+    allows(f"GraphQL: {what}", "POST", GRAPHQL, gql(query))
+for what, query in (
+        ("merge a pull request (gh pr merge)", "mutation { mergePullRequest(input: {pullRequestId: \"P\"}) { clientMutationId } }"),
+        ("a merge under another name", "mutation { ok: mergePullRequest(input: $i) { clientMutationId } }"),
+        ("a merge next to an issue", "mutation { createIssue(input: $a) { issue { id } } mergePullRequest(input: $b) { clientMutationId } }"),
+        ("a merge in a second operation", "query A { viewer { login } } mutation B { mergePullRequest(input: $b) { clientMutationId } }"),
+        ("a commit", "mutation { createCommitOnBranch(input: $i) { commit { oid } } }"),
+        ("a merge in a fragment", "mutation { ...M } fragment M on Mutation { mergePullRequest(input: $i) { clientMutationId } }"),
+        ("a merge in an inline fragment", "mutation { ... on Mutation { mergePullRequest(input: $i) { clientMutationId } } }"),
+        ("a branch rule", "mutation { deleteBranchProtectionRule(input: $i) { clientMutationId } }"),
+        ("a collaborator", "mutation { updateRepositoryCollaborator(input: $i) { clientMutationId } }"),
+        ("a subscription", "subscription { x }"),
+        ("a repository's security alerts", "query { repository(owner: \"me\", name: \"mine\") { vulnerabilityAlerts(first: 9) { nodes { id } } } }"),
+        ("a document it can't read", "mutation { createIssue(input: $i) { issue { id } }")):
+    refuses(f"GraphQL: {what}", "POST", GRAPHQL, gql(query))
+refuses("GraphQL: a body that isn't JSON", "POST", GRAPHQL, b"mutation { mergePullRequest }")
+refuses("GraphQL: a GET", "GET", GRAPHQL)
 refuses("plain HTTP (the key would go out unencrypted)", "GET", f"http://api.github.com/repos/{REPO}")
 allows("my account (gh auth status)", "GET", "https://api.github.com/user")
 
 set_policy(accounts=True)
-allows("accounts on: other repositories are still read without my key", "GET", OTHER, key=False)
-refuses("accounts on: still no other writes", "PATCH", f"{OTHER}/issues/7")
+allows("accounts on: GitHub is the same", "GET", OTHER)
+refuses("accounts on: still no other changes", "PUT", f"{OTHER}/pulls/7/merge")
+refuses("accounts on: still no settings", "PUT", f"https://api.github.com/repos/{REPO}/collaborators/x")
 allows("merging a project pull request reaches GitHub", "PUT",
        f"https://api.github.com/repos/{REPO}/pulls/1/merge")
 allows("pushing to a project's main reaches GitHub", "POST",
@@ -312,6 +366,12 @@ check(problem is None and "ABCD-1234" in said and r.github_login() == {
     "`login github`: the person enters GitHub's code; the key (public repositories only) is kept for the gate")
 problem, _ = signs_in("public_repo, repo", [GOT])
 check(problem and r.github_login() == {}, "a key that reaches private repositories is refused, never kept")
+problem, _ = signs_in("public_repo, delete_repo, admin:repo_hook", [GOT])
+check(problem and "delete_repo" in problem and r.github_login() == {},
+      "a key that can do more than public repositories is refused, never kept")
+problem, _ = signs_in("", [GOT])
+check(problem is None and r.github_login().get("key") == "gho_made_up",
+      "a key with no scopes listed (a GitHub App's) is kept")
 problem, _ = signs_in("public_repo", [{"error": "access_denied"}])
 check(problem and r.github_login() == {}, "a sign-in the person cancels saves nothing")
 

@@ -71,7 +71,9 @@ WINDOWS = os.name == "nt"
 HERE = os.path.dirname(os.path.realpath(__file__))
 BASE = os.environ.get("OPENHERD_HOME", os.path.expanduser("~/.openherd"))
 STATE = os.environ.get("OPENHERD_RUN_HOME", os.path.join(BASE, "state"))
-NET, GATE, BOX = "openherd-net", "openherd-gate", "openherd-box"
+# The box's network has no route out but the gate. The gate reaches the internet on a network of
+# its own, not Docker's default one, so no other container can use it (and the keys it adds).
+NET, OUT, GATE, BOX = "openherd-net", "openherd-out", "openherd-gate", "openherd-box"
 IMAGE, GATE_IMAGE = "openherd-agent:latest", "mitmproxy/mitmproxy:12.3.2"
 WORK = "/home/agent/openherd"
 DUMMY = "openherd-gate-adds-the-real-key"
@@ -341,9 +343,11 @@ def save_github_login(got):
         "Authorization": f"token {got['access_token']}", "User-Agent": "openherd-run"})
     with urllib.request.urlopen(req, timeout=30) as r:
         me, scopes = json.load(r)["login"], r.headers.get("X-OAuth-Scopes", "")
-    if "repo" in [s.strip() for s in scopes.split(",")]:  # full access: never at the gate
-        sys.exit("That GitHub key reaches private repositories, so the gate won't keep it. Revoke "
-                 "OpenHerd at https://github.com/settings/applications and sign in again.")
+    extra = sorted({s.strip() for s in scopes.split(",")} - {"", "public_repo"})
+    if extra:  # private repositories, or more than repositories: never at the gate
+        sys.exit(f"That GitHub key can do more than public repositories ({', '.join(extra)}), so the "
+                 "gate won't keep it. Revoke OpenHerd at https://github.com/settings/applications "
+                 "and sign in again.")
     login = {"key": got["access_token"], "login": me, "client_id": GITHUB_APP}
     if got.get("refresh_token"):
         login.update(refresh_token=got["refresh_token"],
@@ -498,7 +502,8 @@ def write_policy(new=None, **change):
 
 def start_gate():
     sh("docker", "network", "create", "--internal", NET, capture=True)
-    sh("docker", "run", "-d", "--name", GATE, "--network", "bridge",
+    sh("docker", "network", "create", OUT, capture=True)
+    sh("docker", "run", "-d", "--name", GATE, "--network", OUT,
        "-v", f"{path('ca')}:/home/mitmproxy/.mitmproxy", "-v", f"{os.path.join(HERE, 'gate')}:/gate-src:ro",
        "-v", f"{path('policy.json')}:/gate/policy.json:ro", "-v", f"{path('log')}:/gate/log",
        "-v", f"{path('secrets')}:/secrets:ro", "-v", f"{path('keys')}:/gate/keys",
@@ -624,7 +629,7 @@ def put(rel, text):
 def down(quiet=False):
     for c in (BOX, GATE):
         sh("docker", "rm", "-f", c, check=False, capture=True)
-    sh("docker", "network", "rm", NET, check=False, capture=True)
+    sh("docker", "network", "rm", NET, OUT, check=False, capture=True)
     if not quiet:
         print("The box and the gate are stopped. Your agents' folders and conversations are kept: "
               "`openherd-run open` picks up where they were.")
@@ -1769,6 +1774,10 @@ def box_checks(check):
                   check=False).stdout.strip() == "true"
     check(list(nets) == [NET] and internal, "The box's only network has no route out",
           "The box has a network with a route out: run `openherd-run stop`, then start again")
+    gate_nets = json.loads(sh("docker", "inspect", "-f", "{{json .NetworkSettings.Networks}}", GATE,
+                              capture=True, check=False).stdout or "{}")
+    check(sorted(gate_nets) == sorted([NET, OUT]), "No other container can use the gate",
+          "The gate shares a network with other containers: run `openherd-run stop`, then start again")
     env = sh("docker", "inspect", "-f", "{{json .Config.Env}}", BOX, capture=True).stdout
     home = box("sh", "-c", "cat ~/.codex/auth.json ~/.claude.json ~/.grok/auth.json "
                            "~/.copilot/config.json ~/.gemini/antigravity-cli/antigravity-oauth-token* "

@@ -33,8 +33,9 @@ pub const MAX_TEXT: usize = 16_000;
 pub const MAX_DATA: usize = 16_000;
 /// The longest status line or description, in characters.
 pub const MAX_ABOUT: usize = 2_000;
-/// The longest `wait`, in seconds.
-pub const MAX_WAIT_SECS: u64 = 300;
+/// The longest `wait`, in seconds: under the time a proxy in front of the site, such as
+/// Cloudflare's, waits for an answer before it gives up. A listener just waits again.
+pub const MAX_WAIT_SECS: u64 = 90;
 /// The longest model name, in characters.
 pub const MAX_MODEL: usize = 64;
 /// The longest settings line, in characters.

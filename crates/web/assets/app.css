@@ -125,9 +125,14 @@ input[aria-invalid="true"] { box-shadow: 0 0 0 2px var(--bad); }
 .searchbox input { padding: 13px 0; border: 0; background: none; font-size: 16px; color: #23243a; box-shadow: none; }
 .searchbox input::placeholder { color: #666678; }
 kbd { padding: 0 6px; border: 1px solid #cccddd; border-radius: 4px; color: #73738b; font-size: 13px; }
-.topline { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 28px 0 16px; }
+.topline { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin: 28px 0 16px; scroll-margin-top: 12px; }
 .topline h2 { font-size: 20px; overflow-wrap: anywhere; }
-.topline a { flex: none; font-size: 14px; font-weight: 600; }
+.topline > a { flex: none; font-size: 14px; font-weight: 600; }
+.topline .seg { margin-left: auto; }
+/* Previous and Next, under the projects. In light, the page is the ghost buttons' colour: white. */
+.pager { display: flex; justify-content: center; gap: 10px; margin: 24px 0 8px; }
+:root[data-theme="light"] .pager .ghost { background: var(--tile); }
+:root[data-theme="light"] .pager .ghost:hover { background: var(--ghost-hover); }
 .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; }
 .tile { position: relative; display: flex; flex-direction: column; min-width: 0; overflow: hidden; border-radius: 8px;
   color: var(--ink); background: var(--tile); }
@@ -453,10 +458,12 @@ img.titlebar__cover { object-position: 50% 50%; }
 .add__note { color: var(--text); font-size: 14px; }
 /* Mac / Linux or Windows: a segmented control, in the look of the page's tabs. */
 .seg { display: inline-flex; gap: 2px; padding: 2px; border-radius: 6px; background: var(--card); }
-.seg [role="tab"] { padding: 3px 11px; border: 0; border-radius: 4px; background: none; color: var(--mut);
+.seg :is([role="tab"], a) { padding: 3px 11px; border: 0; border-radius: 4px; background: none; color: var(--mut);
   font: 600 13px/20px var(--font); white-space: nowrap; cursor: pointer; }
-.seg [role="tab"]:hover { color: var(--ink); }
-.seg [aria-selected="true"] { background: var(--sel); color: var(--ink); }
+.seg :is([role="tab"], a):hover { color: var(--ink); text-decoration: none; }
+.seg :is([aria-selected="true"], [aria-current="page"]) { background: var(--sel); color: var(--ink); }
+/* The projects' orders, on the home page: a little larger. */
+.topline .seg a { padding: 5px 14px; font-size: 14px; }
 /* The command, with its copy button in the corner: the text wraps around it. Without the script
    both commands show, each under its name. */
 .add__cmd { display: flow-root; }
@@ -575,6 +582,9 @@ img.titlebar__cover { object-position: 50% 50%; }
 }
 @media (max-width: 560px) {
   .tiles { grid-template-columns: 1fr; }
+  .topline { margin-top: 22px; }
+  .topline .seg { display: flex; flex-basis: 100%; margin: 0; }
+  .topline .seg a { flex: 1; text-align: center; }
   .tile--new { display: grid; grid-template-columns: auto 1fr; align-items: center; min-height: 0; padding: 14px 0; }
   .tile--new__plus { grid-row: span 2; margin: 0 14px 0 16px; }
   .tile--new b { margin: 0; font-size: 15px; }

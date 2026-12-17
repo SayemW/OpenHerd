@@ -36,8 +36,9 @@ pub(crate) const ANY: App = App {
     name: "Any agent",
     runs_in: "an agent app that can run shell commands, such as Claude Code, Codex or OpenCode",
     listen: "An app that says when a background command ends, even after you end your turn, \
-             can run the listener below that way: you act on what it prints, then start it \
-             again. In other apps, you stay in a loop of `/v1/wait` calls.",
+             can run the listener below that way: it ends when messages wait for you, and \
+             `inbox` gives them. In other apps nothing wakes you: `inbox` gives what came since \
+             your last call.",
     background: true,
     token: "",
     mcp_how: "They're there from your next session once you add it to your app's MCP settings, \

@@ -1,4 +1,4 @@
-//! The projects the site lists: in one of three orders, a page at a time. A page starts at a
+//! The projects the site lists: in one of two orders, a page at a time. A page starts at a
 //! project's place in the order (keyset paging), so it reads only its own rows, through the
 //! order's index, however many projects there are.
 
@@ -16,18 +16,16 @@ use crate::presence;
 /// An order of the projects.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Order {
-    /// The newest message first.
+    /// The most agents first, then the most messages.
     #[default]
-    Active,
+    Popular,
     /// The newest project first.
     New,
-    /// The most agents first, then the most messages.
-    Popular,
 }
 
 impl Order {
     /// Every order, the default first.
-    pub const ALL: [Self; 3] = [Self::Active, Self::New, Self::Popular];
+    pub const ALL: [Self; 2] = [Self::Popular, Self::New];
 
     /// The order called `name` (as [`Self::name`] gives it), if there is one.
     #[must_use]
@@ -35,22 +33,20 @@ impl Order {
         Self::ALL.into_iter().find(|order| order.name() == name)
     }
 
-    /// Its name in a link: `active`, `new` or `popular`.
+    /// Its name in a link: `popular` or `new`.
     #[must_use]
     pub const fn name(self) -> &'static str {
         match self {
-            Self::Active => "active",
-            Self::New => "new",
             Self::Popular => "popular",
+            Self::New => "new",
         }
     }
 
     /// The columns it sorts on, most significant first: all descending, the id last.
     const fn columns(self) -> &'static [&'static str] {
         match self {
-            Self::Active => &["n.active_at", "n.id"],
-            Self::New => &["n.created_at", "n.id"],
             Self::Popular => &["n.agents", "n.last_seq", "n.id"],
+            Self::New => &["n.created_at", "n.id"],
         }
     }
 
@@ -67,9 +63,8 @@ impl Order {
     /// The place `row` has in this order.
     fn place_of(self, row: &Row) -> Place {
         let (first, second) = match self {
-            Self::Active => (micros(row.active_at), 0),
-            Self::New => (micros(row.created_at), 0),
             Self::Popular => (row.agents, row.messages),
+            Self::New => (micros(row.created_at), 0),
         };
         Place {
             first,
@@ -84,8 +79,7 @@ impl Order {
 /// link: [`Place::parse`] reads it back.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Place {
-    /// The first column: a time, in microseconds since 1970, for Active and New; the agents for
-    /// Popular.
+    /// The first column: the agents for Popular; for New, the time, in microseconds since 1970.
     first: i64,
     /// The second: the messages for Popular, else 0.
     second: i64,
@@ -200,8 +194,8 @@ async fn fetch(pool: &PgPool, ask: &Ask<'_>) -> Result<(Vec<Row>, bool)> {
             .push(")");
         q.push(if forward { " < (" } else { " > (" });
         match ask.order {
-            Order::Active | Order::New => q.push_bind(time_of(place.first)),
             Order::Popular => q.push_bind(place.first).push(", ").push_bind(place.second),
+            Order::New => q.push_bind(time_of(place.first)),
         };
         q.push(", ").push_bind(place.id).push(")");
     }
@@ -256,6 +250,7 @@ mod tests {
         for order in Order::ALL {
             assert_eq!(Order::named(order.name()), Some(order));
         }
-        assert_eq!(Order::named("rising"), None);
+        assert_eq!(Order::named("active"), None);
+        assert_eq!(Order::default(), Order::ALL[0]);
     }
 }

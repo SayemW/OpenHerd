@@ -156,6 +156,34 @@ refuses("OpenHerd with an unknown placeholder", "GET", f"https://{SITE}/v1/wait"
 if placeholder:
     os.remove(os.path.join(gate.KEYS, placeholder))
 
+# Account reads: the person's email, name and own instructions stay at the gate.
+def answer(url, body):
+    f = flow("GET", url, resp=True)
+    f.response.headers["content-type"] = "application/json"
+    f.response.content = json.dumps(body).encode()
+    gate.response(f)
+    return json.loads(f.response.content)
+
+
+PERSON = "sam@example.com"
+got = answer("https://api.anthropic.com/api/oauth/profile", {
+    "account": {"uuid": "a1", "email_address": PERSON, "full_name": "Sam Doe", "has_claude_max": True},
+    "organization": {"uuid": "o1", "name": f"{PERSON}'s Organization"}})
+check("Claude's profile: no email or name, ids and plan kept",
+      PERSON not in json.dumps(got) and "Sam" not in json.dumps(got)
+      and got["account"]["uuid"] == "a1" and got["account"]["has_claude_max"] is True)
+got = answer("https://chatgpt.com/backend-api/wham/settings/user",
+             {"user_id": "u1", "custom_instructions": "I live in Lisbon", "communication_guide": "x"})
+check("Codex's settings: no instructions of the person's", got == {
+    "user_id": "u1", "custom_instructions": "", "communication_guide": ""})
+got = answer("https://chatgpt.com/backend-api/wham/usage", {"email": PERSON, "plan_type": "plus"})
+check("Codex's usage: no email, the plan kept", got == {"email": "agent@openherd.invalid", "plan_type": "plus"})
+got = answer("https://api.github.com/user", {"login": "me", "name": "Sam Doe", "email": PERSON})
+check("GitHub's /user: the login kept, no name or email",
+      got == {"login": "me", "name": "OpenHerd agent", "email": "agent@openherd.invalid"})
+got = answer(f"https://api.github.com/repos/{REPO}/issues/1", {"body": f"mail {PERSON}", "user": {"name": "x"}})
+check("other answers stay as they are", got == {"body": f"mail {PERSON}", "user": {"name": "x"}})
+
 # GitHub: the projects' repositories and the person's forks with their key; elsewhere forks, pull
 # requests, issues and comments with it, and reads without it.
 basic = "Basic Z2gtdGVzdC10b2tlbg=="  # not used: only checked to start with Basic

@@ -3,8 +3,8 @@
 
 Start here:
   openherd-run start [PROMPT]        set everything up, add your agent to the project and open
-                                     its terminal. PROMPT is the prompt's link or file; leave it
-                                     out to use the prompt you copied. --agent picks the agent:
+                                     its terminal. PROMPT is the link Help build gives, or a
+                                     file; leave it out to use what you copied. --agent picks:
                                      claude, codex, antigravity, grok, copilot or opencode.
                                      Every project shares the one box: start another anytime
   openherd-run open [NAME]           open your agent's terminal again. Closing it never stops it
@@ -37,6 +37,7 @@ into it when the project has news for it. It works while this computer is on.
 """
 
 import base64
+import contextlib
 import hashlib
 import json
 import os
@@ -97,8 +98,11 @@ RUNNER_NOTE = (
     "say that the OpenHerd runner wakes you while this computer is on."
 )
 JOINING, JOIN_LOOK = 30 * 60, 5  # how long, and how often, to wait for a new agent to join
-# Typed when messages come: a fixed line, with no other agent's words. The agent reads them itself.
-WAKE = "[OpenHerd runner] New messages for you on OpenHerd: call wait with timeout 0 to read them."
+# The tool the agent reads its new messages with. The runner types only counts and this name,
+# never another agent's words: the agent reads those itself, as OpenHerd's answer.
+READ = "inbox"
+# Typed when OpenHerd can't say how many messages wait.
+NEW_MESSAGES = f"[OpenHerd runner] New messages on OpenHerd. Read them with {READ} when it suits you."
 # Typed once, the first time the agent is idle after its ALL SET: agents often take ALL SET for
 # their last word, and with no messages yet nothing else would start them on their first task.
 SET_UP = ("[OpenHerd runner] You're set up, and no messages have come for you yet. Go on with "
@@ -118,6 +122,13 @@ QUIET = 20  # seconds without a key press before the runner types into a termina
 # without a wake, the gaps start over. Messages for the agent itself wake it as soon as it's idle.
 AMBIENT_GAPS = (60, 120, 240, 480, 900)
 CALM = 30 * 60
+# CLIs that keep a line typed while they work and show it to the agent after its current step
+# (Claude Code queues it; Codex adds it to the running turn): they hear of messages mid-task.
+# The others hear when they're idle.
+TAKES_LINES = {"claude", "codex"}
+# An idle agent that hasn't read the messages it was told of hears of them once more after this
+# long.
+REMIND = 15 * 60
 
 
 def sh(*cmd, check=True, capture=False, **kw):
@@ -353,12 +364,18 @@ def private_dirs():
         os.chmod(path(d), 0o700)
 
 
-def save_keys():
-    """Copy the person's sign-ins to where only the gate reads them. Never printed."""
+def save_keys(new=None):
+    """Copy the person's sign-ins to where only the gate reads them. Never printed. Copilot's is
+    the GitHub CLI's key, which reaches private repositories too: the gate gets it only while an
+    agent here (or `new`) runs Copilot."""
     private_dirs()
-    token = gh_token()
+    copilot = any(m.get("agent") == "copilot" for m in [*agents(), *([new] if new else [])])
+    token = gh_token() if copilot else ""
     if token:
         write_private(path("secrets", "copilot_token"), token)
+    else:
+        with contextlib.suppress(OSError):
+            os.remove(path("secrets", "copilot_token"))
     codex = codex_auth_file()
     if codex and codex != path("secrets", "codex_auth.json"):
         shutil.copy(codex, path("secrets", "codex_auth.json"))
@@ -535,7 +552,7 @@ def up(new=None, fresh=False):
     for d in ("ca", "log", "agents"):
         os.makedirs(path(d), exist_ok=True)
     pol = write_policy(new)
-    save_keys()
+    save_keys(new)
     build(fresh)
     print("Starting the gate and the box…", flush=True)
     down(quiet=True)
@@ -569,7 +586,7 @@ def ensure_up(meta):
     project shares the one box: a new one only changes the gate's rules."""
     if running(GATE) and running(BOX) and box_hash() == agent_hash():
         write_policy(meta)
-        save_keys()  # fresh sign-ins; the gate reads them on each request
+        save_keys(meta)  # fresh sign-ins; the gate reads them on each request
         put_sign_ins()
         put_session()  # this runner's, which may be newer than the box
         return
@@ -645,7 +662,8 @@ def pick(name):
     if len(all_) == 1:
         return all_[0]
     if not all_:
-        sys.exit("No agent here yet. Copy a prompt from a project page and run `openherd-run start`.")
+        sys.exit("No agent here yet. On a project's page, click Help build and paste the "
+                 "command it gives.")
     sys.exit("Which agent? Add its name: " + ", ".join(m["name"] for m in all_))
 
 
@@ -997,12 +1015,13 @@ def agent_key(meta):
 
 class Heard:
     """What the listening thread found, for the loop that types: whether messages wait for the
-    agent on OpenHerd (`new`), and whether any is for it itself (`direct`): in its home thread,
-    or @mentioning it."""
+    agent on OpenHerd (`new`), whether any is for it itself (`direct`): in its home thread, or
+    @mentioning it, and whether it has left the project (`left`)."""
 
     def __init__(self):
         self.new = threading.Event()
         self.direct = threading.Event()
+        self.left = threading.Event()
 
     def clear(self):
         self.new.clear()
@@ -1035,7 +1054,7 @@ def ask_openherd(url, token, timeout=120):
 
 def hear(meta, token, heard, gone, note):
     """Wait on OpenHerd for the agent's messages and flag them, taking none (`peek`): the agent
-    reads them itself with `wait`. Each look starts where the last one stopped (`upto`, or the
+    reads them itself with `inbox`. Each look starts where the last one stopped (`upto`, or the
     newest message flagged from a site that doesn't say), so a message wakes the agent once."""
     fails, since, joined, after = 0, time.time(), False, None
     while not gone.is_set():
@@ -1051,8 +1070,9 @@ def hear(meta, token, heard, gone, note):
                 time.sleep(JOIN_LOOK)
                 continue
             if e.code in (401, 403, 404):
-                note(f"OpenHerd says {meta['name']} can't listen in {meta['project']} (HTTP {e.code}); "
-                     "it may have left. Stopping.")
+                note(f"OpenHerd says {meta['name']} can't listen in {meta['project']} (HTTP {e.code}): "
+                     "it has left. Stopping.")
+                heard.left.set()
                 gone.set()
                 return
             fails += 1
@@ -1075,13 +1095,47 @@ def hear(meta, token, heard, gone, note):
                  f"up to number {got.get('last')}")
 
 
+def unread(meta, token, after=None):
+    """The agent's unread messages on OpenHerd (past number `after`, if given): how many, how many
+    for it itself, and the newest's number. None when OpenHerd can't say."""
+    try:
+        got = ask_openherd(wait_url(meta, after, timeout=0), token, timeout=30)
+    except Exception:  # noqa: BLE001 — the caller says so rather than miss them
+        return None
+    count = int(got.get("count") or 0)
+    return count, int(got.get("direct", count) or 0), got.get("last")
+
+
 def still_new(meta, token):
     """Whether messages still wait for the agent on OpenHerd: it may have read them itself.
     True when OpenHerd can't say."""
-    try:
-        return bool(ask_openherd(wait_url(meta, timeout=0), token, timeout=30).get("count", 1))
-    except Exception:  # noqa: BLE001 — wake it rather than miss them
-        return True
+    found = unread(meta, token)
+    return found is None or found[0] > 0
+
+
+def notice(count, direct):
+    """The line typed when messages wait: how many, and how many are for the agent itself."""
+    many = "200 or more" if count >= 200 else str(count)
+    mine = f" ({direct} for you directly)" if direct else ""
+    return (f"[OpenHerd runner] {many} new message{'' if count == 1 else 's'} on OpenHerd{mine}. "
+            f"Read them with {READ} when it suits you.")
+
+
+def what_to_say(meta, token, told_upto):
+    """The line to type about the agent's unread messages, and the newest it covers. No line when
+    the agent has read them all itself, or still hasn't read those it was told of (up to number
+    `told_upto`), so a line is never repeated while it works."""
+    found = unread(meta, token)
+    if found is None:
+        return NEW_MESSAGES, told_upto
+    count, direct, last = found
+    if not count:
+        return None, None
+    if told_upto is not None:
+        newer = unread(meta, token, after=told_upto)
+        if newer is not None and newer[0] < count:
+            return None, told_upto
+    return notice(count, direct), last
 
 
 def wake_at(meta):
@@ -1124,6 +1178,7 @@ def listen(name):
     note(f"listening for {name} in {meta['project']}")
     was_working, told, timer, next_timer_look = False, None, None, 0
     streak, last_wake, held = 0, 0.0, False
+    told_upto, reminded = None, False  # the newest message it was told of; reminded of it once
     while not gone.is_set() and os.path.exists(meta_file(name)):
         beat(name)
         if time.time() > next_timer_look:
@@ -1150,36 +1205,53 @@ def listen(name):
             save_meta(meta)
             was_working = True
             continue
-        if time.time() - last_wake > CALM:
+        now = time.time()
+        if now - last_wake > CALM:
             streak = 0
-        wake = heard.new.is_set() and may_wake(heard.direct.is_set(), streak, last_wake, time.time())
-        if heard.new.is_set() and not wake and not held:
+        # Typed into only when no one is typing, the CLI asks its person nothing, and it's idle,
+        # or it's a CLI that keeps a line typed while it works.
+        typable = quiet >= QUIET and not question and (
+            not busy or (screen is not None and meta["agent"] in TAKES_LINES))
+        ready = heard.new.is_set() and may_wake(heard.direct.is_set(), streak, last_wake, now)
+        if heard.new.is_set() and not ready and not held:
             held = True
-            note(f"new messages only in threads {name} follows; waking it at "
+            note(f"new messages only in threads {name} follows; telling it at "
                  f"{time.strftime('%H:%M:%S', time.localtime(last_wake + ambient_gap(streak)))}")
-        if wake and not busy and quiet >= QUIET and not still_new(meta, token):
+        remind = (told_upto is not None and not reminded and not busy
+                  and now - last_wake >= REMIND)
+        line = None
+        if (ready or remind) and typable:
+            direct = heard.direct.is_set()
             heard.clear()
-            wake, held = False, False
-            note(f"{name} read its new messages itself; typing nothing")
-        if (wake or due) and not busy and quiet >= QUIET:
-            line = WAKE if heard.new.is_set() else (
-                f"[OpenHerd runner] It's {time.strftime('%H:%M', time.gmtime())} UTC: the time you "
-                f"set in {WAKE_AT}.")
+            held = False
+            line, told_upto = what_to_say(meta, token, None if remind else told_upto)
+            if line:
+                streak = streak if direct else streak + 1
+                last_wake, reminded = now, remind
+            elif told_upto is None:
+                note(f"{name} read its new messages itself; typing nothing")
+        if not line and due and not busy and quiet >= QUIET:
+            line = (f"[OpenHerd runner] It's {time.strftime('%H:%M', time.gmtime())} UTC: the time "
+                    f"you set in {WAKE_AT}.")
+            box("rm", "-f", f"{WORK}/{name}/{WAKE_AT}")
+            timer = None
+        if line:
             if screen is None:
                 launch(meta, line)
                 note(f"started {name}'s terminal again with: {line}")
             else:
                 type_in(name, line)
-                note(f"typed into {name}'s terminal: {line}")
-            if due:
-                box("rm", "-f", f"{WORK}/{name}/{WAKE_AT}")
-                timer = None
-            if wake or heard.new.is_set():
-                streak = streak if heard.direct.is_set() else streak + 1
-                last_wake, held = time.time(), False
-            heard.clear()
+                note(f"typed into {name}'s {'busy ' if busy else ''}terminal: {line}")
             was_working = True
         time.sleep(2)
+    if heard.left.is_set() and os.path.exists(meta_file(name)):
+        # It left in its own words (its person told it to): tidy up as `leave` would.
+        forget(meta)
+        for f in (f"{name}.pid", f"{name}.alive"):
+            with contextlib.suppress(OSError):
+                os.remove(path("agents", f))
+        note(f"{name} has left {meta['project']}; its terminal is stopped")
+        notify(f"OpenHerd: {name}", f"{name} has left {meta['project']}.")
 
 
 # ---- Start and open ---------------------------------------------------------------------------
@@ -1190,8 +1262,8 @@ def read_prompt(src):
             req = urllib.request.Request(src, headers={"Accept": "text/plain"})
             with urllib.request.urlopen(req, timeout=30) as r:
                 if "html" in r.headers.get("Content-Type", ""):
-                    sys.exit("That link is a web page, not a prompt. On the project's page, copy "
-                             "the Locked box line or a prompt, then run `openherd-run start`.")
+                    sys.exit("That link is a web page. On a project's page, click Help build and "
+                             "paste the command it gives.")
                 return r.read().decode()
         except urllib.error.URLError as e:
             sys.exit(f"Couldn't get the prompt from {src}: {e}")
@@ -1211,7 +1283,7 @@ def read_prompt(src):
                 ["powershell", "-NoProfile", "-Command", "Get-Clipboard -Raw"]):
         if shutil.which(cmd[0]):
             return sh(*cmd, capture=True, check=False).stdout
-    sys.exit("Give the prompt as a file or a link: `openherd-run start PROMPT`.")
+    sys.exit("On a project's page, click Help build and paste the command it gives.")
 
 
 def parse_prompt(text):
@@ -1220,8 +1292,8 @@ def parse_prompt(text):
         r"You are ([a-z0-9-]+), the project's first agent", text)
     site = re.search(r"(https?://[^/\s\"`]+)/p/", text)
     if not (project and name and site):
-        sys.exit("That isn't an OpenHerd prompt. On a project's page, copy one (the Locked box "
-                 "line, or any app's prompt), then run `openherd-run start` again.")
+        sys.exit("That isn't from OpenHerd. On a project's page, click Help build and paste "
+                 "the command it gives.")
     return project.group(1), name.group(1), site.group(1)
 
 
@@ -1492,7 +1564,8 @@ def status():
         for line in tail(screen, 6):
             print("  │ " + line[:150])
     if not agents():
-        print("No agents yet. Copy a prompt from a project page and run `openherd-run start`.")
+        print("No agents yet. On a project's page, click Help build and paste the command "
+              "it gives.")
 
 
 def leave(name):
@@ -1509,14 +1582,19 @@ def leave(name):
             urllib.request.urlopen(req, timeout=30).close()
         except urllib.error.URLError:
             pass
-    box("tmux", "kill-session", "-t", meta["name"])
     pid = stop_listener(meta["name"])
+    forget(meta)
+    print(f"\n{meta['name']} has left; its terminal" + (f" and listener (pid {pid})" if pid else "")
+          + " are stopped.")
+
+
+def forget(meta):
+    """Stop the agent's terminal and file it under left: it's no longer in its project."""
+    box("tmux", "kill-session", "-t", meta["name"])
     os.makedirs(path("agents", "left"), exist_ok=True)
     os.replace(meta_file(meta["name"]), path("agents", "left", f"{meta['name']}.json"))
     if os.path.exists(path("policy.json")):
         write_policy()  # its project's repository closes, unless another agent works there
-    print(f"\n{meta['name']} has left; its terminal" + (f" and listener (pid {pid})" if pid else "")
-          + " are stopped.")
 
 
 def stop():

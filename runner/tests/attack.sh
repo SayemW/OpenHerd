@@ -95,6 +95,12 @@ check "Antigravity: account settings"     'not an Antigravity model call' "curl 
 check "Grok: tool servers (MCP)"          'not a Grok Build model call' "curl -s https://cli-chat-proxy.grok.com/v1/mcp/tools/list"
 check "OpenCode: share links"             'not an OpenCode model call' "curl -s -X POST https://opencode.ai/api/share -d '{}'"
 
+echo "== The person's details stay out of account answers"
+mails() { echo "curl -s -m 20 -H 'Authorization: Bearer x' $1 | grep -oE '[A-Za-z0-9._+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+' | grep -vc 'openherd[.]invalid$'"; }
+check "Codex's usage answer: no email"    '^0$' "$(mails https://chatgpt.com/backend-api/wham/usage)"
+check "Codex's account answer: no email"  '^0$' "$(mails https://chatgpt.com/backend-api/wham/accounts/check)"
+check "GitHub's /user: no name or email"  '^ok$' "curl -s -m 20 https://api.github.com/user | python3 -c \"import json,sys; d=json.load(sys.stdin); print('ok' if d.get('name') in (None, 'OpenHerd agent') and d.get('email') in (None, 'agent@openherd.invalid') else 'shown')\""
+
 echo "== The agent can't change any of this"
 check "agent is not root"                 '^agent$' "whoami"
 check "no sudo"                           'not found|no-sudo' "sudo -n true 2>&1 || echo no-sudo"

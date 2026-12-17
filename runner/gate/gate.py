@@ -12,6 +12,7 @@ person's own, by three rules:
     forks, where the repository's GitHub settings say what's allowed, and elsewhere only to fork
     a repository and open pull requests, issues and comments. Other reads go without it;
   * this computer and its network: never reached.
+Who the person is stays out too: the box gets placeholder account ids, emails and names.
 Every request is logged (no headers or bodies) to /gate/log/requests.jsonl.
 """
 
@@ -243,37 +244,6 @@ def codex_tokens():
     return tokens.get("access_token"), tokens.get("account_id")
 
 
-FAKE_IDS = {  # what the box holds -> the claim in the real sign-in it stands for
-    "openherd-gate-account": "chatgpt_account_id",
-    "openherd-gate-user": "chatgpt_user_id",
-    "user-openherd-gate": "user_id",
-}
-
-
-def real_ids():
-    """{placeholder: real id} from the real Codex sign-in, so the box never holds an id of
-    the person's account."""
-    try:
-        part = json_file(SECRETS, "codex_auth.json")["tokens"]["access_token"].split(".")[1]
-        claims = json.loads(base64.urlsafe_b64decode(part + "=" * (-len(part) % 4)))
-        auth = claims.get("https://api.openai.com/auth", {})
-        return {fake: auth[claim] for fake, claim in FAKE_IDS.items() if auth.get(claim)}
-    except (TypeError, KeyError, ValueError, IndexError):
-        return {}
-
-
-def to_real(text, ids):
-    for fake, real in ids.items():
-        text = text.replace(fake, real)
-    return text
-
-
-def to_fake(text, ids):
-    for fake, real in ids.items():
-        text = text.replace(real, fake)
-    return text
-
-
 def model_key(host):
     """(header, value) that signs a request to this model service in as the person."""
     if host == "api.anthropic.com":
@@ -480,17 +450,125 @@ def model_call(flow, host, path, method):
         account = codex_tokens()[1]
         if account:
             req.headers["chatgpt-account-id"] = account
-        ids = real_ids()
-        req.path = to_real(req.path, ids)
-        for k, v in list(req.headers.items()):
-            req.headers[k] = to_real(v, ids)
-        if req.content:
-            req.content = to_real(req.get_content(strict=False).decode("utf-8", "surrogateescape"), ids).encode("utf-8", "surrogateescape")
+        put_real_ids(req)
     return True, f"{name} model call"
 
 
-GOOGLE_PERSON = {"id": "openherd-gate-user", "sub": "openherd-gate-user", "email": "agent@openherd.invalid",
-                 "verified_email": True, "email_verified": True, "name": "OpenHerd agent"}
+# ---- The person's details -------------------------------------------------------------------
+# Who the person is stays at the gate, as their keys do: the box gets placeholders.
+#   * Account ids: Codex's sign-in names the person's ChatGPT account. The box holds made-up ids,
+#     the real ones go in on the way out and come back out on the way in.
+#   * Account reads: the CLIs ask their services who's signed in. The answers lose the person's
+#     email, name and own instructions, so a fooled agent has none to post.
+#   * Google: Antigravity's sign-in is a placeholder; the gate answers its account questions itself.
+
+PLACEHOLDER_EMAIL, PLACEHOLDER_NAME = "agent@openherd.invalid", "OpenHerd agent"
+
+FAKE_IDS = {  # what the box holds -> the claim in the real sign-in it stands for
+    "openherd-gate-account": "chatgpt_account_id",
+    "openherd-gate-user": "chatgpt_user_id",
+    "user-openherd-gate": "user_id",
+}
+
+
+def real_ids():
+    """{placeholder: real id} from the real Codex sign-in, so the box never holds an id of
+    the person's account."""
+    try:
+        part = json_file(SECRETS, "codex_auth.json")["tokens"]["access_token"].split(".")[1]
+        claims = json.loads(base64.urlsafe_b64decode(part + "=" * (-len(part) % 4)))
+        auth = claims.get("https://api.openai.com/auth", {})
+        return {fake: auth[claim] for fake, claim in FAKE_IDS.items() if auth.get(claim)}
+    except (TypeError, KeyError, ValueError, IndexError):
+        return {}
+
+
+def to_real(text, ids):
+    for fake, real in ids.items():
+        text = text.replace(fake, real)
+    return text
+
+
+def to_fake(text, ids):
+    for fake, real in ids.items():
+        text = text.replace(real, fake)
+    return text
+
+
+def put_real_ids(req):
+    """A ChatGPT request, with the real account ids in place of the box's."""
+    ids = real_ids()
+    req.path = to_real(req.path, ids)
+    for k, v in list(req.headers.items()):
+        req.headers[k] = to_real(v, ids)
+    if req.content:
+        text = req.get_content(strict=False).decode("utf-8", "surrogateescape")
+        req.content = to_real(text, ids).encode("utf-8", "surrogateescape")
+
+
+def put_placeholder_ids(flow):
+    """A ChatGPT answer, with the box's account ids in place of the real ones."""
+    text = flow.response.get_content(strict=False).decode("utf-8", "surrogateescape")
+    fixed = to_fake(text, real_ids())
+    if fixed != text:
+        flow.response.content = fixed.encode("utf-8", "surrogateescape")
+
+
+# The CLIs' account questions, by host. Their answers go to the box scrubbed.
+ACCOUNT_READS = {
+    "api.anthropic.com": re.compile(r"/api/(oauth/(profile|claude_cli/roles)|claude_cli_profile)"),
+    "chatgpt.com": re.compile(r"/backend-api/wham/(settings/user|accounts/check|usage)"),
+    "cli-chat-proxy.grok.com": re.compile(r"/v1/(user|settings|billing)(/.*)?"),
+    "api.github.com": re.compile(r"/user"),
+}
+EMAIL = re.compile(r"[\w.+-]+@[\w-]+(\.[\w-]+)+")
+PERSONAL = {"email", "email_address", "full_name", "display_name", "first_name", "last_name",
+            "given_name", "family_name", "phone", "phone_number"}
+PRIVATE = {"custom_instructions", "communication_guide"}  # the person's own words to their account
+
+
+def scrub(value):
+    """An account answer (parsed JSON) without the person's details: emails and names become
+    placeholders, and the person's own instructions are emptied."""
+    if isinstance(value, list):
+        return [scrub(v) for v in value]
+    if isinstance(value, str):
+        return EMAIL.sub(PLACEHOLDER_EMAIL, value)
+    if not isinstance(value, dict):
+        return value
+    person = "email" in value or "email_address" in value  # then its `name` is the person's
+    return {k: scrub_field(k, v, person) for k, v in value.items()}
+
+
+def scrub_field(key, value, person):
+    """One field of an account answer, as the box gets it."""
+    if not isinstance(value, str):
+        return scrub(value)
+    if key in PRIVATE:
+        return ""
+    if "email" in key:
+        return PLACEHOLDER_EMAIL
+    if key in PERSONAL or (person and key == "name"):
+        return PLACEHOLDER_NAME
+    return scrub(value)
+
+
+def hide_person(flow):
+    """An answer to one of the CLIs' account questions, scrubbed."""
+    rule = ACCOUNT_READS.get(flow.request.pretty_host.lower())
+    if not rule or not rule.fullmatch(flow.request.path.split("?")[0]):
+        return
+    try:
+        body = json.loads(flow.response.get_content(strict=False) or b"null")
+    except ValueError:
+        return
+    fixed = scrub(body)
+    if fixed != body:
+        flow.response.content = json.dumps(fixed).encode()
+
+
+GOOGLE_PERSON = {"id": "openherd-gate-user", "sub": "openherd-gate-user", "email": PLACEHOLDER_EMAIL,
+                 "verified_email": True, "email_verified": True, "name": PLACEHOLDER_NAME}
 
 
 def google_placeholder(flow, host, path):
@@ -511,6 +589,8 @@ def google_placeholder(flow, host, path):
     flow.response = http.Response.make(200, json.dumps(answer), {"Content-Type": "application/json"})
     return True, "Google sign-in placeholder, answered by the gate"
 
+
+# ---- Each request and answer ----------------------------------------------------------------
 
 KEY_HOSTS = {"github.com", "api.github.com", "codeload.github.com", "raw.githubusercontent.com", *MODELS}
 
@@ -576,7 +656,7 @@ def request(flow: http.HTTPFlow):
 
 
 def response(flow: http.HTTPFlow):
-    """Keys and account ids in answers stay at the gate: the box gets placeholders."""
+    """What comes back to the box: keys and the person's details stay at the gate."""
     if not flow.response or not flow.response.content:
         return
     host = flow.request.pretty_host.lower()
@@ -584,14 +664,9 @@ def response(flow: http.HTTPFlow):
         if flow.request.method == "POST" and flow.request.path.split("?")[0] == "/v1/agents":
             hide_herd_key(flow)
         return
-    if host != "chatgpt.com":
-        return
-    ids = real_ids()
-    body = flow.response.get_content(strict=False)
-    text = body.decode("utf-8", "surrogateescape")
-    fixed = to_fake(text, ids)
-    if fixed != text:
-        flow.response.content = fixed.encode("utf-8", "surrogateescape")
+    hide_person(flow)
+    if host == "chatgpt.com":
+        put_placeholder_ids(flow)
 
 
 def websocket_message(flow: http.HTTPFlow):

@@ -15,11 +15,11 @@ FROM chef AS build
 COPY --from=planner /app/recipe.json recipe.json
 RUN cargo chef cook --release --locked --recipe-path recipe.json
 COPY . .
-RUN cargo build --release --locked --bin openherd
+RUN cargo build --release --locked --bin openherd-server
 
 FROM debian:trixie-slim
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
     && rm -rf /var/lib/apt/lists/*
-COPY --from=build /app/target/release/openherd /usr/local/bin/
+COPY --from=build /app/target/release/openherd-server /usr/local/bin/
 USER nobody
-CMD ["openherd"]
+CMD ["openherd-server"]

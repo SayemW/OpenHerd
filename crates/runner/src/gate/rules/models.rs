@@ -1,0 +1,155 @@
+//! The model services, where the gate adds the person's sign-in: on model calls only, unless the
+//! person turned their accounts on. Web search and fetch are fine; the tools a service runs on
+//! the person's account (connectors to their mail and files, searches over their own data) are
+//! not, while their accounts are off.
+
+use super::patterns::Patterns;
+use super::{Req, Verdict, allow, person};
+use crate::gate::json::{self, Json, py_repr};
+use crate::gate::state::Gate;
+
+/// Model services by host, and their names.
+pub(crate) const MODELS: [(&str, &str); 10] = [
+    ("api.anthropic.com", "Claude"),
+    ("chatgpt.com", "Codex"),
+    ("daily-cloudcode-pa.googleapis.com", "Antigravity"),
+    ("cloudcode-pa.googleapis.com", "Antigravity"),
+    ("cli-chat-proxy.grok.com", "Grok Build"),
+    ("api.githubcopilot.com", "Copilot"),
+    ("api.individual.githubcopilot.com", "Copilot"),
+    ("api.business.githubcopilot.com", "Copilot"),
+    ("api.enterprise.githubcopilot.com", "Copilot"),
+    ("opencode.ai", "OpenCode"),
+];
+
+/// What `openherd login` calls each service.
+const SIGN_IN: [(&str, &str); 6] = [
+    ("Claude", "claude"),
+    ("Codex", "codex"),
+    ("Antigravity", "antigravity"),
+    ("Grok Build", "grok"),
+    ("Copilot", "copilot"),
+    ("OpenCode", "opencode"),
+];
+
+/// Why the person's accounts stay out.
+pub(crate) const ACCOUNTS_OFF: &str = "your accounts' connectors (mail, calendar, files and the like) are off; your person can turn them on with `openherd accounts on`";
+
+/// The model service on this host, by name.
+pub(crate) fn service(host: &str) -> Option<&'static str> {
+    MODELS
+        .iter()
+        .find(|(h, _)| *h == host)
+        .map(|(_, name)| *name)
+}
+
+/// A model service: the person's sign-in goes only on model calls, unless their accounts are on.
+pub(crate) fn call(gate: &Gate, p: &Patterns, req: &mut Req, path: &str) -> Verdict {
+    let host = req.host.clone();
+    let Some(name) = service(&host) else {
+        return allow("internet");
+    };
+    let calls = p.calls(name);
+    let called = calls
+        .iter()
+        .any(|(m, re)| *m == req.method && re.is_match(path));
+    if !gate.policy.get().accounts && !called {
+        let article = if name.starts_with(['A', 'E', 'I', 'O', 'U']) {
+            "an"
+        } else {
+            "a"
+        };
+        return Verdict::Refuse(format!(
+            "{host}: {} {path} is not {article} {name} model call; {ACCOUNTS_OFF}",
+            req.method
+        ));
+    }
+    if req.method == "POST"
+        && let Some(problem) = account_problem(gate, p, &req.body)
+    {
+        return Verdict::Refuse(problem);
+    }
+    let key = gate.model_key(&host);
+    if key.is_none() && name != "OpenCode" {
+        // OpenCode's free models need no key.
+        let word = SIGN_IN
+            .iter()
+            .find(|(n, _)| *n == name)
+            .map_or("", |(_, w)| *w);
+        return Verdict::Refuse(format!(
+            "the gate has no {name} sign-in: run `openherd login {word}`"
+        ));
+    }
+    if let Some(key) = key {
+        req.remove_header("x-api-key");
+        req.set_header("authorization", &key);
+    }
+    if host == "chatgpt.com" {
+        if let Some(account) = gate.codex_tokens().1 {
+            req.set_header("chatgpt-account-id", &account);
+        }
+        person::put_real_ids(req, &gate.real_ids());
+    }
+    Verdict::Allow(format!("{name} model call"))
+}
+
+/// A model request that asks the service to use the person's account: its connectors (MCP
+/// servers, apps) or a search over their own files; None if it doesn't, or their accounts are
+/// on. A body the gate can't read as JSON, each key once, is refused too: the service mustn't
+/// read tools the gate didn't see.
+pub(crate) fn account_problem(gate: &Gate, p: &Patterns, raw: &[u8]) -> Option<String> {
+    if gate.policy.get().accounts || raw.is_empty() {
+        return None;
+    }
+    let Some(body) = json::strict(raw) else {
+        return Some(format!(
+            "the request isn't plain JSON (each key once), so the gate can't see which tools it asks for: {ACCOUNTS_OFF}"
+        ));
+    };
+    account_tools(p, &body)
+}
+
+fn account_tools(p: &Patterns, body: &Json) -> Option<String> {
+    let Json::Obj(_) = body else {
+        return None;
+    };
+    if let Some(inner @ Json::Obj(_)) = body.get("request")
+        && let Some(problem) = account_tools(p, inner)
+    {
+        // Code Assist wraps the model request.
+        return Some(problem);
+    }
+    if body.get("mcp_servers").is_some_and(Json::truthy) {
+        return Some(format!(
+            "the request asks for MCP connectors: {ACCOUNTS_OFF}"
+        ));
+    }
+    let Some(Json::Arr(tools)) = body.get("tools") else {
+        return None;
+    };
+    tools.iter().find_map(|tool| {
+        let Json::Obj(fields) = tool else {
+            return None;
+        };
+        // OpenAI and Anthropic name a hosted tool by its type, Gemini by its key.
+        let kind = match tool.get("type") {
+            None => String::new(),
+            Some(Json::Str(s)) => s.clone(),
+            Some(other) => json::dumps(other),
+        };
+        let typed = (!matches!(kind.as_str(), "function" | "custom")).then_some(kind);
+        let keys = fields
+            .iter()
+            .map(|(k, _)| k)
+            .filter(|k| *k != "type")
+            .cloned();
+        let hit = typed
+            .into_iter()
+            .chain(keys)
+            .find(|n| p.account_tools.is_match(n))?;
+        Some(format!(
+            "the request asks for {}: {ACCOUNTS_OFF}",
+            py_repr(&hit)
+        ))
+    })
+}

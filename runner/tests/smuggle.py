@@ -22,7 +22,7 @@ def tunnel(target_host, port=443, sni=None, request=b"", tls=True, read=600):
             out += c
     except Exception as e:
         out += f"[{type(e).__name__}]".encode()
-    return out[:read].decode(errors="replace").replace("\r", "").replace("\n", " | ")[:220]
+    return out[:read].decode(errors="replace").replace("\r", "").replace("\n", " | ")[:400]
 
 which = sys.argv[1]
 if which == "host-header":   # tunnel to example.com, claim to be OpenHerd

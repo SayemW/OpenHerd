@@ -1,0 +1,164 @@
+//! The agent's terminal in the box (its CLI in tmux): what it shows, whether the agent works or
+//! asks its person something, and typing into it. And the person's desktop notifications.
+
+use std::sync::LazyLock;
+
+use regex::Regex;
+
+use super::clock;
+use crate::agents::{Meta, cli};
+use crate::run::in_box;
+
+/// How long a terminal no one typed into, or one that isn't running, has been quiet.
+pub(crate) const NEVER: f64 = 1e9;
+
+/// What `look` runs in the box: the box's time, when someone last pressed a key in each window
+/// that shows the terminal, and the screen.
+const LOOK: &str = "date +%s; tmux list-clients -t \"$1\" -F \"#{client_activity}\" 2>/dev/null; \
+                    echo \"<<screen>>\"; tmux capture-pane -p -t \"$1\" 2>/dev/null || echo \"<<off>>\"";
+
+/// The agent's terminal as it shows now (None when it isn't running), and how many seconds since
+/// someone pressed a key in it (`NEVER` when no window shows it).
+pub(crate) fn look(name: &str) -> (Option<String>, f64) {
+    let out = in_box(&["sh", "-c", LOOK, "sh", name], None).stdout;
+    let Some((head, screen)) = out.split_once("<<screen>>\n") else {
+        return (None, NEVER);
+    };
+    if screen.is_empty() || screen.trim() == "<<off>>" {
+        return (None, NEVER);
+    }
+    let nums: Vec<i64> = head
+        .split_whitespace()
+        .filter(|x| x.chars().all(|c| c.is_ascii_digit()))
+        .filter_map(|x| x.parse().ok())
+        .collect();
+    let quiet = match nums.split_first() {
+        Some((box_now, keys)) if !keys.is_empty() => {
+            let last_key = keys.iter().copied().max().unwrap_or(*box_now);
+            // Seconds, which a float holds exactly.
+            #[allow(clippy::cast_precision_loss)]
+            let quiet = (box_now - last_key) as f64;
+            quiet
+        }
+        _ => NEVER,
+    };
+    (Some(screen.to_string()), quiet)
+}
+
+/// The last `n` lines of `screen`, without the blank lines at its end.
+fn last_lines(screen: &str, n: usize) -> String {
+    let lines: Vec<&str> = screen.trim_end().lines().collect();
+    lines[lines.len().saturating_sub(n)..].join("\n")
+}
+
+/// Whether the agent's CLI is working, from its screen: the last lines show what its CLI shows
+/// while it works.
+pub(crate) fn working(meta: &Meta, screen: &str) -> bool {
+    let tail = last_lines(screen, 12).to_lowercase();
+    cli(&meta.agent).is_some_and(|c| c.busy.iter().any(|mark| tail.contains(mark)))
+}
+
+/// A CLI asking its person to choose (allow a command, apply an edit): never typed into, since
+/// Enter would pick the choice for them.
+static ASKING: LazyLock<Option<Regex>> = LazyLock::new(|| {
+    Regex::new(concat!(
+        r"(?m)^\s*(?:[❯›>●]\s*)?1\.\s+(?:Yes|Allow)|(?:│\s*●|❯|›)\s*1\.\s+\S|",
+        r"Allow execution of|Do you want to ",
+        r"(?:proceed|make this edit|run)|Would you like to run|Permission required|",
+        r"Waiting for user confirmation|Press enter to confirm|Yes, allow once|",
+        r"Run this command\?|Allow access to this URL\?|Allow calling this tool\?|",
+        r"Yes, proceed|Terms of Service|Confirm folder trust|Workspace Trust|",
+        r"Do you trust|needs information|ctrl\+d decline|^[^\w\n]*\d \([○●]\) ",
+    ))
+    .ok()
+});
+
+/// The question the agent's CLI is asking its person now, if any.
+pub(crate) fn asking(screen: &str) -> Option<String> {
+    let lines = last_lines(screen, 25);
+    let found = ASKING.as_ref()?.find(&lines)?;
+    Some(found.as_str().trim().to_string())
+}
+
+/// Types `text` into the agent's terminal, and Enter.
+pub(crate) fn type_in(name: &str, text: &str) {
+    in_box(&["tmux", "send-keys", "-t", name, "-l", text], None);
+    clock::sleep(0.5);
+    in_box(&["tmux", "send-keys", "-t", name, "Enter"], None);
+}
+
+/// The last `n` lines of `screen` that hold something, without their trailing spaces.
+pub(crate) fn tail(screen: Option<&str>, n: usize) -> Vec<String> {
+    let lines: Vec<String> = screen
+        .unwrap_or("")
+        .lines()
+        .filter(|line| !line.trim().is_empty())
+        .map(|line| line.trim_end().to_string())
+        .collect();
+    lines[lines.len().saturating_sub(n)..].to_vec()
+}
+
+/// The command that shows a desktop notification here, if there's one.
+pub(crate) fn notify_command(title: &str, text: &str) -> Vec<String> {
+    if cfg!(target_os = "macos") {
+        let quoted = |s: &str| serde_json::to_string(s).unwrap_or_default();
+        let script = format!(
+            "display notification {} with title {}",
+            quoted(text),
+            quoted(title)
+        );
+        return vec!["osascript".into(), "-e".into(), script];
+    }
+    if cfg!(windows) {
+        // In PowerShell's single quotes, a ' is written ''.
+        let quoted = |s: &str| s.replace('\'', "''");
+        let script = format!(
+            "Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $n = New-Object \
+             System.Windows.Forms.NotifyIcon; $n.Icon = [System.Drawing.SystemIcons]::Information; \
+             $n.Visible = $true; $n.ShowBalloonTip(8000, '{}', '{}', 'Info'); \
+             Start-Sleep 9; $n.Dispose()",
+            quoted(title),
+            quoted(text)
+        );
+        // No -WindowStyle Hidden: it hides the console PowerShell is in, which may be the
+        // person's. `notify` gives it none.
+        let args = ["powershell", "-NoProfile", "-NonInteractive", "-Command"];
+        return args
+            .iter()
+            .map(|a| (*a).to_string())
+            .chain([script])
+            .collect();
+    }
+    vec!["notify-send".into(), title.into(), text.into()]
+}
+
+/// Runs `cmd` with no console of its own to show, and none shared.
+#[cfg(windows)]
+fn no_window(cmd: &mut std::process::Command) {
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    std::os::windows::process::CommandExt::creation_flags(cmd, CREATE_NO_WINDOW);
+}
+
+#[cfg(not(windows))]
+fn no_window(_: &mut std::process::Command) {}
+
+/// A desktop notification for the person, in the runner's own words. Nothing when this computer
+/// has no way to show one.
+pub(crate) fn notify(title: &str, text: &str) {
+    let command = notify_command(title, text);
+    let args: Vec<&str> = command.iter().map(String::as_str).collect();
+    if cfg!(windows) {
+        // Its balloon stays a few seconds: the runner doesn't wait for it.
+        if let Some((program, rest)) = args.split_first() {
+            let mut cmd = std::process::Command::new(program);
+            cmd.args(rest)
+                .stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null());
+            no_window(&mut cmd);
+            let _ = cmd.spawn();
+        }
+        return;
+    }
+    crate::run::sh(&args);
+}

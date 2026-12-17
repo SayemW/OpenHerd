@@ -1,6 +1,6 @@
 # Defaults for Grok Build in the box. They're the agent's to change in ~/.grok/config.toml.
 [cli]
-auto_update = false  # `openherd-run update` brings new versions
+auto_update = false  # `openherd update` brings new versions
 
 [features]
 telemetry = false

@@ -1,7 +1,9 @@
 # The OpenHerd agent box: a fresh sandbox with the agent CLIs, for a user without root. The
-# person's accounts and keys stay outside, at the gate.
+# person's accounts and keys stay outside, at the gate, which runs from this image too, in a
+# container of its own.
 FROM node:22-bookworm-slim
 
+# python3 is for the agents' own work.
 RUN apt-get update && apt-get install -y --no-install-recommends \
       ca-certificates curl git jq python3 procps util-linux dnsutils less tmux \
  && install -d -m 0755 /etc/apt/keyrings \
@@ -10,7 +12,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
  && apt-get update && apt-get install -y --no-install-recommends gh \
  && rm -rf /var/lib/apt/lists/*
 
-# `openherd-run update` changes FRESH to fetch the newest versions.
+# `openherd update` changes FRESH to fetch the newest versions.
 ARG FRESH=0
 RUN : "$FRESH" && npm install -g @anthropic-ai/claude-code @openai/codex @github/copilot \
       @xai-official/grok opencode-ai \
@@ -33,5 +35,10 @@ RUN userdel -r node 2>/dev/null; useradd -m -u 1000 -s /bin/bash agent \
  && install -d -o agent -g agent /home/agent/openherd
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN chmod 0755 /usr/local/bin/entrypoint.sh
+
+# openherd, for Linux: the box's helpers (`openherd box …`), which the agent can run but
+# not change, and the gate (`openherd gate`). Last, so a new runner rebuilds only this.
+COPY openherd /usr/local/bin/openherd
+RUN chmod 0755 /usr/local/bin/openherd
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
 CMD ["sleep", "infinity"]

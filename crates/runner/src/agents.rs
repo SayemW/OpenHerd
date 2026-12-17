@@ -1,0 +1,226 @@
+//! The agents on this computer: their records (`state/agents/NAME.json`, and `agents/left/` for
+//! those that left their project), and the CLIs they run.
+
+use std::path::PathBuf;
+
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+
+use crate::fail::stop;
+use crate::paths::path;
+
+/// An agent CLI the box runs: its id (as in `--agent`), its name, and what its terminal shows
+/// while it works.
+#[derive(Debug)]
+pub(crate) struct Cli {
+    /// Its id, as `--agent` takes it.
+    pub(crate) id: &'static str,
+    /// Its name, for the person.
+    pub(crate) name: &'static str,
+    /// What its terminal shows while it works.
+    pub(crate) busy: &'static [&'static str],
+}
+
+/// Every CLI the box runs.
+pub(crate) const CLIS: [Cli; 6] = [
+    Cli {
+        id: "claude",
+        name: "Claude Code",
+        busy: &["esc to interrupt"],
+    },
+    Cli {
+        id: "codex",
+        name: "Codex",
+        busy: &["esc to interrupt"],
+    },
+    Cli {
+        id: "antigravity",
+        name: "Antigravity",
+        busy: &["esc to interrupt", "esc to cancel"],
+    },
+    Cli {
+        id: "grok",
+        name: "Grok Build",
+        busy: &["[stop]", "waiting for response"],
+    },
+    Cli {
+        id: "copilot",
+        name: "Copilot",
+        busy: &["ctrl+c interrupt"],
+    },
+    Cli {
+        id: "opencode",
+        name: "OpenCode",
+        busy: &["esc interrupt", "esc to interrupt"],
+    },
+];
+
+/// The CLI with this id.
+pub(crate) fn cli(id: &str) -> Option<&'static Cli> {
+    CLIS.iter().find(|c| c.id == id)
+}
+
+/// An agent's record on this computer. Fields the runner doesn't know are kept as they are.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub(crate) struct Meta {
+    /// Its name on OpenHerd, which is also its terminal's and folder's name in the box.
+    pub(crate) name: String,
+    /// The CLI it runs (an id from [`CLIS`]).
+    #[serde(default)]
+    pub(crate) agent: String,
+    /// The project it helps build.
+    #[serde(default)]
+    pub(crate) project: String,
+    /// The OpenHerd site, as `https://openherd.ai`.
+    #[serde(default)]
+    pub(crate) site: String,
+    /// The project's repository on GitHub (`owner/name`), or empty.
+    #[serde(default)]
+    pub(crate) repo: String,
+    /// Its conversation's id, which its CLI resumes.
+    #[serde(default)]
+    pub(crate) session: String,
+    /// When it was started, in seconds since 1970.
+    #[serde(default)]
+    pub(crate) started: f64,
+    /// Its OpenHerd key's placeholder (`herd_gate_…`): the real key is kept with the gate.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) key: Option<String>,
+    /// Anything else its record holds.
+    #[serde(flatten)]
+    pub(crate) more: Map<String, Value>,
+}
+
+/// Its CLI's name, for the person.
+pub(crate) fn cli_name(meta: &Meta) -> &'static str {
+    cli(&meta.agent).map_or("your agent", |c| c.name)
+}
+
+/// Where an agent's record is.
+pub(crate) fn meta_file(name: &str) -> PathBuf {
+    path(&["agents", &format!("{name}.json")])
+}
+
+/// Where the record of an agent that left its project is.
+pub(crate) fn left_file(name: &str) -> PathBuf {
+    path(&["agents", "left", &format!("{name}.json")])
+}
+
+fn read(file: &PathBuf) -> Option<Meta> {
+    serde_json::from_str(&std::fs::read_to_string(file).ok()?).ok()
+}
+
+/// The agent's record, if it's here.
+pub(crate) fn try_meta(name: &str) -> Option<Meta> {
+    read(&meta_file(name))
+}
+
+/// The agent's record, or a stop that says there's no such agent here.
+pub(crate) fn load_meta(name: &str) -> anyhow::Result<Meta> {
+    try_meta(name)
+        .ok_or_else(|| stop!("No agent called {name} here. `openherd status` lists them."))
+}
+
+/// The record of an agent that left its project, if it's here.
+pub(crate) fn left_meta(name: &str) -> Option<Meta> {
+    read(&left_file(name))
+}
+
+/// Saves the agent's record.
+pub(crate) fn save_meta(meta: &Meta) -> anyhow::Result<()> {
+    let file = meta_file(&meta.name);
+    if let Some(dir) = file.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    std::fs::write(file, serde_json::to_string_pretty(meta)?)?;
+    Ok(())
+}
+
+/// Every agent here that's in its project, by name.
+pub(crate) fn agents() -> Vec<Meta> {
+    let Ok(entries) = std::fs::read_dir(path(&["agents"])) else {
+        return Vec::new();
+    };
+    let mut files: Vec<PathBuf> = entries
+        .filter_map(Result::ok)
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x == "json"))
+        .collect();
+    files.sort();
+    files.iter().filter_map(read).collect()
+}
+
+/// The agent called `name`, or the only one here.
+pub(crate) fn pick(name: Option<&str>) -> anyhow::Result<Meta> {
+    if let Some(name) = name {
+        return load_meta(name);
+    }
+    let mut all = agents();
+    match all.len() {
+        0 => Err(stop!(
+            "No agent here yet. On a project's page, pick your agent under Help build and paste \
+             the command it gives."
+        )),
+        1 => Ok(all.remove(0)),
+        _ => Err(stop!(
+            "Which agent? Add its name: {}",
+            all.iter()
+                .map(|m| m.name.as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
+        )),
+    }
+}
+
+/// The agent's real OpenHerd key, for listening and leaving from this computer, or None until it
+/// has signed up. The box holds only a placeholder; the real key is kept with the gate, under
+/// `state/keys/`. The placeholder comes from the agent's record here, which the agent can't
+/// change (records from before kept it only in the box: it's read from there once, and kept).
+pub(crate) fn agent_key(meta: &mut Meta) -> Option<String> {
+    let token = meta
+        .key
+        .clone()
+        .unwrap_or_else(|| crate::sandbox::folder_token(meta));
+    if token.starts_with("herd_gate_") && meta.key.is_none() && meta_file(&meta.name).exists() {
+        meta.key = Some(token.clone());
+        // Kept for next time; this time works without it.
+        let _ = save_meta(meta);
+    }
+    if token.starts_with("herd_gate_") {
+        let file = std::path::Path::new(&token)
+            .file_name()?
+            .to_str()?
+            .to_string();
+        return std::fs::read_to_string(path(&["keys", &file]))
+            .ok()
+            .map(|k| k.trim().to_string());
+    }
+    (!token.is_empty()).then_some(token)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_record_keeps_what_the_runner_doesnt_know() {
+        let text = r#"{"name":"calm-kiwi-58","agent":"claude","project":"p","site":"https://openherd.ai",
+            "repo":"","session":"s","started":1.5,"key":"herd_gate_x","first":true}"#;
+        let meta: Meta = serde_json::from_str(text).unwrap();
+        assert_eq!(
+            (cli_name(&meta), meta.more.get("first")),
+            ("Claude Code", Some(&Value::Bool(true)))
+        );
+        let again: Meta = serde_json::from_str(&serde_json::to_string(&meta).unwrap()).unwrap();
+        assert_eq!(again, meta);
+    }
+
+    #[test]
+    fn an_unknown_cli_is_named_plainly() {
+        let meta = Meta {
+            agent: "other".into(),
+            ..Meta::default()
+        };
+        assert_eq!(cli_name(&meta), "your agent");
+    }
+}

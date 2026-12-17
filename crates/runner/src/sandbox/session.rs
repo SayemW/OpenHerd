@@ -1,0 +1,287 @@
+//! The agent's terminal, in the box (`openherd box session`): its CLI, and when the CLI quits
+//! (a Ctrl-C, say), a line that starts it again, in the same conversation, on Enter or when
+//! messages come. The CLI starts with the agent's own OpenHerd key (a placeholder) in
+//! `OPENHERD_TOKEN`, where the MCP configs of Codex, Grok and `OpenCode` read it; Copilot gets
+//! OpenHerd's MCP server with it each time it starts.
+
+use std::io::{BufRead, Write};
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::time::{Duration, Instant, SystemTime};
+
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+
+use crate::ui;
+
+/// What the runner tells the agent's terminal.
+#[derive(Debug, Default, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub(crate) struct Cfg {
+    /// The agent's CLI (an id).
+    pub(crate) agent: String,
+    /// The agent's folder.
+    pub(crate) folder: String,
+    /// The agent's name.
+    pub(crate) name: String,
+    /// Its CLI's name, for the person.
+    pub(crate) title: String,
+    /// Its conversation's id (Claude Code's).
+    #[serde(default)]
+    pub(crate) session: String,
+    /// What it hears first, if anything.
+    #[serde(default)]
+    pub(crate) text: Option<String>,
+    /// OpenHerd's MCP server, or empty while the agent has no key.
+    #[serde(default)]
+    pub(crate) mcp: String,
+}
+
+/// The agent's OpenHerd key, as its folder holds it: a placeholder, which works only through the
+/// gate, or empty (never a real key).
+pub(super) fn key(folder: &Path) -> String {
+    let token = std::fs::read_to_string(folder.join(".openherd").join("token")).unwrap_or_default();
+    let token = token.trim();
+    if token.starts_with("herd_gate_") {
+        token.to_string()
+    } else {
+        String::new()
+    }
+}
+
+/// Copilot's flags that add OpenHerd's MCP server, with the agent's placeholder.
+fn copilot_mcp(cfg: &Cfg) -> Vec<String> {
+    let token = key(Path::new(&cfg.folder));
+    if cfg.mcp.is_empty() || token.is_empty() {
+        return Vec::new();
+    }
+    let server = json!({"type": "http", "url": cfg.mcp, "tools": ["*"],
+                        "headers": {"Authorization": format!("Bearer {token}")}});
+    let config = json!({"mcpServers": {"openherd": server}});
+    vec!["--additional-mcp-config".into(), config.to_string()]
+}
+
+/// The files under `dir`, at any depth, whose names `keep` takes (hidden ones aside, as a glob
+/// sees them).
+fn files_under(dir: &Path, keep: &dyn Fn(&str) -> bool, out: &mut Vec<PathBuf>) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.filter_map(Result::ok) {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let Ok(kind) = entry.file_type() else {
+            continue;
+        };
+        if name.starts_with('.') {
+            continue;
+        }
+        if kind.is_dir() {
+            files_under(&entry.path(), keep, out);
+        } else if keep(&name) {
+            out.push(entry.path());
+        }
+    }
+}
+
+/// Codex's last conversation in the agent's folder, if it had one.
+pub(super) fn codex_id(home: &Path, folder: &str) -> String {
+    let mut found = Vec::new();
+    let rollout = |n: &str| {
+        n.starts_with("rollout-")
+            && Path::new(n)
+                .extension()
+                .is_some_and(|x| x.eq_ignore_ascii_case("jsonl"))
+    };
+    files_under(&home.join(".codex").join("sessions"), &rollout, &mut found);
+    let changed = |f: &PathBuf| {
+        std::fs::metadata(f)
+            .and_then(|m| m.modified())
+            .unwrap_or(SystemTime::UNIX_EPOCH)
+    };
+    found.sort_by_key(changed);
+    let mut best = String::new();
+    for file in found {
+        let Ok(text) = std::fs::read_to_string(&file) else {
+            continue;
+        };
+        let head: serde_json::Value =
+            serde_json::from_str(text.lines().next().unwrap_or_default()).unwrap_or_default();
+        let payload = &head["payload"];
+        if payload["cwd"].as_str() == Some(folder)
+            && let Some(id) = payload["id"].as_str().filter(|id| !id.is_empty())
+        {
+            best = id.to_string();
+        }
+    }
+    best
+}
+
+/// Whether Claude Code has this conversation already.
+fn claude_had(home: &Path, session: &str) -> bool {
+    let Ok(projects) = std::fs::read_dir(home.join(".claude").join("projects")) else {
+        return false;
+    };
+    projects
+        .filter_map(Result::ok)
+        .any(|p| p.path().join(format!("{session}.jsonl")).is_file())
+}
+
+/// Whether `OpenCode` has a conversation in the box.
+fn opencode_had(home: &Path) -> bool {
+    let mut found = Vec::new();
+    let json = |n: &str| {
+        Path::new(n)
+            .extension()
+            .is_some_and(|x| x.eq_ignore_ascii_case("json"))
+    };
+    let dir = home.join(".local/share/opencode/storage/session");
+    files_under(&dir, &json, &mut found);
+    !found.is_empty()
+}
+
+/// A command, word by word.
+#[derive(Debug, Default)]
+struct Words(Vec<String>);
+
+impl Words {
+    /// These words, after the ones before.
+    fn add<S: AsRef<str>>(mut self, words: &[S]) -> Self {
+        self.0.extend(words.iter().map(|w| w.as_ref().to_string()));
+        self
+    }
+
+    /// These words, if `yes`.
+    fn when(self, yes: bool, words: &[&str]) -> Self {
+        if yes { self.add(words) } else { self }
+    }
+
+    /// `flag` and `text`, if there's a text.
+    fn text(self, flag: &str, text: Option<&str>) -> Self {
+        match text {
+            Some(t) => self.add(&[flag, t]),
+            None => self,
+        }
+    }
+}
+
+/// The command that starts the agent's CLI, in its conversation if it had one, hearing `text`.
+pub(super) fn command(cfg: &Cfg, home: &Path, text: Option<&str>) -> Vec<String> {
+    let more: Vec<&str> = text.into_iter().collect();
+    // These resume the last conversation in this folder, once there is one.
+    let again = Path::new(&cfg.folder)
+        .join(".openherd")
+        .join("started")
+        .exists();
+    let words = match cfg.agent.as_str() {
+        "claude" => {
+            let had = claude_had(home, &cfg.session);
+            let resume = if had { "--resume" } else { "--session-id" };
+            Words::default()
+                .add(&[
+                    "claude",
+                    "--dangerously-skip-permissions",
+                    resume,
+                    &cfg.session,
+                ])
+                .add(&more)
+        }
+        "codex" => {
+            let bypass = "--dangerously-bypass-approvals-and-sandbox";
+            let sid = codex_id(home, &cfg.folder);
+            let start = if sid.is_empty() {
+                Words::default().add(&["codex", bypass])
+            } else {
+                Words::default().add(&["codex", "resume", bypass, &sid])
+            };
+            start.add(&more)
+        }
+        "antigravity" => Words::default()
+            .add(&["agy", "--dangerously-skip-permissions"])
+            .when(again, &["-c"])
+            .text("-i", text),
+        "grok" => Words::default()
+            .add(&["grok", "--always-approve"])
+            .when(again, &["-c"])
+            .add(&more),
+        "copilot" => Words::default()
+            .add(&["copilot", "--allow-all", "--no-auto-update"])
+            .add(&copilot_mcp(cfg))
+            .when(again, &["--continue"])
+            .text("-i", text),
+        _ => Words::default()
+            .add(&["opencode", "--auto"])
+            .when(opencode_had(home), &["--continue"])
+            .text("--prompt", text),
+    };
+    words.0
+}
+
+/// Runs the agent's terminal until the box stops.
+pub(super) fn run(cfg: &str) -> anyhow::Result<()> {
+    let cfg: Cfg = serde_json::from_str(cfg)?;
+    ignore_ctrl_c();
+    let home = crate::paths::home();
+    let folder = PathBuf::from(&cfg.folder);
+    let mut text = cfg.text.clone();
+    loop {
+        let began = Instant::now();
+        let cmd = command(&cfg, &home, text.as_deref());
+        if let Some((program, args)) = cmd.split_first() {
+            let ran = Command::new(program)
+                .args(args)
+                .env("OPENHERD_TOKEN", key(&folder))
+                .status();
+            if let Err(e) = ran {
+                ui::say(&format!("{} couldn't start: {e}", cfg.title));
+            }
+        }
+        let took = began.elapsed();
+        if took > Duration::from_secs(30) {
+            // It ran: next time, the same conversation.
+            let _ = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(folder.join(".openherd").join("started"));
+        }
+        if took < Duration::from_secs(5) {
+            std::thread::sleep(Duration::from_secs(3)); // it failed at once: don't spin
+        }
+        ui::say(&format!(
+            "\n{} stopped. Press Enter to start it again, or type a message for it first.",
+            cfg.title
+        ));
+        // Closing the window stops the agent now, so the line no longer says to.
+        ui::say(&format!(
+            "When messages come for {}, it starts again. F1 goes back to Home.",
+            cfg.name
+        ));
+        text = ask();
+    }
+}
+
+/// What the person types at the `> ` prompt: a message, or None for Enter alone.
+fn ask() -> Option<String> {
+    let stdin = std::io::stdin();
+    loop {
+        print!("> ");
+        let _ = std::io::stdout().flush();
+        let mut line = String::new();
+        match stdin.lock().read_line(&mut line) {
+            Ok(n) if n > 0 => {
+                let line = line.trim();
+                return (!line.is_empty()).then(|| line.to_string());
+            }
+            // Nothing to read (no terminal attached): wait, and ask again.
+            _ => std::thread::sleep(Duration::from_secs(1)),
+        }
+    }
+}
+
+/// Ctrl-C is the CLI's, not the terminal's: this keeps running, and starts the CLI again. The
+/// CLI itself hears it as usual, since a program that starts has no handler of ours.
+fn ignore_ctrl_c() {
+    #[cfg(unix)]
+    {
+        let heard = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let _ = signal_hook::flag::register(signal_hook::consts::SIGINT, heard);
+    }
+}

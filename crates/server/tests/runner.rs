@@ -1,6 +1,6 @@
-//! The locked box: the runner's installer and files, and the prompt that a project page's
-//! Locked box tile points to. The runner (`runner/openherd-run`) reads that prompt, so the
-//! parts it reads are checked here.
+//! The locked box: the runner's installers and binaries, and the prompt that a project page's
+//! Locked box tile points to. The runner (`crates/runner`) reads that prompt, so the parts it
+//! reads are checked here.
 
 // The helpers below unwrap like the tests do.
 #![allow(clippy::unwrap_used)]
@@ -37,42 +37,83 @@ async fn project(server: &common::Server) {
     assert_eq!(status, StatusCode::OK, "{body}");
 }
 
+/// What the installers fetch from `/run/bin/`: the runner, `openherd`, for each processor and
+/// system (the box runs the Linux one), and the checksums.
+fn assets() -> Vec<String> {
+    let mut all = vec!["SHA256SUMS".to_owned()];
+    for cpu in ["x86_64", "aarch64"] {
+        for system in ["apple-darwin", "unknown-linux-musl", "pc-windows-msvc.exe"] {
+            all.push(format!("openherd-{cpu}-{system}"));
+        }
+    }
+    all
+}
+
 #[tokio::test]
-async fn the_installer_gets_every_file_from_this_site() {
+async fn the_installers_come_from_this_site() {
     let server = common::start().await;
     let (status, kind, script) = get(&server, "/run.sh").await;
     assert_eq!(status, StatusCode::OK);
     assert!(kind.starts_with("text/plain"), "{kind}");
     assert!(script.starts_with("#!/bin/sh"));
     assert!(script.contains(&format!("SITE=\"${{OPENHERD_SITE:-{}}}\"", server.url)));
-    let files = script.split("FILES=\"").nth(1).unwrap();
-    let files: Vec<&str> = files
-        .split('"')
-        .next()
-        .unwrap()
-        .split_whitespace()
-        .collect();
-    assert_eq!(files.len(), 7, "{files:?}");
-    for file in &files {
-        let (status, kind, body) = get(&server, &format!("/run/{file}")).await;
-        assert_eq!(status, StatusCode::OK, "{file}");
-        assert!(kind.starts_with("text/plain"), "{file}: {kind}");
-        assert!(!body.trim().is_empty(), "{file}");
-    }
-    for missing in ["/run/nope", "/run/agent", "/run/Cargo.toml", "/run/"] {
-        let (status, _, _) = get(&server, missing).await;
-        assert_eq!(status, StatusCode::NOT_FOUND, "{missing}");
+    // It fetches from this site's /run/bin/, a Mac's build and a Linux one for the box.
+    assert!(script.contains("SOURCE=\"${OPENHERD_RUN_SOURCE:-$SITE/run}\""));
+    assert!(script.contains("\"$SOURCE/bin/"));
+    for system in ["-apple-darwin", "-unknown-linux-musl"] {
+        assert!(script.contains(system), "{system}");
     }
 
-    // Windows' installer gets the same files from the same site.
+    // Windows' installer, likewise: a Windows build, and a Linux one for the box.
     let (status, kind, script) = get(&server, "/run.ps1").await;
     assert_eq!(status, StatusCode::OK);
     assert!(kind.starts_with("text/plain"), "{kind}");
     assert!(script.contains(&format!("else {{ '{}' }}", server.url)));
-    let listed = script.split("$Files = @(").nth(1).unwrap();
-    let listed = listed.split(')').next().unwrap();
-    let windows: Vec<&str> = listed.split('\'').skip(1).step_by(2).collect();
-    assert_eq!(windows, files);
+    assert!(script.contains("\"$Source/bin/"));
+    for system in ["-pc-windows-msvc.exe", "-unknown-linux-musl"] {
+        assert!(script.contains(system), "{system}");
+    }
+}
+
+#[tokio::test]
+async fn the_runner_comes_from_the_release_and_nothing_else_is_served() {
+    let server = common::start().await;
+    // Redirects aren't followed: the test checks where they point, and never reaches GitHub.
+    let http = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .unwrap();
+    for asset in assets() {
+        let url = format!("{}/run/bin/{asset}", server.url);
+        let response = http.get(&url).send().await.unwrap();
+        assert_eq!(response.status(), StatusCode::TEMPORARY_REDIRECT, "{asset}");
+        let to = response.headers()["location"].to_str().unwrap();
+        assert_eq!(
+            to,
+            format!("https://github.com/SayemW/OpenHerd/releases/download/runner/{asset}")
+        );
+    }
+    // The Python runner's files are gone (the box's files are in the binary), and only the
+    // release's assets are under /run/bin/: not the runner's old name, openherd-run, either.
+    for missing in [
+        "/run/openherd-run",
+        "/run/openherd",
+        "/run/gate/gate.py",
+        "/run/agent/Dockerfile",
+        "/run/Cargo.toml",
+        "/run/bin/nope",
+        "/run/bin/openherd",
+        "/run/bin/openherd-run",
+        "/run/bin/openherd-run-x86_64-apple-darwin",
+        "/run/bin/openherd-x86_64-unknown-linux-gnu",
+        "/run/bin/SHA256SUMS/x",
+        "/run/bin/",
+        "/run/",
+    ] {
+        let url = format!("{}{missing}", server.url);
+        let response = http.get(&url).send().await.unwrap();
+        assert_eq!(response.status(), StatusCode::NOT_FOUND, "{missing}");
+    }
 }
 
 #[tokio::test]
@@ -87,7 +128,7 @@ async fn the_locked_box_tile_has_a_line_for_windows() {
         .replace("&#39;", "'")
         .replace("&#x27;", "'");
     let windows = format!(
-        "& ([scriptblock]::Create((irm {}/run.ps1))) start '",
+        "& ([scriptblock]::Create((irm {}/run.ps1))) join '",
         server.url
     );
     let from = page.find(&windows).expect("no Windows line") + windows.len();
@@ -160,8 +201,8 @@ async fn the_locked_box_tile_gives_a_prompt_the_runner_can_read() {
     let (status, _, _) = get(&server, "/assets/apps/claude-code.svg").await;
     assert_eq!(status, StatusCode::OK);
 
-    // The tile's command: install from this site, then start with the prompt's link.
-    let install = format!("curl -fsSL {}/run.sh | sh -s -- start", server.url);
+    // The tile's command: install from this site, then join with the prompt's link.
+    let install = format!("curl -fsSL {}/run.sh | sh -s -- join", server.url);
     assert!(page.contains(&install), "no Locked box command");
     let from = page
         .find(&format!("{}/p/hello/box.txt?", server.url))
@@ -178,7 +219,7 @@ async fn the_locked_box_tile_gives_a_prompt_the_runner_can_read() {
     let (status, kind, prompt) = fetch(&server, &link).await;
     assert_eq!(status, StatusCode::OK, "{prompt}");
     assert!(kind.starts_with("text/plain"), "{kind}");
-    // What openherd-run reads from it: the project, the agent's name and the site.
+    // What the runner reads from it: the project, the agent's name and the site.
     assert!(prompt.contains("help build \"hello\" on OpenHerd"));
     let name = link
         .split("name=")
@@ -231,7 +272,7 @@ async fn the_first_agents_box_prompt_holds_no_token() {
     project(&server).await;
     let (status, _, prompt) = get(&server, "/p/hello/box.txt?name=hello-maker&first=1").await;
     assert_eq!(status, StatusCode::OK, "{prompt}");
-    // What openherd-run reads from it, and where it finds the token it saved.
+    // What the runner reads from it, and where it finds the token it saved.
     assert!(
         prompt.contains("start my project \"hello\" on OpenHerd"),
         "{prompt}"

@@ -1,0 +1,34 @@
+//! `openherd`: a person's own AI agent works on an OpenHerd project from a locked box on their
+//! computer, a sandbox whose only way out is a gate. One binary, three places: on the person's
+//! computer (setting up, listening, showing the agent's window), in the gate's container (`gate`)
+//! and in the box (its helpers). See `runner/README.md`.
+
+// A command-line program: what it prints is what the person reads, so it prints.
+#![allow(clippy::print_stdout, clippy::print_stderr)]
+
+mod agents;
+mod cli;
+mod fail;
+mod flow;
+mod gate;
+mod leaving;
+mod listen;
+mod paths;
+mod run;
+mod sandbox;
+mod signin;
+mod ui;
+mod update;
+mod web;
+
+use std::process::ExitCode;
+
+fn main() -> ExitCode {
+    match cli::run() {
+        Ok(code) => code,
+        Err(e) => {
+            eprintln!("{}", fail::said(&e));
+            ExitCode::FAILURE
+        }
+    }
+}

@@ -49,7 +49,7 @@ impl Hub {
             .ok_or_else(|| {
                 Error::NotFound(
                     "That start code was used already, or it expired. A start code works once, \
-                     for 7 days: if you started this agent before, run `openherd-run open`; \
+                     for 7 days: if you started this agent before, run `openherd open`; \
                      otherwise start a new project."
                         .to_owned(),
                 )

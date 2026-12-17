@@ -1,0 +1,148 @@
+//! `openherd doctor`: Docker, and the running box's checks.
+
+use super::{failed, recording};
+use crate::paths::{path, with_state};
+use crate::run::{Out, said, with_fake};
+use crate::sandbox::docker::{problem, running};
+use crate::sandbox::doctor::{Checks, box_checks, doctor};
+
+#[test]
+fn docker_says_what_to_do_when_it_isnt_there_may_not_be_used_or_doesnt_run() {
+    let none = Out::default();
+    let linux = problem(false, &none, true).unwrap();
+    assert_eq!(
+        linux,
+        "Docker isn't installed: run: curl -fsSL https://get.docker.com | sh, start it, and try again."
+    );
+    assert!(
+        problem(false, &none, false)
+            .unwrap()
+            .contains("install Docker Desktop")
+    );
+    let denied = failed("permission denied while trying to connect to the Docker daemon socket");
+    assert!(
+        problem(true, &denied, true)
+            .unwrap()
+            .contains("sudo usermod -aG docker $USER")
+    );
+    let off = failed("Cannot connect to the Docker daemon");
+    assert_eq!(
+        problem(true, &off, true).unwrap(),
+        "Docker isn't running. Start it (sudo systemctl start docker) and try again."
+    );
+    assert!(
+        problem(true, &off, false)
+            .unwrap()
+            .starts_with("Docker isn't running. Start Docker Desktop")
+    );
+    assert_eq!(problem(true, &said("ok"), true), None);
+}
+
+#[test]
+fn doctor_stops_at_docker_that_doesnt_run() {
+    with_state(|_| {
+        let (ran, fake) = recording(|_| failed("Cannot connect to the Docker daemon"));
+        assert_eq!(with_fake(fake, doctor), 1);
+        assert_eq!(ran.borrow().len(), 1, "nothing after docker info");
+    });
+}
+
+#[test]
+fn a_container_runs_when_docker_says_so() {
+    let yes = Box::new(|_: &[&str], _: Option<&str>| said("true\n"));
+    assert!(with_fake(yes, || running("openherd-box")));
+    let no = Box::new(|_: &[&str], _: Option<&str>| failed("No such object"));
+    assert!(!with_fake(no, || running("openherd-box")));
+}
+
+/// A stand-in for a running box: on `nets` (the box's networks, as Docker's JSON), with `env`,
+/// a home that holds `home`, and the gate answering `health` and `host` for OpenHerd and this
+/// computer.
+fn a_box(nets: &'static str, env: &'static str, home: &'static str) -> crate::run::Fake {
+    Box::new(move |args, _| {
+        let line = args.join(" ");
+        let says = if line.contains(".NetworkSettings.Networks") && line.ends_with("openherd-box") {
+            nets
+        } else if line.contains(".NetworkSettings.Networks") {
+            r#"{"openherd-out":{},"openherd-net":{}}"#
+        } else if line.contains("{{.Internal}}") {
+            "true\n"
+        } else if line.contains(".Config.Env") {
+            env
+        } else if line.contains("cat ~/.codex/auth.json") {
+            home
+        } else if line.ends_with("/health") {
+            "200"
+        } else if line.ends_with("host.docker.internal") {
+            "403"
+        } else {
+            ""
+        };
+        said(says)
+    })
+}
+
+/// Whether the running box's checks were all good.
+fn box_good(fake: crate::run::Fake) -> bool {
+    let mut c = Checks { good: true };
+    with_fake(fake, || box_checks(&mut c));
+    c.good
+}
+
+#[test]
+fn a_box_with_its_one_network_no_key_and_the_gate_working_is_good() {
+    with_state(|_| {
+        assert!(box_good(a_box(
+            r#"{"openherd-net":{}}"#,
+            "[\"HOME=/home/agent\"]",
+            "{}"
+        )));
+        assert!(
+            !box_good(a_box(r#"{"openherd-net":{},"bridge":{}}"#, "[]", "{}")),
+            "a route out"
+        );
+    });
+}
+
+#[test]
+fn a_real_key_in_the_box_is_found() {
+    with_state(|_| {
+        std::fs::create_dir_all(path(&["secrets"])).unwrap();
+        std::fs::write(
+            path(&["secrets", "claude_oauth_token"]),
+            "sk-ant-oat01-realrealreal\n",
+        )
+        .unwrap();
+        let nets = r#"{"openherd-net":{}}"#;
+        assert!(box_good(a_box(
+            nets,
+            "[\"A=sk-ant-oat01-placeholder\"]",
+            "{}"
+        )));
+        assert!(!box_good(a_box(
+            nets,
+            "[\"CLAUDE_CODE_OAUTH_TOKEN=sk-ant-oat01-realrealreal\"]",
+            "{}"
+        )));
+        assert!(!box_good(a_box(
+            nets,
+            "[]",
+            "{\"token\":\"sk-ant-oat01-realrealreal\"}"
+        )));
+    });
+}
+
+#[test]
+fn a_gate_that_lets_the_box_reach_this_computer_is_found() {
+    with_state(|_| {
+        let base = a_box(r#"{"openherd-net":{}}"#, "[]", "{}");
+        let open: crate::run::Fake = Box::new(move |args, input| {
+            if args.last() == Some(&"http://host.docker.internal") {
+                said("200")
+            } else {
+                base(args, input)
+            }
+        });
+        assert!(!box_good(open));
+    });
+}

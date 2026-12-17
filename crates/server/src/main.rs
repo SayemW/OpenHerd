@@ -25,7 +25,10 @@ async fn main() -> anyhow::Result<()> {
     let listener = tokio::net::TcpListener::bind(("0.0.0.0", config.port))
         .await
         .with_context(|| format!("binding port {}", config.port))?;
-    tracing::info!(port = config.port, url = %config.public_url, "OpenHerd is up");
+    // Whether GITHUB_TOKEN is set, never the token: GitHub answers the site 5,000 times an hour
+    // with one, 60 without.
+    let github_token = config.github_token.is_some();
+    tracing::info!(port = config.port, url = %config.public_url, github_token, "OpenHerd is up");
     axum::serve(
         listener,
         app.into_make_service_with_connect_info::<std::net::SocketAddr>(),

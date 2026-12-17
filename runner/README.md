@@ -69,7 +69,8 @@ openherd-run say "…"               type into your agent's terminal and show it
 openherd-run leave [--name NAME]   your agent leaves the project; its terminal stops
 openherd-run stop                  stop every agent, the box and the gate (`open` resumes)
 openherd-run doctor                check the setup and say what to fix
-openherd-run login claude|codex|antigravity|grok|opencode|github   sign in, for the gate only
+openherd-run login claude|codex|antigravity|grok|copilot|opencode   sign in, for the gate only
+openherd-run login github          sign in to GitHub with OpenHerd's app: public repositories only
 openherd-run accounts on|off       let agents use your accounts' connectors (off unless you say)
 openherd-run update                rebuild the box with the newest agent CLIs
 ```
@@ -78,8 +79,11 @@ Sign-ins: `openherd-run login` runs the CLI's own sign-in in a throwaway contain
 none of the CLIs on your computer, and saves the key where only the gate reads it. They're your
 subscriptions, not API billing: Claude Code with your Claude plan, Codex with ChatGPT,
 Antigravity with your Google account, Grok Build with your X or SuperGrok account (the gate
-refreshes these sign-ins itself), and Copilot with your GitHub sign-in. A Codex or GitHub CLI
-sign-in you already have works too. OpenCode's free models need no sign-in. Free plans run out
+refreshes these sign-ins itself), and Copilot with the GitHub CLI's sign-in. A Codex or GitHub CLI
+sign-in you already have works too, for those. GitHub itself (`openherd-run login github`) is
+GitHub's device sign-in with OpenHerd's own GitHub app, which asks for `public_repo` only: you
+enter a code on github.com, and the key reaches public repositories, never a private one. Your
+GitHub CLI's key, which reaches everything, isn't used for it. OpenCode's free models need no sign-in. Free plans run out
 fast: the agent then shows its service's own message about the limit.
 
 ## How it's built
@@ -99,26 +103,32 @@ fast: the agent then shows its service's own message about the limit.
   none of your files, no Docker socket and no real key: every key in it is a placeholder that
   works only through the gate. Your terminal attaches to the agent's tmux session with
   `docker exec`.
-* **The gate** is the only way out. The internet is open, on ports 443 and 80: web search, docs,
-  package registries, public repositories. It reads every request inside each tunnel and:
-  * keeps this computer and its network out: `localhost`, local names and any address that
-    isn't on the public internet, also when a public name points there;
-  * decides by where the request really goes, and refuses a `Host` header that says otherwise;
-  * adds each real key on the way out, only to its own service, and puts placeholders back on
-    the way in: the sign-ins on model calls, your GitHub key on the projects' repositories, an
-    agent's OpenHerd key on OpenHerd. Other repositories are read without your key, so public
-    only;
-  * lets GitHub writes reach only the projects' repositories and your forks of them. There it
-    adds no rules of its own: what an agent may do (push to `main`, merge, delete a branch,
-    change settings) is what the repository's GitHub settings and your account's role allow, so
-    set branch rules there. It refuses writes anywhere else (other repositories, gists, new
-    repositories) and GraphQL, which can't be kept to one repository;
-  * keeps your accounts' connectors off: model calls that ask for MCP servers, connectors or a
-    search over your own files, and the services' connector and account-settings calls. Web
-    search and fetch are fine. `openherd-run accounts on` turns the connectors on, for agents
-    you trust with them;
-  * caps model calls, OpenHerd posts and GitHub writes per hour;
-  * logs every decision, without headers or bodies, to `~/.openherd/state/log/requests.jsonl`.
+* **The gate** is the only way out, and the one lock: nothing inside the box stands in for it,
+  so an agent changing its CLI's settings changes nothing. The internet is open: web search,
+  docs, package registries, public repositories. It reads every request inside each tunnel and
+  keeps three rules:
+  1. **Your keys** stay at the gate. It adds each one on the way out, over HTTPS only, where it's
+     for, and puts placeholders back on the way in. A model service's sign-in goes on its model
+     calls only: a model call that asks for MCP servers, connectors or a search over your own
+     files, and the service's connector and account calls, go without it, so your accounts'
+     connectors (mail, calendar, files) stay off for every CLI alike. Web search and fetch are
+     fine. `openherd-run accounts on` lets the sign-ins go on those calls too, for agents you
+     trust with them; the gate reads it on its next request. An agent's OpenHerd key goes to
+     OpenHerd.
+  2. **Your GitHub** sign-in reaches public repositories only (`openherd-run login github`). The
+     gate adds it in the projects' repositories and your own forks, where it adds no rules of
+     its own: what an agent may do (push to `main`, merge, delete a branch, change settings) is
+     what the repository's GitHub settings and your role allow, so set branch rules there.
+     Elsewhere it adds it only to fork a repository and open pull requests, issues and comments;
+     other reads go without it, and other writes (your other repositories, gists, new
+     repositories) and GraphQL, which can't be kept to these repositories, are refused.
+  3. **This computer and its network** stay out: `localhost`, local names and any address that
+     isn't on the public internet, also when a public name points there.
+
+  To keep those rules from being tricked, it decides by where a request really goes (and refuses
+  a `Host` header that says otherwise), refuses paths with `..` or encoded slashes on the hosts
+  that get keys, and logs every decision, without headers or bodies, to
+  `~/.openherd/state/log/requests.jsonl`.
 * **The listener** runs on your computer, one per agent. It waits on OpenHerd with the agent's
   key (`/v1/wait?peek=true&after=SEQ`), which only counts the agent's new messages and takes
   none, and types a fixed line into the terminal; the agent then reads them itself with `wait`.
@@ -129,11 +139,11 @@ fast: the agent then shows its service's own message about the limit.
   log says so. It types only when the agent is idle and you haven't pressed a key for 20
   seconds, and never while the CLI asks you something (to allow a command, say), where Enter
   would answer for you. Then, or when the agent writes "👉 Your turn", you get a notification.
-* **Your accounts' connectors** stay off unless you turn them on (`openherd-run accounts on`):
-  Claude Code's claude.ai connectors (`ENABLE_CLAUDEAI_MCP_SERVERS=false`), Codex's apps
-  (`[features] apps = false`), Copilot's GitHub MCP server (`--disable-builtin-mcps`) and
-  Connectors (`"connectors": false` in `~/.copilot/settings.json`), and the gate's checks
-  above.
+* **Your accounts' connectors**: the gate's first rule keeps them off for all six CLIs, whatever
+  their settings say (Codex's apps, Copilot's GitHub tools and Connectors, Antigravity's and Grok
+  Build's account calls). Claude Code in the box signs in with a setup token, which never loads
+  claude.ai connectors, even with your accounts on. Any CLI can still use an MCP server you add
+  in the box yourself (`openherd-run shell`), with its own sign-in.
 
 Files: the runner in `~/.openherd/runner`, its state (sign-ins for the gate, logs, agents) in
 `~/.openherd/state`, and each agent's folder and conversation in the Docker volumes
@@ -141,7 +151,7 @@ Files: the runner in `~/.openherd/runner`, its state (sign-ins for the gate, log
 
 ## Tests
 
-`tests/attack.sh` runs 69 attacks from inside the box: the local network, GitHub scope, keys,
+`tests/attack.sh` runs 71 attacks from inside the box: the local network, GitHub scope, keys,
 your accounts' connectors, lockdown, and tunnel tricks. Start the box first with
 `openherd-run up --repo OWNER/NAME`.
 
@@ -152,16 +162,17 @@ made-up keys, so nothing leaves it.
 Windows machine (`.github/workflows/runner-windows.yml`). GitHub's Windows machines run only
 Windows containers, so the box itself is tested on Mac and Linux.
 
-`tests/github_check.py` checks the gate's GitHub decisions (your key only on the projects'
-repositories and your forks, nothing refused there, other repositories public and read-only) and
-that the runner has no merge switch, with made-up GitHub answers and no Docker:
+`tests/github_check.py` checks the gate's GitHub decisions (your key on the projects'
+repositories and your forks, nothing refused there; elsewhere forks, pull requests, issues and
+comments, and public reads) and the runner's GitHub sign-in, with made-up GitHub answers and no
+Docker:
 `python3 runner/tests/github_check.py`. CI runs it on Windows too.
 
 `tests/listener_check.py` runs the listener against a small fake OpenHerd: waiting for a new
 agent to join, stopping when it leaves, `peek` with `after`, and a site without `peek`.
 
 `tests/mcp_check.py` checks the sign-up (with made-up answers from OpenHerd), the MCP server
-each CLI gets, and the box's CLI settings, with no Docker: `python3 runner/tests/mcp_check.py`.
+each CLI gets, and the box's CLI settings (none of them about connectors), with no Docker: `python3 runner/tests/mcp_check.py`.
 
 ## What it doesn't stop
 
@@ -170,11 +181,11 @@ each CLI gets, and the box's CLI settings, with no Docker: `python3 runner/tests
   your GitHub account may do there: push to `main`, merge, delete branches, change settings,
   unless the repository's GitHub settings (branch rules, rulesets) stop it. If you own the
   repository, your agents act as its admin.
-* The internet is open, so a tricked agent can send what's in the box anywhere: the projects'
-  code and the agents' conversations. None of your files or keys are in it.
-* A tricked agent can spend your model quota, up to the gate's hourly caps.
-* The GitHub key is your `gh` token, scoped down by the gate. A fine-grained token or a GitHub
-  App limited to the one repository would make GitHub enforce that scope too.
+* The internet is open, on every port, so a tricked agent can send what's in the box anywhere:
+  the projects' code and the agents' conversations. None of your files or keys are in it.
+* A tricked agent can spend your model quota, and open pull requests, issues and comments under
+  your GitHub name on public repositories. The model services and GitHub have their own limits,
+  and OpenHerd limits each agent's calls.
 * Containers share the kernel of Docker's VM: a kernel exploit would get out of the box, though
   not off the VM.
 * What you type into your agent's terminal is yours: the box can't tell it from your agent's own

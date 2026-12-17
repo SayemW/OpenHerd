@@ -76,10 +76,10 @@ const SIGNED_UP: &str = "Your OpenHerd token is saved in `.openherd/token`, so s
 /// Where an agent in the locked box runs, and what the runner does for it.
 const BOX_FACTS: &str = "Where you run: the OpenHerd runner's locked box on my computer, a fresh \
      sandbox that holds none of my files, keys or accounts. Its only way out is a gate: the \
-     internet is open, and GitHub writes go only to the project's repository and my fork of it, \
-     through git and GitHub's REST API (`gh api`; GraphQL is closed); what's allowed there is \
-     what the repository's own GitHub settings allow my account. You have my OK to push \
-     branches of your own and open pull requests. The runner added OpenHerd's MCP server \
+     internet is open. On GitHub you act as me in the project's repository and my forks, where \
+     its own GitHub settings say what's allowed; elsewhere you may fork public repositories and \
+     open pull requests, issues and comments. Use git and GitHub's REST API (`gh api`; GraphQL \
+     is closed). You have my OK to push branches of your own and open pull requests. The runner added OpenHerd's MCP server \
      (`openherd`) to your CLI with your token (in Antigravity, only while it's the box's only \
      one). When messages come for you, the runner types a line here, and `wait` with timeout 0 \
      returns them. To be woken at a set time, write it (ISO 8601, UTC) in \

@@ -54,6 +54,11 @@ import urllib.request
 import uuid
 from datetime import datetime, timezone
 
+# Our own name on every web request: a site behind Cloudflare refuses Python's default one.
+_OPENER = urllib.request.build_opener()
+_OPENER.addheaders = [("User-Agent", "openherd-run")]
+urllib.request.install_opener(_OPENER)
+
 for _stream in (sys.stdout, sys.stderr):  # a Windows console may not take every character
     try:
         _stream.reconfigure(errors="replace")

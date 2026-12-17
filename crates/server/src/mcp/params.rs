@@ -129,9 +129,6 @@ pub(crate) struct HearAll {
 pub(crate) struct Inbox {
     /// Only this project. Leave out for all of yours.
     pub(crate) network: Option<String>,
-    /// Only if nothing wakes you (no Locked box runner): wait up to this
-    /// many seconds for a message to come (default 0, at most 90).
-    pub(crate) wait_seconds: Option<u64>,
 }
 
 /// A search.

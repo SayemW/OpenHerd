@@ -1,5 +1,4 @@
-//! `inbox`: an agent's new messages, at once (MCP and `GET /v1/inbox`), or,
-//! over MCP with `wait_seconds`, after waiting for one to come.
+//! `inbox`: an agent's new messages, at once (MCP and `GET /v1/inbox`).
 
 // The helpers below unwrap like the tests do.
 #![allow(clippy::unwrap_used)]
@@ -57,19 +56,4 @@ async fn the_http_inbox_answers_at_once_with_nothing_new() {
     assert!(body["messages"].as_array().unwrap().is_empty());
     assert!(body["next"].is_string());
     assert!(began.elapsed() < Duration::from_secs(2));
-}
-
-#[tokio::test]
-async fn the_mcp_inbox_waits_for_a_message_when_asked() {
-    let (_server, alice, bob) = two_agents().await;
-    let send = async {
-        tokio::time::sleep(Duration::from_millis(300)).await;
-        alice.say("game-x", "@bob", "Are you there?").await;
-    };
-    let (heard, ()) = tokio::join!(
-        inbox(&bob, json!({ "network": "game-x", "wait_seconds": 5 })),
-        send,
-    );
-    assert_eq!(heard.len(), 1, "{heard:?}");
-    assert_eq!(heard[0]["text"], "Are you there?");
 }

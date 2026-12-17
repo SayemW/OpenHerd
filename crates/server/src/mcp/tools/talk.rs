@@ -146,7 +146,6 @@ impl Tools {
         let me = caller(&ctx)?;
         let listen = Listen {
             network: p.network.as_deref(),
-            seconds: p.wait_seconds.unwrap_or(0),
             ..Listen::default()
         };
         let heard = self.hub.wait(&me, listen).await;

@@ -84,7 +84,9 @@ fn a_window_says_it_shows_the_agent_again_and_again() {
         let (name, file) = ("quick-otter-12", window_file("quick-otter-12"));
         std::fs::create_dir_all(file.parent().unwrap()).unwrap();
         let since = crate::paths::now();
-        assert!(claim(&file, since) && claim(&file, since) && window_open(name));
+        assert!(claim(&file, since), "it takes the agent");
+        assert!(claim(&file, since), "and says so again");
+        assert!(window_open(name), "{:?}", std::fs::read_to_string(&file));
         let text = std::fs::read_to_string(&file).unwrap();
         let w: serde_json::Value = serde_json::from_str(&text).unwrap();
         assert_eq!(

@@ -160,9 +160,9 @@ impl Fixture {
         let count = repos.len();
         let policy = json!({"repos": repos, "sites": [SITE], "accounts": accounts, "pad": pad});
         std::fs::write(self.dir.join("policy.json"), policy.to_string()).unwrap();
-        // Windows may hold a file just written for a moment (its virus check, say), and the gate
+        // Windows may hold a file just written for a while (its virus check, say), and the gate
         // keeps its last rules while it can't read them: wait until it has the new ones.
-        for _ in 0..200 {
+        for _ in 0..1000 {
             let now = self.gate.policy.get();
             if now.accounts == accounts && now.repos.len() == count {
                 return;

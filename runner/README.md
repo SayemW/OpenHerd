@@ -227,7 +227,9 @@ in each shell there (`tests/install-check.sh`): on Macs with Apple's chip and wi
 it runs the tests too, and in fresh containers of Debian, Ubuntu 20.04 to 26.04, Fedora, Alpine,
 Arch Linux and Amazon Linux, on Intel/AMD and Arm. Docker is a stand-in there. On Ubuntu with
 Docker, Intel/AMD and Arm, it goes on to build the box, start the gate, check what the box can
-reach, and run `openherd doctor`: everything short of a sign-in.
+reach, and run `openherd doctor`: everything short of a sign-in. On the Macs and on Ubuntu,
+`tests/window-check.sh` opens openherd's window in a pseudo-terminal with `/dev/tty` as its input,
+as `curl … | sh -s -- join` runs it, and checks that it stays open.
 
 `tests/attack.sh` runs attacks from inside the box: the local network, GitHub scope, keys, your
 accounts' connectors, lockdown, and tunnel tricks. Start the box first with

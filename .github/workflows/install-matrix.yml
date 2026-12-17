@@ -68,6 +68,8 @@ jobs:
         run: sh runner/tests/serve-release.sh "$RUNNER_TEMP/release" 8791 "$THIS=target/debug/openherd" "$BOX=-"
       - name: Install as people paste it, in zsh and in bash; and with no Docker
         run: sh runner/tests/install-check.sh "$OPENHERD_RUN_SOURCE" "$RUNNER_TEMP/release" "$THIS" "$BOX" zsh bash
+      - name: The window stays open with the terminal as its input, as the installer runs it
+        run: sh runner/tests/window-check.sh target/debug/openherd
 
   # The Linux build, static (musl), as the release has it: for Linux computers and for the box.
   linux-build:
@@ -189,6 +191,8 @@ jobs:
         run: |
           curl -fsSL "$OPENHERD_RUN_SOURCE/install.sh" | sh
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: The window stays open with the terminal as its input, as the installer runs it
+        run: sh runner/tests/window-check.sh "$HOME/.openherd/runner/openherd"
       - name: openherd doctor, before the box is built
         run: |
           openherd --version
@@ -207,6 +211,10 @@ jobs:
       - name: Build the box and start the gate
         run: time openherd up --site https://registry.npmjs.org
 
+      - name: The box has the agents' CLIs, and each starts
+        run: |
+          docker exec -u agent openherd-box sh -ec 'for cli in claude codex agy grok copilot opencode; do
+            printf "%s: " "$cli"; timeout 120 "$cli" --version </dev/null | head -n 1; done'
       - name: The gate lets the box reach the internet, and nothing else
         run: |
           fails=0

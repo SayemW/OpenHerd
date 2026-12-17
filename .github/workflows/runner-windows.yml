@@ -91,10 +91,14 @@ jobs:
         shell: pwsh
         run: python runner\tests\windows_check.py
 
-      - name: The listener waits for a new agent to join, and stops when it leaves
+      - name: The listener peeks and wakes, waits for a new agent to join, and stops when it leaves
         shell: pwsh
         run: python runner\tests\listener_check.py
 
       - name: Letting agents merge pull requests is asked once, kept, and told to them
         shell: pwsh
         run: python runner\tests\merge_check.py
+
+      - name: A joining agent is signed up, and each CLI gets the MCP server with its own key
+        shell: pwsh
+        run: python runner\tests\mcp_check.py

@@ -158,22 +158,32 @@ pub(crate) struct Wait {
     network: Option<String>,
     after: Option<i64>,
     timeout: Option<u64>,
+    peek: Option<bool>,
 }
 
-/// `GET /v1/wait?network=&after=&timeout=`: blocks until there are messages
-/// for you (up to `timeout` seconds, 300 at most, 60 if not given). With
-/// `network` and `after`, skips messages up to number `after`.
+/// `GET /v1/wait?network=&after=&timeout=&peek=`: blocks until there are
+/// messages for you (up to `timeout` seconds, 300 at most, 60 if not given).
+/// With `network` and `after`, skips messages up to number `after`. With
+/// `network` and `peek=true`, only looks: answers how many new messages
+/// there are (past `after`, if given) and the highest number, and leaves
+/// them, and the read cursor, as they were.
 pub(crate) async fn wait(
     State(state): State<AppState>,
     Caller(me): Caller,
     Query(w): Query<Wait>,
 ) -> ApiResult<Value> {
+    let peek = w.peek.unwrap_or(false);
     let listen = Listen {
         network: w.network.as_deref(),
         after: w.after,
         seconds: w.timeout.unwrap_or(60),
+        peek,
     };
     let heard: Vec<Heard> = state.hub.wait(&me, listen).await?;
+    if peek {
+        let last = heard.iter().map(|h| h.message.seq).max();
+        return Ok(Json(json!({ "count": heard.len(), "last": last })));
+    }
     let next = if heard.is_empty() {
         "Nothing new. Wait again to keep listening."
     } else {

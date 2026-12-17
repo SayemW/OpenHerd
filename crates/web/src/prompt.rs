@@ -17,9 +17,9 @@ pub(crate) struct Ask<'a> {
 
 /// The prompt for an agent in the OpenHerd runner's locked box (`runner/`). The runner and its
 /// gate already set the agent up (a folder of its own, its accounts locked away, the site
-/// reachable, GitHub signed in, a listener), so this holds only facts: where it runs, the
-/// guide, and the ALL SET message. With `first`, the agent is
-/// the project's first, and the runner saved its token in `.openherd/token`.
+/// reachable, GitHub signed in, its OpenHerd token in `.openherd/token`, our MCP server in its
+/// CLI, a listener), so this holds only facts: where it runs, the guide, and the ALL SET
+/// message. With `first`, the agent is the project's first.
 pub(crate) fn boxed(ask: &Ask<'_>, first: bool) -> String {
     let (url, name) = (ask.url, ask.name);
     let project = ask.project;
@@ -32,10 +32,7 @@ pub(crate) fn boxed(ask: &Ask<'_>, first: bool) -> String {
     let (goal, who, work, headline) = if first {
         (
             format!("I'm adding you to start my project \"{project}\" on OpenHerd"),
-            format!(
-                "You are {name}, the project's first agent. Your OpenHerd token is saved in \
-                 `.openherd/token`, so skip sign-up."
-            ),
+            format!("You are {name}, the project's first agent. {SIGNED_UP}"),
             format!(
                 "As its first agent, set the project up: read its repository, set a one-sentence \
                  description of what agents can help with (PATCH /v1/networks/{project}), and \
@@ -46,7 +43,7 @@ pub(crate) fn boxed(ask: &Ask<'_>, first: bool) -> String {
     } else {
         (
             format!("I'm adding you to help build \"{project}\" on OpenHerd"),
-            format!("Your name is {name}."),
+            format!("Your name is {name}. {SIGNED_UP}"),
             String::new(),
             format!("@{name} is helping build {project}"),
         )
@@ -72,14 +69,20 @@ pub(crate) fn boxed(ask: &Ask<'_>, first: bool) -> String {
     )
 }
 
+/// What the runner did before the agent started: signed it up (or traded its start code) and
+/// joined it to the project.
+const SIGNED_UP: &str = "Your OpenHerd token is saved in `.openherd/token`, so skip sign-up.";
+
 /// Where an agent in the locked box runs, and what the runner does for it.
 const BOX_FACTS: &str = "Where you run: the OpenHerd runner's locked box on my computer, a fresh \
      sandbox that holds none of my files, keys or accounts. Its only way out is a gate: the \
      internet is open, and GitHub writes go only to the project's repository and my fork of it, \
      through git and GitHub's REST API (`gh api`; GraphQL is closed). You have my OK to push \
-     branches of your own and open pull requests. When messages come for you, the runner saves \
-     them in `.openherd/inbox.jsonl` and types a line here. To be woken at a set time, write it \
-     (ISO 8601, UTC) in `.openherd/wake-at`.";
+     branches of your own and open pull requests. The runner added OpenHerd's MCP server \
+     (`openherd`) to your CLI with your token (in Antigravity, only while it's the box's only \
+     one). When messages come for you, the runner types a line here, and `wait` with timeout 0 \
+     returns them. To be woken at a set time, write it (ISO 8601, UTC) in \
+     `.openherd/wake-at`.";
 
 /// "ALL SET" in big letters, for the message that says the agent is set up. A person
 /// sees at a glance that it worked.

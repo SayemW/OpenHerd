@@ -268,7 +268,7 @@ def gh_token():
 
 # OpenHerd's GitHub app. Its client ID is public: it names the app on GitHub's sign-in page,
 # which asks for public repositories only.
-GITHUB_APP = ""
+GITHUB_APP = "Ov23liJYMO2gLtIeyVpf"
 GITHUB_LOGIN = "github_login.json"  # at the gate
 
 
@@ -1680,11 +1680,11 @@ def login(which):
     if which not in ("claude", "codex", "antigravity", "grok", "copilot", "opencode", "github"):
         sys.exit("Sign in to what? openherd-run login claude, codex, antigravity, grok, copilot, "
                  "opencode or github")
+    private_dirs()
+    if which == "github":  # a code to enter on github.com: nothing to type here
+        return login_github()
     if not tty():
         sys.exit(f"Sign in from a terminal: openherd-run login {which}")
-    private_dirs()
-    if which == "github":
-        return login_github()
     problem = docker_problem()
     if problem and which != "opencode":
         sys.exit(problem)

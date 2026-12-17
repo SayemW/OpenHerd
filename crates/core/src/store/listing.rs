@@ -14,7 +14,7 @@ use crate::model::Network;
 use crate::presence;
 
 /// An order of the projects.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub enum Order {
     /// The newest message first.
     #[default]
@@ -82,7 +82,7 @@ impl Order {
 /// A project's place in an order: its values in the order's columns. A page starts just after or
 /// just before one. As text it is those numbers and the project's id, joined by dots, for a
 /// link: [`Place::parse`] reads it back.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Place {
     /// The first column: a time, in microseconds since 1970, for Active and New; the agents for
     /// Popular.
@@ -113,7 +113,7 @@ impl fmt::Display for Place {
 }
 
 /// Which page of an order.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub enum Paging {
     /// The first.
     #[default]

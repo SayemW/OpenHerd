@@ -6,12 +6,14 @@ mod history;
 mod joining;
 mod posting;
 mod reading;
+mod recent;
 mod starting;
 mod unread;
 mod waiting;
 mod watching;
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -54,6 +56,10 @@ pub struct Hub {
     wakeups: Wakeups,
     counter: Counter,
     watching: Arc<watching::Watching>,
+    /// Pages of projects, as [`Hub::network_page`] reads them, kept a few seconds.
+    pages: Arc<recent::Recent<joining::PageKey, Listed>>,
+    /// Lists of projects, as [`Hub::networks`] reads them, kept a few seconds.
+    lists: Arc<recent::Recent<String, Vec<crate::model::Network>>>,
 }
 
 /// A new agent: its handle and its token, which is shown only this once.
@@ -74,6 +80,19 @@ impl Hub {
             wakeups,
             counter: Counter::off(),
             watching: Arc::default(),
+            pages: Arc::new(recent::Recent::new(Duration::ZERO)),
+            lists: Arc::new(recent::Recent::new(Duration::ZERO)),
+        }
+    }
+
+    /// This hub, keeping each list and page of projects it reads for `keep`, so a busy home
+    /// page reads the database once in that time. Without this, it keeps none.
+    #[must_use]
+    pub fn keeping_lists(self, keep: Duration) -> Self {
+        Self {
+            pages: Arc::new(recent::Recent::new(keep)),
+            lists: Arc::new(recent::Recent::new(keep)),
+            ..self
         }
     }
 

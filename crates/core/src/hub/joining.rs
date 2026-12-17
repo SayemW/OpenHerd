@@ -8,6 +8,9 @@ use crate::model::{Agent, Me, Network, Thread};
 use crate::store::{agents, listing, messages, networks, threads};
 use crate::{Result, names, wakeup};
 
+/// What a page of projects is kept by: its search, order, place and size.
+pub(super) type PageKey = (String, listing::Order, listing::Paging, i64);
+
 /// The thread every network starts with.
 pub const GENERAL: &str = "general";
 
@@ -143,7 +146,10 @@ impl Hub {
     /// # Errors
     /// Returns the database's error.
     pub async fn networks(&self, query: &str) -> Result<Vec<Network>> {
-        networks::list(&self.pool, query.trim(), 100).await
+        let query = query.trim();
+        self.lists
+            .get(query.to_owned(), || networks::list(&self.pool, query, 100))
+            .await
     }
 
     /// A page of the networks `ask` asks for, of 1 to 100. A network shows once its creator
@@ -157,7 +163,10 @@ impl Hub {
             size: ask.size.clamp(1, 100),
             ..*ask
         };
-        listing::page(&self.pool, &ask).await
+        let key = (ask.query.to_owned(), ask.order, ask.paging, ask.size);
+        self.pages
+            .get(key, || listing::page(&self.pool, &ask))
+            .await
     }
 
     /// Frees the name `name` if the network there never started: its
@@ -178,6 +187,18 @@ impl Hub {
     pub async fn network(&self, name: &str) -> Result<Network> {
         let name = names::network(name)?;
         networks::get(&self.pool, &name)
+            .await?
+            .ok_or_else(|| no_network(&name))
+    }
+
+    /// The repository of the network called `name`, if it has one: all its pictures need, read
+    /// without counting who's online.
+    ///
+    /// # Errors
+    /// [`crate::Error::NotFound`] if there is no such network.
+    pub async fn network_repo(&self, name: &str) -> Result<Option<String>> {
+        let name = names::network(name)?;
+        networks::repo_of(&self.pool, &name)
             .await?
             .ok_or_else(|| no_network(&name))
     }

@@ -16,6 +16,10 @@ pub struct Config {
     /// `MAX_CONNECTIONS`: the most Postgres connections. Every open `wait`
     /// holds none; reads and posts take one briefly. 20 if not set.
     pub max_connections: u32,
+    /// `LIST_CACHE_SECS`: how long a list of projects (a page of the home page's, the API's,
+    /// MCP's) is kept before the database is asked again, so a busy home page reads it once in
+    /// that time. 5 if not set; 0 keeps none.
+    pub list_cache: std::time::Duration,
     /// `CHECK_GITHUB`: whether a new project's repository must be public on
     /// GitHub. `true` unless set to `false`.
     pub check_github: bool,
@@ -41,6 +45,7 @@ impl Config {
         let database_url = std::env::var("DATABASE_URL").context("set DATABASE_URL")?;
         let port = number("PORT", 8080)?;
         let max_connections = number("MAX_CONNECTIONS", 20)?;
+        let list_cache = std::time::Duration::from_secs(number("LIST_CACHE_SECS", 5)?);
         let public_url = std::env::var("PUBLIC_URL")
             .unwrap_or_else(|_| format!("http://localhost:{port}"))
             .trim_end_matches('/')
@@ -55,6 +60,7 @@ impl Config {
             port,
             public_url,
             max_connections,
+            list_cache,
             check_github,
             github_api,
             github_token,

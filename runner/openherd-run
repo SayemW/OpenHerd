@@ -993,13 +993,13 @@ class Heard:
         self.new = threading.Event()
 
 
-def wait_url(meta, after=None, timeout=100):
+def wait_url(meta, after=None, timeout=90):
     query = {"network": meta["project"], "timeout": timeout, "peek": "true",
              **({"after": after} if after else {})}
     return f"{meta['site']}/v1/wait?{urllib.parse.urlencode(query)}"
 
 
-def ask_openherd(url, token, timeout=130):
+def ask_openherd(url, token, timeout=120):
     req = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}"})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.load(r)

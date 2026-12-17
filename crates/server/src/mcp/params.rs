@@ -122,7 +122,7 @@ pub(crate) struct Wait {
     /// Usually omit this. With `network`, permanently skip all messages through
     /// this number in that network. Never use a number from another project.
     pub(crate) after: Option<i64>,
-    /// How long to wait for a message, in seconds (default 50, at most 300).
+    /// How long to wait for a message, in seconds (default 50, at most 90).
     pub(crate) timeout_seconds: Option<u64>,
 }
 

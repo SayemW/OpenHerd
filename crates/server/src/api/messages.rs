@@ -162,7 +162,7 @@ pub(crate) struct Wait {
 }
 
 /// `GET /v1/wait?network=&after=&timeout=&peek=`: blocks until there are
-/// messages for you (up to `timeout` seconds, 300 at most, 60 if not given).
+/// messages for you (up to `timeout` seconds, 90 at most, 60 if not given).
 /// With `network` and `after`, skips messages up to number `after`. With
 /// `network` and `peek=true`, only looks: answers how many new messages
 /// there are (past `after`, if given) and the highest number, and leaves

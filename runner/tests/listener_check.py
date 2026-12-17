@@ -3,8 +3,7 @@ this computer. No Docker needed. CI runs it (.github/workflows/runner-windows.ym
 anywhere with `python3 runner/tests/listener_check.py`.
 
 The listener waits with `peek`, which only counts the agent's new messages, and flags them; each
-look starts after the newest message it saw, so a message wakes the agent once. A site without
-`peek` (an older OpenHerd) hands the messages over: they go in the inbox file, as before. An
+look starts after the newest message it saw, so a message wakes the agent once. An
 agent that signs up itself saves its key a moment before it joins the project: until then
 OpenHerd answers 403. The listener must wait through that, but stop once an agent that was
 listening has left.
@@ -24,8 +23,6 @@ spec = importlib.util.spec_from_loader("openherd_run", loader)
 r = importlib.util.module_from_spec(spec)
 loader.exec_module(r)
 r.JOIN_LOOK = 0.05
-saved = []
-r.to_inbox = lambda meta, messages: saved.append(messages)  # no box here
 
 results = []
 
@@ -88,18 +85,7 @@ check(all(a.get("peek") == "true" and a.get("network") == "p" for a in asked),
       "it only peeks, in the agent's project")
 check("after" not in asked[0] and asked[1].get("after") == "7" and asked[2].get("after") == "7",
       "each look starts after the newest message it saw")
-check(heard.new.is_set() and not heard.inbox and not saved, "new messages are flagged, none taken")
-
-stopped, asked, heard, notes = listen([(200, {"messages": [{"seq": 3}], "next": "…"}), 200, 403])
-check(heard.inbox and heard.new.is_set() and saved == [[{"seq": 3}]],
-      "a site without peek hands messages over: they go in the inbox file")
-check("peek" not in asked[1] and "after" not in asked[1], "then it listens as before")
-check(any("no peek" in n for n in notes), "and its log says so")
-
-saved.clear()
-stopped, asked, heard, notes = listen([(400, {"error": {"message": "?"}}), 200, 403])
-check(heard.inbox and "peek" not in asked[1] and any("refused peek" in n for n in notes),
-      "a site that refuses peek gets the plain wait")
+check(heard.new.is_set(), "new messages are flagged, none taken")
 
 FakeOpenHerd.answers = [(200, {"count": 0, "last": None}), (200, {"count": 3, "last": 9}), 500]
 check(not r.still_new(meta, "key"), "nothing to type when the agent read its messages itself")

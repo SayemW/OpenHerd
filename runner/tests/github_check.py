@@ -202,10 +202,9 @@ allows("my account (gh auth status)", "GET", "https://api.github.com/user")
 set_policy(accounts=True)
 allows("accounts on: other repositories are still read without my key", "GET", OTHER, key=False)
 refuses("accounts on: still no other writes", "PATCH", f"{OTHER}/issues/7")
-set_policy(merge={REPO: False}, protect=["main"])  # an older runner's policy: no longer read
-allows("an older policy's merge and protect: ignored, merge", "PUT",
+allows("merging a project pull request reaches GitHub", "PUT",
        f"https://api.github.com/repos/{REPO}/pulls/1/merge")
-allows("an older policy's merge and protect: ignored, push to main", "POST",
+allows("pushing to a project's main reaches GitHub", "POST",
        f"https://github.com/{REPO}.git/git-receive-pack", PUSH % b"main")
 
 # Not signed in to GitHub yet: the project's repository is read as anyone reads it.
@@ -238,7 +237,7 @@ with open(r.path("policy.json"), "w") as f:
     json.dump({"merge": {REPO: True}, "protect": ["main"], "accounts": True}, f)
 pol = r.write_policy()
 check("merge" not in pol and "protect" not in pol and pol.get("accounts") is True,
-      "a policy write drops the old merge and protect keys, and keeps accounts")
+      "a policy holds only the repositories, sites and accounts, and keeps accounts")
 code = None
 with contextlib.redirect_stdout(io.StringIO()):
     try:

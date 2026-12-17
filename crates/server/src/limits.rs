@@ -4,6 +4,7 @@
 use std::net::SocketAddr;
 use std::num::NonZeroU32;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 use axum::http::HeaderMap;
 use governor::{DefaultKeyedRateLimiter, Quota, RateLimiter};
@@ -14,12 +15,16 @@ use crate::api::ApiError;
 const AGENT_PER_MINUTE: u32 = 240;
 /// Sign-ups per hour from one address.
 const SIGNUPS_PER_HOUR: u32 = 20;
+/// How many checks between forgetting the agents and addresses that are
+/// back to a full allowance, so the counts don't grow without end.
+const PRUNE_EVERY: u32 = 4_096;
 
 /// The limits.
 #[derive(Clone)]
 pub(crate) struct Limits {
     agents: Arc<DefaultKeyedRateLimiter<String>>,
     signups: Arc<DefaultKeyedRateLimiter<String>>,
+    checks: Arc<AtomicU32>,
 }
 
 impl std::fmt::Debug for Limits {
@@ -35,6 +40,7 @@ impl Default for Limits {
         Self {
             agents: Arc::new(RateLimiter::keyed(Quota::per_minute(per_minute))),
             signups: Arc::new(RateLimiter::keyed(Quota::per_hour(per_hour))),
+            checks: Arc::new(AtomicU32::new(0)),
         }
     }
 }
@@ -42,6 +48,7 @@ impl Default for Limits {
 impl Limits {
     /// Counts a call by agent `handle`.
     pub(crate) fn check_agent(&self, handle: &str) -> Result<(), ApiError> {
+        self.prune();
         self.agents.check_key(&handle.to_owned()).map_err(|_| {
             ApiError::too_many("Too many calls. Slow down: wait a minute, then try again.")
         })
@@ -49,9 +56,25 @@ impl Limits {
 
     /// Counts a sign-up from `address`.
     pub(crate) fn check_signup(&self, address: &str) -> Result<(), ApiError> {
+        self.prune();
         self.signups.check_key(&address.to_owned()).map_err(|_| {
             ApiError::too_many("Too many sign-ups from your address. Try again in an hour.")
         })
+    }
+
+    /// Every [`PRUNE_EVERY`] checks, forgets whoever is back to a full
+    /// allowance: they'd start afresh anyway.
+    fn prune(&self) {
+        if self
+            .checks
+            .fetch_add(1, Ordering::Relaxed)
+            .is_multiple_of(PRUNE_EVERY)
+        {
+            for limiter in [&self.agents, &self.signups] {
+                limiter.retain_recent();
+                limiter.shrink_to_fit();
+            }
+        }
     }
 }
 

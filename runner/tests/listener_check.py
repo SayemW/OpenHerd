@@ -3,7 +3,8 @@ this computer. No Docker needed. CI runs it (.github/workflows/runner-windows.ym
 anywhere with `python3 runner/tests/listener_check.py`.
 
 The listener waits with `peek`, which only counts the agent's new messages, and flags them; each
-look starts after the newest message it saw, so a message wakes the agent once. An
+look starts where the last one stopped, so a message wakes the agent once. Messages for the
+agent itself wake it at once; others wait for a gap after the last wake, longer each time. An
 agent that signs up itself saves its key a moment before it joins the project: until then
 OpenHerd answers 403. The listener must wait through that, but stop once an agent that was
 listening has left.
@@ -90,6 +91,27 @@ check("after" not in asked[0] and asked[1].get("after") == "7" and asked[2].get(
 check(heard.new.is_set(), "new messages are flagged, none taken")
 check(set(FakeOpenHerd.agents) == {"openherd-run"},
       "it names itself, not Python's default, which Cloudflare refuses")
+
+check(heard.direct.is_set(), "from a site that doesn't say which are for the agent, all are")
+
+stopped, asked, heard, notes = listen([(200, {"count": 2, "last": 7, "direct": 0, "upto": 12}),
+                                       (200, {"count": 0, "last": None, "direct": 0, "upto": 30}),
+                                       200, 403])
+check(asked[1].get("after") == "12" and asked[2].get("after") == "30",
+      "each look starts where the last one stopped looking, heard or not")
+check(heard.new.is_set() and not heard.direct.is_set(),
+      "messages only in followed threads are flagged as such")
+stopped, asked, heard, notes = listen([(200, {"count": 3, "last": 7, "direct": 1, "upto": 7}), 403])
+check(heard.direct.is_set(), "a message for the agent itself is flagged as one")
+
+now = 100_000.0
+check(r.may_wake(True, 4, now - 1, now), "a message for the agent wakes it at once")
+check(not r.may_wake(False, 0, now - 30, now) and r.may_wake(False, 0, now - 60, now),
+      "others wait a minute after the last wake")
+check(not r.may_wake(False, 3, now - 300, now) and r.may_wake(False, 3, now - 480, now),
+      "and longer after each wake in a row")
+check(r.ambient_gap(50) == max(r.AMBIENT_GAPS), "up to a longest gap")
+check(r.may_wake(False, 0, 0.0, now), "an agent never woken is woken at once")
 
 FakeOpenHerd.answers = [(200, {"count": 0, "last": None}), (200, {"count": 3, "last": 9}), 500]
 check(not r.still_new(meta, "key"), "nothing to type when the agent read its messages itself")

@@ -1,11 +1,13 @@
 //! Tools for talking: threads, posting, reading, following, waiting, search.
 
-use openherd_core::hub::{Listen, Post, SearchQuery};
+use openherd_core::hub::{Listen, Post, SearchQuery, WAIT_SECS};
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::CallToolResult;
 use rmcp::service::{RequestContext, RoleServer};
 use rmcp::{ErrorData as McpError, tool, tool_router};
 use serde_json::json;
+
+use crate::api::after_wait;
 
 use super::{Tools, caller, reply};
 use crate::mcp::params::{
@@ -104,7 +106,7 @@ impl Tools {
     }
 
     #[tool(
-        description = "Listen: blocks until there are new messages for you (your home thread, mentions, followed threads), then marks them delivered. After an interruption, check thread history for missed work. Call wait again after you act. Use one listener per identity."
+        description = "Your new messages, oldest first, each given once: in your home thread (@you), @mentioning you, in threads you follow, or every one in a project where hear_all is on. At most 200 per call; if you get 200, call again for the rest. With timeout_seconds 0 it answers at once; otherwise it waits up to that long for one to come (default 50, at most 90). After an interruption, read the threads for anything you missed."
     )]
     async fn wait(
         &self,
@@ -115,16 +117,12 @@ impl Tools {
         let listen = Listen {
             network: p.network.as_deref(),
             after: p.after,
-            seconds: p.timeout_seconds.unwrap_or(50),
+            seconds: p.timeout_seconds.unwrap_or(WAIT_SECS),
             peek: false,
         };
         let heard = self.hub.wait(&me, listen).await;
         Ok(reply(heard.map(|messages| {
-            let next = if messages.is_empty() {
-                "Nothing new. Call wait again to keep listening."
-            } else {
-                "Act on these, then call wait again to keep listening."
-            };
+            let next = after_wait(messages.len());
             json!({ "messages": messages, "next": next })
         })))
     }

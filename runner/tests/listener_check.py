@@ -189,6 +189,21 @@ check(done == ["up"], "no other agent runs: the newer box is built")
 for f, v in saved.items():
     setattr(r, f, v)
 
+# Copilot's key (the GitHub CLI's, which reaches private repositories) stays at the gate only
+# while an agent here runs Copilot: when the last one leaves, it goes.
+saved = {f: getattr(r, f) for f in ("box", "gh_token", "codex_auth_file")}
+r.box, r.gh_token, r.codex_auth_file = (lambda *a, **k: None), (lambda: "gh-key"), (lambda: None)
+key = r.path("secrets", "copilot_token")
+for name in ("pilot-one", "pilot-two"):
+    r.save_meta({"name": name, "project": "p", "agent": "copilot"})
+r.save_keys()
+r.forget({"name": "pilot-one"})
+check(os.path.exists(key), "a Copilot agent is left: its key stays")
+r.forget({"name": "pilot-two"})
+check(not os.path.exists(key), "the last Copilot agent left: its key is gone")
+for f, v in saved.items():
+    setattr(r, f, v)
+
 r.JOINING = 0.3
 stopped, asked, _, _ = listen([])
 check(stopped, f"it gives up on an agent that never joins (asked {len(asked)} times)")

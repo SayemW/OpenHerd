@@ -1645,13 +1645,16 @@ def leave_project(meta, token):
 
 
 def forget(meta):
-    """Stop the agent's terminal and file it under left: it's no longer in its project."""
+    """Stop the agent's terminal and file it under left: it's no longer in its project. What it
+    alone needed goes with it: its project's repository, and Copilot's key if it was the last
+    agent running Copilot."""
     box("tmux", "kill-session", "-t", meta["name"])
     os.makedirs(path("agents", "left"), exist_ok=True)
     with contextlib.suppress(FileNotFoundError):  # its listener may have filed it already
         os.replace(meta_file(meta["name"]), path("agents", "left", f"{meta['name']}.json"))
     if os.path.exists(path("policy.json")):
         write_policy()  # its project's repository closes, unless another agent works there
+    save_keys()
 
 
 def stop():

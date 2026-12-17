@@ -129,8 +129,10 @@ kbd { padding: 0 6px; border: 1px solid #cccddd; border-radius: 4px; color: #737
 .topline h2 { font-size: 20px; overflow-wrap: anywhere; }
 .topline > a { flex: none; font-size: 14px; font-weight: 600; }
 .topline .seg { margin-left: auto; }
-/* Previous and Next, under the projects. */
+/* Previous and Next, under the projects. In light, the page is the ghost buttons' colour: white. */
 .pager { display: flex; justify-content: center; gap: 10px; margin: 24px 0 8px; }
+:root[data-theme="light"] .pager .ghost { background: var(--tile); }
+:root[data-theme="light"] .pager .ghost:hover { background: var(--ghost-hover); }
 .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; }
 .tile { position: relative; display: flex; flex-direction: column; min-width: 0; overflow: hidden; border-radius: 8px;
   color: var(--ink); background: var(--tile); }

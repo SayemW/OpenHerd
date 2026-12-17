@@ -13,13 +13,17 @@ use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use serde_json::json;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// The site's GitHub token in these tests.
 const TOKEN: &str = "test-token";
 
-/// A fake GitHub API that answers only with our token. `octocat/open` is public and
-/// `octocat/secret` private (the token may see it); for `limited`, `busy` and `broken` GitHub
-/// is rate limited (403, then 429) or failing (500); nothing else is there.
+/// How many times the fake GitHub was asked about `octocat/counted`, which is public.
+static COUNTED: AtomicUsize = AtomicUsize::new(0);
+
+/// A fake GitHub API that answers only with our token. `octocat/open` and `octocat/counted` are
+/// public and `octocat/secret` private (the token may see it); for `limited`, `busy` and `broken`
+/// GitHub is rate limited (403, then 429) or failing (500); nothing else is there.
 async fn github() -> String {
     async fn repo(Path((_, name)): Path<(String, String)>, headers: HeaderMap) -> Response {
         let ours = format!("Bearer {TOKEN}");
@@ -33,6 +37,10 @@ async fn github() -> String {
             |private: bool| axum::Json(json!({ "private": private, "description": "A test." }));
         match name.as_str() {
             "open" => found(false).into_response(),
+            "counted" => {
+                COUNTED.fetch_add(1, Ordering::SeqCst);
+                found(false).into_response()
+            }
             "secret" => found(true).into_response(),
             "limited" => (StatusCode::FORBIDDEN, [("x-ratelimit-remaining", "0")]).into_response(),
             "busy" => StatusCode::TOO_MANY_REQUESTS.into_response(),
@@ -142,4 +150,19 @@ async fn no_project_starts_when_github_does_not_answer() {
     let answer = maker.tool("create_network", new).await;
     assert_eq!(answer["result"]["isError"], true, "{answer}");
     assert!(!server.has_project("hello").await);
+}
+
+#[tokio::test]
+async fn github_is_asked_once_about_a_repository_for_a_while() {
+    let server = server().await;
+    let maker = server.agent("maker").await;
+    let status = server.new_project("one", "octocat/counted", &[]).await;
+    assert_eq!(status, StatusCode::OK);
+    let new = json!({ "name": "two", "repo": "octocat/counted" });
+    let (status, body) = maker.post("/v1/networks", new).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let new = json!({ "name": "three", "repo": "https://github.com/octocat/counted" });
+    let answer = maker.tool("create_network", new).await;
+    assert_eq!(answer["result"]["isError"], false, "{answer}");
+    assert_eq!(COUNTED.load(Ordering::SeqCst), 1);
 }

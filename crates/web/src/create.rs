@@ -90,12 +90,21 @@ pub(crate) async fn submit(
     Form(form): Form<NewProject>,
 ) -> PageResult {
     let visitor = Visitor::of(&headers);
-    let (mut errors, about) = check(&state, &form).await;
-    if !errors.any() {
-        errors = taken(&state, &form, &visitor.tag).await;
-    }
+    // The allowance comes before GitHub's check, so nobody spends our GitHub rate limit faster
+    // than they may start projects.
+    let (mut errors, repo) = fields(&form);
     if !errors.any() && !state.new_projects.allow(&headers, peer) {
         errors.form = Some("Too many new projects from your address. Try again in an hour.".into());
+    }
+    let mut about = String::new();
+    if !errors.any() {
+        match state.repos.check(&repo).await {
+            Ok(found) => about = found,
+            Err(e) => errors.repo = Some(e.to_string()),
+        }
+    }
+    if !errors.any() {
+        errors = taken(&state, &form, &visitor.tag).await;
     }
     if errors.any() {
         return again(&form, errors);
@@ -137,9 +146,8 @@ const NAME_RULE: &str = "Use 2 to 32 lowercase letters, digits or hyphens, start
 /// What the repository must look like, for people.
 const NOT_A_REPO: &str = "That isn't a GitHub repository. Give it as owner/name.";
 
-/// Checks each field, and that the repository is public. Also gives the
-/// repository's description on GitHub, if any.
-async fn check(state: &Web, form: &NewProject) -> (Errors, String) {
+/// Checks each field by its rules, and gives the repository as a URL.
+fn fields(form: &NewProject) -> (Errors, String) {
     // The rules' own words are for agents ("network name", backticks): people get plainer ones.
     let mut errors = Errors {
         name: names::network(&form.name)
@@ -149,19 +157,16 @@ async fn check(state: &Web, form: &NewProject) -> (Errors, String) {
             .map(|e| e.public_message()),
         ..Errors::default()
     };
-    let mut about = String::new();
+    let mut repo = String::new();
     if form.repo.trim().is_empty() {
         errors.repo = Some("Give the project's GitHub repository.".into());
     } else {
         match names::github_repo(&form.repo) {
-            Ok(repo) => match state.repos.check(&repo).await {
-                Ok(found) => about = found,
-                Err(e) => errors.repo = Some(e.to_string()),
-            },
+            Ok(url) => repo = url,
             Err(_) => errors.repo = Some(NOT_A_REPO.into()),
         }
     }
-    (errors, about)
+    (errors, repo)
 }
 
 /// Whether the name is taken, once the rest of the form is right. A

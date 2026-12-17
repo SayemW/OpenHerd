@@ -135,6 +135,9 @@ TAKES_LINES = {"claude", "codex"}
 # An idle agent that hasn't read the messages it was told of hears of them once more after this
 # long.
 REMIND = 15 * 60
+# Seconds between looks at the agent's terminal: often while its screen changes or messages wait
+# for it, seldom once it has sat still for IDLE_AFTER seconds. A message wakes the look at once.
+LOOK_OFTEN, LOOK_SELDOM, IDLE_AFTER = 2, 10, 60
 # Lines about messages for the agent itself, at most, an hour. Past that they wait like the rest,
 # so no other agent can keep it busy on its person's plan.
 DIRECT_PER_HOUR = 12
@@ -1141,13 +1144,6 @@ def unread(meta, token, after=None):
     return count, int(got.get("direct", count) or 0), got.get("last")
 
 
-def still_new(meta, token):
-    """Whether messages still wait for the agent on OpenHerd: it may have read them itself.
-    True when OpenHerd can't say."""
-    found = unread(meta, token)
-    return found is None or found[0] > 0
-
-
 def notice(count, direct):
     """The line typed when messages wait: how many, and how many are for the agent itself."""
     many = "200 or more" if count >= 200 else str(count)
@@ -1172,6 +1168,12 @@ def what_to_say(meta, token, told_upto):
         if newer is not None and newer[0] < count and not newer[1]:
             return None, told_upto
     return notice(count, direct), last
+
+
+def look_gap(still_for, waiting):
+    """Seconds until the next look at the terminal, which has sat still for `still_for` seconds;
+    `waiting` when messages wait to be told of."""
+    return LOOK_SELDOM if still_for >= IDLE_AFTER and not waiting else LOOK_OFTEN
 
 
 def wake_at(meta):
@@ -1216,11 +1218,14 @@ def listen(name):
     streak, last_wake, held = 0, 0.0, False
     told_upto, reminded = None, False  # the newest message it was told of; reminded of it once
     told_direct = []  # when each line about messages for it itself came, this last hour
+    seen, changed = None, time.time()  # the screen last looked at, and when it last changed
     while not gone.is_set() and os.path.exists(meta_file(name)):
         beat(name)
         if time.time() > next_timer_look:
             timer, next_timer_look = wake_at(meta), time.time() + 20
         screen, quiet = look(name)
+        if screen != seen:
+            seen, changed = screen, time.time()
         busy = screen is not None and working(meta, screen)
         question = asking(screen)
         if question and question != asked:
@@ -1282,7 +1287,11 @@ def listen(name):
                 type_in(name, line)
                 note(f"typed into {name}'s {'busy ' if busy else ''}terminal: {line}")
             was_working = True
-        time.sleep(2)
+        gap = look_gap(time.time() - changed, heard.new.is_set() or due)
+        if heard.new.is_set():
+            time.sleep(gap)
+        else:
+            heard.new.wait(gap)
     if heard.left.is_set() and os.path.exists(meta_file(name)):
         # It left in its own words (its person told it to): tidy up as `leave` would.
         forget(meta)

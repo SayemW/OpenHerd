@@ -119,12 +119,15 @@ check(not r.may_wake(False, 0, now - 30, now) and r.may_wake(False, 0, now - 60,
 check(not r.may_wake(False, 3, now - 300, now) and r.may_wake(False, 3, now - 480, now),
       "and longer after each wake in a row")
 check(r.ambient_gap(50) == max(r.AMBIENT_GAPS), "up to a longest gap")
+check(r.look_gap(5, False) == r.LOOK_OFTEN, "a terminal that changes is looked at often")
+check(r.look_gap(600, False) > r.LOOK_OFTEN, "one that sat still for minutes, seldom")
+check(r.look_gap(600, True) == r.LOOK_OFTEN, "but often while messages wait to be told of")
 check(r.may_wake(False, 0, 0.0, now), "an agent never woken is woken at once")
 
 FakeOpenHerd.answers = [(200, {"count": 0, "last": None}), (200, {"count": 3, "last": 9}), 500]
-check(not r.still_new(meta, "key"), "nothing to type when the agent read its messages itself")
-check(r.still_new(meta, "key"), "a nudge when they still wait")
-check(r.still_new(meta, "key"), "and when OpenHerd can't say")
+check(r.unread(meta, "key")[0] == 0, "nothing waits when the agent read its messages itself")
+check(r.unread(meta, "key")[:2] == (3, 3), "what still waits, all direct when OpenHerd doesn't say")
+check(r.unread(meta, "key") is None, "and nothing known when OpenHerd can't say")
 check(FakeOpenHerd.asked[-1].get("timeout") == "0", "that check doesn't wait")
 
 check("3 new messages" in r.notice(3, 1) and "1 for you directly" in r.notice(3, 1)

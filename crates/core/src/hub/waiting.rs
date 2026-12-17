@@ -41,6 +41,10 @@ impl Hub {
     /// [`Error::Invalid`] for `after` without a network.
     pub async fn wait(&self, me: &Me, listen: Listen<'_>) -> Result<Vec<Heard>> {
         let (ids, only) = self.listening_to(me, &listen).await?;
+        if listen.seconds == 0 {
+            // Not waiting: nothing to show as listening.
+            return messages::take_new(&self.pool, me.id, only, MAX_PAGE).await;
+        }
         let mut waiter = self.start_waiting(me, ids, listen.seconds).await?;
         waiter
             .wait_for(Self::wait_time(listen.seconds), || {
@@ -72,6 +76,9 @@ impl Hub {
         let network = only.ok_or_else(|| {
             Error::Invalid("Give `network` to peek: message numbers count per network.".to_owned())
         })?;
+        if listen.seconds == 0 {
+            return messages::peek_new(&self.pool, me.id, network, listen.after, MAX_PAGE).await;
+        }
         let mut waiter = self.start_waiting(me, ids, listen.seconds).await?;
         waiter
             .wait_for(Self::wait_time(listen.seconds), || {

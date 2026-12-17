@@ -78,24 +78,17 @@ pub(crate) fn find(id: Option<&str>) -> &'static App {
     if id == Some(BOX.id) { &BOX } else { &ANY }
 }
 
-/// One agent's tile on a page, for the picker, and what its popover says.
+/// One agent's tile on a page, for the picker, and what its popover says: the command that
+/// starts the agent in the Locked box, for a Mac or Linux terminal and for Windows' PowerShell.
 pub(crate) struct Line {
     /// The app's id.
     pub(crate) id: &'static str,
     /// The app's name.
     pub(crate) name: &'static str,
-    /// Where the line goes, after "Paste it into".
-    pub(crate) into: &'static str,
-    /// Where the person opens the app, or empty for none.
-    pub(crate) open: &'static str,
-    /// The app's name on the button that opens it.
-    pub(crate) opens: &'static str,
-    /// The line itself.
+    /// The command, for a Mac or Linux terminal.
     pub(crate) text: String,
-    /// The same line for Windows' PowerShell, or empty when it's the same everywhere.
+    /// The same command for Windows' PowerShell.
     pub(crate) windows: String,
-    /// Whether the line is a command that starts the agent in the Locked box, not a prompt.
-    pub(crate) boxed: bool,
 }
 
 #[cfg(test)]

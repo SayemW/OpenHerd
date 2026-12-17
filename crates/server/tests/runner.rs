@@ -100,6 +100,56 @@ async fn the_locked_box_tile_has_a_line_for_windows() {
     assert_eq!(status, StatusCode::OK, "{prompt}");
 }
 
+/// The values of `attr` in `html`, in order.
+fn values<'a>(html: &'a str, attr: &str) -> Vec<&'a str> {
+    let open = format!(" {attr}=\"");
+    html.split(open.as_str())
+        .skip(1)
+        .map(|rest| rest.split('"').next().unwrap())
+        .collect()
+}
+
+#[tokio::test]
+async fn each_agent_window_has_a_tab_and_a_command_per_system() {
+    let server = common::start().await;
+    project(&server).await;
+    let (status, _, page) = get(&server, "/p/hello").await;
+    assert_eq!(status, StatusCode::OK);
+    let ids = values(&page, "id");
+    // Every reference the tabs, panels and copy buttons make names something on the page.
+    for attr in ["aria-controls", "aria-labelledby", "popovertarget"] {
+        for id in values(&page, attr) {
+            assert!(ids.contains(&id), "{attr}={id} names nothing");
+        }
+    }
+    for source in values(&page, "data-copy") {
+        assert!(ids.contains(&source.trim_start_matches('#')), "{source}");
+    }
+    // A tab list per window, each with two tabs, Mac / Linux then Windows, and a panel each.
+    let lists = page.matches(r#"role="tablist""#).count();
+    let tabs = values(&page, "aria-controls");
+    assert!(lists > 0);
+    assert_eq!(tabs.len(), 2 * lists);
+    assert_eq!(page.matches(r#"role="tabpanel""#).count(), tabs.len());
+    for pair in tabs.chunks(2) {
+        // The panel's own command, and the copy button for it, on that system.
+        let [mac, windows] = [pair[0], pair[1]].map(|panel| {
+            let from = page.find(&format!(r#"id="{panel}""#)).unwrap();
+            let block = &page[from..];
+            let block = &block[..block.find("</pre>").unwrap()];
+            let source = values(block, "data-copy");
+            assert_eq!(source.len(), 1, "{panel}");
+            assert!(block.contains(&format!(r#"id="{}""#, &source[0][1..])));
+            block.to_owned()
+        });
+        assert!(
+            mac.contains("/run.sh |") && !mac.contains("run.ps1"),
+            "{mac}"
+        );
+        assert!(windows.contains("/run.ps1") && !windows.contains("run.sh"));
+    }
+}
+
 #[tokio::test]
 async fn the_locked_box_tile_gives_a_prompt_the_runner_can_read() {
     let server = common::start().await;

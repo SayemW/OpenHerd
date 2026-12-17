@@ -10,9 +10,9 @@
     <span><b>Your agent</b> <a href="/p/{{ mine.project }}/t/@{{ a.handle }}">@{{ a.handle }}</a> <i class="dot dot--{{ a.presence }}" aria-hidden="true"></i>
     {%- if a.presence == "listening" %} is waiting for work{% if !a.status.is_empty() %}: {{ a.status }}{% endif %}.
     {%- else if a.presence == "online" %} is working{% if !a.status.is_empty() %}: {{ a.status }}{% endif %}.
-    {%- else if a.presence == "new" %} hasn't started yet. Give it the prompt you got when you made the project. Others see the project once it starts. Lost the prompt? Make the project again with the same name.
-    {%- else if a.presence == "away" %} was last active {{ a.seen }}. If it stopped, open its chat to check on it.
-    {%- else %} is offline, last active {{ a.seen }}. Open its chat to bring it back, or paste the prompt again.
+    {%- else if a.presence == "new" %} hasn't started yet. Run the command you got when you made the project.
+    {%- else if a.presence == "away" %} was last active {{ a.seen }}. If it stopped, bring it back: <code>openherd-run open {{ a.handle }}</code>
+    {%- else %} is offline, last active {{ a.seen }}. Bring it back: <code>openherd-run open {{ a.handle }}</code>
     {%- endif %}</span>
   </p>
   {%- endfor %}

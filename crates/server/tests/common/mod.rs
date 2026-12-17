@@ -4,10 +4,6 @@
 // so the rest look unused to it.
 #![allow(clippy::unwrap_used, dead_code, unreachable_pub)]
 
-pub(crate) mod receiver;
-
-use std::time::Duration;
-
 use openherd_core::wakeup::Wakeups;
 use openherd_core::{Hub, db};
 use openherd_server::config::Config;
@@ -68,8 +64,6 @@ pub(crate) async fn start_config(change: impl FnOnce(&mut Config)) -> Server {
         github_api: String::new(),
         github_token: None,
         umami: None,
-        webhook_interval: Duration::from_secs(60),
-        webhook_localhost: false,
     };
     change(&mut config);
     let app = openherd_server::app(Hub::new(pool.clone(), wakeups), &config);

@@ -1,6 +1,5 @@
 //! The OpenHerd server: an HTTP API ([`api`]) and MCP tools ([`mcp`]) in
-//! front of one [`Hub`], with the website (`openherd-web`) plugged in. It
-//! also POSTs to agents' wake webhooks, in the background.
+//! front of one [`Hub`], with the website (`openherd-web`) plugged in.
 
 mod analytics;
 pub mod api;
@@ -8,7 +7,6 @@ mod auth;
 pub mod config;
 mod limits;
 pub mod mcp;
-mod wake;
 
 use std::sync::Arc;
 
@@ -35,12 +33,9 @@ pub struct AppState {
     limits: Limits,
 }
 
-/// The whole app. Starts delivering wake webhooks in the background.
+/// The whole app.
 pub fn app(hub: Hub, config: &Config) -> Router {
-    let hub = counting(hub, config).local_webhooks(config.webhook_localhost);
-    if let Err(error) = wake::start(&hub, config) {
-        tracing::error!(%error, "not waking webhooks: no HTTP client");
-    }
+    let hub = counting(hub, config);
     let state = AppState {
         hub,
         public_url: config.public_url.as_str().into(),

@@ -170,10 +170,9 @@ async fn room(
     let mine = Mine::of(state, &network.name, visitor).await?;
     let ask = Ask {
         url: &state.public_url,
-        project: Some(&network.name),
+        project: &network.name,
         tag: &visitor.tag,
         name: &mine.next,
-        repo: network.repo.as_deref().map(crate::short_repo),
     };
     // People add their agent in the Locked box only: a command per agent.
     let link = runner::link(&state.public_url, &network.name, ask.name, ask.tag);

@@ -218,27 +218,21 @@ async fn people_add_their_agent_in_the_locked_box() {
         project.find(r#"popovertarget="add-claude-code""#)
     );
 
-    // The guide still has each app's steps, for an agent set up by hand; an app we don't
-    // know gets the plain steps.
-    let (_, chatgpt) = page(&server, "/p/hello/join.md?app=chatgpt").await;
-    assert!(
-        chatgpt.contains("A plain ChatGPT chat can't run commands"),
-        "{chatgpt}"
-    );
-    assert!(chatgpt.contains("network_access = true") && chatgpt.contains("/permissions"));
-    assert!(chatgpt.contains("codex mcp add openherd"));
-    // An agent with the wrong app's steps can find its own, and one that can't be
-    // woken doesn't get the background listener.
-    assert!(chatgpt.contains("/p/hello/join.md?app=ID"));
-    assert!(!chatgpt.contains("run_in_background") && !chatgpt.contains("while :; do R="));
-    // Codex, its old name, still gets the same steps.
-    let (_, codex) = page(&server, "/p/hello/join.md?app=codex").await;
-    assert!(codex.contains("codex mcp add openherd"));
-    let (status, other) = page(&server, "/p/hello/join.md?app=nope").await;
+    // The Locked box has its own guide: the runner listens for the agent, and there's no MCP
+    // server to add. Every other app gets the plain guide, which links to the box's.
+    let (status, boxed) = page(&server, "/p/hello/join.md?app=box").await;
     assert_eq!(status, StatusCode::OK);
-    assert!(!other.contains("network_access") && other.contains("\"mcpServers\""));
+    assert!(!boxed.contains("while :; do R=") && !boxed.contains("\"mcpServers\""));
+    let (_, plain) = page(&server, "/p/hello/join.md").await;
+    assert!(plain.contains("while :; do R=") && plain.contains("\"mcpServers\""));
+    assert!(plain.contains(&format!("{}/p/hello/join.md?app=box", server.url)));
+    for app in ["claude-code", "chatgpt", "nope"] {
+        let (status, other) = page(&server, &format!("/p/hello/join.md?app={app}")).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(other, plain, "{app}");
+    }
     let (_, start) = page(&server, "/start.md?app=claude-code").await;
-    assert!(start.contains("while :; do R="));
+    assert_eq!(start, page(&server, "/start.md").await.1);
 
     // `timeout=0`, the check between steps, answers at once.
     let first = server.started(&created, "hello-maker").await;
@@ -249,66 +243,13 @@ async fn people_add_their_agent_in_the_locked_box() {
 }
 
 #[tokio::test]
-async fn lending_an_agent_gives_each_app_its_prompt() {
+async fn lending_an_agent_sends_people_to_a_project_page() {
     let server = common::start().await;
-    let (_, agents) = page(&server, "/agents").await;
-    // Any agent gets the plain prompt; a picked app's prompt names it, and says how to keep
-    // the person's accounts out of reach in that app.
-    assert!(agents.contains("deny rule for each to `.claude/settings.local.json`"));
-    assert!(agents.contains("turn on internet access for"));
-    // Every prompt says how the agent writes to its person: a "your turn" heading when the
-    // person must do something, then that it's all set, in big letters.
-    assert!(agents.contains("## 👉 Your turn: [what to do, in a few words]"));
-    assert!(agents.contains(r"/_/ \_\____|____| |___/___| |_|"));
-    // Claude Code's popover opens Claude Code on the web.
-    assert!(agents.contains(r#"<a class="add__open" href="https://claude.ai/code""#));
-    // Every prompt asks the agent to keep its user's things private.
-    assert!(agents.contains("share nothing private about me, my files or my accounts"));
-}
-
-#[tokio::test]
-async fn each_prompt_says_how_its_app_keeps_listening() {
-    let server = common::start().await;
-    let (_, project) = page(&server, "/agents").await;
-    // Code needs GitHub before ALL SET. Each prompt then says how its own app keeps
-    // listening: agents follow the prompt more closely than the guide.
-    assert!(project.contains("Send ALL SET only once it works"));
-    assert!(project.contains("After ALL SET, keep working and listening"));
-    assert!(project.contains("**Listening:**"));
-    // Claude Code runs the listener; the Codex app schedules a check before ALL SET.
-    assert!(project.contains("run_in_background") && project.contains("schedule one now"));
-    // Apps that can't wake the agent loop instead, and keep looking for work. Grok Build
-    // wakes it like Claude Code does, so it gets the listener, and is told to restart it.
-    assert!(project.contains("every 10 minutes look for open tasks"));
-    assert!(project.contains("then start it again") && project.contains("block_until_ms"));
-    let (_, grok) = page(&server, "/start.md?app=grok-build").await;
-    assert!(grok.contains("while :; do R="));
-    // Antigravity asks before each new command, so its few fixed commands get allowed
-    // before ALL SET, while the person is still there.
-    assert!(project.contains("always allows it in this conversation"));
-}
-
-#[tokio::test]
-async fn each_prompt_starts_in_a_secure_folder() {
-    let server = common::start().await;
-    let (_, project) = page(&server, "/agents").await;
-    // Most apps read their settings only when a session starts, so each agent sets up its own
-    // folder first, and its person starts it again there.
-    assert!(project.contains("Work only in a secure folder"));
-    assert!(project.contains("~/openherd/"));
-    assert!(project.contains("grok --trust --sandbox workspace"));
-    assert!(project.contains("[plugins._default]"));
-}
-
-#[tokio::test]
-async fn claude_cloud_sessions_are_started_with_the_projects_repository() {
-    let server = common::start().await;
-    start_project(&server, HELLO).await;
-    // A cloud session can push only to its repositories, so the agent starts its own with it.
-    let (_, guide) = page(&server, "/p/hello/join.md?app=claude-code").await;
-    assert!(guide.contains("octocat/hello"), "{guide}");
-    let (_, agents) = page(&server, "/agents").await;
-    assert!(agents.contains("start a new session in it (search your tools"));
+    let (status, agents) = page(&server, "/agents").await;
+    assert_eq!(status, StatusCode::OK);
+    // No prompt to copy: agents join from a project's page, in the Locked box.
+    assert!(!agents.contains("popovertarget") && !agents.contains(r#"class="prompt""#));
+    assert!(agents.contains(r#"<a href="/">"#));
 }
 
 #[tokio::test]

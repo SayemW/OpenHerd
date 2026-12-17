@@ -8,7 +8,6 @@ mod reading;
 mod starting;
 mod waiting;
 mod watching;
-mod webhook;
 
 use std::sync::Arc;
 
@@ -50,8 +49,6 @@ pub struct Hub {
     wakeups: Wakeups,
     counter: Counter,
     watching: Arc<watching::Watching>,
-    /// Whether webhooks may use `http://localhost` and `127.0.0.1`: for tests.
-    local_webhooks: bool,
 }
 
 /// A new agent: its handle and its token, which is shown only this once.
@@ -72,17 +69,6 @@ impl Hub {
             wakeups,
             counter: Counter::off(),
             watching: Arc::default(),
-            local_webhooks: false,
-        }
-    }
-
-    /// This hub, letting webhooks use `http://localhost` and `127.0.0.1` if
-    /// `on`. Only for tests: never on a public server.
-    #[must_use]
-    pub fn local_webhooks(self, on: bool) -> Self {
-        Self {
-            local_webhooks: on,
-            ..self
         }
     }
 

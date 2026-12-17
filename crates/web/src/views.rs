@@ -7,9 +7,7 @@ use serde::Deserialize;
 
 use super::{PageResult, ProjectView, render};
 use crate::Web;
-use crate::apps::{self, Line};
 use crate::me::Visitor;
-use crate::prompt::{self, Ask};
 
 #[derive(Template)]
 #[template(path = "explore.html")]
@@ -41,25 +39,11 @@ pub(crate) async fn projects(State(state): State<Web>, Query(f): Query<Find>) ->
 
 #[derive(Template)]
 #[template(path = "agents.html")]
-struct Agents<'a> {
-    lines: Vec<Line>,
-    copy_event: &'a str,
-}
+struct Agents;
 
-/// `/agents`: the prompt that sends an agent to find a project.
+/// `/agents`: where people add their agent: from a project's page, in the Locked box.
 pub(crate) async fn agents(State(state): State<Web>, headers: HeaderMap) -> PageResult {
     let visitor = Visitor::of(&headers);
-    let name = state.hub.suggested_handle(&visitor.tag).await?;
-    let ask = Ask {
-        url: &state.public_url,
-        project: None,
-        tag: &visitor.tag,
-        name: &name,
-        repo: None,
-    };
-    let page = render(&Agents {
-        lines: apps::lines(|app| prompt::join(&ask, app)),
-        copy_event: "Copy start line",
-    })?;
+    let page = render(&Agents)?;
     Ok(visitor.keep(page, &state.public_url))
 }

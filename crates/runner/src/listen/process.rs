@@ -122,15 +122,16 @@ fn on_its_own(cmd: &mut Command) {
     std::os::unix::process::CommandExt::process_group(cmd, 0);
 }
 
-/// Makes the program `cmd` starts its own: detached from this console, in a process group of its
-/// own.
+/// Makes the program `cmd` starts its own: with a console of its own that never shows, so it
+/// outlives this one and the programs it runs (docker, powershell) open no windows; in a process
+/// group of its own.
 #[cfg(windows)]
 fn on_its_own(cmd: &mut Command) {
-    const DETACHED_PROCESS: u32 = 0x0000_0008;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
     std::os::windows::process::CommandExt::creation_flags(
         cmd,
-        DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP,
+        CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP,
     );
 }
 
@@ -163,7 +164,10 @@ pub(crate) fn halt_listener(name: &str) -> anyhow::Result<Option<u32>> {
     };
     let id = pid.to_string();
     if cfg!(windows) {
-        crate::run::sh(&["taskkill", "/F", "/PID", &id]);
+        // Windows soon gives a pid to another program: only the held lock says it's the listener.
+        if held(name) {
+            crate::run::sh(&["taskkill", "/F", "/PID", &id]);
+        }
     } else {
         crate::run::sh(&["kill", "-TERM", &id]);
     }

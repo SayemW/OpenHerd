@@ -5,7 +5,7 @@
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::UNIX_EPOCH;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde_json::Value;
 
@@ -69,6 +69,10 @@ fn truthy(value: &Value) -> bool {
 /// When a file was last changed, and its size.
 type Stamp = (u128, u64);
 
+/// How long after a change the file is read again whatever its stamp says: a file's time moves
+/// in steps (on Windows, about 15 ms), so two quick writes of one size can share a stamp.
+const SETTLING: Duration = Duration::from_secs(2);
+
 /// The policy file, and what it said when last read.
 pub(crate) struct PolicyFile {
     path: PathBuf,
@@ -84,13 +88,17 @@ impl PolicyFile {
         }
     }
 
-    /// The rules as they are now: read again if the file's time or size changed.
+    /// The rules as they are now: read again if the file's time or size changed, or it changed
+    /// only just now.
     pub(crate) fn get(&self) -> Arc<Policy> {
         let mut last = self.last.lock().unwrap_or_else(PoisonError::into_inner);
         let Some(stamp) = self.stamp() else {
             return last.1.clone();
         };
-        if last.0 != Some(stamp) {
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |d| d.as_nanos());
+        if last.0 != Some(stamp) || now.saturating_sub(stamp.0) < SETTLING.as_nanos() {
             let read = std::fs::read(&self.path)
                 .ok()
                 .and_then(|raw| serde_json::from_slice::<Value>(&raw).ok())
@@ -144,6 +152,25 @@ mod tests {
             "the projects' repositories (a/a, b/b) and your forks"
         );
         assert!(!read.accounts && read.sites.is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn two_quick_writes_of_one_size_are_both_read() {
+        let dir = std::env::temp_dir().join(format!("gate-policy-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("policy.json");
+        let policy = PolicyFile::new(file.clone());
+        let when = SystemTime::now();
+        let write = |text: &str| {
+            std::fs::write(&file, text).unwrap();
+            let f = std::fs::File::options().write(true).open(&file).unwrap();
+            f.set_modified(when).unwrap();
+        };
+        write(r#"{"accounts": true}"#);
+        assert!(policy.get().accounts);
+        write(r#"{"accounts":false}"#);
+        assert!(!policy.get().accounts, "the same time and size, read again");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

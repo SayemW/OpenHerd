@@ -4,10 +4,17 @@ use std::io::{IsTerminal, Write};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-/// The person's home folder.
+/// The person's home folder. On Windows, `USERPROFILE` first, as the installer's: Git and
+/// others set a `HOME` of their own there.
 pub(crate) fn home() -> PathBuf {
-    std::env::var_os("HOME")
-        .or_else(|| std::env::var_os("USERPROFILE"))
+    let order = if cfg!(windows) {
+        ["USERPROFILE", "HOME"]
+    } else {
+        ["HOME", "USERPROFILE"]
+    };
+    order
+        .into_iter()
+        .find_map(std::env::var_os)
         .map_or_else(|| PathBuf::from("."), PathBuf::from)
 }
 

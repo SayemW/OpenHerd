@@ -169,6 +169,8 @@ download() {
     fi
     rm -rf "$tmp"
     trap - EXIT INT TERM
+    # Where updates come from: here, whatever site a project's link names.
+    printf '%s\n' "$SOURCE" >"$DEST/source"
     # The runner's files under its old name, openherd-run.
     rm -f "$DEST/openherd-run" "$DEST/openherd-run-box"
     remove_python_runner
@@ -181,12 +183,18 @@ download() {
 
 add_to_path() {
     case ":$PATH:" in *":$BIN:"*) return 0 ;; esac
-    case "${SHELL##*/}" in
+    shell="${SHELL:-}"
+    line='export PATH="$HOME/.local/bin:$PATH"'
+    case "${shell##*/}" in
         zsh) rc="$HOME/.zshrc" ;;
         bash) if [ "$OS" = Darwin ]; then rc="$HOME/.bash_profile"; else rc="$HOME/.bashrc"; fi ;;
+        fish)
+            rc="$HOME/.config/fish/conf.d/openherd.fish"
+            mkdir -p "${rc%/*}"
+            line='fish_add_path -g $HOME/.local/bin'
+            ;;
         *) rc="$HOME/.profile" ;;
     esac
-    line='export PATH="$HOME/.local/bin:$PATH"'
     grep -qsF "$line" "$rc" || printf '\n# openherd\n%s\n' "$line" >>"$rc"
     say "Added $BIN to your PATH in $rc: new terminals run openherd by name."
 }
@@ -201,6 +209,7 @@ if [ "$#" -gt 0 ]; then
     run="$DEST/openherd"
     # Run with the terminal as input: this script came in on standard input.
     if [ -n "$GROUP_LATER" ]; then
+        run="'$(printf '%s' "$run" | sed "s/'/'\\\\''/g")'"
         for a in "$@"; do run="$run '$(printf '%s' "$a" | sed "s/'/'\\\\''/g")'"; done
         if tty_ok; then exec sg docker -c "$run" </dev/tty; fi
         exec sg docker -c "$run" </dev/null

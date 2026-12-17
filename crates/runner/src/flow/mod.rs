@@ -33,6 +33,14 @@ pub(crate) fn start(src: Option<&str>, wanted: Option<&str>) -> anyhow::Result<(
         Some(found) => found,
         None => prompt::parse_prompt(&text)?,
     };
+    let host = host_of(&site);
+    if !prompt::known_site(&site)
+        && !ui::yes(&format!(
+            "This link is from {host}, not openherd.ai. Add your agent to a project there?"
+        ))
+    {
+        return Err(stop!("Your agent wasn't added to {host}."));
+    }
     let left = left_meta(&name);
     if meta_file(&name).exists() || left.is_some_and(|l| l.project == project && l.site == site) {
         return open_agent(Some(&name), false); // the same prompt again: bring it back

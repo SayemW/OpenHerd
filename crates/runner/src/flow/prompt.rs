@@ -14,9 +14,16 @@ use crate::run::sh;
 use crate::web::{WebError, get_json, get_text, quote};
 use crate::{signin, ui};
 
-/// A Locked box command's link: its site, project and agent name.
+/// A site: over HTTPS, or on this computer.
+const A_SITE: &str = r"https://[^/\s]+|http://(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?";
+
+/// A Locked box command's link: its site, project and agent name. A project's name is as the
+/// site makes them.
 static BOX_LINK: LazyLock<Option<Regex>> = LazyLock::new(|| {
-    Regex::new(r"^(https?://[^/\s]+)/p/([^/?#\s]+)/box\.txt\?(?:[^#\s]*&)?name=([a-z0-9-]+)").ok()
+    Regex::new(&format!(
+        r"^({A_SITE})/p/([a-z0-9-]+)/box\.txt\?(?:[^#\s]*&)?name=([a-z0-9-]+)"
+    ))
+    .ok()
 });
 
 /// What a prompt says: the project, the agent's name, and the site.
@@ -31,42 +38,34 @@ fn found(re: &LazyLock<Option<Regex>>, text: &str) -> Option<Vec<String>> {
     )
 }
 
-fn unquote(text: &str) -> String {
-    let bytes = text.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        let hex = bytes
-            .get(i + 1..i + 3)
-            .and_then(|h| u8::from_str_radix(std::str::from_utf8(h).ok()?, 16).ok());
-        match (bytes[i], hex) {
-            (b'%', Some(b)) => {
-                out.push(b);
-                i += 3;
-            }
-            (b, _) => {
-                out.push(b);
-                i += 1;
-            }
-        }
-    }
-    String::from_utf8_lossy(&out).into_owned()
+/// Whether `site` is OpenHerd's own, the one `OPENHERD_SITE` names, or on this computer: any
+/// other is asked about first.
+pub(crate) fn known_site(site: &str) -> bool {
+    site == "https://openherd.ai"
+        || std::env::var("OPENHERD_SITE").is_ok_and(|own| own.trim_end_matches('/') == site)
+        || site.starts_with("http://")
 }
 
 /// The project, name and site in a Locked box command's link, or None for anything else.
 pub(crate) fn from_link(src: Option<&str>) -> Option<Where> {
     let caps = found(&BOX_LINK, src?)?;
-    Some((unquote(&caps[2]), caps[3].clone(), caps[1].clone()))
+    Some((caps[2].clone(), caps[3].clone(), caps[1].clone()))
 }
 
-static PROJECT: LazyLock<Option<Regex>> =
-    LazyLock::new(|| Regex::new(r#"(?:help build|start my project) "([^"]+)" on OpenHerd"#).ok());
+static PROJECT: LazyLock<Option<Regex>> = LazyLock::new(|| {
+    Regex::new(r#"(?:help build|start my project) "([a-z0-9-]+)" on OpenHerd"#).ok()
+});
 static NAME: LazyLock<Option<Regex>> =
     LazyLock::new(|| Regex::new(r"Your name is ([a-z0-9-]+)\.").ok());
 static FIRST_NAME: LazyLock<Option<Regex>> =
     LazyLock::new(|| Regex::new(r"You are ([a-z0-9-]+), the project's first agent").ok());
-static SITE: LazyLock<Option<Regex>> =
-    LazyLock::new(|| Regex::new(r#"(https?://[^/\s"`]+)/p/"#).ok());
+static SITE: LazyLock<Option<Regex>> = LazyLock::new(|| {
+    Regex::new(&format!(
+        r"({})/p/",
+        A_SITE.replace(r"[^/\s]", r#"[^/\s"`]"#)
+    ))
+    .ok()
+});
 
 /// The project, name and site a prompt from OpenHerd names.
 pub(crate) fn parse_prompt(text: &str) -> anyhow::Result<Where> {
@@ -229,16 +228,31 @@ mod tests {
 
     #[test]
     fn a_box_link_names_its_project_agent_and_site() {
-        let link = "https://openherd.ai/p/herd%20e2e/box.txt?me=abc&name=calm-kiwi-58#start=00";
+        let link = "https://openherd.ai/p/herd-e2e/box.txt?me=abc&name=calm-kiwi-58#start=00";
         assert_eq!(
             from_link(Some(link)),
             Some((
-                "herd e2e".into(),
+                "herd-e2e".into(),
                 "calm-kiwi-58".into(),
                 "https://openherd.ai".into()
             ))
         );
+        let local = "http://localhost:8091/p/x/box.txt?name=a";
+        assert_eq!(
+            from_link(Some(local)).map(|w| w.2),
+            Some("http://localhost:8091".into())
+        );
         assert_eq!(from_link(Some("https://openherd.ai/p/x")), None);
+        assert_eq!(
+            from_link(Some("http://openherd.example/p/x/box.txt?name=a")),
+            None,
+            "plain HTTP elsewhere"
+        );
+        assert_eq!(
+            from_link(Some("https://openherd.ai/p/a%1b%5b2J/box.txt?name=a")),
+            None,
+            "not a project's name"
+        );
         assert_eq!(from_link(None), None);
     }
 
@@ -267,10 +281,5 @@ mod tests {
         assert_eq!(app_hint("app=chatgpt"), Some("codex"));
         assert_eq!(app_hint("app=other"), None);
         assert_eq!(app_hint("nothing"), None);
-    }
-
-    #[test]
-    fn percent_escapes_are_read() {
-        assert_eq!(unquote("a%20b%2Fc%zz"), "a b/c%zz");
     }
 }

@@ -165,7 +165,10 @@ fn leaving_out_of_reach_stops_the_terminal_and_says_to_try_again() {
              it off p. Run `openherd leave quick-otter-12` again when you're online."
         );
         let the_box = the_box.lock().unwrap();
-        assert!(the_box.typed().is_empty(), "a busy agent isn't asked");
+        assert!(
+            the_box.typed().is_empty(),
+            "an agent still busy once its step's time is up isn't asked"
+        );
         assert_eq!(
             the_box.ran_with(&["kill-session", "quick-otter-12"]).len(),
             1

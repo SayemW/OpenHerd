@@ -175,10 +175,32 @@ fn the_banner_shows_the_sheep_beside_its_lines_on_a_terminal_only() {
 
 #[test]
 fn an_agents_lines_are_quoted_to_fit() {
-    let wide = "x".repeat(120);
-    let quoted = super::super::quote_to(["short  ", wide.as_str()], 100);
+    let word = "x".repeat(120);
+    let sentence = format!("{} and the end", "word ".repeat(18).trim_end());
+    let quoted = super::super::quote_to(["short  ", &word, &sentence], 100);
     let lines: Vec<&str> = quoted.lines().collect();
-    assert_eq!(lines.len(), 2, "one line each, none wraps");
+    assert!(lines.iter().all(|l| l.starts_with("  │ ")), "{quoted}");
+    assert!(
+        lines.iter().all(|l| l.chars().count() <= 4 + 100),
+        "{quoted}"
+    );
     assert_eq!(lines[0], "  │ short");
-    assert_eq!(lines[1].chars().count(), 4 + 100);
+    assert_eq!(lines[1].chars().count(), 4 + 100, "a word too long is cut");
+    assert_eq!(lines[2], format!("  │ {}", "x".repeat(20)));
+    let words: Vec<&str> = lines[3..]
+        .iter()
+        .map(|l| l.trim_start_matches("  │ "))
+        .collect();
+    assert_eq!(
+        words.join(" "),
+        sentence,
+        "it wraps between words, losing none"
+    );
+    let rule = "─".repeat(120);
+    let quoted = super::super::quote_to([rule.as_str()], 100);
+    assert_eq!(
+        quoted,
+        format!("  │ {}", "─".repeat(100)),
+        "a rule is cut, not wrapped"
+    );
 }

@@ -3,6 +3,7 @@
 use serde_json::Value;
 
 use super::clock;
+use super::listening::FINISH_STEP;
 use super::process::{halt_listener, listener_pid};
 use super::strays::last_out;
 use super::terminal::{asking, look, tail, type_in, working};
@@ -38,6 +39,22 @@ pub(crate) fn free(meta: &Meta) -> bool {
     look(&meta.name)
         .0
         .is_some_and(|screen| !working(meta, &screen) && asking(&screen).is_none())
+}
+
+/// Whether the agent can be asked to leave in its own words, once it has finished the step it's
+/// on (for two minutes at most, as when its window closes): it's free.
+fn finished_step(meta: &Meta) -> bool {
+    if look(&meta.name)
+        .0
+        .is_some_and(|screen| working(meta, &screen))
+    {
+        ui::say(&format!(
+            "Waiting for {} to finish its current step…",
+            meta.name
+        ));
+        wait_idle(meta, FINISH_STEP, 0.0);
+    }
+    free(meta)
 }
 
 /// Makes sure the box, the agent's terminal and its listener run, as they were.
@@ -171,15 +188,15 @@ pub(crate) fn status() -> anyhow::Result<()> {
     Ok(())
 }
 
-/// The agent leaves its project. If it's free, it's asked to in its own words first; either way
-/// the runner takes it off the project on OpenHerd and stops its terminal and listener, and says
-/// if OpenHerd couldn't be reached.
+/// The agent leaves its project. If it's free once it has finished its current step, it's asked to
+/// in its own words first; either way the runner takes it off the project on OpenHerd and stops
+/// its terminal and listener, and says if OpenHerd couldn't be reached.
 pub(crate) fn leave(name: Option<&str>) -> anyhow::Result<()> {
     let mut meta = pick(name)?;
     let (name, project) = (meta.name.clone(), meta.project.clone());
     let token = agent_key(&mut meta);
     let pid = halt_listener(&name)?; // before it's asked, so the listener doesn't tidy up meanwhile
-    if token.is_some() && free(&meta) {
+    if token.is_some() && finished_step(&meta) {
         ui::say(&format!("Asking {name} to leave {project}…"));
         let _ = say(&meta, "Leave the project.", true);
     }

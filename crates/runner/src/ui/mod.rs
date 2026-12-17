@@ -61,8 +61,8 @@ pub(crate) fn say(text: &str) {
     LIST.say(text);
 }
 
-/// `lines` from an agent's terminal, quoted: each after a rule, and cut to fit the terminal with a
-/// column to spare (to `most` characters where it isn't one), so none wraps.
+/// `lines` from an agent's terminal, quoted: each after a rule, and wrapped to fit the terminal with
+/// a column to spare (to `most` characters where it isn't one), so the terminal wraps none.
 pub(crate) fn quoted<'a>(lines: impl IntoIterator<Item = &'a str>, most: usize) -> String {
     let fits = crossterm::terminal::size()
         .ok()
@@ -73,16 +73,36 @@ pub(crate) fn quoted<'a>(lines: impl IntoIterator<Item = &'a str>, most: usize) 
     quote_to(lines, fits)
 }
 
-/// `lines` quoted, each cut to `fits` characters.
+/// `lines` quoted, each wrapped to `fits` characters.
 fn quote_to<'a>(lines: impl IntoIterator<Item = &'a str>, fits: usize) -> String {
-    lines
-        .into_iter()
-        .map(|line| {
-            format!(
-                "  │ {}",
-                line.chars().take(fits).collect::<String>().trim_end()
-            )
-        })
+    let fits = fits.max(20);
+    let mut out = Vec::new();
+    for line in lines {
+        let mut rest: Vec<char> = line.trim_end().chars().collect();
+        loop {
+            if rest.len() <= fits {
+                out.push(rest.into_iter().collect());
+                break;
+            }
+            // At the last space in the second half of the line; else where it must.
+            let at = (fits / 2..fits)
+                .rev()
+                .find(|&i| rest[i] == ' ')
+                .unwrap_or(fits);
+            out.push(rest[..at].iter().collect::<String>().trim_end().to_string());
+            rest = rest[at..]
+                .iter()
+                .copied()
+                .skip_while(|c| *c == ' ')
+                .collect();
+            // What's left of a rule or a frame, with no letter or digit, isn't worth a line.
+            if !rest.iter().any(|c| c.is_alphanumeric()) {
+                break;
+            }
+        }
+    }
+    out.iter()
+        .map(|line| format!("  │ {line}"))
         .collect::<Vec<_>>()
         .join("\n")
 }

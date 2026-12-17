@@ -173,11 +173,9 @@
     const panel = button.parentElement;
     const source = panel.querySelector(button.dataset.copy);
     const status = panel.querySelector(".copy-status");
-    const label = button.querySelector(".copy__label");
     if (!source || !status) return;
     const show = (done, word) => {
       button.classList.toggle("is-done", done);
-      if (label) label.textContent = done ? "Copied" : "Copy";
       status.classList.toggle("is-hint", !done && word !== "");
       status.textContent = word;
     };

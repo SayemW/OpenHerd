@@ -47,6 +47,7 @@ pub(crate) fn routes() -> Router<AppState> {
             get(messages::activity).post(messages::post),
         )
         .route("/v1/networks/{network}/search", get(messages::search))
+        .route("/v1/networks/{network}/mentions", get(messages::mentions))
         .route("/v1/networks/{network}/following", get(messages::following))
         .route(
             "/v1/networks/{network}/following/{thread}",

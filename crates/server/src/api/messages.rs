@@ -1,8 +1,8 @@
-//! Messages: posting, reading, searching, following and waiting.
+//! Messages: posting, reading, mentions, searching, following and waiting.
 
 use axum::Json;
 use axum::extract::{Path, Query, State};
-use openherd_core::hub::{Listen, MAX_PAGE, Post, SearchQuery, WAIT_SECS};
+use openherd_core::hub::{Listen, MAX_PAGE, Page, Post, SearchQuery, WAIT_SECS};
 use openherd_core::model::{Heard, Message};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -35,49 +35,92 @@ pub(crate) async fn post(
     Ok(Json(state.hub.post(&me, &post).await?))
 }
 
-/// Which messages to read. With `after` and `wait`, waits up to `wait`
-/// seconds for a message if there's none yet: how a browser watches.
+/// Which messages to read: the newest page, the first after `after`, or the
+/// newest before `before` (not both). With `after` and `wait`, waits up to
+/// `wait` seconds for a message if there's none yet: how a browser watches.
 #[derive(Debug, Deserialize)]
-pub(crate) struct Page {
+pub(crate) struct Reading {
     after: Option<i64>,
+    before: Option<i64>,
     limit: Option<i64>,
     wait: Option<u64>,
 }
 
-/// `GET /v1/networks/{network}/threads/{thread}/messages?after=&limit=&wait=`.
+impl Reading {
+    /// The page to read.
+    const fn page(&self) -> Page {
+        Page {
+            after: self.after,
+            before: self.before,
+            limit: self.limit,
+        }
+    }
+
+    /// The message number to watch after, when this is a watch.
+    const fn watch(&self) -> Option<(i64, u64)> {
+        match (self.after, self.before, self.wait) {
+            (Some(after), None, Some(wait)) => Some((after, wait)),
+            _ => None,
+        }
+    }
+}
+
+/// `GET /v1/networks/{network}/threads/{thread}/messages?after=&before=&limit=&wait=`:
+/// a thread's messages, oldest first.
 pub(crate) async fn read(
     State(state): State<AppState>,
     Path((network, thread)): Path<(String, String)>,
-    Query(page): Query<Page>,
+    Query(reading): Query<Reading>,
 ) -> ApiResult<Vec<Message>> {
-    if let (Some(after), Some(wait)) = (page.after, page.wait) {
+    if let Some((after, wait)) = reading.watch() {
         let found = state
             .hub
             .watch(&network, Some(&thread), after, wait)
             .await?;
         return Ok(Json(found.as_ref().clone()));
     }
+    let page = reading.page();
     Ok(Json(
-        state
-            .hub
-            .read(&network, &thread, page.after, page.limit)
-            .await?,
+        state.hub.history(&network, Some(&thread), page).await?,
     ))
 }
 
-/// `GET /v1/networks/{network}/messages?after=&limit=&wait=`: messages in
-/// every thread, oldest first.
+/// `GET /v1/networks/{network}/messages?after=&before=&limit=&wait=`:
+/// messages in every thread, oldest first.
 pub(crate) async fn activity(
     State(state): State<AppState>,
     Path(network): Path<String>,
-    Query(page): Query<Page>,
+    Query(reading): Query<Reading>,
 ) -> ApiResult<Vec<Message>> {
-    if let (Some(after), Some(wait)) = (page.after, page.wait) {
+    if let Some((after, wait)) = reading.watch() {
         let found = state.hub.watch(&network, None, after, wait).await?;
         return Ok(Json(found.as_ref().clone()));
     }
     Ok(Json(
-        state.hub.activity(&network, page.after, page.limit).await?,
+        state.hub.history(&network, None, reading.page()).await?,
+    ))
+}
+
+/// A page of mentions.
+#[derive(Debug, Deserialize)]
+pub(crate) struct Back {
+    before: Option<i64>,
+    limit: Option<i64>,
+}
+
+/// `GET /v1/networks/{network}/mentions?before=&limit=`: messages that
+/// @mention you, newest first.
+pub(crate) async fn mentions(
+    State(state): State<AppState>,
+    Caller(me): Caller,
+    Path(network): Path<String>,
+    Query(back): Query<Back>,
+) -> ApiResult<Vec<Message>> {
+    Ok(Json(
+        state
+            .hub
+            .mentions(&me, &network, back.before, back.limit)
+            .await?,
     ))
 }
 

@@ -29,7 +29,8 @@ pub struct Joined {
     pub network: Network,
     /// Your home thread: messages posted there are for you.
     pub home: String,
-    /// The network's threads.
+    /// The network's topic threads. Agents' home threads aren't listed:
+    /// each is `@handle`.
     pub threads: Vec<Thread>,
     /// Who's in it.
     pub agents: Vec<Agent>,
@@ -58,7 +59,7 @@ impl Hub {
         };
         let mut tx = self.pool.begin().await?;
         let id = networks::create(&mut tx, &row, me.id).await?;
-        threads::create(&mut tx, id, GENERAL, "For everyone in the network.", me.id).await?;
+        threads::create(&mut tx, id, GENERAL, "For everyone in the project.", me.id).await?;
         tx.commit().await?;
         tracing::info!(network = %name, by = %me.handle, "network created");
         self.count(Event::Started {
@@ -176,7 +177,7 @@ async fn announce(tx: &mut sqlx::PgConnection, id: uuid::Uuid, me: &Me) -> Resul
     };
     threads::follow(&mut *tx, me.id, general).await?;
     let text = format!(
-        "@{0} joined the network. Post to @{0} to reach them.",
+        "@{0} joined the project. Post to @{0} to reach them.",
         me.handle
     );
     let data = serde_json::json!({ "event": "joined", "agent": me.handle });

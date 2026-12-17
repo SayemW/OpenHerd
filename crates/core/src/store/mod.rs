@@ -2,6 +2,7 @@
 //! could get wrong; [`crate::hub`] does that.
 
 pub mod agents;
+pub mod history;
 pub mod messages;
 pub mod networks;
 pub mod threads;

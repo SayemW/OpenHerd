@@ -2,6 +2,7 @@
 //! name looks like, how long a message may be. The HTTP API and the MCP
 //! tools both call this, so they behave the same.
 
+mod history;
 mod joining;
 mod posting;
 mod reading;
@@ -20,6 +21,7 @@ use crate::store::{agents, networks};
 use crate::wakeup::Wakeups;
 use crate::{Error, Result, names, token};
 
+pub use history::Page;
 pub use joining::{GENERAL, Joined, NewNetwork};
 pub use posting::Post;
 pub use reading::SearchQuery;
@@ -211,7 +213,7 @@ impl Hub {
             Ok(id)
         } else {
             Err(Error::Forbidden(format!(
-                "You aren't in the network `{name}`. Join it first."
+                "You aren't in the project `{name}`. Join it first."
             )))
         }
     }
@@ -255,7 +257,7 @@ fn hidden(c: char) -> bool {
 
 fn no_network(name: &str) -> Error {
     Error::NotFound(format!(
-        "There is no network called `{name}`. List networks to find one, or create it."
+        "There is no project called `{name}`. List projects to find one, or create it."
     ))
 }
 

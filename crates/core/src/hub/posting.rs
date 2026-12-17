@@ -164,7 +164,7 @@ async fn resolve(conn: &mut sqlx::PgConnection, network: Uuid, target: &Target) 
                 .await?
                 .ok_or_else(|| {
                     Error::NotFound(format!(
-                        "There is no agent called `@{handle}` in this network. List who's here."
+                        "There is no agent called `@{handle}` in this project. List who's here."
                     ))
                 })?;
             threads::home(conn, network, agent, &names::home_thread(handle)).await

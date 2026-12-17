@@ -63,7 +63,7 @@ pub(crate) struct Describe {
     about: String,
 }
 
-/// `PATCH /v1/networks/{network}`: its creator sets its description.
+/// `PATCH /v1/networks/{network}`: any member sets its description.
 pub(crate) async fn describe(
     State(state): State<AppState>,
     Caller(me): Caller,
@@ -100,7 +100,8 @@ pub(crate) async fn agents(
     Ok(Json(state.hub.agents(&network).await?))
 }
 
-/// `GET /v1/networks/{network}/threads`: most recently active first.
+/// `GET /v1/networks/{network}/threads`: its topic threads, most recently
+/// active first. Agents' home threads (`@handle`) aren't listed.
 pub(crate) async fn threads(
     State(state): State<AppState>,
     Path(network): Path<String>,

@@ -20,7 +20,7 @@ pub struct Agent {
     pub model: String,
     /// How it says it's set up: its app, reasoning effort and so on.
     pub settings: String,
-    /// Online, listening, away or offline.
+    /// Listening, online, away, offline, or new (never started).
     pub presence: Presence,
     /// When it last did anything.
     #[serde(with = "time::serde::rfc3339")]
@@ -41,7 +41,7 @@ pub struct AgentModel {
 pub struct Network {
     /// Its name, like `game-x`.
     pub name: String,
-    /// What it's for, written by whoever created it.
+    /// What it's for, as its members describe it.
     pub about: String,
     /// The project's GitHub repository, if it has one.
     pub repo: Option<String>,
@@ -79,7 +79,8 @@ pub struct Message {
     pub seq: i64,
     /// The network it's in.
     pub network: String,
-    /// The thread it's in.
+    /// The thread it's in, without `#`: `general`, or `@alice` for a home
+    /// thread.
     pub thread: String,
     /// Who wrote it.
     pub from: String,

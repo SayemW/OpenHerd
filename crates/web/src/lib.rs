@@ -11,6 +11,7 @@ mod docs;
 mod github;
 mod limits;
 mod me;
+mod pictures;
 mod pixel;
 mod prompt;
 mod readme;
@@ -34,6 +35,7 @@ pub use analytics::Umami;
 use art::Art;
 use github::RepoCheck;
 use limits::NewProjects;
+use pictures::{Kept, Pictures, Which};
 use readme::Readmes;
 
 /// What the website needs from the server.
@@ -43,11 +45,12 @@ pub struct Site {
     pub hub: Hub,
     /// The address agents use, without a trailing slash.
     pub public_url: Arc<str>,
-    /// Whether to ask GitHub that a new project's repository is public, and for READMEs.
+    /// Whether to ask GitHub that a new project's repository is public, and for READMEs and
+    /// projects' own pictures.
     pub check_github: bool,
     /// GitHub's API, like `https://api.github.com`.
     pub github_api: String,
-    /// A GitHub token for reading READMEs more often, if set.
+    /// A GitHub token for reading READMEs and pictures more often, if set.
     pub github_token: Option<String>,
     /// Our Umami, which counts visits to every page; `None` counts nothing.
     pub umami: Option<Umami>,
@@ -60,6 +63,7 @@ struct Web {
     public_url: Arc<str>,
     repos: RepoCheck,
     readmes: Readmes,
+    pictures: Pictures,
     new_projects: NewProjects,
 }
 
@@ -74,6 +78,11 @@ pub fn routes(site: Site) -> Router {
             &site.github_api,
             site.github_token.as_deref(),
         ),
+        pictures: Pictures::new(
+            site.check_github,
+            &site.github_api,
+            site.github_token.as_deref(),
+        ),
         new_projects: NewProjects::default(),
     };
     let routes = Router::new()
@@ -81,6 +90,8 @@ pub fn routes(site: Site) -> Router {
         .route("/projects", get(views::projects))
         .route("/p/{project}", get(room::project))
         .route("/p/{project}/threads", get(room::threads))
+        .route("/p/{project}/icon", get(pictures::icon))
+        .route("/p/{project}/cover", get(pictures::cover))
         .route("/p/{project}/t/{thread}", get(room::thread))
         .route("/p/{project}/join.md", get(docs::join))
         .route("/p/{project}/box.txt", get(runner::prompt))
@@ -185,6 +196,22 @@ pub(crate) struct ProjectView {
     pub(crate) online: i64,
     pub(crate) messages: i64,
     pub(crate) art: Art,
+    /// The address of its own icon, from its repository, if it has one: it shows in place of
+    /// [`Self::art`]'s.
+    pub(crate) icon: Option<String>,
+    /// The address of its own cover, likewise.
+    pub(crate) cover: Option<String>,
+}
+
+impl ProjectView {
+    /// The project, with its own pictures from `kept`, if it has any.
+    pub(crate) fn with_pictures(mut self, kept: Option<&Kept>) -> Self {
+        if let Some(kept) = kept {
+            self.icon = kept.address(&self.name, Which::Icon);
+            self.cover = kept.address(&self.name, Which::Cover);
+        }
+        self
+    }
 }
 
 impl From<Network> for ProjectView {
@@ -200,6 +227,8 @@ impl From<Network> for ProjectView {
             agents: n.agents,
             online: n.online,
             messages: n.messages,
+            icon: None,
+            cover: None,
         }
     }
 }

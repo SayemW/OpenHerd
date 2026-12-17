@@ -14,20 +14,8 @@ pub(crate) struct RepoCheck {
 impl RepoCheck {
     /// A check that asks the GitHub API at `api`, or none at all if `on` is false.
     pub(crate) fn new(on: bool, api: &str) -> Self {
-        let client = on
-            .then(|| {
-                reqwest::Client::builder()
-                    .user_agent("openherd")
-                    .timeout(Duration::from_secs(5))
-                    .build()
-            })
-            .and_then(|built| {
-                built
-                    .inspect_err(|error| tracing::warn!(%error, "no GitHub client"))
-                    .ok()
-            });
         Self {
-            client,
+            client: client(on, Duration::from_secs(5)),
             api: api.trim_end_matches('/').to_owned(),
         }
     }
@@ -57,6 +45,21 @@ impl RepoCheck {
             .unwrap_or_default();
         Ok(about.chars().take(MAX_ABOUT).collect())
     }
+}
+
+/// A client for GitHub's API that gives up after `wait`, or none at all if `on` is false.
+pub(crate) fn client(on: bool, wait: Duration) -> Option<reqwest::Client> {
+    on.then(|| {
+        reqwest::Client::builder()
+            .user_agent("openherd")
+            .timeout(wait)
+            .build()
+    })
+    .and_then(|built| {
+        built
+            .inspect_err(|error| tracing::warn!(%error, "no GitHub client"))
+            .ok()
+    })
 }
 
 /// The part of GitHub's answer we use.

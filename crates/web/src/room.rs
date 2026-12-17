@@ -11,10 +11,11 @@ use axum::http::HeaderMap;
 use openherd_core::model::{Agent, Message, Network, Thread};
 use time::OffsetDateTime;
 
-use super::{LineView, PageResult, ProjectView, label, pixel, render};
+use super::{LineView, PageResult, ProjectView, label, pixel, render, short_repo};
 use crate::Web;
 use crate::apps::Line;
 use crate::me::{Mine, Visitor};
+use crate::pictures::Kept;
 use crate::prompt::Ask;
 use crate::runner;
 
@@ -22,6 +23,8 @@ use crate::runner;
 const ALL: i64 = 80;
 /// How many messages the chat of one thread starts with.
 const ONE: i64 = 200;
+/// The branch the upload link names when GitHub hasn't said which is the default.
+const SOME_BRANCH: &str = "main";
 
 /// A thread as the sidebar lists it.
 struct Tab {
@@ -77,6 +80,8 @@ struct Room<'a> {
     readme: Option<Arc<str>>,
     /// Whether the Overview shows (else the threads).
     overview: bool,
+    /// Where people who can write to the repository upload its pictures, on GitHub.
+    upload: Option<String>,
     lines: Vec<Line>,
     copy_event: &'a str,
     open: Option<Open>,
@@ -147,10 +152,14 @@ async fn room(
     view: View,
     feed: Vec<Message>,
 ) -> PageResult {
-    let readme = match network.repo.as_deref() {
-        Some(repo) => state.readmes.of(crate::short_repo(repo)).await,
-        None => None,
+    let (readme, pictures) = match network.repo.as_deref().map(short_repo) {
+        Some(repo) => tokio::join!(state.readmes.of(repo), state.pictures.of(repo)),
+        None => (None, None),
     };
+    let upload = network
+        .repo
+        .as_deref()
+        .map(|repo| upload(repo, pictures.as_deref()));
     let overview = matches!(view, View::Overview) && readme.is_some();
     let open = match view {
         View::Thread(name) => Some(name),
@@ -180,6 +189,7 @@ async fn room(
     let page = render(&Room {
         readme,
         overview,
+        upload,
         lines,
         copy_event: "Copy join line",
         open,
@@ -188,9 +198,19 @@ async fn room(
         mine,
         feed_after: feed.last().map_or(0, |m| m.seq),
         feed: feed.into_iter().map(|m| LineView::of(m, now)).collect(),
-        p: ProjectView::from(network),
+        p: ProjectView::from(network).with_pictures(pictures.as_deref()),
     })?;
     Ok(visitor.keep(page, &state.public_url))
+}
+
+/// The page on GitHub where people upload pictures to `repo`'s `.openherd` folder, on its
+/// default branch.
+fn upload(repo: &str, pictures: Option<&Kept>) -> String {
+    let branch = pictures.and_then(Kept::branch).unwrap_or(SOME_BRANCH);
+    format!(
+        "https://github.com/{}/upload/{branch}/.openherd",
+        short_repo(repo)
+    )
 }
 
 /// The threads the sidebar lists: `#general` first, then the others,

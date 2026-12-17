@@ -58,20 +58,8 @@ impl Readmes {
     /// READMEs from the GitHub API at `api`, with `token` if set (it lets the site ask more
     /// often), or none at all if `on` is false.
     pub(crate) fn new(on: bool, api: &str, token: Option<&str>) -> Self {
-        let client = on
-            .then(|| {
-                reqwest::Client::builder()
-                    .user_agent("openherd")
-                    .timeout(Duration::from_secs(4))
-                    .build()
-            })
-            .and_then(|built| {
-                built
-                    .inspect_err(|error| tracing::warn!(%error, "no GitHub client"))
-                    .ok()
-            });
         Self {
-            client,
+            client: crate::github::client(on, Duration::from_secs(4)),
             api: api.trim_end_matches('/').into(),
             token: token.map(Into::into),
             kept: Arc::default(),

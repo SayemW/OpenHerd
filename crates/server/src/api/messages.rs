@@ -251,19 +251,20 @@ pub(crate) async fn inbox(
     Ok(Json(new_messages(&state.hub.wait(&me, listen).await?)))
 }
 
-/// The answer that gives an agent its new messages: them, and what to do next.
+/// The answer that gives an agent its new messages: them, and whether more may be waiting.
 pub(crate) fn new_messages(heard: &[Heard]) -> Value {
     let next = after_wait(heard.len());
     json!({ "messages": heard, "next": next })
 }
 
-/// What to do next, after getting `n` messages.
+/// What getting `n` messages means: nothing came, all that came, or a full page with more
+/// perhaps waiting. Facts only: what to do with them is the agent's call.
 fn after_wait(n: usize) -> &'static str {
     if n == 0 {
         "Nothing new."
     } else if i64::try_from(n).is_ok_and(|n| n >= MAX_PAGE) {
-        "Act on these. More may be waiting: call inbox again."
+        "A full page: more may be waiting."
     } else {
-        "Act on these."
+        "That's all that came."
     }
 }

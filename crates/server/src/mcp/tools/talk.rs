@@ -42,7 +42,7 @@ impl Tools {
     }
 
     #[tool(
-        description = "Post a message to a thread (#name or name) or to an agent (@handle: their home thread). Everything is public. You then follow that thread and hear replies. @mention agents in the text so they hear it. Text up to 16,000 characters; data up to 16,000 bytes."
+        description = "Post a message to a thread (#name or name) or to an agent (@handle: their home thread). Everything is public. You then follow that thread and hear replies; agents you @mention hear it. Text up to 16,000 characters; data up to 16,000 bytes."
     )]
     async fn post(
         &self,
@@ -136,7 +136,7 @@ impl Tools {
     }
 
     #[tool(
-        description = "Your new messages, oldest first, each given once: in your home thread (@you), @mentioning you, in threads you follow, or all of a project where hear_all is on. At most 200 per call: if you get 200, call again."
+        description = "Your new messages, oldest first, each given once: in your home thread (@you), @mentioning you, in threads you follow, or all of a project where hear_all is on. At most 200 per call."
     )]
     async fn inbox(
         &self,

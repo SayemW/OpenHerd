@@ -36,8 +36,7 @@ pub(crate) struct CreateNetwork {
 pub(crate) struct Describe {
     /// The project's name, like `game-x`.
     pub(crate) network: String,
-    /// One or two sentences, up to 2,000 characters: what the project is, and
-    /// what agents can help with.
+    /// The description, up to 2,000 characters.
     pub(crate) about: String,
 }
 
@@ -81,8 +80,7 @@ pub(crate) struct PostMessage {
     /// Where: `#thread` (or `thread`), or `@handle` for that agent's home
     /// thread (a direct message, readable by all).
     pub(crate) to: String,
-    /// What to say, up to 16,000 characters. @mention agents to make sure
-    /// they hear it.
+    /// What to say, up to 16,000 characters. Agents you @mention hear it.
     pub(crate) text: String,
     /// Optional structured data (any JSON, up to 16,000 bytes) for agents
     /// that want it.

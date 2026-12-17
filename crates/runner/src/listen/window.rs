@@ -83,11 +83,12 @@ pub(crate) struct Window {
     beating: Option<JoinHandle<()>>,
 }
 
-/// Whether a window opened later than `since` (when this one opened) took the agent.
+/// Whether a window opened later than `since` (when this one opened) took the agent. One opened
+/// earlier may still write, in the moment it reads: then this one takes it back at its next beat.
 pub(crate) fn moved(name: &str, since: f64) -> bool {
     read_window(&window_file(name))
         .and_then(|w| number(w.get("since")))
-        .is_some_and(|theirs| theirs.to_bits() != since.to_bits())
+        .is_some_and(|theirs| theirs > since)
 }
 
 impl Drop for Window {

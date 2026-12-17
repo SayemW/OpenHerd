@@ -29,7 +29,7 @@ mod tests;
 // What the runner's other parts use.
 pub(crate) use commands::{bring_back, leave, say, status, stop_all};
 pub(crate) use listening::listen;
-pub(crate) use process::{detach_listener, listener_pid};
+pub(crate) use process::{detach_listener, listener_pid, lock_file};
 pub(crate) use strays::tell_strays;
 pub(crate) use terminal::{asking, look, notify, type_in, working};
 pub(crate) use window::{claim_window, moved, starting, window_file, window_open};

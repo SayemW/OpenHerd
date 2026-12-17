@@ -10,7 +10,7 @@ use super::hearing::{
     CALM, Heard, Note, QUIET, REMIND, TAKES_LINES, ambient_gap, direct_allowed, hear, look_gap,
     may_wake, what_to_say,
 };
-use super::process::{beat, forget_files};
+use super::process::{beat, forget_files, hold};
 use super::strays::last_out;
 use super::terminal::{asking, look, notify, type_in, working};
 use super::when::{clock_time, utc_hour_minute, wake_at};
@@ -354,8 +354,12 @@ pub(crate) fn start_hearing(meta: &Meta, token: &str, ears: &Ears) {
 pub(crate) fn listen(name: &str) -> anyhow::Result<()> {
     // Read while the listener has one thread: some systems can't read it safely later.
     super::when::local_offset();
-    let mut meta = load_meta(name)?;
     let note: Note = Arc::new(|text: &str| println!("{} {text}", clock_time(clock::now())));
+    let Some(_lock) = hold(name)? else {
+        note(&format!("another listener runs for {name}"));
+        return Ok(());
+    };
+    let mut meta = load_meta(name)?;
     let (token, asked) = wait_for_key(&mut meta);
     let ears = Ears::new(note);
     start_hearing(&meta, &token, &ears);

@@ -16,10 +16,19 @@ fn a_listener_runs_on_its_own_until_stopped() {
     use super::super::process::{spawn_with, start_detached};
     with_state(|dir| {
         let name = "quick-otter-12";
-        // A stand-in listener: it beats as the real one does, for a minute at most.
-        let alive = dir.join("agents").join(format!("{name}.alive"));
-        let script = r#"i=0; while [ $i -lt 60 ]; do date +%s > "$0"; sleep 1; i=$((i+1)); done"#;
-        let args = ["-c", script, alive.to_str().unwrap()];
+        // A stand-in listener: it says its pid and beats as the real one does, for a minute at
+        // most.
+        let agents = dir.join("agents");
+        std::fs::create_dir_all(&agents).unwrap();
+        let alive = agents.join(format!("{name}.alive"));
+        let pid_file = agents.join(format!("{name}.pid"));
+        let script = r#"echo $$ > "$1"; i=0; while [ $i -lt 60 ]; do date +%s > "$0"; sleep 1; i=$((i+1)); done"#;
+        let args = [
+            "-c",
+            script,
+            alive.to_str().unwrap(),
+            pid_file.to_str().unwrap(),
+        ];
         let mut child = start_detached(name, Path::new("sh"), &args).unwrap();
         let pid = child.id();
         std::thread::sleep(Duration::from_millis(1500));
@@ -36,10 +45,10 @@ fn a_listener_runs_on_its_own_until_stopped() {
         assert_eq!(listener_pid(name), Some(pid), "its heartbeat says it runs");
         assert_eq!(
             spawn_with(name, Path::new("/no/such/runner")).unwrap(),
-            Some(pid),
+            pid,
             "starting it again keeps the one that runs"
         );
-        assert_eq!(stop_listener_pid(name), Some(pid));
+        assert_eq!(stop_listener_pid(name).unwrap(), Some(pid));
         let ended = (0..50).any(|_| {
             std::thread::sleep(Duration::from_millis(100));
             child.try_wait().unwrap().is_some()
@@ -77,9 +86,52 @@ fn the_go_between_is_this_programs_detach_listener() {
                 started
             })
             .unwrap();
-        assert_eq!(pid, Some(4242));
+        assert_eq!(pid, 4242);
         let asked = std::fs::read_to_string(dir.join("asked")).unwrap();
         assert_eq!(asked.trim(), format!("detach-listener --name {name}"));
+    });
+}
+
+#[test]
+fn one_listener_to_an_agent() {
+    use super::super::process::hold;
+    with_state(|dir| {
+        let first = hold("a").unwrap();
+        assert!(first.is_some(), "the first holds the agent's lock");
+        assert_eq!(listener_pid("a"), Some(std::process::id()), "and says so");
+        assert!(hold("a").unwrap().is_none(), "a second doesn't run");
+        drop(first);
+        assert!(hold("a").unwrap().is_some(), "once it's gone, another may");
+        let left: Vec<_> = std::fs::read_dir(dir.join("agents"))
+            .unwrap()
+            .map(|e| e.unwrap().file_name().into_string().unwrap())
+            .filter(|f| !["a.lock", "a.pid", "a.alive"].contains(&f.as_str()))
+            .collect();
+        assert!(left.is_empty(), "the heartbeat is written whole: {left:?}");
+    });
+}
+
+#[cfg(unix)]
+#[test]
+fn a_listener_that_doesnt_start_is_told() {
+    use std::os::unix::fs::PermissionsExt;
+
+    use super::super::process::spawn_with;
+    with_state(|dir| {
+        std::fs::create_dir_all(dir.join("agents")).unwrap();
+        let runner = dir.join("runner");
+        std::fs::write(&runner, "#!/bin/sh\nexit 0\n").unwrap();
+        std::fs::set_permissions(&runner, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let said = (0..10)
+            .find_map(|_| match spawn_with("quiet-one", &runner) {
+                Err(e) if e.to_string().contains("didn't start") => Some(e.to_string()),
+                _ => {
+                    std::thread::sleep(std::time::Duration::from_millis(100));
+                    None
+                }
+            })
+            .unwrap();
+        assert!(said.contains("quiet-one-listen.log"), "{said}");
     });
 }
 

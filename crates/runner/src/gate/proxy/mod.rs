@@ -92,16 +92,27 @@ impl Scope {
     }
 }
 
-/// Serves the box until the gate stops.
+/// Serves the box until the gate stops. When it can't take a connection (out of files, say), its
+/// output says why, and it waits longer each time, up to a second, until it can again.
 pub(crate) async fn serve(ctx: Arc<Ctx>, listener: TcpListener) {
+    let mut wait = Duration::ZERO;
     loop {
         match listener.accept().await {
             Ok((tcp, _)) => {
+                if !wait.is_zero() {
+                    eprintln!("the gate takes connections again");
+                    wait = Duration::ZERO;
+                }
                 let _ = tcp.set_nodelay(true);
                 tokio::spawn(outer(ctx.clone(), tcp));
             }
-            // Out of files, say: a moment, then on.
-            Err(_) => tokio::time::sleep(Duration::from_millis(50)).await,
+            Err(e) => {
+                if wait.is_zero() {
+                    eprintln!("the gate can't take a connection: {e}");
+                }
+                wait = (wait * 2).clamp(Duration::from_millis(50), Duration::from_secs(1));
+                tokio::time::sleep(wait).await;
+            }
         }
     }
 }

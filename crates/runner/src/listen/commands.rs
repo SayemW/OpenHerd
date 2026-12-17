@@ -183,7 +183,7 @@ pub(crate) fn leave(name: Option<&str>) -> anyhow::Result<()> {
     let mut meta = pick(name)?;
     let (name, project) = (meta.name.clone(), meta.project.clone());
     let token = agent_key(&mut meta);
-    let pid = halt_listener(&name); // before it's asked, so the listener doesn't tidy up meanwhile
+    let pid = halt_listener(&name)?; // before it's asked, so the listener doesn't tidy up meanwhile
     if token.is_some() && free(&meta) {
         ui::say(&format!("Asking {name} to leave {project}…"));
         let _ = say(&meta, "Leave the project.", true);
@@ -212,11 +212,13 @@ pub(crate) fn leave(name: Option<&str>) -> anyhow::Result<()> {
 #[allow(clippy::unnecessary_wraps)] // as every command the command line runs
 pub(crate) fn stop_all() -> anyhow::Result<()> {
     for meta in agents() {
-        if let Some(pid) = halt_listener(&meta.name) {
-            ui::say(&format!(
+        match halt_listener(&meta.name) {
+            Ok(Some(pid)) => ui::say(&format!(
                 "Stopped the listener for {} (pid {pid}).",
                 meta.name
-            ));
+            )),
+            Ok(None) => {}
+            Err(e) => ui::say(&format!("{e:#}")),
         }
     }
     down(false);

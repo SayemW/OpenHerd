@@ -1,21 +1,70 @@
 //! The listener's process: started on its own, so it outlives the window that started it, and
-//! known by its pid file (`agents/NAME.pid`) and its heartbeat (`agents/NAME.alive`).
+//! known by its pid file (`agents/NAME.pid`) and its heartbeat (`agents/NAME.alive`). While it
+//! runs it holds `agents/NAME.lock`: one listener to an agent.
 
-use std::path::Path;
+use std::fs::{File, TryLockError};
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::time::Duration;
 
 use super::clock;
+use crate::fail::stop;
 use crate::paths::{path, state};
 
 /// Seconds a listener's heartbeat stays fresh: it beats every few.
 const FRESH: f64 = 20.0;
 
-/// Says the listener runs: it writes this every few seconds.
+/// Says the listener runs: it writes this every few seconds, whole, so a reader never finds it
+/// half written.
 pub(crate) fn beat(name: &str) {
-    let _ = std::fs::write(
-        path(&["agents", &format!("{name}.alive")]),
-        clock::now().to_string(),
-    );
+    let file = path(&["agents", &format!("{name}.alive")]);
+    let mut part = file.as_os_str().to_owned();
+    part.push(format!(".{}", std::process::id()));
+    if std::fs::write(&part, clock::now().to_string()).is_ok()
+        && std::fs::rename(&part, &file).is_err()
+    {
+        // Held open on Windows, say: the next beat.
+        let _ = std::fs::remove_file(&part);
+    }
+}
+
+/// The agent's lock: its listener holds it while it runs.
+pub(crate) fn lock_file(name: &str) -> PathBuf {
+    path(&["agents", &format!("{name}.lock")])
+}
+
+/// Makes this program the agent's listener while the file returned stays open: it holds the
+/// agent's lock, and writes its pid and first heartbeat. None when another listener holds it.
+pub(crate) fn hold(name: &str) -> anyhow::Result<Option<File>> {
+    std::fs::create_dir_all(path(&["agents"]))?;
+    let lock = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(lock_file(name))?;
+    // Stopping a listener holds it a moment, to see that it's free.
+    let mut tries = 0;
+    loop {
+        match lock.try_lock() {
+            // A file system without locks: one listener by its heartbeat alone, as before.
+            Ok(()) | Err(TryLockError::Error(_)) => break,
+            Err(TryLockError::WouldBlock) if tries < 10 => tries += 1,
+            Err(TryLockError::WouldBlock) => return Ok(None),
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    std::fs::write(
+        path(&["agents", &format!("{name}.pid")]),
+        std::process::id().to_string(),
+    )?;
+    beat(name);
+    Ok(Some(lock))
+}
+
+/// Whether a listener holds the agent's lock.
+fn held(name: &str) -> bool {
+    File::open(lock_file(name))
+        .is_ok_and(|lock| matches!(lock.try_lock(), Err(TryLockError::WouldBlock)))
 }
 
 /// The listener's process id while it runs: its heartbeat is fresh.
@@ -30,21 +79,26 @@ pub(crate) fn listener_pid(name: &str) -> Option<u32> {
 /// once, `runner detach-listener`, so it's no child of this runner: a terminal that ends a closed
 /// window's programs, their children too (a session of their own isn't enough for some), leaves
 /// the listener running.
-pub(crate) fn spawn_with(name: &str, runner: &Path) -> anyhow::Result<Option<u32>> {
+pub(crate) fn spawn_with(name: &str, runner: &Path) -> anyhow::Result<u32> {
     if let Some(pid) = listener_pid(name) {
-        return Ok(Some(pid));
+        return Ok(pid);
     }
     Command::new(runner)
         .args(["detach-listener", "--name", name])
         .stdin(Stdio::null())
         .env("OPENHERD_RUN_HOME", state())
         .status()?;
-    Ok(listener_pid(name))
+    listener_pid(name).ok_or_else(|| {
+        let log = path(&["log", &format!("{name}-listen.log")]);
+        stop!(
+            "The listener for {name} didn't start. Its log: {}",
+            log.display()
+        )
+    })
 }
 
 /// Starts `program` with `args` on its own, as the agent's listener: in a process group of its
-/// own (on Windows, detached from this console), writing to `log/NAME-listen.log`. Its pid is
-/// written down and its first heartbeat with it.
+/// own (on Windows, detached from this console), writing to `log/NAME-listen.log`.
 pub(crate) fn start_detached(name: &str, program: &Path, args: &[&str]) -> anyhow::Result<Child> {
     std::fs::create_dir_all(path(&["log"]))?;
     std::fs::create_dir_all(path(&["agents"]))?;
@@ -59,13 +113,7 @@ pub(crate) fn start_detached(name: &str, program: &Path, args: &[&str]) -> anyho
         .stderr(Stdio::from(log))
         .env("OPENHERD_RUN_HOME", state());
     on_its_own(&mut cmd);
-    let child = cmd.spawn()?;
-    std::fs::write(
-        path(&["agents", &format!("{name}.pid")]),
-        child.id().to_string(),
-    )?;
-    beat(name);
-    Ok(child)
+    Ok(cmd.spawn()?)
 }
 
 /// Makes the program `cmd` starts its own: in a process group of its own.
@@ -87,10 +135,16 @@ fn on_its_own(cmd: &mut Command) {
 }
 
 /// The go-between: starts the listener on its own (`listen --name NAME`, this same program), and
-/// ends.
+/// ends once it runs, or ended: another runs, or it couldn't start (its log says why).
 pub(crate) fn detach_listener(name: &str) -> anyhow::Result<()> {
     let runner = std::env::current_exe()?;
-    start_detached(name, &runner, &["listen", "--name", name])?;
+    let mut child = start_detached(name, &runner, &["listen", "--name", name])?;
+    for _ in 0..200 {
+        if listener_pid(name).is_some() || child.try_wait()?.is_some() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
     Ok(())
 }
 
@@ -101,17 +155,31 @@ pub(crate) fn forget_files(name: &str) {
     }
 }
 
-/// Stops the agent's listener, if it runs: its pid.
-pub(crate) fn halt_listener(name: &str) -> Option<u32> {
-    let pid = listener_pid(name);
-    forget_files(name);
-    if let Some(pid) = pid {
-        let pid = pid.to_string();
-        if cfg!(windows) {
-            crate::run::sh(&["taskkill", "/F", "/PID", &pid]);
-        } else {
-            crate::run::sh(&["kill", "-TERM", &pid]);
-        }
+/// Stops the agent's listener, if it runs: its pid. Its files go once it has ended.
+pub(crate) fn halt_listener(name: &str) -> anyhow::Result<Option<u32>> {
+    let Some(pid) = listener_pid(name) else {
+        forget_files(name);
+        return Ok(None);
+    };
+    let id = pid.to_string();
+    if cfg!(windows) {
+        crate::run::sh(&["taskkill", "/F", "/PID", &id]);
+    } else {
+        crate::run::sh(&["kill", "-TERM", &id]);
     }
-    pid
+    // One started before the lock holds none: it's taken at its word.
+    let ended = (0..30).any(|_| {
+        let ended = !held(name);
+        if !ended {
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        ended
+    });
+    if !ended {
+        return Err(stop!(
+            "The listener for {name} (pid {pid}) is still running."
+        ));
+    }
+    forget_files(name);
+    Ok(Some(pid))
 }

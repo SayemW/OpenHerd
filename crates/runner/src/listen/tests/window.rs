@@ -107,6 +107,11 @@ fn this_window_beats_until_dropped_and_knows_when_another_took_the_agent() {
                 moved("quick-otter-12", shown.since),
                 "a window opened later took it"
             );
+            claim(&window_file("quick-otter-12"), 4999.0);
+            assert!(
+                !moved("quick-otter-12", 5001.0),
+                "one opened earlier writing as it's taken over takes nothing"
+            );
             let began = Instant::now();
             drop(shown);
             assert!(

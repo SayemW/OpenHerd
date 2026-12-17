@@ -88,10 +88,12 @@ input[aria-invalid="true"] { box-shadow: 0 0 0 2px var(--bad); }
 
 /* Header. */
 .top { flex: none; width: min(1180px, 94%); margin: 0 auto; height: 64px; display: flex; align-items: center; gap: 10px; }
-.brand { display: flex; align-items: center; gap: 10px; color: var(--ink); font: 800 17px/1 var(--font); letter-spacing: -.01em; }
+.brand { display: flex; align-items: center; gap: 10px; color: var(--ink); }
 .brand:hover { text-decoration: none; }
-/* The logo: the little sheep. */
+/* The logo: the little sheep, and the name beside it in pixels of the same size. The name's last
+   two rows hang below its line (the tail of the p), so it sits two pixels lower. */
 .sheep { flex: none; width: 30px; height: 30px; }
+.wordmark { flex: none; width: 94px; height: 18px; margin-top: 4px; fill: currentColor; }
 .theme { display: grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 4px;
   background: transparent; color: var(--mut); cursor: pointer; }
 .theme:hover { background: var(--raise); color: var(--ink); text-decoration: none; }
@@ -531,7 +533,6 @@ kbd { padding: 0 6px; border: 1px solid #cccddd; border-radius: 4px; color: #737
   .hero { padding: 26px 14px 70px; }
   .hero p { font-size: 14px; }
   kbd { display: none; }
-  .brand { font-size: 16px; }
   .cta { padding: 8px 12px; }
   .top__more { display: none; }
   .theme { width: 36px; height: 36px; }

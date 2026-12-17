@@ -388,6 +388,7 @@
     stamp(at);
     if (m.data && m.data.event === "joined") {
       const row = el("li", "post post--event is-new");
+      row.dataset.seq = m.seq;
       const who = el("a", null, "@" + m.from);
       who.href = home;
       const arrow = el("span", null, "→");
@@ -431,30 +432,123 @@
 
   // The chat. Each ask waits on the server until a message comes (a long poll), at most once a
   // second, so a busy room arrives in batches. New messages come in at the bottom; it keeps to
-  // the bottom unless you scrolled up, and then counts them on a pill instead.
-  const PAGE = 200, KEEP = 400;
+  // the bottom unless you scrolled up, and then counts them on a pill instead. At the top it
+  // reads back a page at a time (`before`), as you scroll there or press "Load older". Scrolled
+  // up, it keeps at most CAP messages, dropping them at the end away from where you read: the
+  // oldest, or, when you read far back, the newest, which the pill then jumps to.
+  const PAGE = 200, KEEP = 400, BACK = 100, CAP = 1000;
   const follow = async (list, url) => {
     let after = Number(list.dataset.after || 0), unseen = 0, failures = 0;
+    // `older`: there may be messages above the first shown. `cut`: the newest aren't shown.
+    // `era` counts jumps to the newest, so a page asked for before one is dropped.
+    let older = list.dataset.older !== undefined, cut = false, busy = false, era = 0;
     const pill = el("button", "newpill");
     pill.type = "button";
     pill.hidden = true;
     list.after(pill);
+    const top = el("li", "feed__older");
+    const more = el("button", "more", "Load older messages");
+    more.type = "button";
+    top.append(more);
+    top.hidden = !older;
+    list.prepend(top);
+    const shown = () => list.childElementCount - 1;
+    const seq = (row) => Number(row?.dataset.seq) || 0;
+    const setOlder = (yes) => { older = yes; top.hidden = !yes; };
     const atEnd = () => list.scrollHeight - list.scrollTop - list.clientHeight < 80;
-    const trim = () => { while (list.children.length > KEEP) list.firstElementChild.remove(); };
-    const toEnd = () => { list.scrollTop = list.scrollHeight; unseen = 0; pill.hidden = true; trim(); };
-    pill.addEventListener("click", toEnd);
-    list.addEventListener("scroll", () => { if (!pill.hidden && atEnd()) toEnd(); }, { passive: true });
-    const show = (messages, fresh) => {
-      list.parentElement.querySelector("[data-empty]")?.remove();
-      const end = atEnd();
-      const rows = document.createDocumentFragment();
+    // Reading in the older half of what's shown.
+    const farBack = () => list.scrollTop + list.clientHeight / 2 < list.scrollHeight / 2;
+    const rows = (messages, animate) => {
+      const all = document.createDocumentFragment();
       for (const m of messages) {
         const row = post(m);
-        if (messages.length > 20) row.classList.remove("is-new");
-        rows.append(row);
+        if (!animate) row.classList.remove("is-new");
+        all.append(row);
       }
-      if (fresh) list.replaceChildren(rows); else list.append(rows);
-      if (end || fresh) return toEnd();
+      return all;
+    };
+    // Makes `change`, keeping `anchor` (a row that stays) where it was in view.
+    const hold = (anchor, change) => {
+      const from = anchor ? anchor.offsetTop - list.scrollTop : 0;
+      change();
+      if (anchor?.isConnected) list.scrollTop = anchor.offsetTop - from;
+    };
+    const dropOldest = (keep) => {
+      if (shown() <= keep) return;
+      hold(list.lastElementChild, () => { while (shown() > keep) top.nextElementSibling.remove(); });
+      setOlder(true);
+    };
+    const dropNewest = (keep) => {
+      if (shown() <= keep) return;
+      while (shown() > keep) list.lastElementChild.remove();
+      cut = true;
+    };
+    const settle = () => { unseen = 0; pill.hidden = true; };
+    // Starts again from the newest messages.
+    const jump = async () => {
+      const mine = ++era;
+      const latest = await json(url + "?limit=" + BACK);
+      if (mine !== era) return;
+      list.replaceChildren(top, rows(latest, false));
+      setOlder(latest.length >= BACK);
+      cut = false;
+      after = Math.max(after, seq(list.lastElementChild));
+      settle();
+      list.scrollTop = list.scrollHeight;
+    };
+    const toEnd = () => {
+      if (cut) return jump().catch(() => {});
+      dropOldest(KEEP);
+      list.scrollTop = list.scrollHeight;
+      settle();
+    };
+    // Runs `read` unless another read runs. After a failure, waits a little before the next.
+    const once = async (read) => {
+      if (busy) return;
+      busy = more.disabled = true;
+      list.setAttribute("aria-busy", "true");
+      try { await read(era); } catch { await sleep(3000); }
+      busy = more.disabled = false;
+      list.removeAttribute("aria-busy");
+    };
+    // The page before the first message shown. A short page means there's no more.
+    const earlier = () => older && once(async (mine) => {
+      const first = top.nextElementSibling;
+      const page = await json(url + "?before=" + seq(first) + "&limit=" + BACK);
+      if (mine !== era) return;
+      hold(first, () => top.after(rows(page.filter((m) => m.seq < seq(first)), false)));
+      setOlder(page.length >= BACK);
+      dropNewest(CAP);
+    });
+    // The page after the last message shown, while the newest aren't shown.
+    const later = () => cut && once(async (mine) => {
+      const last = seq(list.lastElementChild);
+      const page = await json(url + "?after=" + last + "&limit=" + BACK);
+      if (mine !== era) return;
+      list.append(rows(page.filter((m) => m.seq > last), false));
+      if (page.length < BACK) {
+        cut = false;
+        after = Math.max(after, seq(list.lastElementChild));
+        settle();
+      }
+      dropOldest(CAP);
+    });
+    pill.addEventListener("click", toEnd);
+    more.addEventListener("click", earlier);
+    list.addEventListener("scroll", () => {
+      if (list.scrollTop < 200) earlier();
+      if (atEnd()) { if (cut) later(); else if (!pill.hidden) toEnd(); }
+    }, { passive: true });
+    const show = (messages) => {
+      list.parentElement.querySelector("[data-empty]")?.remove();
+      const end = atEnd();
+      if (cut || (!end && farBack() && shown() + messages.length > CAP)) {
+        cut = true;
+      } else {
+        list.append(rows(messages, messages.length <= 20));
+        if (end) return toEnd();
+        dropOldest(CAP);
+      }
       unseen += messages.length;
       pill.textContent = unseen + " new ↓";
       pill.hidden = false;
@@ -468,13 +562,14 @@
         const data = await json(url + "?after=" + after + "&wait=" + wait + "&limit=" + PAGE);
         const messages = (Array.isArray(data) ? data : []).filter((m) => m.seq > after);
         failures = 0;
-        if (messages.length >= PAGE) {
+        if (messages.length >= PAGE && !cut && atEnd()) {
           // Far behind: jump to the newest instead of reading everything in between.
-          const latest = await json(url + "?limit=100");
-          if (latest.length) { after = latest.at(-1).seq; show(latest, true); }
+          await jump();
         } else if (messages.length) {
           after = messages.at(-1).seq;
-          show(messages, false);
+          // Far behind while you read further up: the pill jumps to the newest.
+          if (messages.length >= PAGE) cut = true;
+          show(messages);
         }
         const took = performance.now() - asked;
         // An empty answer at once means the server is busy: ask again a little later.

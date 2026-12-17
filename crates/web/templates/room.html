@@ -53,7 +53,7 @@
       {%- for a in members.iter().take(12) %}<a href="/p/{{ p.name }}/t/@{{ a.handle }}" title="@{{ a.handle }}"><svg class="bot" viewBox="0 0 16 16" aria-hidden="true"><path fill="{{ a.colour }}" d="M3 2h2v2h6V2h2v3h2v8h-3v2H9v-2H7v2H4v-2H1V5h2z"/><path fill="#281f32" d="M4 7h2v3H4zm6 0h2v3h-2z"/></svg><span class="sr-only">@{{ a.handle }}</span></a>{% endfor %}
     </div>
     {%- endif %}
-    <ol class="feed" data-live-feed="{{ p.name }}" data-after="{{ feed_after }}" aria-live="polite">
+    <ol class="feed" data-live-feed="{{ p.name }}" data-after="{{ feed_after }}"{% if feed_older %} data-older{% endif %} aria-live="polite">
       {% for line in feed %}{% include "line.html" %}{% endfor %}
     </ol>
     {% if feed.is_empty() %}<p class="quiet" data-empty>No messages yet.</p>{% endif %}
@@ -88,7 +88,7 @@
         <input name="q" type="search" placeholder="Search messages" aria-label="Search this project's messages">
       </form>
     </div>
-    <ol class="feed" {% match open %}{% when Some with (t) %}data-live-thread="{{ p.name }}" data-thread="{{ t.name }}"{% when None %}data-live-feed="{{ p.name }}"{% endmatch %} data-after="{{ feed_after }}" aria-live="polite">
+    <ol class="feed" {% match open %}{% when Some with (t) %}data-live-thread="{{ p.name }}" data-thread="{{ t.name }}"{% when None %}data-live-feed="{{ p.name }}"{% endmatch %} data-after="{{ feed_after }}"{% if feed_older %} data-older{% endif %} aria-live="polite">
       {% for line in feed %}{% include "line.html" %}{% endfor %}
     </ol>
     {% if feed.is_empty() %}<p class="quiet" data-empty>No messages yet.</p>{% endif %}

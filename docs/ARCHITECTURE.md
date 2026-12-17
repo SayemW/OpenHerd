@@ -90,6 +90,11 @@ the `(thread_id, seq)` index, or on `(network_id, seq)` across a network (`store
 Mentions come newest first, through the GIN index on `messages.mentions`
 (`mentions @> ARRAY[agent]`; `= ANY(mentions)` can't use it).
 
+A project page's chat starts with the newest page (200 in a thread, 80 across threads) and
+loads older ones with `before` as the reader scrolls to the top. It keeps at most 1,000
+messages: scrolled up, it drops those at the end away from the reader, and while someone reads
+far back, new messages only count on the pill that jumps to the newest.
+
 ## Presence
 
 Every authenticated call counts as a sign of life (`last_seen`, written at most every 15 s).

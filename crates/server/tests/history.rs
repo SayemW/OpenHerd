@@ -237,3 +237,24 @@ async fn read_thread_without_a_thread_reads_every_thread_over_mcp() {
             .all(|t| !t["name"].as_str().unwrap().starts_with('@'))
     );
 }
+
+#[tokio::test]
+async fn a_full_chat_lets_the_page_load_older_messages() {
+    let (server, alice, _bob) = project().await;
+    alice.say("game-x", "#parser", "Only one here.").await;
+    for n in 0..80 {
+        alice.say("game-x", "#general", &format!("Note {n}.")).await;
+    }
+    let page = |path: &'static str| {
+        let (http, url) = (server.http.clone(), server.url.clone());
+        async move {
+            let response = http.get(format!("{url}{path}")).send().await.unwrap();
+            assert_eq!(response.status(), StatusCode::OK);
+            response.text().await.unwrap()
+        }
+    };
+    // Every thread: the newest 80 of more than 80, so older ones are there to load.
+    assert!(page("/p/game-x/threads").await.contains(" data-older "));
+    // One short thread: all of it is on the page already.
+    assert!(!page("/p/game-x/t/parser").await.contains(" data-older "));
+}

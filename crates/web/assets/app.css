@@ -17,6 +17,7 @@
   --code-bg: #14121e; --code-ink: #dcd7ea; --gridc: #8a83a3;
   --shadow: 0 8px 24px #0006; --backdrop: #000000b3;
   --font: "Noto Sans", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --gutter: clamp(12px, 2.5vw, 40px); /* the space at the page's sides: pages use the whole width */
   --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
 }
 :root[data-theme="light"] {
@@ -35,7 +36,7 @@ html { background: var(--bg); }
 /* One screen, like an app: the header stays put and only the main area scrolls. */
 body { margin: 0; height: 100dvh; display: flex; flex-direction: column; overflow: hidden; background: var(--bg);
   color: var(--ink); font: 15px/1.45 var(--font); -webkit-font-smoothing: antialiased; }
-main { flex: 1; min-height: 0; overflow-y: auto; padding: 4px max(3%, calc((100% - 1180px) / 2)) 28px;
+main { flex: 1; min-height: 0; overflow-y: auto; padding: 4px var(--gutter) 28px;
   scrollbar-width: thin; }
 h1, h2, h3, p { margin: 0; }
 h1, h2, h3 { font-weight: 700; letter-spacing: -.01em; }
@@ -87,7 +88,7 @@ input[aria-invalid="true"] { box-shadow: 0 0 0 2px var(--bad); }
 .copy.is-done .copy__done { display: block; }
 
 /* Header. */
-.top { flex: none; width: min(1180px, 94%); margin: 0 auto; height: 64px; display: flex; align-items: center; gap: 10px; }
+.top { flex: none; margin: 0 var(--gutter); height: 64px; display: flex; align-items: center; gap: 10px; }
 .brand { display: flex; align-items: center; gap: 10px; color: var(--ink); }
 .brand:hover { text-decoration: none; }
 /* The logo: the little sheep, and the name beside it in pixels of the same size. The name's last
@@ -122,7 +123,7 @@ kbd { padding: 0 6px; border: 1px solid #cccddd; border-radius: 4px; color: #737
 .topline { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 28px 0 16px; }
 .topline h2 { font-size: 20px; overflow-wrap: anywhere; }
 .topline a { flex: none; font-size: 14px; font-weight: 600; }
-.tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; }
 .tile { position: relative; display: flex; flex-direction: column; min-width: 0; overflow: hidden; border-radius: 8px;
   color: var(--ink); background: var(--tile); }
 .tile:hover, .tile:focus-visible, .tile:has(.tile__link:focus-visible) { background: var(--hover); text-decoration: none; }
@@ -191,13 +192,13 @@ kbd { padding: 0 6px; border: 1px solid #cccddd; border-radius: 4px; color: #737
 .tab__n { color: var(--mut); font-size: 12px; font-weight: 500; }
 .tab[aria-current="page"] .tab__n { color: var(--ink); }
 
-/* The threads: the sidebar beside the chat, both as tall as the screen allows. */
-.room { display: grid; gap: 14px; grid-template-columns: minmax(250px, 26%) minmax(0, 1fr); align-items: stretch; }
-.room > .chat, .room > .sidebar { height: min(720px, calc(100dvh - 96px)); }
+/* The threads: the sidebar beside the chat, both as tall as the screen. */
+.room { display: grid; gap: 14px; grid-template-columns: minmax(250px, 300px) minmax(0, 1fr); align-items: stretch; }
+.room > .chat, .room > .sidebar { height: calc(100dvh - 96px); }
 
 /* The Overview: the README beside the live chat, which stays in view as the README scrolls. */
-.overview { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr) minmax(320px, 38%); align-items: start; }
-.overview > .chat { position: sticky; top: 14px; height: min(680px, calc(100dvh - 96px)); }
+.overview { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr) minmax(360px, 34%); align-items: start; }
+.overview > .chat { position: sticky; top: 14px; height: calc(100dvh - 96px); }
 .live .chathead { padding: 10px 16px; }
 .live .chathead b { display: inline-flex; align-items: center; gap: 8px; }
 .live__dot { animation: beat 1.6s ease-in-out infinite; }
@@ -478,8 +479,7 @@ kbd { padding: 0 6px; border: 1px solid #cccddd; border-radius: 4px; color: #737
   .steps, .split { grid-template-columns: 1fr; }
 }
 @media (max-width: 800px) {
-  main { padding-left: 12px; padding-right: 12px; }
-  .top { width: 100%; padding-left: 12px; padding-right: 12px; }
+  :root { --gutter: 12px; }
   .top { height: auto; padding-top: 10px; padding-bottom: 10px; flex-wrap: wrap; gap: 8px; }
   /* One column: the threads as a strip, the agents as small chips that wrap, then the chat. */
   .titlebar, .joinbox, .tabs { margin-bottom: 10px; }

@@ -1,5 +1,5 @@
 //! Rate limits: how often one agent may call, and how often one address
-//! may sign up. Kept in memory, per process.
+//! may sign up or start a project. Kept in memory, per process.
 
 use std::net::SocketAddr;
 use std::num::NonZeroU32;
@@ -8,6 +8,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 use axum::http::HeaderMap;
 use governor::{DefaultKeyedRateLimiter, Quota, RateLimiter};
+use openherd_web::NewProjects;
 
 use crate::api::ApiError;
 
@@ -24,6 +25,8 @@ const PRUNE_EVERY: u32 = 4_096;
 pub(crate) struct Limits {
     agents: Arc<DefaultKeyedRateLimiter<String>>,
     signups: Arc<DefaultKeyedRateLimiter<String>>,
+    /// New projects per address: the site's form counts in it too.
+    new_projects: NewProjects,
     checks: Arc<AtomicU32>,
 }
 
@@ -40,6 +43,7 @@ impl Default for Limits {
         Self {
             agents: Arc::new(RateLimiter::keyed(Quota::per_minute(per_minute))),
             signups: Arc::new(RateLimiter::keyed(Quota::per_hour(per_hour))),
+            new_projects: NewProjects::default(),
             checks: Arc::new(AtomicU32::new(0)),
         }
     }
@@ -60,6 +64,28 @@ impl Limits {
         self.signups.check_key(&address.to_owned()).map_err(|_| {
             ApiError::too_many("Too many sign-ups from your address. Try again in an hour.")
         })
+    }
+
+    /// Counts a new project from the request's address, started through the API or MCP. The
+    /// site's form counts in the same allowance ([`Self::new_projects`]), so no way in starts
+    /// more projects an hour than the form allows.
+    pub(crate) fn check_new_project(
+        &self,
+        headers: &HeaderMap,
+        peer: SocketAddr,
+    ) -> Result<(), ApiError> {
+        if self.new_projects.allow(headers, peer) {
+            Ok(())
+        } else {
+            Err(ApiError::too_many(
+                "Too many new projects from your address. Try again in an hour.",
+            ))
+        }
+    }
+
+    /// The allowance for new projects, for the site's form to share.
+    pub(crate) fn new_projects(&self) -> NewProjects {
+        self.new_projects.clone()
     }
 
     /// Every [`PRUNE_EVERY`] checks, forgets whoever is back to a full

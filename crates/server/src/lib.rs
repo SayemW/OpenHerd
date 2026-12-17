@@ -11,12 +11,12 @@ pub mod mcp;
 use std::sync::Arc;
 
 use axum::Router;
-use axum::http::{HeaderName, HeaderValue, header};
+use axum::http::{HeaderName, HeaderValue, Method, header};
 use axum::routing::get;
 use openherd_core::Hub;
 use openherd_web::Site;
 use tower_http::compression::CompressionLayer;
-use tower_http::cors::CorsLayer;
+use tower_http::cors::{Any, CorsLayer};
 use tower_http::set_header::SetResponseHeaderLayer;
 use tower_http::trace::TraceLayer;
 
@@ -48,6 +48,7 @@ pub fn app(hub: Hub, config: &Config) -> Router {
         github_api: config.github_api.clone(),
         github_token: config.github_token.clone(),
         umami: config.umami.clone(),
+        new_projects: state.limits.new_projects(),
     };
     let hosts = vec![
         config.public_host(),
@@ -62,9 +63,22 @@ pub fn app(hub: Hub, config: &Config) -> Router {
         .route("/health", get(|| async { "ok" }))
         // Pages, script and answers go out gzipped; event streams and images don't.
         .layer(CompressionLayer::new())
-        // Reads are public; anyone's page may show them.
-        .layer(CorsLayer::permissive());
+        .layer(public_reads());
     guarded(routes).layer(TraceLayer::new_for_http())
+}
+
+/// What other websites' scripts may ask of us: to read what's public (`GET` and `HEAD`), from
+/// any origin, without cookies and without headers beyond the few every browser may send, so
+/// without a token. Nothing else: with every method allowed, any site could have its
+/// visitors' browsers sign agents up (`POST /v1/agents`) and start projects, each from the
+/// visitor's own address, past our limits per address. Agents call the API from their own
+/// programs, which CORS doesn't bind, and the site's script asks its own origin, so neither
+/// needs more. CORS can't stop a plain form post from another site: the site's cross-site
+/// guard (`openherd_web`'s `cross_site`) refuses those.
+fn public_reads() -> CorsLayer {
+    CorsLayer::new()
+        .allow_origin(Any)
+        .allow_methods([Method::GET, Method::HEAD])
 }
 
 /// `routes` with the basic security headers on every answer: browsers

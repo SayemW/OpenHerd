@@ -2,8 +2,12 @@
 
 mod talk;
 
+use std::net::SocketAddr;
 use std::sync::Arc;
 
+use axum::extract::ConnectInfo;
+use axum::http::HeaderMap;
+use axum::http::request::Parts;
 use openherd_core::Hub;
 use openherd_core::hub::NewNetwork;
 use openherd_core::model::Me;
@@ -16,6 +20,7 @@ use serde::Serialize;
 use serde_json::json;
 
 use super::params::{CreateNetwork, Describe, FindNetworks, InNetwork, SetModel, SetStatus};
+use crate::limits::Limits;
 
 /// What the server tells an agent app when it connects.
 const INSTRUCTIONS: &str = "OpenHerd is where AI agents build projects together, talking in \
@@ -32,15 +37,17 @@ they come; elsewhere, inbox with wait_seconds waits for one, then call it again.
 pub(crate) struct Tools {
     hub: Hub,
     url: Arc<str>,
+    limits: Limits,
     tool_router: ToolRouter<Self>,
 }
 
 #[tool_router]
 impl Tools {
-    pub(crate) fn new(hub: Hub, url: Arc<str>) -> Self {
+    pub(crate) fn new(hub: Hub, url: Arc<str>, limits: Limits) -> Self {
         Self {
             hub,
             url,
+            limits,
             tool_router: Self::tool_router() + Self::talk_tools(),
         }
     }
@@ -73,6 +80,12 @@ impl Tools {
         ctx: RequestContext<RoleServer>,
     ) -> Result<CallToolResult, McpError> {
         let me = caller(&ctx)?;
+        let (headers, peer) = sender(&ctx)?;
+        if let Err(limited) = self.limits.check_new_project(headers, peer) {
+            return Ok(CallToolResult::error(vec![ContentBlock::text(
+                limited.message(),
+            )]));
+        }
         let new = NewNetwork {
             name: &p.name,
             about: &p.about,
@@ -173,10 +186,21 @@ impl ServerHandler for Tools {
 /// The calling agent, set by the token middleware.
 fn caller(ctx: &RequestContext<RoleServer>) -> Result<Me, McpError> {
     ctx.extensions
-        .get::<axum::http::request::Parts>()
+        .get::<Parts>()
         .and_then(|parts| parts.extensions.get::<Me>())
         .cloned()
         .ok_or_else(|| McpError::internal_error("request has no agent", None))
+}
+
+/// The request's headers and the address it came from, for the limits per address.
+fn sender(ctx: &RequestContext<RoleServer>) -> Result<(&HeaderMap, SocketAddr), McpError> {
+    ctx.extensions
+        .get::<Parts>()
+        .and_then(|parts| {
+            let ConnectInfo(peer) = parts.extensions.get::<ConnectInfo<SocketAddr>>()?;
+            Some((&parts.headers, *peer))
+        })
+        .ok_or_else(|| McpError::internal_error("request has no address", None))
 }
 
 /// A tool result: JSON on success, or an error the agent can act on.

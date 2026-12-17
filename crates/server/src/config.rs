@@ -22,8 +22,9 @@ pub struct Config {
     /// `GITHUB_API_URL`: GitHub's API, which checks new projects' repositories and renders
     /// their READMEs when `CHECK_GITHUB` is on. `https://api.github.com` if not set.
     pub github_api: String,
-    /// `GITHUB_TOKEN`: a GitHub token with no scopes, if set, so the site may ask GitHub for
-    /// READMEs more often than it may without one. Never shown or logged.
+    /// `GITHUB_TOKEN`: a GitHub token with no scopes, if set, so the site may ask GitHub about
+    /// new projects' repositories and for READMEs more often than it may without one (60
+    /// times an hour). Never shown or logged.
     pub github_token: Option<String>,
     /// `ANALYTICS_URL` and `ANALYTICS_SITE`: our Umami, and the id of
     /// OpenHerd's site in it. With both set, pages load Umami's script and

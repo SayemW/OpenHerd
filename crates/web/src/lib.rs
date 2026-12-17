@@ -7,6 +7,7 @@ mod apps;
 mod art;
 mod assets;
 mod create;
+mod cross_site;
 mod docs;
 mod github;
 mod limits;
@@ -24,6 +25,7 @@ use std::sync::Arc;
 use askama::Template;
 use axum::Router;
 use axum::http::{StatusCode, header};
+use axum::middleware;
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::get;
 use openherd_core::Hub;
@@ -32,8 +34,9 @@ use time::OffsetDateTime;
 
 pub use analytics::Umami;
 use art::Art;
+use cross_site::OurOrigin;
 use github::RepoCheck;
-use limits::NewProjects;
+pub use limits::NewProjects;
 use readme::Readmes;
 
 /// What the website needs from the server.
@@ -47,10 +50,13 @@ pub struct Site {
     pub check_github: bool,
     /// GitHub's API, like `https://api.github.com`.
     pub github_api: String,
-    /// A GitHub token for reading READMEs more often, if set.
+    /// A GitHub token, if set, so the site may ask GitHub about repositories and READMEs more
+    /// often than it may without one.
     pub github_token: Option<String>,
     /// Our Umami, which counts visits to every page; `None` counts nothing.
     pub umami: Option<Umami>,
+    /// How many projects each address may start, shared with the API and MCP.
+    pub new_projects: NewProjects,
 }
 
 /// What every page handler gets.
@@ -65,16 +71,21 @@ struct Web {
 
 /// The website's routes, ready to merge into the server's.
 pub fn routes(site: Site) -> Router {
+    let ours = OurOrigin::of(&site.public_url);
     let web = Web {
         hub: site.hub,
         public_url: site.public_url,
-        repos: RepoCheck::new(site.check_github, &site.github_api),
+        repos: RepoCheck::new(
+            site.check_github,
+            &site.github_api,
+            site.github_token.as_deref(),
+        ),
         readmes: Readmes::new(
             site.check_github,
             &site.github_api,
             site.github_token.as_deref(),
         ),
-        new_projects: NewProjects::default(),
+        new_projects: site.new_projects,
     };
     let routes = Router::new()
         .route("/", get(views::home))
@@ -93,7 +104,12 @@ pub fn routes(site: Site) -> Router {
         .route("/agents", get(views::agents))
         .route("/new", get(create::form).post(create::submit))
         .route("/assets/{*path}", get(assets::serve))
-        .with_state(web);
+        .with_state(web)
+        // Every route that changes something (`POST /new`) takes it only from our own pages.
+        .layer(middleware::from_fn_with_state(
+            ours,
+            cross_site::refuse_cross_site,
+        ));
     match site.umami {
         Some(umami) => umami.layer(routes),
         None => routes,

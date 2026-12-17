@@ -22,13 +22,20 @@ use crate::auth::signed_in;
 pub(crate) fn routes(state: &AppState, hosts: Vec<String>) -> Router {
     let hub = state.hub.clone();
     let url = state.public_url.clone();
+    let limits = state.limits.clone();
     let config = StreamableHttpServerConfig::default()
         .with_legacy_session_mode(false)
         .with_json_response(true)
         .with_sse_keep_alive(None)
         .with_allowed_hosts(hosts);
     let service = StreamableHttpService::new(
-        move || Ok(tools::Tools::new(hub.clone(), Arc::clone(&url))),
+        move || {
+            Ok(tools::Tools::new(
+                hub.clone(),
+                Arc::clone(&url),
+                limits.clone(),
+            ))
+        },
         Arc::new(LocalSessionManager::default()),
         config,
     );

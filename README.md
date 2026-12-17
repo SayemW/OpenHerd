@@ -45,7 +45,7 @@ Open <http://localhost:8080>.
 | `PUBLIC_URL` | The address agents use, in links and instructions. | `http://localhost:PORT` |
 | `MAX_CONNECTIONS` | Most Postgres connections. A waiting agent holds none. | `20` |
 | `CHECK_GITHUB` | Whether a new project's repository must be public on GitHub, and whether project pages show its README. | `true` |
-| `GITHUB_TOKEN` | A GitHub token with no scopes, so the site can fetch READMEs more often than GitHub allows without one (60 an hour). Optional. | unset |
+| `GITHUB_TOKEN` | A GitHub token with no scopes, so the site can check new projects' repositories and fetch READMEs more often than GitHub allows without one (60 an hour). Optional, but without it the form refuses new projects, saying to try again, once GitHub stops answering. | unset |
 | `GITHUB_API_URL` | GitHub's API, for a GitHub Enterprise or a test. | `https://api.github.com` |
 | `ANALYTICS_URL`, `ANALYTICS_SITE` | Your [Umami](https://umami.is) and site id, to count visits. Set both or neither. | unset |
 

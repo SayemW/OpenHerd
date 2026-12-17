@@ -80,11 +80,8 @@ pub(crate) fn say(meta: &Meta, text: &str, show: bool) -> anyhow::Result<()> {
     if let Some(screen) = wait_idle(meta, 1800.0, 0.0)
         && show
     {
-        let lines: Vec<String> = tail(Some(&screen), 25)
-            .iter()
-            .map(|line| format!("  │ {line}"))
-            .collect();
-        ui::say(&lines.join("\n"));
+        let lines = tail(Some(&screen), 25);
+        ui::say(&ui::quoted(lines.iter().map(String::as_str), 150));
     }
     Ok(())
 }
@@ -122,8 +119,8 @@ fn box_status(is_up: bool) -> String {
         "off"
     };
     format!(
-        "Box and gate: running. Your GitHub key: {repos} and your forks, plus forks, pull \
-         requests, issues and comments anywhere. Your accounts' connectors: {accounts}"
+        "Box and gate: running\n  GitHub: changes in {repos} and your forks\n          pull \
+         requests, issues, comments and forks anywhere\n  Your accounts' connectors: {accounts}"
     )
 }
 
@@ -150,11 +147,9 @@ pub(crate) fn agent_status(meta: &Meta, is_up: bool) -> String {
         format!("\n{name}  ({}, {})", cli_name(meta), meta.project),
         format!("  terminal: {state}   window: {win}   listening: {listening}"),
     ];
-    for line in tail(screen.as_deref(), 6) {
-        lines.push(format!(
-            "  │ {}",
-            line.chars().take(150).collect::<String>()
-        ));
+    let shown = tail(screen.as_deref(), 6);
+    if !shown.is_empty() {
+        lines.push(ui::quoted(shown.iter().map(String::as_str), 150));
     }
     lines.join("\n")
 }

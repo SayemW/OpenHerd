@@ -172,3 +172,13 @@ fn the_banner_shows_the_sheep_beside_its_lines_on_a_terminal_only() {
     Checklist::new(Box::new(out.clone()), false, Look::Plain).banner(&lines);
     assert_eq!(out.text(), "\nOpenHerd\nas @x\n");
 }
+
+#[test]
+fn an_agents_lines_are_quoted_to_fit() {
+    let wide = "x".repeat(120);
+    let quoted = super::super::quote_to(["short  ", wide.as_str()], 100);
+    let lines: Vec<&str> = quoted.lines().collect();
+    assert_eq!(lines.len(), 2, "one line each, none wraps");
+    assert_eq!(lines[0], "  │ short");
+    assert_eq!(lines[1].chars().count(), 4 + 100);
+}

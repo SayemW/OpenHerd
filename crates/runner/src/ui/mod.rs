@@ -61,6 +61,32 @@ pub(crate) fn say(text: &str) {
     LIST.say(text);
 }
 
+/// `lines` from an agent's terminal, quoted: each after a rule, and cut to fit the terminal with a
+/// column to spare (to `most` characters where it isn't one), so none wraps.
+pub(crate) fn quoted<'a>(lines: impl IntoIterator<Item = &'a str>, most: usize) -> String {
+    let fits = crossterm::terminal::size()
+        .ok()
+        .filter(|_| std::io::IsTerminal::is_terminal(&std::io::stdout()))
+        .map_or(most, |(width, _)| {
+            usize::from(width).saturating_sub(5).min(most)
+        });
+    quote_to(lines, fits)
+}
+
+/// `lines` quoted, each cut to `fits` characters.
+fn quote_to<'a>(lines: impl IntoIterator<Item = &'a str>, fits: usize) -> String {
+    lines
+        .into_iter()
+        .map(|line| {
+            format!(
+                "  │ {}",
+                line.chars().take(fits).collect::<String>().trim_end()
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 /// The sheep, with these lines (with colors) beside it. Where it isn't a terminal: the lines
 /// alone.
 pub(crate) fn banner_lines(lines: &[Line<'static>]) {

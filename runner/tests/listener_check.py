@@ -171,6 +171,24 @@ for code, off, what in ((200, True, "OpenHerd took it off"), (404, True, "no suc
 check(r.leave_project(dict(meta, site="http://127.0.0.1:9"), "key") is False,
       "leaving: OpenHerd out of reach -> not off, so the person is told to try again")
 
+# A newer box is built only while no other agent runs in the old one: building stops them all.
+saved = {f: getattr(r, f) for f in ("up", "write_policy", "save_keys", "put_sign_ins", "put_session",
+                                     "running", "box_hash", "agent_hash", "agents", "look")}
+done = []
+for f in ("up", "write_policy", "save_keys", "put_sign_ins", "put_session"):
+    setattr(r, f, (lambda name: lambda *a, **k: done.append(name))(f))
+r.running, r.box_hash, r.agent_hash = (lambda _: True), (lambda: "old"), (lambda: "new")
+r.agents = lambda: [{"name": "busy-one"}, {"name": "brand-new"}]
+r.look = lambda name: ("a screen", 0) if name == "busy-one" else (None, 999)
+r.ensure_up({"name": "brand-new", "project": "p"})
+check("up" not in done and "write_policy" in done, "another agent runs: the old box stays")
+done.clear()
+r.look = lambda name: (None, 999)
+r.ensure_up({"name": "brand-new", "project": "p"})
+check(done == ["up"], "no other agent runs: the newer box is built")
+for f, v in saved.items():
+    setattr(r, f, v)
+
 r.JOINING = 0.3
 stopped, asked, _, _ = listen([])
 check(stopped, f"it gives up on an agent that never joins (asked {len(asked)} times)")

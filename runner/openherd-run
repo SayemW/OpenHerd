@@ -586,14 +586,26 @@ def put_sign_ins():
 
 def ensure_up(meta):
     """Make sure the box and the gate run, and that the gate knows this agent's project. Every
-    project shares the one box: a new one only changes the gate's rules."""
-    if running(GATE) and running(BOX) and box_hash() == agent_hash():
+    project shares the one box: a new one only changes the gate's rules. A box built from older
+    files is rebuilt only while no other agent runs in it: rebuilding stops every terminal, so
+    while others run, it stays, and `openherd-run update` rebuilds it when the person chooses."""
+    outdated = box_hash() != agent_hash()
+    if running(GATE) and running(BOX) and (not outdated or others_running(meta)):
+        if outdated:
+            print("A newer box is ready. Your other agents are running in this one, so it stays: "
+                  "`openherd-run update` builds the new one, and restarts them in their "
+                  "conversations.", flush=True)
         write_policy(meta)
         save_keys(meta)  # fresh sign-ins; the gate reads them on each request
         put_sign_ins()
         put_session()  # this runner's, which may be newer than the box
         return
     up(meta)
+
+
+def others_running(meta):
+    """Whether an agent other than this one has its terminal running in the box."""
+    return any(m["name"] != meta["name"] and look(m["name"])[0] is not None for m in agents())
 
 
 def box(*cmd, cwd=None, **kw):

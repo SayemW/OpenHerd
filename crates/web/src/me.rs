@@ -129,6 +129,11 @@ impl Mine {
             agents: agents.into_iter().map(|a| MyAgent::of(a, now)).collect(),
         })
     }
+
+    /// The colour of the next agent's robot: the one its name gives it.
+    pub(crate) fn next_colour(&self) -> &'static str {
+        pixel::colour(&self.next)
+    }
 }
 
 impl MyAgent {

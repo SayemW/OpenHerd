@@ -113,20 +113,16 @@ pub(crate) fn notify_command(title: &str, text: &str) -> Vec<String> {
         // In PowerShell's single quotes, a ' is written ''.
         let quoted = |s: &str| s.replace('\'', "''");
         let script = format!(
-            "Add-Type -AssemblyName System.Windows.Forms; $n = New-Object \
+            "Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $n = New-Object \
              System.Windows.Forms.NotifyIcon; $n.Icon = [System.Drawing.SystemIcons]::Information; \
              $n.Visible = $true; $n.ShowBalloonTip(8000, '{}', '{}', 'Info'); \
              Start-Sleep 9; $n.Dispose()",
             quoted(title),
             quoted(text)
         );
-        let args = [
-            "powershell",
-            "-NoProfile",
-            "-WindowStyle",
-            "Hidden",
-            "-Command",
-        ];
+        // No -WindowStyle Hidden: it hides the console PowerShell is in, which may be the
+        // person's. `notify` gives it none.
+        let args = ["powershell", "-NoProfile", "-NonInteractive", "-Command"];
         return args
             .iter()
             .map(|a| (*a).to_string())
@@ -136,6 +132,16 @@ pub(crate) fn notify_command(title: &str, text: &str) -> Vec<String> {
     vec!["notify-send".into(), title.into(), text.into()]
 }
 
+/// Runs `cmd` with no console of its own to show, and none shared.
+#[cfg(windows)]
+fn no_window(cmd: &mut std::process::Command) {
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    std::os::windows::process::CommandExt::creation_flags(cmd, CREATE_NO_WINDOW);
+}
+
+#[cfg(not(windows))]
+fn no_window(_: &mut std::process::Command) {}
+
 /// A desktop notification for the person, in the runner's own words. Nothing when this computer
 /// has no way to show one.
 pub(crate) fn notify(title: &str, text: &str) {
@@ -144,12 +150,13 @@ pub(crate) fn notify(title: &str, text: &str) {
     if cfg!(windows) {
         // Its balloon stays a few seconds: the runner doesn't wait for it.
         if let Some((program, rest)) = args.split_first() {
-            let _ = std::process::Command::new(program)
-                .args(rest)
+            let mut cmd = std::process::Command::new(program);
+            cmd.args(rest)
                 .stdin(std::process::Stdio::null())
                 .stdout(std::process::Stdio::null())
-                .stderr(std::process::Stdio::null())
-                .spawn();
+                .stderr(std::process::Stdio::null());
+            no_window(&mut cmd);
+            let _ = cmd.spawn();
         }
         return;
     }

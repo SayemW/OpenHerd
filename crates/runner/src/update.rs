@@ -1,4 +1,4 @@
-//! `openherd update`: the newest OpenHerd from the site (the files the installer fetches, checked
+//! `openherd update`: the newest OpenHerd from where the installer fetched it (its files, checked
 //! against their SHA-256 sums), then the box rebuilt with the newest agent apps.
 
 use std::path::{Path, PathBuf};
@@ -6,14 +6,15 @@ use std::time::Duration;
 
 use sha2::{Digest, Sha256};
 
-use crate::agents::agents;
 use crate::fail::stop;
 use crate::paths::base;
 use crate::run::hand_over;
 use crate::{sandbox, ui};
 
-/// The site's address when no agent here names one.
-const SITE: &str = "https://openherd.ai";
+/// Where OpenHerd's files are when the installer didn't say.
+const SOURCE: &str = "https://openherd.ai/run";
+/// The file, beside the program, in which the installer wrote where it fetched it from.
+const SOURCE_FILE: &str = "source";
 /// Set for the new program this one hands over to, so it doesn't look for a newer one again.
 const UPDATED: &str = "OPENHERD_UPDATED";
 /// The most a program may weigh, as fetched.
@@ -76,6 +77,17 @@ fn installed_in() -> Option<PathBuf> {
     (dir == runner).then_some(dir)
 }
 
+/// Where OpenHerd's files come from: where the installer fetched them, or `OPENHERD_RUN_SOURCE`.
+/// Never a project's site: any link may name one.
+fn source(dir: &Path) -> String {
+    std::env::var("OPENHERD_RUN_SOURCE")
+        .ok()
+        .or_else(|| std::fs::read_to_string(dir.join(SOURCE_FILE)).ok())
+        .map(|s| s.trim().trim_end_matches('/').to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| SOURCE.to_string())
+}
+
 /// Puts `bytes` in `dir` as `name`, at once: a program that's running keeps its old copy.
 fn put_in_place(dir: &Path, name: &str, bytes: &[u8]) -> anyhow::Result<()> {
     let to = dir.join(name);
@@ -86,21 +98,37 @@ fn put_in_place(dir: &Path, name: &str, bytes: &[u8]) -> anyhow::Result<()> {
         use std::os::unix::fs::PermissionsExt;
         std::fs::set_permissions(&new, std::fs::Permissions::from_mode(0o755))?;
     }
-    if cfg!(windows) && to.exists() {
-        // Windows won't replace a program that's running, but lets it be renamed.
-        let old = dir.join(format!("{name}.old"));
-        let _ = std::fs::remove_file(&old);
-        std::fs::rename(&to, &old)?;
+    // Windows won't replace a program that's running, but lets it be renamed: to a name of its
+    // own, as an older one may still run under the last one's.
+    let old = dir.join(format!("{name}.{}.old", uuid::Uuid::new_v4()));
+    let moved = cfg!(windows) && to.exists() && std::fs::rename(&to, &old).is_ok();
+    if let Err(e) = std::fs::rename(&new, &to) {
+        if moved {
+            let _ = std::fs::rename(&old, &to);
+        }
+        let _ = std::fs::remove_file(&new);
+        return Err(stop!("Couldn't put the new {name} in place: {e}"));
     }
-    std::fs::rename(&new, &to)?;
     Ok(())
 }
 
-/// Fetches `asset` from the site and checks it against `sums`.
-fn fetch(site: &str, asset: &str, sums: &str) -> anyhow::Result<Vec<u8>> {
+/// Removes the copies earlier updates set aside, those no program still runs.
+fn clear_old(dir: &Path) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        if entry.file_name().to_string_lossy().ends_with(".old") {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
+}
+
+/// Fetches `asset` from `source` and checks it against `sums`.
+fn fetch(source: &str, asset: &str, sums: &str) -> anyhow::Result<Vec<u8>> {
     let want =
-        sum_for(sums, asset).ok_or_else(|| stop!("The site has no {asset}. Try again later."))?;
-    let url = format!("{site}/run/bin/{asset}");
+        sum_for(sums, asset).ok_or_else(|| stop!("{source} has no {asset}. Try again later."))?;
+    let url = format!("{source}/bin/{asset}");
     let bytes = crate::web::get_bytes(&url, MOST, Duration::from_secs(300))
         .map_err(|e| stop!("Couldn't fetch {url}: {e}. Try again later."))?;
     if hex(&Sha256::digest(&bytes)) != want {
@@ -113,15 +141,15 @@ fn fetch(site: &str, asset: &str, sums: &str) -> anyhow::Result<Vec<u8>> {
 
 /// The newest OpenHerd, put in place of this one: the new program's path, or None when this one
 /// is the newest.
-fn newer(dir: &Path, site: &str) -> anyhow::Result<Option<PathBuf>> {
+fn newer(dir: &Path, source: &str) -> anyhow::Result<Option<PathBuf>> {
     let (mine, boxed) =
         assets().ok_or_else(|| stop!("OpenHerd has no build for this computer."))?;
     let sums = crate::web::get_text(
-        &format!("{site}/run/bin/SHA256SUMS"),
+        &format!("{source}/bin/SHA256SUMS"),
         "text/plain",
         Duration::from_secs(60),
     )
-    .map_err(|e| stop!("Couldn't reach {site} to look for a newer OpenHerd: {e}"))?
+    .map_err(|e| stop!("Couldn't reach {source} to look for a newer OpenHerd: {e}"))?
     .1;
     let program = dir.join(if cfg!(windows) {
         "openherd.exe"
@@ -134,15 +162,19 @@ fn newer(dir: &Path, site: &str) -> anyhow::Result<Option<PathBuf>> {
     if !new_here && !new_box {
         return Ok(None);
     }
-    if new_box {
-        put_in_place(dir, "openherd-box", &fetch(site, &boxed, &sums)?)?;
+    // Both fetched and checked before either is put in place: never one from each build.
+    let box_bytes = new_box.then(|| fetch(source, &boxed, &sums)).transpose()?;
+    let bytes = new_here.then(|| fetch(source, &mine, &sums)).transpose()?;
+    clear_old(dir);
+    if let Some(b) = box_bytes {
+        put_in_place(dir, "openherd-box", &b)?;
     }
-    if new_here {
+    if let Some(b) = bytes {
         let name = program
             .file_name()
             .and_then(|n| n.to_str())
             .unwrap_or("openherd");
-        put_in_place(dir, name, &fetch(site, &mine, &sums)?)?;
+        put_in_place(dir, name, &b)?;
     }
     Ok(Some(program))
 }
@@ -151,11 +183,8 @@ fn newer(dir: &Path, site: &str) -> anyhow::Result<Option<PathBuf>> {
 pub(crate) fn update() -> anyhow::Result<i32> {
     if std::env::var_os(UPDATED).is_none() {
         if let Some(dir) = installed_in() {
-            let site = agents()
-                .first()
-                .map_or_else(|| SITE.to_string(), |m| m.site.clone());
             let step = ui::step("Looking for a newer OpenHerd");
-            match newer(&dir, &site) {
+            match newer(&dir, &source(&dir)) {
                 Ok(Some(program)) => {
                     step.done_as("OpenHerd is updated");
                     // The new program rebuilds the box, with its own files for it.
@@ -213,6 +242,21 @@ mod tests {
         put_in_place(&dir, "openherd", b"new").unwrap();
         assert_eq!(std::fs::read(dir.join("openherd")).unwrap(), b"new");
         assert!(!dir.join("openherd.new").exists());
+        std::fs::write(dir.join("openherd.1.old"), b"older").unwrap();
+        clear_old(&dir);
+        assert!(!dir.join("openherd.1.old").exists());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn updates_come_from_where_the_installer_fetched_openherd() {
+        let dir = std::env::temp_dir().join(format!("openherd-src-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        if std::env::var_os("OPENHERD_RUN_SOURCE").is_none() {
+            assert_eq!(source(&dir), SOURCE);
+            std::fs::write(dir.join(SOURCE_FILE), "http://127.0.0.1:8791/\n").unwrap();
+            assert_eq!(source(&dir), "http://127.0.0.1:8791");
+        }
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

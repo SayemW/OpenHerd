@@ -38,7 +38,15 @@ pub(super) fn problem(installed: bool, info: &Out, linux: bool) -> Option<String
     if info.ok() {
         return None;
     }
-    if info.stderr.to_lowercase().contains("permission denied") {
+    let said = info.stderr.to_lowercase();
+    if cfg!(windows) && said.contains("access is denied") {
+        return Some(
+            "Docker Desktop runs, but your user may not use it. Add your user to the \
+             docker-users group, sign out and back in, and try again."
+                .into(),
+        );
+    }
+    if said.contains("permission denied") {
         return Some(
             "Docker is installed, but your user may not use it. Run: sudo usermod -aG docker \
              $USER, then log out and back in, and try again."

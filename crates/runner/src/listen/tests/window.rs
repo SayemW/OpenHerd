@@ -79,6 +79,18 @@ fn a_window_keeps_its_agent_until_it_has_been_closed_a_while() {
 }
 
 #[test]
+fn a_window_reads_its_own_time_back_as_it_wrote_it() {
+    with_state(|_| {
+        let file = window_file("quick-otter-12");
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        for i in 0..5000_u32 {
+            let since = 1_797_545_418.0 + f64::from(i) * 0.000_123_457;
+            assert!(claim(&file, since) && claim(&file, since), "{since}");
+        }
+    });
+}
+
+#[test]
 fn a_window_says_it_shows_the_agent_again_and_again() {
     with_state(|_| {
         let (name, file) = ("quick-otter-12", window_file("quick-otter-12"));

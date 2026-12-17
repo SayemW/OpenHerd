@@ -127,6 +127,8 @@ function Install-OpenHerdRun {
     } finally {
         Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
     }
+    # Where updates come from: here, whatever site a project's link names.
+    Set-Content -Encoding ASCII (Join-Path $Dest 'source') $Source
 
     # The old name, openherd-run, runs it too, so commands copied before still work: a small
     # launcher in place of the runner's files under that name.

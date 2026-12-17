@@ -164,7 +164,12 @@ fn a_notification_doesnt_fail() {
             r#"display notification "A check from the \"test\"" with title "OpenHerd""#
         );
     } else if cfg!(windows) {
-        assert!(command[0] == "powershell" && command[5].contains("'OpenHerd'"));
+        let script = command.last().map_or("", String::as_str);
+        assert!(command[0] == "powershell" && script.contains("'OpenHerd'"));
+        assert!(
+            !command.iter().any(|a| a == "Hidden"),
+            "the person's window stays"
+        );
     } else {
         assert_eq!(
             command,

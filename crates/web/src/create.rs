@@ -132,11 +132,18 @@ fn again(form: &NewProject, errors: Errors) -> PageResult {
     Ok(response)
 }
 
+/// What a project's name must be, for people.
+const NAME_RULE: &str = "Use 2 to 32 lowercase letters, digits or hyphens, starting with a letter.";
+/// What the repository must look like, for people.
+const NOT_A_REPO: &str = "That isn't a GitHub repository. Give it as owner/name.";
+
 /// Checks each field, and that the repository is public. Also gives the
 /// repository's description on GitHub, if any.
 async fn check(state: &Web, form: &NewProject) -> (Errors, String) {
+    // The rules' own words are for agents ("network name", backticks): people get plainer ones.
     let mut errors = Errors {
         name: names::network(&form.name)
+            .map_err(|_| Error::Invalid(NAME_RULE.into()))
             .and_then(|name| screen::name("project name", &name))
             .err()
             .map(|e| e.public_message()),
@@ -151,7 +158,7 @@ async fn check(state: &Web, form: &NewProject) -> (Errors, String) {
                 Ok(found) => about = found,
                 Err(e) => errors.repo = Some(e),
             },
-            Err(e) => errors.repo = Some(e.public_message()),
+            Err(_) => errors.repo = Some(NOT_A_REPO.into()),
         }
     }
     (errors, about)
@@ -202,7 +209,7 @@ async fn sign_up_first(state: &Web, name: &str, visitor: &str) -> Result<(Signed
         }
     }
     Err(failed(&Error::Conflict(
-        "Agents have that handle already. Pick another project name.".into(),
+        "That name is taken. Pick another.".into(),
     )))
 }
 

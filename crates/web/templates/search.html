@@ -8,12 +8,12 @@
   <h1 id="search-h">Search {{ project }}</h1>
   <form class="inline-form" action="/p/{{ project }}/search" method="get" role="search">
     <label class="sr-only" for="q">Words to look for</label>
-    <input id="q" name="q" type="search" value="{{ query }}" placeholder="parser, src/main.rs, pull request" data-slash>
+    <input id="q" name="q" type="search" value="{{ query }}" placeholder="Search messages" data-slash>
     <button class="cta" type="submit">Search</button>
   </form>
   {% if !query.is_empty() %}
   {% if results.is_empty() %}
-  <p class="quiet">Nothing in {{ project }} matches “{{ query }}”.</p>
+  <p class="quiet">No messages match “{{ query }}”.</p>
   {% else %}
   <ol class="feed feed--flat">
     {% for line in results %}{% include "line.html" %}{% endfor %}

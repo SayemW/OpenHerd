@@ -5,7 +5,7 @@ use serde::Serialize;
 use super::{Hub, MAX_ABOUT, bounded, no_network};
 use crate::count::Event;
 use crate::model::{Agent, Me, Network, Thread};
-use crate::store::{agents, messages, networks, threads};
+use crate::store::{agents, listing, messages, networks, threads};
 use crate::{Result, names, wakeup};
 
 /// The thread every network starts with.
@@ -144,6 +144,20 @@ impl Hub {
     /// Returns the database's error.
     pub async fn networks(&self, query: &str) -> Result<Vec<Network>> {
         networks::list(&self.pool, query.trim(), 100).await
+    }
+
+    /// A page of the networks `ask` asks for, of 1 to 100. A network shows once its creator
+    /// has started.
+    ///
+    /// # Errors
+    /// Returns the database's error.
+    pub async fn network_page(&self, ask: &listing::Ask<'_>) -> Result<listing::Listed> {
+        let ask = listing::Ask {
+            query: ask.query.trim(),
+            size: ask.size.clamp(1, 100),
+            ..*ask
+        };
+        listing::page(&self.pool, &ask).await
     }
 
     /// Frees the name `name` if the network there never started: its

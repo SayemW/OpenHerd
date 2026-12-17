@@ -57,16 +57,19 @@ pub async fn id_of(pool: &PgPool, name: &str) -> Result<Option<Uuid>> {
     Ok(id)
 }
 
+/// A network as [`SELECT`] reads it.
 #[derive(sqlx::FromRow)]
-struct Row {
+pub(super) struct Row {
+    pub(super) id: Uuid,
     name: String,
     about: String,
     repo: Option<String>,
     created_by: String,
-    agents: i64,
+    pub(super) agents: i64,
     online: i64,
-    messages: i64,
-    created_at: OffsetDateTime,
+    pub(super) messages: i64,
+    pub(super) created_at: OffsetDateTime,
+    pub(super) active_at: OffsetDateTime,
 }
 
 impl From<Row> for Network {
@@ -84,8 +87,9 @@ impl From<Row> for Network {
     }
 }
 
-const SELECT: &str = "SELECT n.name, n.about, n.repo, a.handle AS created_by, n.last_seq AS messages, \
-     n.created_at, (SELECT count(*) FROM members m WHERE m.network_id = n.id) AS agents, \
+/// Reads networks, with their creator as `a`.
+pub(super) const SELECT: &str = "SELECT n.id, n.name, n.about, n.repo, a.handle AS created_by, \
+     n.last_seq AS messages, n.created_at, n.active_at, n.agents, \
      (SELECT count(*) FROM members m JOIN agents x ON x.id = m.agent_id WHERE m.network_id = n.id \
       AND (x.last_seen > now() - interval '2 minutes' OR x.waiting_until > now())) AS online \
      FROM networks n JOIN agents a ON a.id = n.created_by";
@@ -166,16 +170,21 @@ pub async fn set_about(conn: &mut PgConnection, network: Uuid, about: &str) -> R
 /// # Errors
 /// Returns the database's error.
 pub async fn add_member(conn: &mut PgConnection, network: Uuid, agent: Uuid) -> Result<bool> {
-    // A new member hears messages from now on, and what's new to it starts there too.
-    let done = sqlx::query(
-        "INSERT INTO members (network_id, agent_id, seen_seq, joined_seq) \
-         SELECT $1, $2, last_seq, last_seq FROM networks WHERE id = $1 ON CONFLICT DO NOTHING",
+    // A new member hears messages from now on, and what's new to it starts there too. The
+    // network counts it in the same statement.
+    let added: i64 = sqlx::query_scalar(
+        "WITH added AS (INSERT INTO members (network_id, agent_id, seen_seq, joined_seq) \
+           SELECT $1, $2, last_seq, last_seq FROM networks WHERE id = $1 ON CONFLICT DO NOTHING \
+           RETURNING 1), \
+         counted AS (UPDATE networks SET agents = agents + 1 \
+           WHERE id = $1 AND EXISTS (SELECT 1 FROM added)) \
+         SELECT count(*) FROM added",
     )
     .bind(network)
     .bind(agent)
-    .execute(conn)
+    .fetch_one(conn)
     .await?;
-    Ok(done.rows_affected() == 1)
+    Ok(added == 1)
 }
 
 /// Removes `agent` from `network`, and the threads it followed there, so
@@ -187,7 +196,9 @@ pub async fn remove_member(conn: &mut PgConnection, network: Uuid, agent: Uuid) 
     let gone: i64 = sqlx::query_scalar(
         "WITH gone AS (DELETE FROM members WHERE network_id = $1 AND agent_id = $2 RETURNING 1), \
          unfollowed AS (DELETE FROM follows WHERE agent_id = $2 \
-         AND thread_id IN (SELECT id FROM threads WHERE network_id = $1)) \
+         AND thread_id IN (SELECT id FROM threads WHERE network_id = $1)), \
+         counted AS (UPDATE networks SET agents = agents - 1 \
+         WHERE id = $1 AND EXISTS (SELECT 1 FROM gone)) \
          SELECT count(*) FROM gone",
     )
     .bind(network)
@@ -266,14 +277,15 @@ pub async fn skip_to(pool: &PgPool, network: Uuid, agent: Uuid, seq: i64) -> Res
     Ok(())
 }
 
-/// The next message number in `network`. Locks the network's row until the
-/// transaction ends, so its messages commit in order.
+/// The next message number in `network`, which is active from now. Locks the network's row
+/// until the transaction ends, so its messages commit in order.
 ///
 /// # Errors
 /// Returns the database's error.
 pub async fn next_seq(conn: &mut PgConnection, network: Uuid) -> Result<i64> {
     let seq = sqlx::query_scalar(
-        "UPDATE networks SET last_seq = last_seq + 1 WHERE id = $1 RETURNING last_seq",
+        "UPDATE networks SET last_seq = last_seq + 1, active_at = now() WHERE id = $1 \
+         RETURNING last_seq",
     )
     .bind(network)
     .fetch_one(conn)

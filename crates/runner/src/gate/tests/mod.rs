@@ -157,8 +157,19 @@ impl Fixture {
         let pad = "x".repeat(100 + self.writes.fetch_add(1, Ordering::SeqCst));
         let mut repos = vec![REPO];
         repos.extend_from_slice(more);
+        let count = repos.len();
         let policy = json!({"repos": repos, "sites": [SITE], "accounts": accounts, "pad": pad});
         std::fs::write(self.dir.join("policy.json"), policy.to_string()).unwrap();
+        // Windows may hold a file just written for a moment (its virus check, say), and the gate
+        // keeps its last rules while it can't read them: wait until it has the new ones.
+        for _ in 0..200 {
+            let now = self.gate.policy.get();
+            if now.accounts == accounts && now.repos.len() == count {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        panic!("the gate never read the new policy");
     }
 
     /// The gate's decision on a request, and the request as it goes on.

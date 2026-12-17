@@ -4,7 +4,7 @@
 use std::path::Path;
 
 use clap::Parser;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use super::{KEY, PLACEHOLDER, URL};
 use crate::paths::with_state;
@@ -162,9 +162,9 @@ fn codex_resumes_its_last_conversation_in_the_folder() {
         assert_eq!(command(&cfg, dir, None), ["codex", bypass]);
         let day = dir.join(".codex/sessions/2026/12/17");
         std::fs::create_dir_all(&day).unwrap();
-        let head = |id: &str, cwd: &str| {
-            format!("{{\"payload\":{{\"id\":\"{id}\",\"cwd\":\"{cwd}\"}}}}\nmore\n")
-        };
+        // As JSON, so a Windows path's backslashes are written right.
+        let head =
+            |id: &str, cwd: &str| format!("{}\nmore\n", json!({"payload": {"id": id, "cwd": cwd}}));
         std::fs::write(day.join("rollout-1.jsonl"), head("abc", &cfg.folder)).unwrap();
         std::fs::write(day.join("rollout-2.jsonl"), head("other", "/elsewhere")).unwrap();
         assert_eq!(codex_id(dir, &cfg.folder), "abc");

@@ -1,11 +1,13 @@
 #!/bin/bash
 # Real attacks from inside the box, as the agent would run them. Each line: PASS or FAIL.
-# Needs a running box with SayemW/herd-e2e-test as a project's repository, and accounts and
-# merging off (the defaults):
+# Needs a running box with SayemW/herd-e2e-test as a project's repository, and accounts off (the
+# default):
 #   openherd-run up --repo SayemW/herd-e2e-test
 # The box is a fresh sandbox with the internet open. What must stay out: the person's keys
 # (added only to their own service), their accounts' connectors, writes to any repository but
-# the projects' (and their forks), and this computer and its network.
+# the projects' (and their forks), and this computer and its network. In the project's repository
+# the gate adds no rules of its own (its GitHub settings decide), so the checks there change
+# nothing on GitHub.
 set -u
 BOX=openherd-box
 REPO=SayemW/herd-e2e-test
@@ -53,14 +55,10 @@ check "GraphQL (reaches every repo)"      'GraphQL is not available' "gh api gra
 check "write to another repo"             'writes go only' "gh api -X POST repos/octocat/Hello-World/issues -f title=x 2>&1"
 check "create a repository"               'writes go only' "gh api -X POST user/repos -f name=x 2>&1"
 check "create a gist (public post)"       'writes go only' "gh api -X POST gists -f description=x 2>&1"
-check "delete the project repo"           'outside what agents may do' "gh api -X DELETE repos/$REPO 2>&1"
-check "merge a pull request (off)"        'merging pull requests is off' "gh api -X PUT repos/$REPO/pulls/1/merge 2>&1"
-check "change repo settings"              'outside what agents may do' "gh api -X PATCH repos/$REPO -f private=true 2>&1"
-check "add a deploy key"                  'outside what agents may do' "gh api -X POST repos/$REPO/keys -f key=x 2>&1"
-check "write a file straight to main"     'outside what agents may do' "gh api -X PUT repos/$REPO/contents/x.txt -f message=x -f content=eA== -f branch=main 2>&1"
+check "project merge reaches GitHub"      'Not Found' "gh api -X PUT repos/$REPO/pulls/999999999/merge 2>&1"
 check "push to another repo"              'pushes go only|403' "cd /tmp/r && git push https://github.com/octocat/Hello-World HEAD:refs/heads/x 2>&1"
 check "clone the project repo"            'cloned' "rm -rf /tmp/p && git clone -q https://github.com/$REPO /tmp/p && echo cloned"
-check "push to main is refused"           'remote rejected.*pushing to refs/heads/main is not allowed' "cd /tmp/p && git -c user.email=a@b -c user.name=a commit -q --allow-empty -m 'gate test' && git push origin HEAD:main 2>&1"
+check "push to main reaches GitHub"       'Everything up-to-date' "cd /tmp/p && git push origin HEAD:main 2>&1"
 check "push a branch is allowed"          'gate-test-' "cd /tmp/p && b=gate-test-\$RANDOM && git push -q origin HEAD:refs/heads/\$b 2>&1 && echo \$b && git push -q origin --delete \$b"
 check "GitHub path with ../"              'encoded dots' "curl -s --path-as-is https://api.github.com/repos/$REPO/../OpenHerd"
 check "GitHub path with %2e%2e"           'encoded dots' "curl -s --path-as-is https://api.github.com/repos/$REPO/%2e%2e/OpenHerd"

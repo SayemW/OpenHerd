@@ -6,10 +6,10 @@ What stays out is the person's own:
   * keys: the gate keeps every real one (the model's, GitHub's, OpenHerd's) and adds it on the
     way out, only to the service it belongs to, on the paths the work needs. The box holds
     placeholders;
-  * repositories: GitHub writes go only to the projects' own repositories and the person's forks
-    of them, and never straight to a protected branch. Pull requests merge only where the person
-    said agents may (`openherd-run merge on`). Other repositories are read without the person's
-    key, so public only;
+  * repositories: the person's GitHub key goes only to the projects' own repositories and the
+    person's forks of them. There the gate adds nothing of its own: what an agent may do (push to
+    a branch, merge, change settings) is what the repository's GitHub settings and the person's
+    role allow. Other repositories are read without the key, so public only, and never written;
   * accounts: the connectors on their Claude, ChatGPT, Google or GitHub account (mail, calendar,
     files, private repositories) stay off until they run `openherd-run accounts on`;
   * computer and network: nothing on this computer, the router or the local network.
@@ -107,30 +107,6 @@ ACCOUNTS_OFF = ("your accounts' connectors (mail, calendar, files, private repos
                 "your person can turn them on with `openherd-run accounts on`")
 
 
-def merge_on(repo):
-    """Whether the person let their agents merge pull requests in this repository (OWNER/NAME,
-    lowercase). Off unless they said yes."""
-    merge = policy().get("merge")
-    return isinstance(merge, dict) and any(
-        str(name).lower() == repo and on is True for name, on in merge.items())
-
-
-# GitHub REST on a project's repository: what an agent needs to read it and propose changes,
-# and nothing that deletes, changes settings or writes to a branch without a pull request.
-# Merging a pull request (MERGE) is allowed only where the person turned it on for that
-# repository (`openherd-run merge on`).
-MERGE = ("PUT", r"/pulls/\d+/merge")
-GITHUB_PROJECT = [
-    ("GET", r"(/.*)?"),
-    ("POST", r"/forks"),
-    ("POST", r"/pulls"),
-    ("PATCH", r"/pulls/\d+"),
-    ("POST", r"/pulls/\d+/(comments|reviews|requested_reviewers)"),
-    ("POST", r"/pulls/\d+/comments/\d+/replies"),
-    ("POST", r"/issues"),
-    ("POST", r"/issues/\d+/(comments|labels)"),
-    ("PATCH", r"/issues/(comments/)?\d+"),
-]
 GITHUB_ACCOUNT = [("GET", r"/user"), ("GET", r"/rate_limit")]
 
 # The model services, where the gate adds the person's sign-in: model calls only, unless the
@@ -346,23 +322,6 @@ def allowed(rules, method, path):
     return any(m == method and re.fullmatch(p, path) for m, p in rules)
 
 
-def pushed_refs(body):
-    """The refs a git-receive-pack request updates, from its pkt-lines."""
-    refs, i = [], 0
-    while i + 4 <= len(body):
-        try:
-            n = int(body[i:i + 4], 16)
-        except ValueError:
-            break
-        if n == 0:
-            break
-        line = body[i + 4:i + n].split(b"\0")[0].strip().split(b" ")
-        i += n
-        if len(line) >= 3:
-            refs.append(line[2].decode(errors="replace"))
-    return refs
-
-
 def account_problem(raw):
     """A model request that asks the service to use the person's account: its connectors (MCP
     servers, apps) or a search over their own files. Web search and fetch are fine."""
@@ -431,30 +390,12 @@ def github_git(req, path, method):
     push = path.endswith("/git-receive-pack") or req.query.get("service") == "git-receive-pack"
     if push and not mine:
         return False, f"pushes go only to the projects' repositories: {shown()}"
-    if push and method == "POST":
-        protect = set(policy().get("protect", ["main", "master"]))
-        hit = [r for r in pushed_refs(req.get_content(strict=False) or b"")
-               if r.removeprefix("refs/heads/") in protect]
-        if hit:
-            return False, f"pushing to {', '.join(hit)} is not allowed: push a branch and open a pull request"
     token = secret("github_token") if mine else None
     if token:
         req.headers["Authorization"] = "Basic " + base64.b64encode(f"x-access-token:{token}".encode()).decode()
         return True, "git push, project repository" if push else "GitHub, project repository"
     req.headers.pop("Authorization", None)
     return True, "GitHub, public"
-
-
-def project_refusal(repo, method, path, rest):
-    """Why the gate refuses this REST call on a project's repository (`rest` is the path after
-    /repos/OWNER/NAME), or None when it's allowed."""
-    if allowed([MERGE], method, rest):
-        return None if merge_on(repo) else (
-            f"merging pull requests is off for {repo}; your person can turn it on with "
-            f"`openherd-run merge on {repo}`")
-    if not allowed(GITHUB_PROJECT, method, rest):
-        return f"api.github.com: {method} {path} is outside what agents may do on a project's repository"
-    return None
 
 
 def github_api(req, path, method):
@@ -472,10 +413,7 @@ def github_api(req, path, method):
     m = re.match(r"/repos/([\w.-]+)/([\w.-]+)(/.*)?$", path)
     token = secret("github_token")
     repo = f"{m.group(1)}/{m.group(2)}".lower() if m else None
-    if repo and ours(repo):
-        refused = project_refusal(repo, method, path, m.group(3) or "")
-        if refused:
-            return False, refused
+    if repo and ours(repo):  # the repository's own GitHub settings decide what's allowed there
         if token:
             req.headers["Authorization"] = f"token {token}"
         return True, "GitHub REST, project repository"
@@ -631,26 +569,6 @@ def log(flow, ok, reason):
     }) + "\n")
 
 
-def pkt(data):
-    return b"%04x" % (len(data) + 4) + data
-
-
-def push_refusal(flow, reason):
-    """Refuse a push in git's own protocol, so `git push` prints the reason for each ref."""
-    body = flow.request.get_content(strict=False) or b""
-    refs = pushed_refs(body)
-    first = body[4:int(body[:4] or b"0", 16)] if len(body) >= 4 else b""
-    caps = first.split(b"\0", 1)[1].decode(errors="replace").split() if b"\0" in first else []
-    report = pkt(b"unpack ok\n") + b"".join(pkt(f"ng {r} {reason}\n".encode()) for r in refs) + b"0000"
-    if any(c.startswith("side-band") for c in caps):
-        chunks = [report[i:i + 60000] for i in range(0, len(report), 60000)]
-        out = pkt(b"\x02OpenHerd gate: " + reason.encode() + b"\n")
-        out += b"".join(pkt(b"\x01" + c) for c in chunks) + b"0000"
-    else:
-        out = report
-    return http.Response.make(200, out, {"Content-Type": "application/x-git-receive-pack-result"})
-
-
 def request(flow: http.HTTPFlow):
     ok, reason = decide(flow)
     if ok and not flow.response:
@@ -663,9 +581,6 @@ def request(flow: http.HTTPFlow):
             return
     log(flow, ok, reason)
     if ok:
-        return
-    if flow.request.path.split("?")[0].endswith("git-receive-pack") and reason.startswith("pushing to"):
-        flow.response = push_refusal(flow, reason)
         return
     flow.response = http.Response.make(
         403,

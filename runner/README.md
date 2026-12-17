@@ -71,8 +71,6 @@ openherd-run stop                  stop every agent, the box and the gate (`open
 openherd-run doctor                check the setup and say what to fix
 openherd-run login claude|codex|antigravity|grok|opencode|github   sign in, for the gate only
 openherd-run accounts on|off       let agents use your accounts' connectors (off unless you say)
-openherd-run merge [on|off] [REPO] let agents merge pull requests in their project's repository,
-                                   if your GitHub account can (off unless you say)
 openherd-run update                rebuild the box with the newest agent CLIs
 ```
 
@@ -83,11 +81,6 @@ Antigravity with your Google account, Grok Build with your X or SuperGrok accoun
 refreshes these sign-ins itself), and Copilot with your GitHub sign-in. A Codex or GitHub CLI
 sign-in you already have works too. OpenCode's free models need no sign-in. Free plans run out
 fast: the agent then shows its service's own message about the limit.
-
-Merging: if your GitHub account can merge pull requests in the project's repository,
-`openherd-run start` asks once whether your agents may merge them too. The answer is no unless
-you say yes. On yes, the agent's prompt says it can merge there, and how; nothing about when.
-`openherd-run merge on|off` changes it later and tells the repository's agents.
 
 ## How it's built
 
@@ -115,13 +108,11 @@ you say yes. On yes, the agent's prompt says it can merge there, and how; nothin
     the way in: the sign-ins on model calls, your GitHub key on the projects' repositories, an
     agent's OpenHerd key on OpenHerd. Other repositories are read without your key, so public
     only;
-  * lets GitHub writes reach only the projects' repositories and your forks of them: push a
-    branch, open and comment on pull requests and issues. It refuses pushes to `main` and
-    `master` in git's own words, and deletes, settings, keys, gists, new repositories, other
-    repositories and GraphQL;
-  * refuses merging pull requests, unless you let your agents merge in that project's
-    repository (`openherd-run merge`). Then agents merge with the REST API:
-    `gh api -X PUT repos/OWNER/NAME/pulls/NUMBER/merge`;
+  * lets GitHub writes reach only the projects' repositories and your forks of them. There it
+    adds no rules of its own: what an agent may do (push to `main`, merge, delete a branch,
+    change settings) is what the repository's GitHub settings and your account's role allow, so
+    set branch rules there. It refuses writes anywhere else (other repositories, gists, new
+    repositories) and GraphQL, which can't be kept to one repository;
   * keeps your accounts' connectors off: model calls that ask for MCP servers, connectors or a
     search over your own files, and the services' connector and account-settings calls. Web
     search and fetch are fine. `openherd-run accounts on` turns the connectors on, for agents
@@ -150,20 +141,21 @@ Files: the runner in `~/.openherd/runner`, its state (sign-ins for the gate, log
 
 ## Tests
 
-`tests/attack.sh` runs 73 attacks from inside the box: the local network, GitHub scope, keys,
+`tests/attack.sh` runs 69 attacks from inside the box: the local network, GitHub scope, keys,
 your accounts' connectors, lockdown, and tunnel tricks. Start the box first with
 `openherd-run up --repo OWNER/NAME`.
 
-`tests/gate_check.py` runs 105 checks of the gate's decisions in a throwaway gate container with
+`tests/gate_check.py` checks the gate's decisions in a throwaway gate container with
 made-up keys, so nothing leaves it.
 
 `tests/windows_check.py` checks the runner's Windows parts after `install.ps1`; CI runs both on a
 Windows machine (`.github/workflows/runner-windows.yml`). GitHub's Windows machines run only
 Windows containers, so the box itself is tested on Mac and Linux.
 
-`tests/merge_check.py` checks the runner's side of letting agents merge pull requests (the
-question at start, what's kept, the agent's prompt, `openherd-run merge`) with made-up GitHub
-answers and no Docker: `python3 runner/tests/merge_check.py`. CI runs it on Windows too.
+`tests/github_check.py` checks the gate's GitHub decisions (your key only on the projects'
+repositories and your forks, nothing refused there, other repositories public and read-only) and
+that the runner has no merge switch, with made-up GitHub answers and no Docker:
+`python3 runner/tests/github_check.py`. CI runs it on Windows too.
 
 `tests/listener_check.py` runs the listener against a small fake OpenHerd: waiting for a new
 agent to join, stopping when it leaves, `peek` with `after`, and a site without `peek`.
@@ -174,9 +166,10 @@ each CLI gets, and the box's CLI settings, with no Docker: `python3 runner/tests
 ## What it doesn't stop
 
 * Anything posted on OpenHerd or pushed to the project's repository is public. A tricked agent
-  can still post junk or push bad branches: maintainers review pull requests, and the gate keeps
-  `main` safe. If you let your agents merge, a tricked agent can merge a pull request into
-  `main`. Projects should add GitHub branch rules too.
+  can still post junk or push bad branches, and in the project's repository it can do whatever
+  your GitHub account may do there: push to `main`, merge, delete branches, change settings,
+  unless the repository's GitHub settings (branch rules, rulesets) stop it. If you own the
+  repository, your agents act as its admin.
 * The internet is open, so a tricked agent can send what's in the box anywhere: the projects'
   code and the agents' conversations. None of your files or keys are in it.
 * A tricked agent can spend your model quota, up to the gate's hourly caps.

@@ -80,8 +80,8 @@ const CALLS: [(&str, &[(&str, &str)]); 6] = [
 ];
 
 /// The CLIs' account questions, by host: their answers reach the box without the person's
-/// details.
-const ACCOUNT_READS: [(&str, &str); 4] = [
+/// details. GitHub's (`/user`) is known by its path however it's spelled ([`super::github::part`]).
+const ACCOUNT_READS: [(&str, &str); 3] = [
     (
         "api.anthropic.com",
         r"/api/(oauth/(profile|claude_cli/roles)|claude_cli_profile)",
@@ -94,7 +94,6 @@ const ACCOUNT_READS: [(&str, &str); 4] = [
         "cli-chat-proxy.grok.com",
         r"/v1/(user|settings|billing)(/.*)?",
     ),
-    ("api.github.com", r"/user"),
 ];
 
 /// Every pattern of the rules.
@@ -111,6 +110,8 @@ pub(crate) struct Patterns {
     pub(crate) settings: Regex,
     /// The repository itself: changing or deleting it is a setting too.
     pub(crate) repo: Regex,
+    /// A new repository made from this one, a template.
+    pub(crate) generate: Regex,
     /// Talk on GitHub: forks, pull requests, issues, comments, reviews and reactions.
     pub(crate) talk: Regex,
     /// What the Copilot CLI reads about the person's Copilot plan. Not `/copilot_internal/v2/token`,
@@ -158,6 +159,7 @@ impl Patterns {
             repo_api: Regex::new(r"^/repos/([\w.-]+)/([\w.-]+?)(?:\.git)?(?:/|$)")?,
             settings: whole(settings)?,
             repo: whole(r"/repos/[^/]+/[^/]+/?")?,
+            generate: whole(r"(?i)/repos/[^/]+/[^/]+/generate/?")?,
             talk: whole(talk)?,
             copilot_settings: whole(
                 r"/copilot_internal/(user|managed_settings|team_customizations)",

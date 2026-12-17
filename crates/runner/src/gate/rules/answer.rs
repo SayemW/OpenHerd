@@ -1,10 +1,11 @@
 //! What comes back to the box: keys and the person's details stay at the gate. An OpenHerd
-//! sign-up's key is kept here (the box gets a placeholder), account answers lose the person's
-//! details, and `ChatGPT`'s answers get the box's placeholder account ids back. Codex's model
-//! WebSocket is read message by message, both ways.
+//! sign-up's key, or a start code's, is kept here (the box gets a placeholder), account answers
+//! lose the person's details, and `ChatGPT`'s answers get the box's placeholder account ids back.
+//! Codex's model WebSocket is read message by message, both ways.
 
+use super::github::{self, Part};
 use super::patterns::{Patterns, patterns};
-use super::{Req, models, person};
+use super::{Req, models, person, spelled};
 use crate::gate::json::{self, Json, dumps};
 use crate::gate::state::Gate;
 
@@ -17,14 +18,27 @@ pub(crate) fn wanted(gate: &Gate, req: &Req) -> bool {
     if gate.policy.get().sites.contains(&req.host) {
         return signs_up(req);
     }
-    p.account_read(&req.host)
-        .is_some_and(|re| re.is_match(req.path_only()))
-        || (req.host == "chatgpt.com" && !gate.real_ids().is_empty())
+    asks_account(p, req) || (req.host == "chatgpt.com" && !gate.real_ids().is_empty())
 }
 
-/// Whether a request to OpenHerd signs an agent up: its answer holds the agent's key.
+/// Whether a request to OpenHerd signs an agent up, or starts one with a start code (however its
+/// path is spelled): its answer holds the agent's key.
 fn signs_up(req: &Req) -> bool {
-    req.method == "POST" && req.path_only() == "/v1/agents"
+    req.method == "POST"
+        && matches!(
+            spelled(req.path_only()).as_str(),
+            "/v1/agents" | "/v1/agents/start"
+        )
+}
+
+/// Whether a request asks one of the CLIs' account questions. GitHub's `/user` is known however
+/// its path is spelled, as the gate's rules know it.
+fn asks_account(p: &Patterns, req: &Req) -> bool {
+    if req.host == "api.github.com" {
+        return github::part(req.path_only()) == Part::Account;
+    }
+    p.account_read(&req.host)
+        .is_some_and(|re| re.is_match(req.path_only()))
 }
 
 /// An answer the gate changed.
@@ -62,8 +76,8 @@ pub(crate) fn rewrite(gate: &Gate, req: &Req, body: &[u8]) -> Option<Changed> {
     })
 }
 
-/// An OpenHerd sign-up answers with the agent's key: keep it here and give the box a placeholder
-/// that only works through this gate. Anything else in the answer shaped like a real key is kept
+/// An OpenHerd sign-up (or start) answers with the agent's key: keep it here and give the box a
+/// placeholder that only works through this gate. Anything else in the answer shaped like a real key is kept
 /// the same way.
 fn hide_herd_key(gate: &Gate, p: &Patterns, req: &Req, raw: &[u8]) -> Option<Changed> {
     let parsed = json::lenient(raw);
@@ -155,8 +169,7 @@ fn swapped(value: &Json, pairs: &[(&str, &str)]) -> Json {
 /// An answer to one of the CLIs' account questions, scrubbed; None if it isn't one, or holds
 /// nothing of the person's.
 fn hide_person(p: &Patterns, req: &Req, raw: &[u8]) -> Option<Vec<u8>> {
-    let rule = p.account_read(&req.host)?;
-    if !rule.is_match(req.path_only()) {
+    if !asks_account(p, req) {
         return None;
     }
     let body = json::lenient(raw)?;

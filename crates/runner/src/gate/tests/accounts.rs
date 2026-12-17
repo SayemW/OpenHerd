@@ -67,6 +67,21 @@ fn the_persons_email_name_and_instructions_stay_at_the_gate() {
 }
 
 #[test]
+fn githubs_user_loses_the_persons_details_however_its_path_is_spelled() {
+    let fx = Fixture::new();
+    let user = json!({"login": "me", "name": "Sam Doe", "email": "sam@example.com"});
+    let want = json!({"login": "me", "name": "OpenHerd agent", "email": "agent@openherd.invalid"});
+    for path in ["/User", "/%75ser", "/user/", "/USER?per_page=1"] {
+        let url = format!("https://api.github.com{path}");
+        assert!(
+            answer::wanted(&fx.gate, &call("GET", &url).req()),
+            "{path}: the gate reads its answer"
+        );
+        assert_eq!(answer(&fx, &url, &user), want, "{path}");
+    }
+}
+
+#[test]
 fn the_persons_accounts_once_they_turn_them_on() {
     let fx = Fixture::new();
     fx.policy(true, &[]);

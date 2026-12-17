@@ -150,7 +150,8 @@ fast: the agent then shows its service's own message about the limit.
        comments and reviews.
      - **Settings stay yours, in every repository:** who has access, deploy keys, webhooks,
        branch rules and rulesets, Actions secrets, transfer, visibility. So branch rules hold,
-       and no access outlives your sign-in.
+       and no access outlives your sign-in. Making a repository stays yours too, from a
+       template as well.
      - **GraphQL** (most `gh` commands): any query, and the mutations that talk (`gh pr create`,
        `gh issue create`, `gh pr review`). A merge or a commit goes by REST, where the gate
        knows the repository. GitHub keeps `.github/workflows/` to keys with the `workflow`

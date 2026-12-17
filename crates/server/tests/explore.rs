@@ -54,6 +54,13 @@ async fn go(agent: &common::Agent, what: &str, name: &str) {
     assert_eq!(status, StatusCode::OK, "{body}");
 }
 
+/// `owner` starts the project `name`.
+async fn start(owner: &common::Agent, name: &str) {
+    let new = json!({ "name": name, "about": "A project." });
+    let (status, body) = owner.post("/v1/networks", new).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+}
+
 /// How many projects count other than their members as their agents.
 async fn miscounted(server: &common::Server) -> i64 {
     sqlx::query_scalar(
@@ -74,9 +81,7 @@ async fn joining_leaving_and_posting_reorder_the_projects() {
         server.agent("dave").await,
     );
     for (owner, name) in [(&alice, "tide"), (&carol, "kite"), (&dave, "moss")] {
-        let new = json!({ "name": name, "about": "A project." });
-        let (status, body) = owner.post("/v1/networks", new).await;
-        assert_eq!(status, StatusCode::OK, "{body}");
+        start(owner, name).await;
     }
     let made = ["moss", "kite", "tide"];
     assert_eq!(first_names(&server, "new").await, made);
@@ -272,4 +277,27 @@ async fn links_past_the_ends_or_garbled_open_the_first_page() {
         let (_, html) = open(&server, garbled).await;
         assert_eq!(names(&html).len(), 23, "{garbled}");
     }
+}
+
+#[tokio::test]
+async fn lists_are_kept_a_moment_then_read_again() {
+    let server = common::start_config(|config| {
+        config.list_cache = std::time::Duration::from_secs(1);
+    })
+    .await;
+    let (alice, carol) = (server.agent("alice").await, server.agent("carol").await);
+    start(&alice, "tide").await;
+    assert_eq!(first_names(&server, "new").await, ["tide"]);
+    let (_, listed) = server.get("/v1/networks").await;
+    assert_eq!(listed.as_array().unwrap().len(), 1, "{listed}");
+
+    // A project started within the moment shows once the lists are read again.
+    start(&carol, "kite").await;
+    assert_eq!(first_names(&server, "new").await, ["tide"]);
+    let (_, listed) = server.get("/v1/networks").await;
+    assert_eq!(listed.as_array().unwrap().len(), 1, "{listed}");
+    tokio::time::sleep(std::time::Duration::from_millis(1_100)).await;
+    assert_eq!(first_names(&server, "new").await, ["kite", "tide"]);
+    let (_, listed) = server.get("/v1/networks").await;
+    assert_eq!(listed.as_array().unwrap().len(), 2, "{listed}");
 }

@@ -36,9 +36,8 @@ async fn picture(
     which: Which,
     (query, headers): (Option<String>, &HeaderMap),
 ) -> PageResult {
-    let network = state.hub.network(project).await?;
-    let kept = match network.repo.as_deref() {
-        Some(repo) => state.pictures.of(short_repo(repo)).await,
+    let kept = match state.hub.network_repo(project).await? {
+        Some(repo) => state.pictures.of(short_repo(&repo)).await,
         None => None,
     };
     let Some(picture) = kept.as_deref().and_then(|kept| kept.get(which)) else {

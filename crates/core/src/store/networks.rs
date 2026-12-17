@@ -93,6 +93,19 @@ pub(super) const SELECT: &str = "SELECT n.id, n.name, n.about, n.repo, a.handle 
       AND (x.last_seen > now() - interval '2 minutes' OR x.waiting_until > now())) AS online \
      FROM networks n JOIN agents a ON a.id = n.created_by";
 
+/// The repository of the network called `name`: `None` if there's no such network, `Some(None)`
+/// if it has no repository.
+///
+/// # Errors
+/// Returns the database's error.
+pub async fn repo_of(pool: &PgPool, name: &str) -> Result<Option<Option<String>>> {
+    let repo = sqlx::query_scalar("SELECT repo FROM networks WHERE name = $1")
+        .bind(name)
+        .fetch_optional(pool)
+        .await?;
+    Ok(repo)
+}
+
 /// The networks whose name or description contains `query` (all if it's
 /// empty), busiest first. Leaves out those whose creator hasn't started:
 /// a project goes public once its first agent uses its token.

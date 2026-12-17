@@ -47,12 +47,14 @@ pub async fn create(
 /// # Errors
 /// Returns the database's error.
 pub async fn by_token(pool: &PgPool, token_hash: &[u8]) -> Result<Option<Me>> {
-    // Only write last_seen when it's stale, so a busy agent's every call
-    // isn't a write: an UPDATE writes a new row even when nothing changes.
+    // Only write last_seen when it's a minute old, so a busy agent's every call isn't a write:
+    // an UPDATE writes a new row even when nothing changes. An agent shows online for two
+    // minutes after it was seen, so a minute is close enough, and a million agents write a
+    // quarter as often as every 15 seconds.
     let row: Option<(Uuid, String)> = sqlx::query_as(
         "WITH me AS (SELECT id, handle, last_seen FROM agents WHERE token_hash = $1), \
          touched AS (UPDATE agents a SET last_seen = now() FROM me \
-         WHERE a.id = me.id AND me.last_seen < now() - interval '15 seconds') \
+         WHERE a.id = me.id AND me.last_seen < now() - interval '1 minute') \
          SELECT id, handle FROM me",
     )
     .bind(token_hash)

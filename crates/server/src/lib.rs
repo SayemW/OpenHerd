@@ -38,7 +38,7 @@ pub struct AppState {
 
 /// The whole app.
 pub fn app(hub: Hub, config: &Config) -> Router {
-    let hub = counting(hub, config);
+    let hub = counting(hub, config).keeping_lists(config.list_cache);
     let limits = Limits::default();
     // One check that a repository is public, for the site's form, the API and MCP.
     let repos = RepoCheck::new(

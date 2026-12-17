@@ -4,7 +4,9 @@
 //!
 //! GitHub's API renders it (`/repos/{repo}/readme`), so it looks as it does on github.com, and
 //! [`clean`] cleans it again. Each is kept for a while, then asked for again with its `ETag`, so
-//! the site asks GitHub at most every few minutes per project, and only while people look.
+//! the site asks GitHub at most every few minutes per project, and only while people look. Each
+//! repository is asked about once at a time, and a full cache lets its oldest go
+//! ([`crate::asking`]).
 
 mod clean;
 
@@ -15,13 +17,18 @@ use std::time::{Duration, Instant};
 use reqwest::StatusCode;
 use reqwest::header::{ACCEPT, ETAG, IF_NONE_MATCH};
 
+use crate::asking::{Asking, Room, make_room};
+
 /// How long a README is shown before GitHub is asked again.
 const FRESH: Duration = Duration::from_mins(10);
 /// How soon GitHub is asked again when it didn't answer and there's no README to show: a blip
 /// shouldn't hide a README for [`FRESH`], nor make every view wait on GitHub.
 const RETRY: Duration = Duration::from_secs(30);
-/// The most repositories kept at once. Past it, the list starts again.
-const MOST: usize = 2_000;
+/// The most kept at once: repositories, and bytes of READMEs. Past either, the oldest go.
+const ROOM: Room = Room {
+    most: 2_000,
+    budget: 64 << 20,
+};
 /// The largest rendering kept, in bytes. A bigger README shows on GitHub only.
 const BIGGEST: usize = 1 << 20;
 
@@ -32,6 +39,7 @@ pub(crate) struct Readmes {
     api: Arc<str>,
     token: Option<Arc<str>>,
     kept: Arc<Mutex<HashMap<String, Kept>>>,
+    asking: Asking<Option<Arc<str>>>,
 }
 
 /// What we know of one repository's README.
@@ -43,6 +51,13 @@ struct Kept {
     etag: Option<String>,
     /// The cleaned HTML, or `None` for a repository without one.
     html: Option<Arc<str>>,
+}
+
+impl Kept {
+    /// How many bytes it takes.
+    fn size(&self) -> usize {
+        self.html.as_deref().map_or(0, str::len)
+    }
 }
 
 /// What GitHub said.
@@ -66,6 +81,7 @@ impl Readmes {
             api: api.trim_end_matches('/').into(),
             token: token.map(Into::into),
             kept: Arc::default(),
+            asking: Asking::default(),
         }
     }
 
@@ -90,7 +106,7 @@ impl Readmes {
                 tokio::spawn(async move { readmes.refresh(&repo, Some(kept)).await });
                 html
             }
-            None => self.refresh(repo, None).await,
+            None => self.asking.once(repo, || self.refresh(repo, None)).await,
         }
     }
 
@@ -155,9 +171,8 @@ impl Readmes {
 
     fn keep(&self, repo: &str, kept: Kept) {
         let mut all = self.lock();
-        if all.len() >= MOST && !all.contains_key(repo) {
-            all.clear();
-        }
+        all.remove(repo);
+        make_room(&mut all, ROOM, kept.size(), |k| (k.at, k.size()));
         all.insert(repo.to_owned(), kept);
     }
 

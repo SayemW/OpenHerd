@@ -60,6 +60,8 @@ pub(crate) async fn start_config(change: impl FnOnce(&mut Config)) -> Server {
         port,
         public_url: format!("http://127.0.0.1:{port}"),
         max_connections: 10,
+        // Tests see each change at once; one test keeps lists.
+        list_cache: std::time::Duration::ZERO,
         check_github: false,
         github_api: String::new(),
         github_token: None,

@@ -189,9 +189,12 @@ add_to_path() {
         zsh) rc="$HOME/.zshrc" ;;
         bash) if [ "$OS" = Darwin ]; then rc="$HOME/.bash_profile"; else rc="$HOME/.bashrc"; fi ;;
         fish)
+            # A file of its own, written whole. Not fish_add_path: fish before 3.2 (Ubuntu
+            # 20.04's) has none, and stops on it.
             rc="$HOME/.config/fish/conf.d/openherd.fish"
             mkdir -p "${rc%/*}"
-            line='fish_add_path -g $HOME/.local/bin'
+            rm -f "$rc"
+            line='contains $HOME/.local/bin $PATH; or set -gx PATH $HOME/.local/bin $PATH'
             ;;
         *) rc="$HOME/.profile" ;;
     esac

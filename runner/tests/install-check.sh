@@ -1,0 +1,170 @@
+#!/bin/sh
+# install.sh on this computer (a Mac, or Linux), as people run it: pasted into a terminal
+# (curl … | sh), once for each SHELL given, each in a new home of its own. Then it checks what it
+# installed: the builds the release holds for this computer and for its box, where updates come
+# from, the PATH line in that shell's file, and openherd by name in a new terminal of that
+# shell; that a second install changes nothing; and that `sh -s -- ARGS` hands ARGS to openherd.
+# And with no Docker, the installer says so and installs nothing.
+#
+#   install-check.sh SOURCE RELEASE THIS_BUILD BOX_BUILD SHELL...
+#
+# SOURCE is the release served (serve-release.sh) and RELEASE its folder here; THIS_BUILD and
+# BOX_BUILD name the files in its bin/ the installer should pick. Docker is a stand-in: it runs,
+# with no gate yet. A shell this computer doesn't have is skipped.
+set -u
+
+src=$1
+release=$2
+mine=$3
+boxed=$4
+shift 4
+os=$(uname -s)
+me=$(id -un)
+work=$(mktemp -d)
+failed=0
+
+ok() { printf 'ok    %s\n' "$*"; }
+bad() {
+    printf 'FAIL  %s\n' "$*"
+    failed=$((failed + 1))
+}
+# check WHAT COMMAND...: ok when COMMAND succeeds.
+check() {
+    what=$1
+    shift
+    if "$@"; then ok "$what"; else
+        bad "$what"
+        return 1
+    fi
+}
+sum() {
+    if command -v sha256sum >/dev/null 2>&1; then sha256sum <"$1"; else shasum -a 256 <"$1"; fi | cut -d ' ' -f 1
+}
+same() { [ -f "$1" ] && [ "$(sum "$1")" = "$(sum "$2")" ]; }
+missing() { [ ! -e "$1" ]; }
+said() { printf '%s\n' "$out" | sed 's/^/      | /'; }
+# What the installer said: ended well, its last line LINE; mentions WORD.
+ended_with() { [ "$status" = 0 ] && [ "$(printf '%s\n' "$out" | tail -n 1)" = "$1" ]; }
+mentions() { printf '%s\n' "$out" | grep -qi "$1"; }
+
+# Docker that runs, with no gate yet, ahead of any other on the PATH; and the PATH with no Docker.
+mkdir -p "$work/docker"
+cat >"$work/docker/docker" <<'EOF'
+#!/bin/sh
+case "$1" in info) exit 0 ;; *) exit 1 ;; esac
+EOF
+chmod 755 "$work/docker/docker"
+docker=$work/docker:$PATH
+nodocker=$(printf '%s\n' "$PATH" | tr ':' '\n' | while IFS= read -r d; do
+    if [ -n "$d" ] && [ ! -e "$d/docker" ]; then printf '%s:' "$d"; fi
+done)
+nodocker=${nodocker%:}
+
+# A new terminal: the PATH it starts with, and how it starts each shell (a Mac's Terminal starts
+# login shells; Linux's terminals start interactive ones, and sh reads ~/.profile only at login).
+if [ "$os" = Darwin ]; then
+    fresh=/usr/bin:/bin:/usr/sbin:/sbin
+else
+    fresh=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+fi
+how() {
+    case "$1:$os" in
+        fish:*) echo -l ;;
+        sh:* | dash:*) echo -l ;;
+        *:Darwin) echo -il ;;
+        *) echo -i ;;
+    esac
+}
+# The file the installer puts its PATH line in, for a shell.
+rc() {
+    case "$1" in
+        zsh) echo "$2/.zshrc" ;;
+        bash) if [ "$os" = Darwin ]; then echo "$2/.bash_profile"; else echo "$2/.bashrc"; fi ;;
+        fish) echo "$2/.config/fish/conf.d/openherd.fish" ;;
+        *) echo "$2/.profile" ;;
+    esac
+}
+
+# paste HOME SHELL PATH [ARGS]: pastes the installer's line into a terminal with this HOME,
+# SHELL and PATH (ARGS after `sh -s --`). Sets out (what it said) and status.
+paste() {
+    h=$1 s=$2 p=$3
+    shift 3
+    out=$(cd "$h" && env HOME="$h" SHELL="$s" PATH="$p" OPENHERD_RUN_SOURCE="$src" \
+        sh -c 'curl -fsSL "$OPENHERD_RUN_SOURCE/install.sh" | sh -s -- "$@"' sh "$@" 2>&1 </dev/null)
+    status=$?
+}
+
+# terminal HOME SHELL COMMAND: runs COMMAND in a new terminal of SHELL. Sets out and status.
+terminal() {
+    out=$(cd "$1" && env -i HOME="$1" USER="$me" LOGNAME="$me" TERM=dumb PATH="$fresh" \
+        "$2" "$(how "${2##*/}")" -c "$3" 2>&1 </dev/null)
+    status=$?
+}
+
+installed() {  # HOME WHO
+    runner=$1/.openherd/runner
+    check "$2: this computer's build ($mine)" same "$runner/openherd" "$release/bin/$mine"
+    check "$2: the box's build ($boxed)" same "$runner/openherd-box" "$release/bin/$boxed"
+    check "$2: updates come from where it was installed from" [ "$(cat "$runner/source" 2>/dev/null)" = "$src" ]
+    check "$2: openherd and openherd-run in ~/.local/bin" \
+        same "$1/.local/bin/openherd" "$runner/openherd"
+    check "$2: ... openherd-run too" same "$1/.local/bin/openherd-run" "$runner/openherd"
+    check "$2: nothing left of the download" missing "$runner"/.download.*
+}
+
+for name in "$@"; do
+    shell=$(command -v "$name") || {
+        printf 'skip  %s: not on this computer\n' "$name"
+        continue
+    }
+    h="$work/home-$name"
+    mkdir -p "$h"
+    echo "== SHELL=$shell"
+    paste "$h" "$shell" "$docker"
+    check "$name: the installer finished" [ "$status" = 0 ] || said
+    installed "$h" "$name"
+    file=$(rc "$name" "$h")
+    check "$name: the PATH line is in ${file#"$h"/}" [ "$(grep -c '\.local/bin' "$file" 2>/dev/null)" = 1 ]
+    terminal "$h" "$shell" 'openherd --version && openherd-run --version'
+    check "$name: a new terminal runs openherd by name" [ "$status" = 0 ] || said
+
+    paste "$h" "$shell" "$docker"
+    check "$name: installing again (an update) finishes" [ "$status" = 0 ] || said
+    check "$name, again: this computer's build" same "$h/.openherd/runner/openherd" "$release/bin/$mine"
+    check "$name, again: the PATH line is there once" [ "$(grep -c '\.local/bin' "$file" 2>/dev/null)" = 1 ]
+
+    version=$("$h/.openherd/runner/openherd" --version 2>&1)
+    paste "$h" "$shell" "$docker" --version
+    check "$name: sh -s -- ARGS runs openherd ARGS" ended_with "$version" || said
+done
+
+# A Mac with Apple's chip, in a shell under Rosetta (as Intel): it still gets the Apple build.
+if [ "$os" = Darwin ] && [ "$(sysctl -n hw.optional.arm64 2>/dev/null)" = 1 ] \
+    && arch -x86_64 /usr/bin/true 2>/dev/null; then
+    echo "== Under Rosetta"
+    h="$work/home-rosetta"
+    mkdir -p "$h"
+    out=$(cd "$h" && env HOME="$h" SHELL=/bin/zsh PATH="$docker" OPENHERD_RUN_SOURCE="$src" \
+        arch -x86_64 /bin/sh -c 'curl -fsSL "$OPENHERD_RUN_SOURCE/install.sh" | sh' 2>&1 </dev/null)
+    check "rosetta: the installer finished" [ $? = 0 ] || said
+    check "rosetta: this computer's build ($mine)" same "$h/.openherd/runner/openherd" "$release/bin/$mine"
+fi
+
+echo "== No Docker"
+if (PATH=$nodocker && command -v curl >/dev/null 2>&1); then
+    h="$work/home-nodocker"
+    mkdir -p "$h"
+    paste "$h" /bin/sh "$nodocker"
+    said
+    check "no Docker: the installer stops, with an error" [ "$status" = 1 ]
+    check "no Docker: it says Docker is what's missing" mentions docker
+    check "no Docker: it installs nothing" missing "$h/.openherd/runner/openherd"
+    check "no Docker: ... and changes no shell's file" missing "$h/.profile"
+else
+    echo "skip  Docker shares a folder with curl here: $(command -v docker)"
+fi
+
+rm -rf "$work"
+echo "$failed failed"
+[ "$failed" = 0 ]

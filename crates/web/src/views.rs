@@ -5,7 +5,7 @@ use axum::extract::{Query, State};
 use axum::http::HeaderMap;
 use serde::Deserialize;
 
-use super::{PageResult, ProjectView, render};
+use super::{PageResult, ProjectView, render, short_repo};
 use crate::Web;
 use crate::me::Visitor;
 
@@ -31,9 +31,19 @@ pub(crate) async fn home(state: State<Web>) -> PageResult {
 /// `/projects?q=`: the projects that match, busiest first.
 pub(crate) async fn projects(State(state): State<Web>, Query(f): Query<Find>) -> PageResult {
     let found = state.hub.networks(&f.q).await?;
+    let repos = found
+        .iter()
+        .map(|n| n.repo.as_deref().map(|r| short_repo(r).to_owned()))
+        .collect();
+    let pictures = state.pictures.many(repos).await;
+    let projects = found
+        .into_iter()
+        .zip(pictures)
+        .map(|(n, kept)| ProjectView::from(n).with_pictures(kept.as_deref()))
+        .collect();
     render(&Explore {
         query: f.q.trim().to_owned(),
-        projects: found.into_iter().map(ProjectView::from).collect(),
+        projects,
     })
 }
 

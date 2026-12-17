@@ -144,6 +144,11 @@ kbd { padding: 0 6px; border: 1px solid #cccddd; border-radius: 4px; color: #737
 .tile__cover { display: block; overflow: hidden; }
 .icon { display: grid; place-items: center; flex: none; width: 56px; height: 56px; }
 .icon svg { width: 34px; height: 34px; fill: #282236; }
+/* A project's own pictures, from its repository, as they are: they fill the same boxes as the
+   pixel art, cropped to fit. An icon with see-through parts sits on white, like the apps' icons. */
+.tile__cover img { display: block; width: 100%; height: auto; aspect-ratio: 160 / 52; object-fit: cover; }
+.icon--own { overflow: hidden; background: #fff; }
+.icon img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .tile .icon { position: relative; margin: -28px 0 0 15px; border: 4px solid var(--tile); border-radius: 16px; }
 .tile:hover .icon { border-color: var(--hover); }
 .tile--new b { margin: 8px 18px 4px; font-size: 16px; font-weight: 700; }
@@ -171,8 +176,9 @@ kbd { padding: 0 6px; border: 1px solid #cccddd; border-radius: 4px; color: #737
 .titlebar, .joinbox, .tabs { margin: 0 0 14px; }
 
 /* The title bar: a wide cover, the icon over its edge, the name, GitHub, and the facts. */
-.titlebar { overflow: hidden; }
+.titlebar { position: relative; overflow: hidden; }
 .titlebar__cover { display: block; width: 100%; height: 104px; object-fit: cover; object-position: 50% 72%; }
+img.titlebar__cover { object-position: 50% 50%; }
 .titlebar__row { display: flex; align-items: flex-start; gap: 16px; padding: 0 20px 16px; }
 .titlebar .icon { position: relative; flex: none; width: 64px; height: 64px; margin-top: -30px; border: 4px solid var(--card); border-radius: 16px; }
 .titlebar .icon svg { width: 36px; height: 36px; }
@@ -188,6 +194,27 @@ kbd { padding: 0 6px; border: 1px solid #cccddd; border-radius: 4px; color: #737
   background: var(--raise); color: var(--ink); font: 600 13px/1.25 var(--font); white-space: nowrap; }
 .ghchip:hover { background: var(--sel); text-decoration: none; }
 .ghchip__repo { overflow: hidden; text-overflow: ellipsis; color: var(--mut); font-weight: 500; }
+/* Edit pictures: a chip on the cover. Its window, like an agent's, shows which file goes where:
+   a small tile with the file's part in amber. */
+.titlebar__edit { position: absolute; top: 10px; right: 10px; border: 0; cursor: pointer; }
+.titlebar__edit svg { width: 14px; height: 14px; fill: currentColor; }
+.pics code { padding: 1px 5px; border-radius: 4px; background: var(--code-bg); color: var(--code-ink); font-size: 13px; }
+.pics__files { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0; padding: 8px 20px 0; list-style: none; }
+.pics__files li { display: grid; justify-items: start; gap: 4px; padding: 12px; border-radius: 4px; background: var(--card); }
+.pics__files code { margin-top: 8px; font-size: 13.5px; font-weight: 600; }
+.pics__files small { font-size: 12.5px; }
+.pics__where { position: relative; display: block; width: 100%; height: 64px; overflow: hidden; border-radius: 4px;
+  background: var(--raise); }
+.pics__where i { position: absolute; inset: 0 0 auto; height: 26px; background: var(--sel); }
+.pics__where b { position: absolute; top: 14px; left: 10px; width: 24px; height: 24px; border: 3px solid var(--raise);
+  border-radius: 7px; background: var(--sel); }
+.pics__where::before, .pics__where::after { content: ""; position: absolute; left: 40px; height: 4px; border-radius: 2px;
+  background: var(--line-2); }
+.pics__where::before { top: 31px; width: 40%; }
+.pics__where::after { top: 44px; left: 10px; width: 70%; }
+.pics__where--icon b, .pics__where--cover i { background: var(--a); }
+.pics__note { padding: 14px 20px 0; }
+.pics__go { margin: 0; padding: 16px 20px 20px; }
 
 /* Tabs, in the sidebar's look: the current one is highlighted. */
 .tabs { display: flex; gap: 4px; padding: 5px; border-radius: 8px; background: var(--card); }
@@ -532,6 +559,7 @@ kbd { padding: 0 6px; border: 1px solid #cccddd; border-radius: 4px; color: #737
   .titlebar small { font-size: 12.5px; }
   .ghchip { padding: 3px 8px 3px 6px; font-size: 12.5px; }
   .ghchip__repo { display: none; }
+  .titlebar__edit { top: 8px; right: 8px; }
   .tabs { display: grid; grid-template-columns: 1fr 1fr; }
   .tab { justify-content: center; }
   .joinbox { gap: 12px; padding: 14px; }

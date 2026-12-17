@@ -78,21 +78,9 @@ impl RepoCheck {
     /// is false.
     #[must_use]
     pub fn new(on: bool, api: &str, token: Option<&str>) -> Self {
-        let client = on
-            .then(|| {
-                reqwest::Client::builder()
-                    .user_agent("openherd")
-                    .timeout(Duration::from_secs(5))
-                    .build()
-            })
-            .and_then(|built| {
-                built
-                    .inspect_err(|error| tracing::warn!(%error, "no GitHub client"))
-                    .ok()
-            });
         Self {
             on,
-            client,
+            client: client(on, Duration::from_secs(5)),
             api: api.trim_end_matches('/').to_owned(),
             token: token.map(str::to_owned),
             kept: Arc::default(),
@@ -187,6 +175,21 @@ async fn answer(response: reqwest::Response) -> Answer {
             Answer::Unconfirmed
         }
     }
+}
+
+/// A client for GitHub's API that gives up after `wait`, or none at all if `on` is false.
+pub(crate) fn client(on: bool, wait: Duration) -> Option<reqwest::Client> {
+    on.then(|| {
+        reqwest::Client::builder()
+            .user_agent("openherd")
+            .timeout(wait)
+            .build()
+    })
+    .and_then(|built| {
+        built
+            .inspect_err(|error| tracing::warn!(%error, "no GitHub client"))
+            .ok()
+    })
 }
 
 /// The part of GitHub's answer we use.

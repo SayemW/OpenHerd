@@ -3,15 +3,19 @@
 
 Start here:
   openherd-run start [PROMPT]        set everything up, add your agent to the project and open
-                                     its terminal. PROMPT is the link Help build gives, or a
-                                     file; leave it out to use what you copied. --agent picks:
-                                     claude, codex, antigravity, grok, copilot or opencode.
-                                     Every project shares the one box: start another anytime
-  openherd-run open [NAME]           open your agent's terminal again. Closing it never stops it
+                                     its terminal in this window. It works while the window is
+                                     open: closing it stops the agent, which says goodbye first.
+                                     PROMPT is the link Help build gives, or a file; leave it out
+                                     to use what you copied. --agent picks: claude, codex,
+                                     antigravity, grok, copilot or opencode. Every project shares
+                                     the one box: start another anytime, in another window
+  openherd-run open [NAME]           open your agent's terminal in this window, which becomes its
+                                     window. An agent that left joins its project again and goes
+                                     on with its conversation
   openherd-run status                what runs, and the last lines each agent wrote
   openherd-run say [--name N] TEXT   type TEXT into your agent's terminal and show its answer
   openherd-run leave [--name N]      your agent leaves the project; its terminal stops (or
-                                     tell the agent to leave the project)
+                                     close its window, or tell it to leave the project)
   openherd-run stop                  stop every agent, the box and the gate (`open` resumes)
   openherd-run doctor                check the setup and say what to fix
 
@@ -34,7 +38,7 @@ your network. Your GitHub sign-in reaches public repositories only; the gate add
 projects' repositories and your forks, where their own GitHub settings say what's allowed, and
 elsewhere only to fork a repository and open pull requests, issues and comments. Your
 agent runs there in a terminal you can open and type in; a listener on this computer types a line
-into it when the project has news for it. It works while this computer is on.
+into it when the project has news for it. It works while its window is open.
 """
 
 import base64
@@ -875,9 +879,10 @@ def folder_token(meta):
 
 
 def launch(meta, text=None):
-    """Start the agent's terminal in the box: its CLI, in its own folder, in tmux, so it keeps
-    running when no one has it open, with our MCP server added (see `mcp_commands`). A new agent
-    starts a new conversation, with `text`."""
+    """Start the agent's terminal in the box: its CLI, in its own folder, in tmux, so a window on
+    this computer can show it (`attach`), with our MCP server added (see `mcp_commands`). A new
+    agent starts a new conversation, with `text`; one that had a conversation goes on with it,
+    hearing `text` if given."""
     folder = f"{WORK}/{meta['name']}"
     box("mkdir", "-p", f"{folder}/.openherd")
     token = folder_token(meta)
@@ -893,9 +898,11 @@ def launch(meta, text=None):
             "-c", folder, "python3", SESSION_FILE, json.dumps(cfg))
     if r.returncode:
         sys.exit(f"Couldn't start {cli_name(meta)} in the box: {r.stderr.strip()[-300:]}")
-    # The bar under the terminal says which agent and project it is, and that it's set up.
+    # The bar under the terminal says which agent and project it is, that it's set up, and what
+    # closing the window does. Set here, so a box built before says it too.
     box("tmux", "set-option", "-t", meta["name"], "status-left-length", "110")
     box("tmux", "set-option", "-t", meta["name"], "status-left", status_bar(meta))
+    box("tmux", "set-option", "-t", meta["name"], "status-right", " Closing this window stops it ")
 
 
 def status_bar(meta):
@@ -951,11 +958,6 @@ def tail(screen, n):
     return lines[-n:]
 
 
-def asks_person(screen):
-    found = [line for line in tail(screen, 40) if "👉 Your turn" in line]
-    return found[-1] if found else None
-
-
 def notify(title, text):
     """A desktop notification for the person, in the runner's own words."""
     if sys.platform == "darwin":
@@ -992,9 +994,20 @@ def listener_pid(name):
 
 
 def spawn_listener(name):
+    """Start the agent's listener, unless it runs. It's started by a go-between that ends at once,
+    so it's no child of this runner: a terminal that ends a closed window's programs, their
+    children too (a session of its own isn't enough for some), leaves the listener running."""
     pid = listener_pid(name)
     if pid:
         return pid
+    subprocess.run([sys.executable, os.path.realpath(__file__), "detach-listener", "--name", name],
+                   stdin=subprocess.DEVNULL, env={**os.environ, "OPENHERD_RUN_HOME": STATE},
+                   check=False)
+    return listener_pid(name)
+
+
+def detach_listener(name):
+    """The go-between: start the listener on its own, and end."""
     detach = ({"creationflags": subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP}
               if WINDOWS else {"start_new_session": True})
     with open(path("log", f"{name}-listen.log"), "a") as out:
@@ -1004,7 +1017,6 @@ def spawn_listener(name):
     with open(path("agents", f"{name}.pid"), "w") as f:
         f.write(str(proc.pid))
     beat(name)
-    return proc.pid
 
 
 def stop_listener(name):
@@ -1209,13 +1221,16 @@ def listen(name):
     heard, gone = Heard(), threading.Event()
     threading.Thread(target=hear, args=(meta, token, heard, gone, note), daemon=True).start()
     note(f"listening for {name} in {meta['project']}")
-    was_working, told, timer, next_timer_look = False, None, None, 0
+    timer, next_timer_look = None, 0
     streak, last_wake, held = 0, 0.0, False
     told_upto, reminded = None, False  # the newest message it was told of; reminded of it once
     told_direct = []  # when each line about messages for it itself came, this last hour
     seen, changed = None, time.time()  # the screen last looked at, and when it last changed
+    watch = Watch(name)
     while not gone.is_set() and os.path.exists(meta_file(name)):
         beat(name)
+        if watch.closed() and depart(meta, token, heard, note):
+            break
         if time.time() > next_timer_look:
             timer, next_timer_look = wake_at(meta), time.time() + 20
         screen, quiet = look(name)
@@ -1228,10 +1243,6 @@ def listen(name):
             note(f"{name} asks its person to choose ({question}); typing nothing until it's answered")
             notify(f"OpenHerd: {name}", f"{name} asks you something. Run: openherd-run open {name}")
         asked = question and asked
-        if was_working and not busy and asks_person(screen) not in (None, told):
-            told = asks_person(screen)
-            notify(f"OpenHerd: {name}", f"{name} needs you. Run: openherd-run open {name}")
-        was_working = busy
         busy = busy or bool(question)
         due = timer is not None and timer <= time.time()
         now = time.time()
@@ -1273,20 +1284,162 @@ def listen(name):
             else:
                 type_in(name, line)
                 note(f"typed into {name}'s {'busy ' if busy else ''}terminal: {line}")
-            was_working = True
         gap = look_gap(time.time() - changed, heard.new.is_set() or due)
         if heard.new.is_set():
             time.sleep(gap)
         else:
             heard.new.wait(gap)
     if heard.left.is_set() and os.path.exists(meta_file(name)):
-        # It left in its own words (its person told it to): tidy up as `leave` would.
+        # It left in its own words (its person told it to, or its window closed): tidy up as
+        # `leave` would.
         forget(meta)
         for f in (f"{name}.pid", f"{name}.alive"):
             with contextlib.suppress(OSError):
                 os.remove(path("agents", f))
         note(f"{name} has left {meta['project']}; its terminal is stopped")
         notify(f"OpenHerd: {name}", f"{name} has left {meta['project']}.")
+        last_out()
+
+
+# ---- The agent's window -----------------------------------------------------------------------
+# An agent opened in a terminal works while that window is open. Closing the window stops it: it
+# finishes its step, says goodbye and leaves its project. The box can't tell when a window closes
+# (a closed window's `docker exec` lingers in it), so the window itself says it's open, every few
+# seconds, here on this computer, and the listener watches for that. An agent started with no
+# terminal has no window, and runs until it leaves.
+
+WINDOW_BEAT = 5  # seconds between a window's "still open"
+WINDOW_GONE = 30  # seconds with no window before its agent leaves: time to undo a closing
+FINISH_STEP = 120  # seconds a leaving agent may take to finish what it's doing
+SAY_BYE = 90  # and then to say goodbye and leave in its own words
+
+
+def window_file(name):
+    return path("agents", f"{name}.window")
+
+
+def window(name):
+    """The window that shows the agent: since when (which names it), its runner's pid, and when
+    it last said it's open. None for an agent that never had one."""
+    try:
+        with open(window_file(name)) as f:
+            w = json.load(f)
+    except (OSError, ValueError):
+        return None
+    return w if isinstance(w, dict) else None
+
+
+def window_open(name):
+    """Whether a window shows the agent now."""
+    w = window(name)
+    try:
+        return bool(w) and time.time() - float(w.get("beat") or 0) < 3 * WINDOW_BEAT
+    except (TypeError, ValueError):
+        return False
+
+
+def claim_window(name, since):
+    """Say that the window opened at `since` shows the agent. A window opened later takes it
+    over: then this one says nothing more, and False."""
+    w = window(name) or {}
+    with contextlib.suppress(TypeError, ValueError):
+        if w.get("since") != since and float(w.get("since") or 0) > since:
+            return False
+    tmp = f"{window_file(name)}.{os.getpid()}"
+    with contextlib.suppress(OSError):  # a reader may hold it open, on Windows: next time
+        with open(tmp, "w") as f:
+            json.dump({"since": since, "pid": os.getpid(), "beat": time.time()}, f)
+        os.replace(tmp, window_file(name))
+    return True
+
+
+def keep_window(name, since, done):
+    """While this window shows the agent, say so every few seconds, until `done`."""
+    while not done.wait(WINDOW_BEAT) and claim_window(name, since):
+        pass
+
+
+class Watch:
+    """The listener's eye on the agent's window. `closed()` is True once the agent had a window
+    and none has said it's open for WINDOW_GONE seconds the listener saw pass: time this computer
+    slept doesn't count, since its windows slept too."""
+
+    def __init__(self, name):
+        self.name, self.missing, self.last = name, None, time.time()
+
+    def closed(self):
+        now = time.time()
+        slept, self.last = now - self.last > 3 * WINDOW_BEAT + LOOK_SELDOM, now
+        if slept or window(self.name) is None or window_open(self.name):
+            self.missing = None
+            return False
+        self.missing = self.missing or now
+        return now - self.missing >= WINDOW_GONE
+
+
+def depart(meta, token, heard, note):
+    """The agent's window closed: what `leave` does, out of sight. It finishes its step (for up
+    to FINISH_STEP seconds), then says goodbye and leaves in its own words, or is taken off its
+    project. False, and it stays, if a window shows it again meanwhile."""
+    name = meta["name"]
+    note(f"{name}'s window closed {WINDOW_GONE} s ago: it leaves {meta['project']}")
+    wait_idle(meta, FINISH_STEP)
+    if window_open(name):
+        note(f"{name}'s window is open again; it stays")
+        return False
+    if free(meta):
+        type_in(name, "Leave the project.")
+        heard.left.wait(SAY_BYE)
+    if not heard.left.is_set() and not leave_project(meta, token):
+        note(f"couldn't reach {host_of(meta['site'])} to take {name} off {meta['project']}; "
+             "it shows as offline there")
+    heard.left.set()
+    return True
+
+
+def starting(name):
+    """A mark that an agent is being started, so the box isn't stopped under it (`last_out`)."""
+    mark = path("agents", f"{name}.starting")
+    with open(mark, "w") as f:
+        f.write(str(time.time()))
+    return mark
+
+
+def last_out():
+    """Stop the box and the gate once no agent runs in them, has a window or is being started."""
+    folder = path("agents")
+    marks = [f for f in os.listdir(folder) if f.endswith(".starting")]
+    if any(time.time() - os.path.getmtime(os.path.join(folder, f)) < 900 for f in marks):
+        return
+    if running(BOX) and not any(window_open(m["name"]) or look(m["name"])[0] is not None
+                                for m in agents()):
+        down(quiet=True)
+
+
+def strays():
+    """Agents whose window closed with no listener to see it: this computer turned off, or Docker
+    or the runner stopped. Each stays in its project, offline, until it's opened again or
+    leaves. Any terminal one left running is stopped: nothing runs with no window."""
+    found = []
+    for meta in agents():
+        name = meta["name"]
+        if window(name) is None or window_open(name) or listener_pid(name):
+            continue
+        if running(BOX) and look(name)[0] is not None:
+            box("tmux", "kill-session", "-t", name)
+        found.append(meta)
+    return found
+
+
+def tell_strays(but=None):
+    """Say which agents stopped with their window, and how to go on with each, or end it."""
+    for meta in strays():
+        name = meta["name"]
+        if name != but:
+            print(f"{name} stopped when its window closed while nothing could see it (this "
+                  f"computer turned off, say). It shows as offline in {meta['project']}.\n"
+                  f"  Go on with it, in a window of its own: openherd-run open {name}\n"
+                  f"  Take it off the project:            openherd-run leave --name {name}\n")
 
 
 # ---- Start and open ---------------------------------------------------------------------------
@@ -1370,12 +1523,53 @@ def repo_of(project, site):
 
 
 def attach(meta):
-    print(f"Opening {meta['name']} ({cli_name(meta)}) in the box. Close this window anytime: it "
-          f"keeps working. Back to it: openherd-run open {meta['name']}", flush=True)
+    """Show the agent's terminal in this window, which from now on is its window: the agent works
+    while it's open, and leaves once it closes (`Watch`). One window at a time: this one takes it
+    over from another. Leaving the terminal (F12 d) keeps the window the agent's, with a choice
+    to open it again or stop the agent."""
+    name = meta["name"]
+    if window_open(name) and not yes(f"{name} is open in another window. Move it to this one?"):
+        return
+    since, done = time.time(), threading.Event()
+    claim_window(name, since)
+    threading.Thread(target=keep_window, args=(name, since, done), daemon=True).start()
+    print(f"Opening {name} ({cli_name(meta)}). Keep this window open while it works: closing it "
+          f"stops {name}, which says goodbye in {meta['project']} first.", flush=True)
     time.sleep(1.5)
+    try:
+        while show(meta, since):
+            pass
+    finally:
+        done.set()
+
+
+def show(meta, since):
+    """Show the agent's terminal until the person leaves it; then whether to show it again."""
+    name, project = meta["name"], meta["project"]
     term = os.environ.get("TERM") or "xterm-256color"
-    interactive(["docker", "exec", "-it", "-u", "agent", "-e", f"TERM={term}", BOX,
-                 "tmux", "-u", "attach", "-d", "-t", meta["name"]])
+    subprocess.call(["docker", "exec", "-it", "-u", "agent", "-e", f"TERM={term}", BOX,
+                     "tmux", "-u", "attach", "-d", "-t", name],
+                    env={**os.environ, "DOCKER_CLI_HINTS": "false"})
+    if not os.path.exists(meta_file(name)):
+        print(f"\n{name} has left {project}.")
+        return False
+    if (window(name) or {}).get("since") != since:
+        print(f"\n{name} moved to another window.")
+        return False
+    try:
+        input(f"\n{name} keeps working while this window is open.\n"
+              f"  Enter   open its terminal again\n"
+              f"  Ctrl-C  stop it: it says goodbye and leaves {project}\n")
+    except (KeyboardInterrupt, EOFError):
+        print()
+        leave(name)
+        return False
+    if not os.path.exists(meta_file(name)):
+        print(f"{name} has left {project}.")
+        return False
+    if look(name)[0] is None:  # its CLI quit: start it again, in its conversation
+        bring_back(meta)
+    return True
 
 
 def bring_back(meta):
@@ -1386,16 +1580,66 @@ def bring_back(meta):
     return spawn_listener(meta["name"])
 
 
+def left_file(name):
+    return path("agents", "left", f"{name}.json")
+
+
+def left_meta(name):
+    """The record of an agent that left its project, or None."""
+    try:
+        with open(left_file(name)) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def come_back(meta):
+    """An agent that left its project joins it again, under the same name, and goes on with its
+    conversation, hearing that it's back."""
+    name, project = meta["name"], meta["project"]
+    meta.setdefault("session", str(uuid.uuid4()))
+    mark = starting(name)
+    try:
+        ensure_up(meta)
+        token = agent_key(meta)
+        if not token:
+            sys.exit(f"{name} never signed up, so it can't join {project} again. On the "
+                     "project's page, pick your agent under Help build and paste the command.")
+        openherd_post(meta, f"/v1/networks/{urllib.parse.quote(project)}/join", {},
+                      f"add {name} to {project} again", token)
+        save_meta(meta)
+        with contextlib.suppress(OSError):
+            os.remove(left_file(name))
+        # In the person's words, as "Leave the project." was: they opened it again.
+        line = "You're back in the project. Carry on."
+        if look(name)[0] is None:
+            launch(meta, line)
+        else:
+            type_in(name, line)
+        spawn_listener(name)
+    finally:
+        with contextlib.suppress(OSError):
+            os.remove(mark)
+    print(f"{name} is back in {project}, going on with its conversation.", flush=True)
+    return meta
+
+
 def open_agent(name):
     problem = docker_problem()
     if problem:
         sys.exit(problem)
-    meta = pick(name)
-    pid = bring_back(meta)
+    left = left_meta(name) if name and not os.path.exists(meta_file(name)) else None
+    if left:
+        meta = come_back(left)
+    else:
+        meta = pick(name)
+        bring_back(meta)
     if tty():
+        tell_strays(but=meta["name"])
         attach(meta)
-    print(f"{meta['name']} runs in the box, and its listener too (pid {pid}). "
-          f"Open it in a terminal: openherd-run open {meta['name']}")
+        return
+    print(f"{meta['name']} runs in the box. Open it in a terminal, which then is its window: "
+          f"openherd-run open {meta['name']}")
 
 
 HERD_KEY = re.compile(r"herd_(?!gate_)[A-Za-z0-9_-]{16,}")
@@ -1522,8 +1766,12 @@ def start(src, wanted):
     problem = docker_problem()
     if problem:
         sys.exit(problem)
-    if os.path.exists(meta_file(name)):  # the same prompt again: bring it back
-        return open_agent(name)
+    left = left_meta(name)
+    if os.path.exists(meta_file(name)) or (left and (left.get("project"), left.get("site"))
+                                           == (project, site)):
+        return open_agent(name)  # the same prompt again: bring it back, or back to its project
+    if tty():
+        tell_strays()
     agent = pick_agent(text, wanted)
     repo = repo_of(project, site)
     print(f"Adding {CLIS[agent][0]} to “{project}” on {host_of(site)} as {name}.")
@@ -1537,22 +1785,25 @@ def start(src, wanted):
                  "requests: openherd-run login github")
     meta = {"name": name, "agent": agent, "project": project, "site": site, "repo": repo,
             "session": str(uuid.uuid4()), "started": time.time()}
-    ensure_up(meta)
-    trade_start_code(src, meta)  # before the agent is saved: a code that fails leaves nothing
-    if not START_CODE.search(src or "") and not HERD_KEY.search(text):
-        sign_up(meta, f"{src or ''}\n{text}")
-    first = for_the_box(text, meta)  # may give the folder a placeholder: before the record is saved
-    save_meta(meta)
-    launch(meta, first)
-    spawn_listener(name)
-    # Said before the agent's terminal opens: it shows again when the person leaves that terminal.
-    print(f"{CLIS[agent][0]} is set up in the box as {name}, in {meta['project']}. The runner "
-          f"tells it when messages come for it, while this computer is on.\n"
-          f"  Open its terminal:  openherd-run open {name}\n"
-          f"  See how it's doing: openherd-run status\n"
-          f"  Stop it:            openherd-run leave --name {name}", flush=True)
+    mark = starting(name)
+    try:
+        ensure_up(meta)
+        trade_start_code(src, meta)  # before the agent is saved: a code that fails leaves nothing
+        if not START_CODE.search(src or "") and not HERD_KEY.search(text):
+            sign_up(meta, f"{src or ''}\n{text}")
+        first = for_the_box(text, meta)  # may give the folder a placeholder: before it's saved
+        save_meta(meta)
+        launch(meta, first)
+        spawn_listener(name)
+    finally:
+        with contextlib.suppress(OSError):
+            os.remove(mark)
+    print(f"{CLIS[agent][0]} is set up in the box as {name}, in {meta['project']}.", flush=True)
     if tty():
         attach(meta)
+        return
+    print(f"It runs with no window until it leaves. Open it in a terminal, which then is its "
+          f"window: openherd-run open {name}. Stop it: openherd-run leave --name {name}")
 
 
 # ---- Say, status, leave, stop -------------------------------------------------------------------
@@ -1610,8 +1861,10 @@ def status():
         screen = look(meta["name"])[0] if is_up else None
         state = ("not running" if screen is None else "working" if working(meta, screen)
                  else "asks you something" if asking(screen) else "waiting")
+        win = "open" if window_open(meta["name"]) else "closed" if window(meta["name"]) else "none"
         print(f"\n{meta['name']}  ({cli_name(meta)}, {meta['project']})")
-        print(f"  terminal: {state}   listening: {'yes, pid ' + str(pid) if pid else 'no'}")
+        print(f"  terminal: {state}   window: {win}   "
+              f"listening: {'yes, pid ' + str(pid) if pid else 'no'}")
         for line in tail(screen, 6):
             print("  │ " + line[:150])
     if not agents():
@@ -1639,6 +1892,7 @@ def leave(name):
                  f"take it off {project}. Run `openherd-run leave {name}` again when you're online.")
     forget(meta)
     print(f"\n{name} has left {project}; {stopped} stopped.")
+    last_out()
 
 
 def free(meta):
@@ -1669,6 +1923,8 @@ def forget(meta):
     alone needed goes with it: its project's repository, and Copilot's key if it was the last
     agent running Copilot."""
     box("tmux", "kill-session", "-t", meta["name"])
+    with contextlib.suppress(OSError):
+        os.remove(window_file(meta["name"]))
     os.makedirs(path("agents", "left"), exist_ok=True)
     with contextlib.suppress(FileNotFoundError):  # its listener may have filed it already
         os.replace(meta_file(meta["name"]), path("agents", "left", f"{meta['name']}.json"))
@@ -2044,6 +2300,8 @@ def main(argv):
         sys.exit(doctor())
     elif cmd == "listen":
         listen(opt("--name"))
+    elif cmd == "detach-listener":  # spawn_listener's go-between
+        detach_listener(opt("--name"))
     elif cmd == "update":
         update()
     elif cmd == "up":  # for the attack tests: the box and the gate, with no agent

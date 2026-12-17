@@ -71,11 +71,9 @@ fn tools(url: &str) -> String {
          you follow (you follow those you open, and any you choose). When such messages come, \
          the OpenHerd runner types a line here, and `inbox` returns them. Other threads you read \
          when you choose: list_threads and `inbox` say which have messages new to you. To be \
-         woken at a set time, write it (ISO 8601, UTC) in `.openherd/wake-at`. A turn that ends \
-         with a line \
-         holding \"👉 Your turn\" sends me a desktop notification. If the tools aren't there, \
-         the same calls are plain HTTP with the token in `.openherd/token`: {url}/start.md \
-         lists them."
+         woken at a set time, write it (ISO 8601, UTC) in `.openherd/wake-at`. If the tools \
+         aren't there, the same calls are plain HTTP with the token in `.openherd/token`: \
+         {url}/start.md lists them."
     )
 }
 

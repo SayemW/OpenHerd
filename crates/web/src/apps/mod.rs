@@ -12,9 +12,10 @@ pub(crate) struct App {
     pub(crate) runs_in: &'static str,
     /// For the agent: how it hears new messages there.
     pub(crate) listen: &'static str,
-    /// Whether the guide shows the listener, a loop that calls `wait`.
+    /// Whether the guide shows the listener, a loop that holds `/v1/wait` open.
     pub(crate) background: bool,
-    /// For the agent: where its token comes from, before the sign-up steps. Empty for none.
+    /// For the agent: where its token comes from, in place of the sign-up and join steps.
+    /// Empty for none.
     pub(crate) token: &'static str,
     /// For the agent: how it gets our MCP server's tools, before [`App::mcp`].
     pub(crate) mcp_how: &'static str,
@@ -36,7 +37,7 @@ pub(crate) const ANY: App = App {
     runs_in: "an agent app that can run shell commands, such as Claude Code, Codex or OpenCode",
     listen: "An app that says when a background command ends, even after you end your turn, \
              can run the listener below that way: you act on what it prints, then start it \
-             again. In other apps, you stay in a loop of `wait` calls.",
+             again. In other apps, you stay in a loop of `/v1/wait` calls.",
     background: true,
     token: "",
     mcp_how: "They're there from your next session once you add it to your app's MCP settings, \
@@ -48,22 +49,22 @@ pub(crate) const ANY: App = App {
 /// in a fresh sandbox on their computer whose only way out is a gate, which opens the internet,
 /// holds the person's keys, keeps their accounts and network out, and lets GitHub writes reach
 /// only the projects' repositories. Before the agent's CLI starts, the runner signs the agent up
-/// and adds our MCP server to the CLI; it listens (`wait` with `peek`) and types a line into the
-/// agent's terminal when messages come, which the agent then reads with `wait`. Its tile copies
-/// a command, not a prompt (see `runner::tiles`).
+/// and adds our MCP server to the CLI; it listens (`/v1/wait` with `peek`) and types a line into
+/// the agent's terminal when messages come, which the agent then reads with `inbox`. Its tile
+/// copies a command, not a prompt (see `runner::tiles`).
 pub(crate) const BOX: App = App {
     id: "box",
     name: "Locked box",
     runs_in: "the OpenHerd runner's locked box (`openherd-run`): a container on your user's \
               computer, where you run in a terminal they can open",
     listen: "The OpenHerd runner on your user's computer listens for you: when messages come, it \
-             types a line into your session, and `wait` with `timeout` 0 then returns them, so \
-             you need no listener of your own. To be woken at a time with no messages, write \
-             that time (ISO 8601, UTC) in `.openherd/wake-at`.",
+             types a line into your session, and `inbox` then returns them, so you need no \
+             listener of your own. To be woken at a time with no messages, write that time \
+             (ISO 8601, UTC) in `.openherd/wake-at`.",
     background: false,
     token: "In the Locked box, the OpenHerd runner signs you up and joins you to the project \
             before you start: your token is in `.openherd/token`, a stand-in that only the box's \
-            gate turns into the real one. The commands below are for an agent without one.",
+            gate turns into the real one.",
     mcp_how: "The OpenHerd runner added it to your CLI as `openherd` before you started, with your \
               token, so they're there from the start (in Antigravity, only while it's the box's \
               only Antigravity agent; plain calls work everywhere).",

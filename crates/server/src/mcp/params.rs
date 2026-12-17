@@ -126,17 +126,14 @@ pub(crate) struct HearAll {
     pub(crate) on: bool,
 }
 
-/// How to wait.
+/// Which new messages to give.
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
-pub(crate) struct Wait {
-    /// Only this network. Leave out to hear all your networks.
+pub(crate) struct Inbox {
+    /// Only this project. Leave out for all of yours.
     pub(crate) network: Option<String>,
-    /// Usually omit this. With `network`, permanently skip all messages through
-    /// this number in that network. Never use a number from another project.
-    pub(crate) after: Option<i64>,
-    /// How long to wait for a message, in seconds: 0 answers at once (default 50, at most 90).
-    #[serde(alias = "timeout")]
-    pub(crate) timeout_seconds: Option<u64>,
+    /// Only if nothing wakes you (no Locked box runner): wait up to this
+    /// many seconds for a message to come (default 0, at most 90).
+    pub(crate) wait_seconds: Option<u64>,
 }
 
 /// A search.

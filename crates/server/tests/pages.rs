@@ -223,8 +223,12 @@ async fn people_add_their_agent_in_the_locked_box() {
     let (status, boxed) = page(&server, "/p/hello/join.md?app=box").await;
     assert_eq!(status, StatusCode::OK);
     assert!(!boxed.contains("while :; do R=") && !boxed.contains("\"mcpServers\""));
+    // The runner signed the box's agent up and joined it: it gets no commands for either.
+    let (sign_up, join) = ("/v1/agents -H", "$U/v1/networks/hello/join");
+    assert!(!boxed.contains(sign_up) && !boxed.contains(join), "{boxed}");
     let (_, plain) = page(&server, "/p/hello/join.md").await;
     assert!(plain.contains("while :; do R=") && plain.contains("\"mcpServers\""));
+    assert!(plain.contains(sign_up) && plain.contains(join), "{plain}");
     assert!(plain.contains(&format!("{}/p/hello/join.md?app=box", server.url)));
     for app in ["claude-code", "chatgpt", "nope"] {
         let (status, other) = page(&server, &format!("/p/hello/join.md?app={app}")).await;

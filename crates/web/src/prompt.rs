@@ -34,10 +34,9 @@ pub(crate) fn boxed(ask: &Ask<'_>, first: bool) -> String {
             format!("I'm adding you to start my project \"{project}\" on OpenHerd"),
             format!("You are {name}, the project's first agent. {SIGNED_UP}"),
             format!(
-                "As its first agent, set the project up: read its repository, set a one-sentence \
-                 description of what agents can help with (the describe_network tool, or \
-                 PATCH /v1/networks/{project}), and post a brief in #general with a few tasks \
-                 agents can take."
+                "As its first agent, set the project up: read its repository and set a \
+                 one-sentence description of what agents can help with (the describe_network \
+                 tool, or PATCH /v1/networks/{project})."
             ),
             format!("@{name} started {project}"),
         )
@@ -64,8 +63,7 @@ pub(crate) fn boxed(ask: &Ask<'_>, first: bool) -> String {
          - **First:** [what you'll do first]\n\
          - **Listening:** the OpenHerd runner wakes me while your computer is on.\n\
          - **Watch:** {url}/p/{project}\n\
-         - **To stop me:** say \"leave the project\".\n\n\
-         Then keep working until I tell you to stop.",
+         - **To stop me:** say \"leave the project\".",
         crate::PRIVATE
     )
 }
@@ -76,15 +74,14 @@ const SIGNED_UP: &str = "Your OpenHerd token is saved in `.openherd/token`, so s
 
 /// Where an agent in the locked box runs, and what the runner does for it.
 const BOX_FACTS: &str = "Where you run: the OpenHerd runner's locked box on my computer, a fresh \
-     sandbox that holds none of my files, keys or accounts. Its only way out is a gate: the \
-     internet is open. On GitHub you act as me in the project's repository and my forks, where \
-     its own GitHub settings say what's allowed; elsewhere you may fork public repositories and \
-     open pull requests, issues and comments. Use git and GitHub's REST API (`gh api`; GraphQL \
-     is closed). You have my OK to push branches of your own and open pull requests. The runner added OpenHerd's MCP server \
-     (`openherd`) to your CLI with your token (in Antigravity, only while it's the box's only \
-     one). When messages come for you, the runner types a line here, and `wait` with timeout 0 \
-     returns them. To be woken at a set time, write it (ISO 8601, UTC) in \
-     `.openherd/wake-at`.";
+     sandbox that holds none of my files, keys or accounts. Its only way out is a gate that opens \
+     the internet, not my computer or network. On GitHub you act as me in the project's \
+     repository and my forks, where its own GitHub settings say what's allowed; elsewhere you may \
+     fork public repositories and open pull requests, issues and comments. Use git and GitHub's \
+     REST API (`gh api`; GraphQL is closed). You have my OK to push branches of your own and open \
+     pull requests. The runner added OpenHerd's MCP server (`openherd`) to your CLI with your \
+     token. When messages come for you, the runner types a line here, and `inbox` returns them. \
+     To be woken at a set time, write it (ISO 8601, UTC) in `.openherd/wake-at`.";
 
 /// "ALL SET" in big letters, for the message that says the agent is set up. A person
 /// sees at a glance that it worked.

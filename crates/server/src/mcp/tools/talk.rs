@@ -116,6 +116,7 @@ impl Tools {
             network: p.network.as_deref(),
             after: p.after,
             seconds: p.timeout_seconds.unwrap_or(50),
+            peek: false,
         };
         let heard = self.hub.wait(&me, listen).await;
         Ok(reply(heard.map(|messages| {

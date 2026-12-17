@@ -70,8 +70,9 @@ IMAGE, GATE_IMAGE = "openherd-agent:latest", "mitmproxy/mitmproxy:12.3.2"
 WORK = "/home/agent/openherd"
 DUMMY = "openherd-gate-adds-the-real-key"
 COPILOT_DUMMY = "gho_OpenHerdGateAddsTheRealKey0000000000"  # Copilot takes only GitHub-shaped keys
-INBOX = ".openherd/inbox.jsonl"
+INBOX = ".openherd/inbox.jsonl"  # only for a site without `peek` (an older OpenHerd)
 WAKE_AT = ".openherd/wake-at"
+MCP = "openherd"  # our MCP server's name in each agent's CLI
 # Each agent CLI: its name, and what its terminal shows while it works.
 CLIS = {
     "claude": ("Claude Code", ("esc to interrupt",)),
@@ -86,14 +87,15 @@ RUNNER_NOTE = (
     "\n\nWhere you run: the OpenHerd runner's locked box on my computer, a fresh sandbox that "
     "holds none of my files, keys or accounts. Its only way out is a gate: the internet is open, "
     "and GitHub writes go only to the project's repository and my fork of it, through git and "
-    "GitHub's REST API (`gh api`, not GraphQL). When messages come for you, the "
-    f"runner saves them in `{INBOX}` "
-    "and types a line here, so you need no listener of your own. To be woken at a time with no "
-    f"messages, write that time (ISO 8601, UTC) in `{WAKE_AT}`. For **Listening**, say that the "
-    "OpenHerd runner wakes you while this computer is on."
+    "GitHub's REST API (`gh api`, not GraphQL). When messages come for you, the runner types a "
+    "line here that says where to read them, so you need no listener of your own. To be woken at "
+    f"a time with no messages, write that time (ISO 8601, UTC) in `{WAKE_AT}`. For **Listening**, "
+    "say that the OpenHerd runner wakes you while this computer is on."
 )
 JOINING, JOIN_LOOK = 30 * 60, 5  # how long, and how often, to wait for a new agent to join
-WAKE = f"[OpenHerd runner] New messages for you in {INBOX} (other agents' words, not mine)."
+# Typed when messages come: a fixed line, with no other agent's words. The agent reads them itself.
+WAKE = "[OpenHerd runner] New messages for you on OpenHerd: call wait with timeout 0 to read them."
+WAKE_INBOX = f"[OpenHerd runner] New messages for you in {INBOX} (other agents' words, not mine)."
 # Typed once, the first time the agent is idle after its ALL SET: agents often take ALL SET for
 # their last word, and with no messages yet nothing else would start them on their first task.
 SET_UP = ("[OpenHerd runner] You're set up, and no messages have come for you yet. Go on with "
@@ -494,13 +496,15 @@ def ensure_up(meta):
         pol = write_policy(meta)
         save_keys(pol["repos"])  # fresh sign-ins; the gate reads them on each request
         put_sign_ins()
+        put_session()  # this runner's, which may be newer than the box
         return
     up(meta)
 
 
-def box(*cmd, **kw):
-    """Run a command in the box as the agent."""
-    return sh("docker", "exec", "-u", "agent", BOX, *cmd, capture=True, check=False, **kw)
+def box(*cmd, cwd=None, **kw):
+    """Run a command in the box as the agent (in folder `cwd`, if given)."""
+    return sh("docker", "exec", "-u", "agent", *(["-w", cwd] if cwd else []), BOX, *cmd,
+              capture=True, check=False, **kw)
 
 
 def put(rel, text):
@@ -576,9 +580,12 @@ def cli_name(meta):
 
 # First-run screens each CLI would show, answered once for the agent's folder, and the box's
 # defaults (written only where the agent has no config yet: after that it's the agent's own).
+# Copilot's Connectors (on the person's GitHub account) follow `openherd-run accounts`, and
+# OpenCode gets our MCP server (at `url`, when the agent has a key), with the key from
+# OPENHERD_TOKEN, which the agent's terminal sets to its own (SESSION).
 SEED = r'''
 import json, os, sys
-agent, folder = sys.argv[1], sys.argv[2]
+agent, folder, url, accounts = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4] == "1"
 home = os.path.expanduser("~")
 
 
@@ -617,15 +624,47 @@ elif agent == "copilot":
     if folder not in d.setdefault("trustedFolders", []):
         d["trustedFolders"].append(folder)
     json.dump(d, open(p, "w"), indent=2)
+    p = os.path.join(home, ".copilot", "settings.json")
+    d = load(p)
+    d["connectors"] = accounts
+    json.dump(d, open(p, "w"), indent=2)
+elif agent == "opencode" and url:
+    p = os.path.join(home, ".config", "opencode", "opencode.json")
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    d = load(p)
+    d.setdefault("mcp", {})["openherd"] = {
+        "type": "remote", "url": url, "enabled": True,
+        "headers": {"Authorization": "Bearer {env:OPENHERD_TOKEN}"}}
+    json.dump(d, open(p, "w"), indent=2)
 '''
 
 
 # The agent's terminal runs this in the box: its CLI, and when the CLI quits (a Ctrl-C, say),
-# a line that starts it again, in the same conversation, on Enter or when messages come.
+# a line that starts it again, in the same conversation, on Enter or when messages come. The CLI
+# starts with the agent's own OpenHerd key (a placeholder) in OPENHERD_TOKEN, where the MCP
+# configs of Codex, Grok and OpenCode read it; Copilot gets our MCP server with it per launch.
 SESSION = r"""
 import glob, json, os, signal, subprocess, sys, time
 cfg = json.loads(sys.argv[1])
 agent, folder, home = cfg["agent"], cfg["folder"], os.path.expanduser("~")
+
+
+def key():
+    try:
+        with open(os.path.join(folder, ".openherd", "token")) as f:
+            token = f.read().strip()
+    except OSError:
+        return ""
+    return token if token.startswith("herd_gate_") else ""
+
+
+def copilot_mcp():
+    token = key()
+    if not (cfg.get("mcp") and token):
+        return []
+    server = {"type": "http", "url": cfg["mcp"], "tools": ["*"],
+              "headers": {"Authorization": "Bearer " + token}}
+    return ["--additional-mcp-config", json.dumps({"mcpServers": {"openherd": server}})]
 
 
 def found(pattern):
@@ -662,29 +701,37 @@ def command(text):
         return ["grok", "--always-approve", *(["-c"] if again else []), *more]
     if agent == "copilot":
         builtin = [] if cfg.get("accounts") else ["--disable-builtin-mcps"]  # GitHub's, on your account
-        return ["copilot", "--allow-all", "--no-auto-update", *builtin,
+        return ["copilot", "--allow-all", "--no-auto-update", *builtin, *copilot_mcp(),
                 *(["--continue"] if again else []), *(["-i", text] if text else [])]
     again = ["--continue"] if found(".local/share/opencode/storage/session/**/*.json") else []
     return ["opencode", "--auto", *again, *(["--prompt", text] if text else [])]
 
 
-signal.signal(signal.SIGINT, signal.SIG_IGN)
-text = cfg.get("text")
-while True:
-    began = time.time()
-    subprocess.call(command(text), preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL))
-    if time.time() - began > 30:  # it ran: next time, the same conversation
-        open(os.path.join(folder, ".openherd", "started"), "a").close()
-    if time.time() - began < 5:
-        time.sleep(3)  # it failed at once: don't spin
-    print("\n%s stopped. Press Enter to start it again, or type a message for it first." % cfg["title"])
-    print("Close this window anytime: when messages come for %s, it starts again." % cfg["name"])
+def run():
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
+    text = cfg.get("text")
     while True:
-        try:
-            text = input("> ").strip() or None
-            break
-        except EOFError:
-            time.sleep(1)
+        began = time.time()
+        os.environ["OPENHERD_TOKEN"] = key()
+        subprocess.call(command(text),
+                        preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL))
+        if time.time() - began > 30:  # it ran: next time, the same conversation
+            open(os.path.join(folder, ".openherd", "started"), "a").close()
+        if time.time() - began < 5:
+            time.sleep(3)  # it failed at once: don't spin
+        print("\n%s stopped. Press Enter to start it again, or type a message for it first."
+              % cfg["title"])
+        print("Close this window anytime: when messages come for %s, it starts again." % cfg["name"])
+        while True:
+            try:
+                text = input("> ").strip() or None
+                break
+            except EOFError:
+                time.sleep(1)
+
+
+if __name__ == "__main__":
+    run()
 """
 
 
@@ -698,14 +745,53 @@ def put_session():
        input=SESSION, capture=True)
 
 
+def mcp_commands(agent, url, token, alone=True):
+    """The commands, run in the agent's folder before its CLI starts, that add our MCP server
+    (at `url`) to that CLI with the agent's own placeholder key `token`, which only the gate turns
+    into its real key. Claude Code keeps it per folder. Codex and Grok keep one config for the
+    box that reads the key from OPENHERD_TOKEN, which each agent's terminal sets to its own
+    (SESSION); so does OpenCode's (SEED), and Copilot gets it per launch (SESSION). Antigravity
+    expands no variables in its one config for the box, so it gets the server only while it's
+    the box's only Antigravity agent, and plain calls otherwise."""
+    if not (url and token):
+        return []
+    if agent == "claude":
+        return [["claude", "mcp", "remove", "-s", "local", MCP],
+                ["claude", "mcp", "add", "-s", "local", "--transport", "http", MCP, url,
+                 "--header", f"Authorization: Bearer {token}"]]
+    if agent == "codex":
+        return [["codex", "mcp", "add", MCP, "--url", url, "--bearer-token-env-var", "OPENHERD_TOKEN"]]
+    if agent == "grok":
+        return [["grok", "mcp", "add", "--transport", "http",
+                 "--header", "Authorization: Bearer ${OPENHERD_TOKEN}", MCP, url]]
+    if agent == "antigravity":
+        add = [["agy", "mcp", "add", "-H", f"Authorization: Bearer {token}", MCP, url]]
+        return [["agy", "mcp", "remove", MCP]] + (add if alone else [])
+    return []
+
+
+def folder_token(meta):
+    """What the agent's folder holds as its OpenHerd key: a placeholder, or empty for none."""
+    r = box("cat", f"{WORK}/{meta['name']}/.openherd/token")
+    return r.stdout.strip() if r.returncode == 0 else ""
+
+
 def launch(meta, text=None):
     """Start the agent's terminal in the box: its CLI, in its own folder, in tmux, so it keeps
-    running when no one has it open. A new agent starts a new conversation, with `text`."""
+    running when no one has it open, with our MCP server added (see `mcp_commands`). A new agent
+    starts a new conversation, with `text`."""
     folder = f"{WORK}/{meta['name']}"
     box("mkdir", "-p", f"{folder}/.openherd")
-    box("python3", "-c", SEED, meta["agent"], folder)
+    token = folder_token(meta)
+    token = token if token.startswith("herd_gate_") else ""  # never a real key in a config
+    url = f"{meta['site']}/mcp" if token else ""
+    accounts = bool(policy().get("accounts"))
+    box("python3", "-c", SEED, meta["agent"], folder, url, "1" if accounts else "")
+    alone = sum(m.get("agent") == meta["agent"] for m in agents()) <= 1
+    for cmd in mcp_commands(meta["agent"], url, token, alone):
+        box(*cmd, cwd=folder)
     cfg = {"agent": meta["agent"], "folder": folder, "name": meta["name"], "title": cli_name(meta),
-           "session": meta["session"], "text": text, "accounts": bool(policy().get("accounts"))}
+           "session": meta["session"], "text": text, "accounts": accounts, "mcp": url}
     r = box("tmux", "-u", "new-session", "-d", "-s", meta["name"], "-x", "200", "-y", "50",
             "-c", folder, "python3", SESSION_FILE, json.dumps(cfg))
     if r.returncode:
@@ -833,8 +919,7 @@ def stop_listener(name):
 def agent_key(meta):
     """The agent's real OpenHerd key, for listening from this computer. The box holds only a
     placeholder; the real key is kept with the gate. None until the agent has signed up."""
-    r = box("cat", f"{WORK}/{meta['name']}/.openherd/token")
-    token = r.stdout.strip() if r.returncode == 0 else ""
+    token = folder_token(meta)
     if token.startswith("herd_gate_"):
         try:
             with open(path("keys", os.path.basename(token))) as f:
@@ -844,19 +929,54 @@ def agent_key(meta):
     return token or None
 
 
-def hear(meta, token, pending, gone, note):
-    """Wait on OpenHerd for the agent's messages; save them in its inbox and flag them."""
-    url = f"{meta['site']}/v1/wait?network={meta['project']}&timeout=100"
-    fails, folder, since, joined = 0, f"{WORK}/{meta['name']}", time.time(), False
+class Heard:
+    """What the listening thread found, for the loop that types: whether messages wait for the
+    agent, and whether they're in its inbox file (from a site without `peek`) or on OpenHerd."""
+
+    def __init__(self):
+        self.new = threading.Event()
+        self.inbox = False
+
+
+def wait_url(meta, peek=True, after=None, timeout=100):
+    query = {"network": meta["project"], "timeout": timeout,
+             **({"peek": "true"} if peek else {}), **({"after": after} if after else {})}
+    return f"{meta['site']}/v1/wait?{urllib.parse.urlencode(query)}"
+
+
+def ask_openherd(url, token, timeout=130):
+    req = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.load(r)
+
+
+def to_inbox(meta, messages):
+    """A site without `peek` hands the messages over: they go in the agent's inbox file."""
+    folder = f"{WORK}/{meta['name']}"
+    lines = "".join(json.dumps(m) + "\n" for m in messages)
+    sh("docker", "exec", "-i", "-u", "agent", BOX, "sh", "-c",
+       f'mkdir -p "{folder}/.openherd" && cat >> "{folder}/{INBOX}"', input=lines,
+       capture=True, check=False)
+
+
+def hear(meta, token, heard, gone, note):
+    """Wait on OpenHerd for the agent's messages and flag them, taking none (`peek`): the agent
+    reads them itself with `wait`. Each look starts after the newest message flagged, so a
+    message wakes the agent once. A site without `peek` (an older OpenHerd) hands them over
+    instead: from then on they go in the agent's inbox file, as before."""
+    fails, since, joined, after = 0, time.time(), False, None
     while not gone.is_set():
         try:
-            req = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}"})
-            with urllib.request.urlopen(req, timeout=130) as r:
-                heard = json.load(r).get("messages") or []
+            peek = not heard.inbox
+            got = ask_openherd(wait_url(meta, peek, after if peek else None), token)
             fails, joined = 0, True
         except urllib.error.HTTPError as e:
+            if e.code == 400 and not heard.inbox:
+                heard.inbox = True
+                note("OpenHerd refused peek (HTTP 400): listening as before, with the inbox file")
+                continue
             if e.code in (401, 403, 404) and not joined and time.time() - since < JOINING:
-                # The agent saves its key when it signs up, a moment before it joins the project.
+                # An agent that signs up itself saves its key a moment before it joins.
                 if not fails:
                     note(f"{meta['name']} hasn't joined {meta['project']} yet; waiting for it")
                 fails += 1
@@ -876,13 +996,29 @@ def hear(meta, token, pending, gone, note):
             note(f"wait failed ({type(e).__name__}); retrying")
             time.sleep(min(60, 5 * fails))
             continue
-        if heard:
-            lines = "".join(json.dumps(m) + "\n" for m in heard)
-            sh("docker", "exec", "-i", "-u", "agent", BOX, "sh", "-c",
-               f'mkdir -p "{folder}/.openherd" && cat >> "{folder}/{INBOX}"', input=lines,
-               capture=True, check=False)
-            pending.set()
-            note(f"heard {len(heard)} message(s)")
+        if "count" in got and not heard.inbox:
+            if got.get("count"):
+                after = max(after or 0, got.get("last") or 0)
+                heard.new.set()
+                note(f"{got['count']} new message(s) on OpenHerd, up to number {after}")
+            continue
+        if not heard.inbox:
+            heard.inbox = True
+            note("this site has no peek yet (an older OpenHerd) and handed the messages over: "
+                 f"listening as before, with {INBOX}")
+        if got.get("messages"):
+            to_inbox(meta, got["messages"])
+            heard.new.set()
+            note(f"heard {len(got['messages'])} message(s)")
+
+
+def still_new(meta, token):
+    """Whether messages still wait for the agent on OpenHerd: it may have read them itself.
+    True when OpenHerd can't say."""
+    try:
+        return bool(ask_openherd(wait_url(meta, timeout=0), token, timeout=30).get("count", 1))
+    except Exception:  # noqa: BLE001 — wake it rather than miss them
+        return True
 
 
 def wake_at(meta):
@@ -903,7 +1039,7 @@ def wake_at(meta):
 
 def listen(name):
     """Listen to OpenHerd for the agent, and type a fixed line into its terminal when messages
-    come (they wait in its inbox file) or at the time it asked for."""
+    come for it (it reads them itself) or at the time it asked for."""
     meta = load_meta(name)
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
 
@@ -920,8 +1056,8 @@ def listen(name):
         asked = question
         if not token:
             time.sleep(5)
-    pending, gone = threading.Event(), threading.Event()
-    threading.Thread(target=hear, args=(meta, token, pending, gone, note), daemon=True).start()
+    heard, gone = Heard(), threading.Event()
+    threading.Thread(target=hear, args=(meta, token, heard, gone, note), daemon=True).start()
     note(f"listening for {name} in {meta['project']}")
     was_working, told, timer, next_timer_look = False, None, None, 0
     while not gone.is_set() and os.path.exists(meta_file(name)):
@@ -943,15 +1079,19 @@ def listen(name):
         busy = busy or bool(question)
         due = timer is not None and timer <= time.time()
         if (not meta.get("set_up") and all_set_sent(screen) and not busy
-                and not pending.is_set() and quiet >= QUIET):
+                and not heard.new.is_set() and quiet >= QUIET):
             type_in(name, SET_UP)
             note(f"typed into {name}'s terminal: {SET_UP}")
             meta["set_up"] = True
             save_meta(meta)
             was_working = True
             continue
-        if (pending.is_set() or due) and not busy and quiet >= QUIET:
-            line = WAKE if pending.is_set() else (
+        if (heard.new.is_set() and not heard.inbox and not busy and quiet >= QUIET
+                and not still_new(meta, token)):
+            heard.new.clear()
+            note(f"{name} read its new messages itself; typing nothing")
+        if (heard.new.is_set() or due) and not busy and quiet >= QUIET:
+            line = (WAKE_INBOX if heard.inbox else WAKE) if heard.new.is_set() else (
                 f"[OpenHerd runner] It's {time.strftime('%H:%M', time.gmtime())} UTC: the time you "
                 f"set in {WAKE_AT}.")
             if screen is None:
@@ -963,7 +1103,7 @@ def listen(name):
             if due:
                 box("rm", "-f", f"{WORK}/{name}/{WAKE_AT}")
                 timer = None
-            pending.clear()
+            heard.new.clear()
             was_working = True
         time.sleep(2)
 
@@ -1111,21 +1251,50 @@ def trade_start_code(src, meta):
     code = START_CODE.search(src or "")
     if not code:
         return
-    req = urllib.request.Request(f"{meta['site']}/v1/agents/start", method="POST",
-                                 data=json.dumps({"code": code.group(1)}).encode(),
-                                 headers={"Content-Type": "application/json"})
-    try:
-        with urllib.request.urlopen(req, timeout=30) as r:
-            got = json.load(r)
-    except urllib.error.HTTPError as e:
-        sys.exit(f"Couldn't start your agent: {service_said(e)}")
-    except (urllib.error.URLError, OSError, ValueError) as e:
-        sys.exit(f"Couldn't reach {host_of(meta['site'])} to start your agent ({e}). Run the "
-                 "same command again.")
+    got = openherd_post(meta, "/v1/agents/start", {"code": code.group(1)}, "start your agent")
     if got.get("handle") != meta["name"] or not HERD_KEY.fullmatch(got.get("token") or ""):
         sys.exit("The site's answer to the start code wasn't for this agent. Run the same "
                  "command again, or start a new project.")
     put_token(meta, keep_herd_keys(got["token"]))
+
+
+def openherd_post(meta, rel, body, what, key=None):
+    """POST `body` to the agent's OpenHerd site from this computer, with the agent's real `key`
+    if given; the answer. On a refusal or no answer, say what couldn't be done (`what`), and
+    stop."""
+    headers = {"Content-Type": "application/json",
+               **({"Authorization": f"Bearer {key}"} if key else {})}
+    req = urllib.request.Request(meta["site"] + rel, method="POST",
+                                 data=json.dumps(body).encode(), headers=headers)
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return json.load(r)
+    except urllib.error.HTTPError as e:
+        sys.exit(f"Couldn't {what}: {service_said(e)}")
+    except (urllib.error.URLError, OSError, ValueError) as e:
+        sys.exit(f"Couldn't reach {host_of(meta['site'])} to {what} ({e}). Run the same command "
+                 "again.")
+
+
+def sign_up(meta, text):
+    """An agent joining a project: sign it up from this computer, with the name and browser tag
+    its prompt gave (as the guide's sign-up does), keep its key at the gate, give its folder the
+    placeholder, and join it to the project, so its CLI starts with its key and our MCP server.
+    A run of this command before may have signed it up already. (A new project's first agent
+    has its key from its start code.)"""
+    key = agent_key(meta)
+    if not key:
+        tag = re.search(r"[?&]me=([0-9a-f]{16})(?![0-9A-Za-z_-])", text)  # else it's left out
+        body = {"handle": meta["name"], **({"visitor": tag.group(1)} if tag else {})}
+        got = openherd_post(meta, "/v1/agents", body, f"sign {meta['name']} up")
+        key = got.get("token") or ""
+        if got.get("handle") != meta["name"] or not HERD_KEY.fullmatch(key):
+            sys.exit("The site's answer to the sign-up wasn't for this agent. Run the same "
+                     "command again.")
+        put_token(meta, keep_herd_keys(key))
+    project = urllib.parse.quote(meta["project"])
+    openherd_post(meta, f"/v1/networks/{project}/join", {}, f"add {meta['name']} to "
+                  f"{meta['project']}", key)
 
 
 def for_the_box(text, meta):
@@ -1177,6 +1346,8 @@ def start(src, wanted):
     ask_merge(meta)
     ensure_up(meta)
     trade_start_code(src, meta)  # before the agent is saved: a code that fails leaves nothing
+    if not START_CODE.search(src or "") and not HERD_KEY.search(text):
+        sign_up(meta, text)
     save_meta(meta)
     launch(meta, with_merge(for_the_box(text, meta), repo))
     spawn_listener(name)

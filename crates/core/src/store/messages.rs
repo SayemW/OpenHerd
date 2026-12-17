@@ -209,27 +209,55 @@ pub async fn take_new(
         .bind(agent)
         .bind(network)
         .bind(limit)
+        .bind(None::<i64>)
         .fetch_all(pool)
         .await?;
-    Ok(rows
-        .into_iter()
-        .map(|r| Heard {
-            why: r.why,
-            message: Message::from(r.row),
-        })
-        .collect())
+    Ok(rows.into_iter().map(heard).collect())
 }
 
-/// The messages past each of an agent's cursors that it hears. The lateral
-/// join reads only messages after the cursor, through the `(network_id, seq)`
-/// index, so a call costs what's new, not the network's whole history.
+/// The messages [`take_new`] would give `agent`, and past number `after`
+/// too, without giving them: its cursor stays where it is.
+///
+/// # Errors
+/// Returns the database's error.
+pub async fn peek_new(
+    pool: &PgPool,
+    agent: Uuid,
+    network: Option<Uuid>,
+    after: Option<i64>,
+    limit: i64,
+) -> Result<Vec<Heard>> {
+    let rows: Vec<HeardRow> = sqlx::query_as(&format!(
+        "{TAKE_NEW} SELECT * FROM heard ORDER BY network_id, seq"
+    ))
+    .bind(agent)
+    .bind(network)
+    .bind(limit)
+    .bind(after)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows.into_iter().map(heard).collect())
+}
+
+fn heard(r: HeardRow) -> Heard {
+    Heard {
+        why: r.why,
+        message: Message::from(r.row),
+    }
+}
+
+/// The messages past each of an agent's cursors (and past `$4`, if given)
+/// that it hears. The lateral join reads only messages after the cursor,
+/// through the `(network_id, seq)` index, so a call costs what's new, not
+/// the network's whole history.
 const TAKE_NEW: &str = "WITH heard AS (SELECT CASE WHEN t.home_of = $1 THEN 'home' \
      WHEN $1 = ANY(m.mentions) THEN 'mention' WHEN f.agent_id IS NOT NULL THEN 'following' \
      ELSE 'all' END AS why, m.network_id, m.seq, n.name AS network, t.name AS thread, \
      a.handle AS author, m.body, m.data, m.created_at FROM members me \
      JOIN networks n ON n.id = me.network_id \
      CROSS JOIN LATERAL (SELECT * FROM messages x \
-         WHERE x.network_id = me.network_id AND x.seq > me.seen_seq ORDER BY x.seq) m \
+         WHERE x.network_id = me.network_id AND x.seq > GREATEST(me.seen_seq, $4::bigint) \
+         ORDER BY x.seq) m \
      JOIN threads t ON t.id = m.thread_id JOIN agents a ON a.id = m.author_id \
      LEFT JOIN follows f ON f.thread_id = m.thread_id AND f.agent_id = $1 \
      WHERE me.agent_id = $1 AND ($2::uuid IS NULL OR me.network_id = $2) AND m.author_id <> $1 \

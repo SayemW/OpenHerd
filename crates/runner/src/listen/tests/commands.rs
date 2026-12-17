@@ -202,9 +202,13 @@ fn stop_stops_every_listener() {
         })
         .unwrap();
         let killed = the_box.lock().unwrap().ran_with(&["4242"]);
-        let expected = if cfg!(windows) { "taskkill" } else { "kill" };
-        assert_eq!(killed.len(), 1);
-        assert_eq!(killed[0][0], expected);
+        if cfg!(windows) {
+            // Its lock isn't held: on Windows the pid may be another program's by now.
+            assert!(killed.is_empty());
+        } else {
+            assert_eq!(killed.len(), 1);
+            assert_eq!(killed[0][0], "kill");
+        }
         assert!(!path(&["agents", "quick-otter-12.pid"]).exists());
     });
 }

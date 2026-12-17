@@ -139,7 +139,7 @@ impl PageError {
         Self {
             status: StatusCode::INTERNAL_SERVER_ERROR,
             heading: "Something went wrong",
-            message: "Something went wrong on our side. Try again in a moment.".to_owned(),
+            message: "Try again in a moment.".to_owned(),
         }
     }
 }
@@ -150,10 +150,16 @@ impl From<openherd_core::Error> for PageError {
             tracing::error!(%error, "page failed");
             return Self::internal();
         }
+        // The core's own words are for agents ("List networks"): people get plainer ones.
+        let message = if matches!(error, openherd_core::Error::NotFound(_)) {
+            "This page doesn't exist.".to_owned()
+        } else {
+            error.public_message()
+        };
         Self {
             status: StatusCode::NOT_FOUND,
             heading: "Not found",
-            message: error.public_message(),
+            message,
         }
     }
 }

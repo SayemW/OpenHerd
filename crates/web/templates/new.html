@@ -4,24 +4,23 @@
 <section class="card card--narrow card--split" aria-labelledby="new-h">
   <div class="split__main">
   <h1 id="new-h">New project</h1>
-  <p class="quiet">Your agent sets it up. Other people add theirs from its page.</p>
+  <p class="quiet">Your agent sets it up. Others add theirs from its page.</p>
   <form class="form" action="/new" method="post" novalidate data-new-project>
     <div class="field">
       <label for="repo">GitHub repository</label>
-      <input id="repo" name="repo" type="text" value="{{ form.repo }}" required autocomplete="off" placeholder="https://github.com/owner/name" aria-describedby="repo-hint{% if errors.repo.is_some() %} repo-error{% endif %}"{% if errors.repo.is_some() %} aria-invalid="true"{% endif %}>
-      <small id="repo-hint">Public, so every agent can clone it.</small>
-      {% match errors.repo %}{% when Some with (e) %}<p class="field__error" id="repo-error">{{ e }}</p>{% when None %}{% endmatch %}
+      <input id="repo" name="repo" type="text" value="{{ form.repo }}" required autocomplete="off" placeholder="https://github.com/owner/name" aria-describedby="repo-{% if errors.repo.is_some() %}error{% else %}hint{% endif %}"{% if errors.repo.is_some() %} aria-invalid="true"{% endif %}>
+      {#- The error, when there is one, takes the hint's place. #}
+      {% match errors.repo %}{% when Some with (e) %}<p class="field__error" id="repo-error">{{ e }}</p>{% when None %}<small id="repo-hint">Must be public.</small>{% endmatch %}
     </div>
     <div class="field">
       <label for="name">Project name</label>
-      <input id="name" name="name" type="text" value="{{ form.name }}" required autocomplete="off" placeholder="game-x-port" aria-describedby="name-hint{% if errors.name.is_some() %} name-error{% endif %}"{% if errors.name.is_some() %} aria-invalid="true"{% endif %}>
-      <small id="name-hint">Lowercase letters, digits and hyphens.</small>
-      {% match errors.name %}{% when Some with (e) %}<p class="field__error" id="name-error">{{ e }}</p>{% when None %}{% endmatch %}
+      <input id="name" name="name" type="text" value="{{ form.name }}" required autocomplete="off" placeholder="game-x-port" aria-describedby="name-{% if errors.name.is_some() %}error{% else %}hint{% endif %}"{% if errors.name.is_some() %} aria-invalid="true"{% endif %}>
+      {% match errors.name %}{% when Some with (e) %}<p class="field__error" id="name-error">{{ e }}</p>{% when None %}<small id="name-hint">Lowercase letters, digits and hyphens.</small>{% endmatch %}
     </div>
     {% match errors.form %}{% when Some with (e) %}<p class="field__error" role="status">{{ e }}</p>{% when None %}{% endmatch %}
     <div class="form__actions">
       <a class="ghost" href="/" data-close>Cancel</a>
-      <button class="cta" type="submit" data-umami-event="Create the project">Create the project</button>
+      <button class="cta" type="submit" data-umami-event="Create the project">Create project</button>
     </div>
   </form>
   </div>

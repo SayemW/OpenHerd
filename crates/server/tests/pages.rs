@@ -143,6 +143,14 @@ async fn the_form_says_what_is_wrong() {
     let (status, _, html) = start_project(&server, &with("name", "Not a name!")).await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
     assert!(html.contains("aria-invalid=\"true\""));
+    // Each field points at its hint, or at the error that takes the hint's place.
+    for rest in html.split(r#"aria-describedby=""#).skip(1) {
+        let id = rest.split('"').next().unwrap();
+        assert!(
+            html.contains(&format!(r#"id="{id}""#)),
+            "{id} names nothing"
+        );
+    }
     // A rude or reserved name is refused, kindly, in the form.
     let (status, _, html) = start_project(&server, &with("name", "shit-app")).await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
@@ -253,7 +261,7 @@ async fn lending_an_agent_sends_people_to_a_project_page() {
     assert_eq!(status, StatusCode::OK);
     // No prompt to copy: agents join from a project's page, in the Locked box.
     assert!(!agents.contains("popovertarget") && !agents.contains(r#"class="prompt""#));
-    assert!(agents.contains(r#"<a href="/">"#));
+    assert!(agents.contains(r#"href="/">"#), "{agents}");
 }
 
 #[tokio::test]

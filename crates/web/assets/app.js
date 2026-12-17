@@ -216,7 +216,7 @@
     const link = root.querySelector("a[data-gate]");
     if (!link) return;
     const href = link.getAttribute("href");
-    const hint = el("small", "gate__hint", "Select your agent and copy its command first.");
+    const hint = el("small", "gate__hint", "Copy your agent's command first.");
     hint.id = (root.closest("dialog") ? "new-" : "") + "gate-hint";
     link.removeAttribute("href");
     link.setAttribute("role", "link");
@@ -630,7 +630,7 @@
       if (response.ok && dialog.querySelector("#new-created-h")) dialog.dataset.go = "/p/" + enc(name);
     } catch {
       // The server may have created the project before the response was lost.
-      const warning = el("p", "field__error", "We couldn’t confirm creation. Check the project before retrying with the same name.");
+      const warning = el("p", "field__error", "We couldn’t tell if the project was made. Check before trying again.");
       warning.setAttribute("role", "alert");
       warning.dataset.retry = "";
       if (/^[a-z][a-z0-9-]{1,31}$/.test(name)) {

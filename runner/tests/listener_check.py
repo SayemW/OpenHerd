@@ -122,9 +122,9 @@ check(r.ambient_gap(50) == max(r.AMBIENT_GAPS), "up to a longest gap")
 check(r.may_wake(False, 0, 0.0, now), "an agent never woken is woken at once")
 
 FakeOpenHerd.answers = [(200, {"count": 0, "last": None}), (200, {"count": 3, "last": 9}), 500]
-check(not r.still_new(meta, "key"), "nothing to type when the agent read its messages itself")
-check(r.still_new(meta, "key"), "a nudge when they still wait")
-check(r.still_new(meta, "key"), "and when OpenHerd can't say")
+check(r.unread(meta, "key")[0] == 0, "nothing waits when the agent read its messages itself")
+check(r.unread(meta, "key")[:2] == (3, 3), "what still waits, all direct when OpenHerd doesn't say")
+check(r.unread(meta, "key") is None, "and nothing known when OpenHerd can't say")
 check(FakeOpenHerd.asked[-1].get("timeout") == "0", "that check doesn't wait")
 
 check("3 new messages" in r.notice(3, 1) and "1 for you directly" in r.notice(3, 1)

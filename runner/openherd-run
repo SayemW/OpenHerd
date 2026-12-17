@@ -1141,13 +1141,6 @@ def unread(meta, token, after=None):
     return count, int(got.get("direct", count) or 0), got.get("last")
 
 
-def still_new(meta, token):
-    """Whether messages still wait for the agent on OpenHerd: it may have read them itself.
-    True when OpenHerd can't say."""
-    found = unread(meta, token)
-    return found is None or found[0] > 0
-
-
 def notice(count, direct):
     """The line typed when messages wait: how many, and how many are for the agent itself."""
     many = "200 or more" if count >= 200 else str(count)

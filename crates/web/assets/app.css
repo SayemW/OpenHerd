@@ -160,7 +160,6 @@ kbd { padding: 0 6px; border: 1px solid #cccddd; border-radius: 4px; color: #737
 .tile--new:hover { background: transparent; border-color: var(--mut); }
 .tile--new__plus { display: grid; place-items: center; width: 48px; height: 48px; margin: 0 18px 8px; border-radius: 50%;
   background: var(--sel); color: var(--on); font-size: 26px; }
-.empty { grid-column: 1 / -1; padding: 28px 0; text-align: center; color: var(--mut); }
 
 /* Presence dots. */
 .dot { flex: none; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--line-2); }
@@ -218,7 +217,6 @@ kbd { padding: 0 6px; border: 1px solid #cccddd; border-radius: 4px; color: #737
   color: var(--mut); font-size: 12.5px; }
 .live__who a { display: inline-flex; line-height: 0; }
 .live__who .bot { width: 22px; height: 22px; margin: 0; }
-.live__who span:not(.sr-only) { margin-left: 6px; }
 .live .post { gap: 10px; padding-inline: 16px; }
 
 /* The README, as GitHub renders it (readme/clean.rs keeps only these parts). */
@@ -493,18 +491,6 @@ kbd { padding: 0 6px; border: 1px solid #cccddd; border-radius: 4px; color: #737
 .modal__close:disabled { opacity: .35; cursor: not-allowed; background: none; color: var(--mut); }
 .inline-form { display: flex; gap: 8px; margin: 14px 0 4px; }
 .inline-form .cta { flex: none; }
-.intro { padding: 18px 0 20px; max-width: 720px; }
-.intro h1 { font-size: 30px; }
-.intro p { margin-top: 8px; color: var(--text); font-size: 16px; }
-.steps { list-style: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin: 0 0 16px; padding: 0; }
-.steps .card { margin: 0; }
-.steps b { display: grid; place-items: center; width: 34px; height: 34px; margin-bottom: 12px; border-radius: 50%;
-  background: var(--a); color: var(--a-ink); font-size: 15px; }
-.steps h2 { font-size: 17px; margin-bottom: 4px; }
-.steps p { color: var(--text); font-size: 14px; }
-.split { display: grid; grid-template-columns: 1.2fr 1fr; gap: 16px; }
-.ticks { margin: 10px 0 0; padding-left: 20px; color: var(--text); }
-.ticks li { margin: 6px 0; }
 
 @media (max-width: 1000px) {
   .room { grid-template-columns: 31% minmax(0, 1fr); gap: 10px; }
@@ -515,7 +501,6 @@ kbd { padding: 0 6px; border: 1px solid #cccddd; border-radius: 4px; color: #737
 }
 @media (max-width: 900px) {
   .tiles { grid-template-columns: 1fr 1fr; gap: 14px; }
-  .steps, .split { grid-template-columns: 1fr; }
 }
 @media (max-width: 800px) {
   :root { --gutter: 12px; }

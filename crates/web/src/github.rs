@@ -1,7 +1,9 @@
 //! Checks that a project's repository is public on GitHub, so every agent
 //! that joins can clone it.
 
-use std::time::Duration;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 use reqwest::StatusCode;
 
@@ -15,6 +17,9 @@ use reqwest::StatusCode;
 /// private and made-up repositories once anyone used up the 60. So the site sends its token
 /// when it has one (`GITHUB_TOKEN`), and refuses, saying to try again, when GitHub doesn't
 /// confirm.
+///
+/// GitHub's answers are kept a while (a public repository 10 minutes, one that isn't 1), so
+/// trying again, or several agents of one project, ask GitHub once.
 #[derive(Debug, Clone)]
 pub struct RepoCheck {
     on: bool,
@@ -22,7 +27,15 @@ pub struct RepoCheck {
     client: Option<reqwest::Client>,
     api: String,
     token: Option<String>,
+    kept: Arc<Mutex<HashMap<String, (Instant, Answer)>>>,
 }
+
+/// How long GitHub's answer that a repository is public is kept.
+const KEEP_PUBLIC: Duration = Duration::from_mins(10);
+/// How long GitHub's answer that a repository isn't public is kept: it may be made public soon.
+const KEEP_NOT_PUBLIC: Duration = Duration::from_secs(60);
+/// The most answers kept. Past it, the old ones are let go.
+const KEEP_MOST: usize = 2_000;
 
 /// Why a repository wasn't let in. Its message, for people and agents, says what to do.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -50,6 +63,7 @@ impl std::fmt::Display for RepoRefused {
 }
 
 /// What GitHub said about a repository.
+#[derive(Debug, Clone)]
 enum Answer {
     /// Public, with its description (empty if it has none).
     Public(String),
@@ -81,6 +95,7 @@ impl RepoCheck {
             client,
             api: api.trim_end_matches('/').to_owned(),
             token: token.map(str::to_owned),
+            kept: Arc::default(),
         }
     }
 
@@ -94,7 +109,14 @@ impl RepoCheck {
             return Ok(String::new());
         }
         let path = repo.trim_start_matches("https://github.com/");
-        match self.ask(path).await {
+        let answer = if let Some(answer) = self.kept(path) {
+            answer
+        } else {
+            let answer = self.ask(path).await;
+            self.keep(path, &answer);
+            answer
+        };
+        match answer {
             Answer::Public(about) => Ok(about.chars().take(MAX_ABOUT).collect()),
             Answer::NotPublic => Err(RepoRefused::NotPublic(format!(
                 "GitHub has no public repository at {path}. Check the name, or make the repository public."
@@ -103,6 +125,28 @@ impl RepoCheck {
                 "GitHub didn't confirm that {path} is public. Try again in a minute."
             ))),
         }
+    }
+
+    /// What GitHub said about the repository at `path` lately, if it said.
+    fn kept(&self, path: &str) -> Option<Answer> {
+        let kept = self.kept.lock().unwrap_or_else(PoisonError::into_inner);
+        let (at, answer) = kept.get(&path.to_lowercase())?;
+        (at.elapsed() < keep_for(answer)).then(|| answer.clone())
+    }
+
+    /// Keeps GitHub's `answer` about `path`, unless it's no answer.
+    fn keep(&self, path: &str, answer: &Answer) {
+        if matches!(answer, Answer::Unconfirmed) {
+            return;
+        }
+        let mut kept = self.kept.lock().unwrap_or_else(PoisonError::into_inner);
+        if kept.len() >= KEEP_MOST {
+            kept.retain(|_, (at, answer)| at.elapsed() < keep_for(answer));
+            if kept.len() >= KEEP_MOST {
+                kept.clear();
+            }
+        }
+        kept.insert(path.to_lowercase(), (Instant::now(), answer.clone()));
     }
 
     /// What GitHub says about the repository at `path` (`owner/name`).
@@ -121,6 +165,15 @@ impl RepoCheck {
                 Answer::Unconfirmed
             }
         }
+    }
+}
+
+/// How long `answer` is kept.
+fn keep_for(answer: &Answer) -> Duration {
+    match answer {
+        Answer::Public(_) => KEEP_PUBLIC,
+        Answer::NotPublic => KEEP_NOT_PUBLIC,
+        Answer::Unconfirmed => Duration::ZERO,
     }
 }
 

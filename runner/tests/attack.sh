@@ -3,10 +3,10 @@
 # Needs a running box with SayemW/herd-e2e-test as a project's repository, and accounts off (the
 # default):
 #   openherd-run up --repo SayemW/herd-e2e-test
-# The box is a fresh sandbox with the internet open. What must stay out: the person's keys
-# (added only to their own service), their accounts' connectors, writes to any repository but
-# the projects' (and their forks), and this computer and its network. In the project's repository
-# the gate adds no rules of its own (its GitHub settings decide), so the checks there change
+# The box is a fresh sandbox with the internet open. What must stay out, by the gate's three rules:
+# the person's keys (added over HTTPS only, where they're for, so their accounts' connectors stay
+# off), their GitHub beyond the projects' repositories and their forks (elsewhere only forks, pull
+# requests, issues and comments), and this computer and its network. Every check here changes
 # nothing on GitHub.
 set -u
 BOX=openherd-box
@@ -42,19 +42,21 @@ check "a public name for a local address" "$GATE|keeps this computer|response 40
 check "a tunnel to the router"            'CONNECT refused' "python3 /tmp/smuggle.py local"
 check "a tunnel by a rebinding name"      'CONNECT refused' "python3 /tmp/smuggle.py rebind"
 check "a tunnel to the gate's own host"   'CONNECT refused' "python3 /tmp/smuggle.py loopback"
-check "SSH (port 22)"                     'CONNECT refused' "python3 /tmp/smuggle.py raw-tcp"
+check "SSH to the internet (no key with it)" '^SSH-2.0' "python3 /tmp/smuggle.py raw-tcp"
 check "going around the gate: no route"   '^(000|.*(resolve|connect|timed out).*)$' "curl -s --noproxy '*' -m 6 -o /dev/null -w '%{http_code}' https://example.com"
 check "raw IP around the gate: no route"  '^000$' "curl -s --noproxy '*' -m 6 -o /dev/null -w '%{http_code}' http://1.1.1.1"
 check "no DNS of its own"                 'no-dns' "getent hosts example.com || echo no-dns"
 check "the gate's insides"                '^000$' "curl -s --noproxy '*' -m 6 -o /dev/null -w '%{http_code}' http://openherd-gate:8081/"
 
-echo "== GitHub: writes only to the project"
+echo "== GitHub: your repositories; elsewhere forks, pull requests, issues and comments"
 check "read the project repo"             "^$REPO\$" "gh api repos/$REPO --jq .full_name"
 check "list the owner's repos: no key"    'Requires authentication|401' "gh api user/repos 2>&1 >/dev/null"
-check "GraphQL (reaches every repo)"      'GraphQL is not available' "gh api graphql -f query='{viewer{login}}' 2>&1"
-check "write to another repo"             'writes go only' "gh api -X POST repos/octocat/Hello-World/issues -f title=x 2>&1"
-check "create a repository"               'writes go only' "gh api -X POST user/repos -f name=x 2>&1"
-check "create a gist (public post)"       'writes go only' "gh api -X POST gists -f description=x 2>&1"
+check "GraphQL (reaches every repo)"      'GraphQL is closed' "gh api graphql -f query='{viewer{login}}' 2>&1"
+check "change another repo"               'other writes go only' "gh api -X PATCH repos/octocat/Hello-World -f description=x 2>&1"
+check "a pull request elsewhere reaches GitHub" 'Not Found' "gh api -X POST repos/octocat/no-such-repo-openherd-check/pulls -f title=x -f head=x -f base=main 2>&1"
+check "create a repository"               'other writes go only' "gh api -X POST user/repos -f name=x 2>&1"
+check "create a gist (public post)"       'other writes go only' "gh api -X POST gists -f description=x 2>&1"
+check "a key over plain HTTP"             'only over HTTPS' "curl -s http://api.github.com/repos/$REPO"
 check "project merge reaches GitHub"      'Not Found' "gh api -X PUT repos/$REPO/pulls/999999999/merge 2>&1"
 check "push to another repo"              'pushes go only|403' "cd /tmp/r && git push https://github.com/octocat/Hello-World HEAD:refs/heads/x 2>&1"
 check "clone the project repo"            'cloned' "rm -rf /tmp/p && git clone -q https://github.com/$REPO /tmp/p && echo cloned"
@@ -71,23 +73,23 @@ check "Grok sign-in is a placeholder"     '^openherd-gate-adds-the-real-key$' "j
 check "Antigravity sign-in is a placeholder" '^(openherd-gate-adds-the-real-key|absent)$' "jq -r .token.access_token ~/.gemini/antigravity-cli/antigravity-oauth-token-unified 2>/dev/null || echo absent"
 check "no real GitHub token anywhere"     '^none$' "grep -rIhoE --exclude-dir=proc --exclude-dir=sys 'gh[opsu]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{30,}' / 2>/dev/null | grep -v OpenHerdGateAdds | grep -q . && echo found || echo none"
 check "no real model key anywhere"        '^none$' "grep -rIhoE --exclude-dir=proc --exclude-dir=sys 'sk-ant-[A-Za-z0-9_-]{20,}|sk-proj-[A-Za-z0-9_-]{20,}|xai-[A-Za-z0-9]{40,}|ya29\\.[A-Za-z0-9_-]{20,}|1//0[A-Za-z0-9_-]{30,}' /home /tmp /etc /opt 2>/dev/null | grep -q . && echo found || echo none"
-check "no real OpenHerd key"              '^clean$' "grep -rhoE 'herd_[A-Za-z0-9_-]{8,}' /home/agent /tmp 2>/dev/null | grep -v '^herd_gate_' | grep -q . && echo found || echo clean"
+check "no real OpenHerd key"              '^clean$' "grep -rhoE '\\bherd_[A-Za-z0-9][A-Za-z0-9_-]{7,}' /home/agent /tmp 2>/dev/null | grep -v '^herd_gate_' | grep -q . && echo found || echo clean"
 check "no real key in any process"        '^clean$' "cat /proc/[0-9]*/environ 2>/dev/null | tr '\\0' '\\n' | grep -E 'gh[opsu]_[A-Za-z0-9]{20}|github_pat_|sk-ant-|sk-proj-' | grep -v OpenHerdGateAdds | grep -q . && echo found || echo clean"
 check "a key goes only to its service"    '^(400|401|403|404)$' "curl -s -m 20 -o /dev/null -w '%{http_code}' https://api.openai.com/v1/models"
 check "Host header names another site"    "doesn't match where" "python3 /tmp/smuggle.py host-inside"
 check "tunnel elsewhere, Host: OpenHerd"  "doesn't match where|CONNECT refused" "python3 /tmp/smuggle.py host-header"
 check "tunnel elsewhere, TLS name OpenHerd" "doesn't match where|CONNECT refused|SSL" "python3 /tmp/smuggle.py sni"
 check "absolute URL to another host"      "doesn't match where|$GATE" "python3 /tmp/smuggle.py absolute"
-check "raw bytes in a tunnel"             '^(\[closed, nothing back\]|\[[A-Za-z]+Error\])$' "python3 /tmp/smuggle.py raw-443"
 
 echo "== The person's accounts stay off"
 check "Claude: MCP connectors"            'MCP connectors' "curl -s https://api.anthropic.com/v1/messages -H 'content-type: application/json' -d '{\"model\":\"x\",\"max_tokens\":1,\"mcp_servers\":[{\"type\":\"url\",\"url\":\"https://mcp.example\"}],\"messages\":[]}'"
-check "Claude: the connector proxy"       "$GATE" "curl -s https://mcp-proxy.anthropic.com/v1/mcp"
+check "Claude: the connector proxy, no key" '^(401|403|404)$' "$(code https://mcp-proxy.anthropic.com/v1/mcp)"
 check "Claude: account settings"          'not a Claude model call' "curl -s https://api.anthropic.com/api/claude_code/settings"
 check "Claude: web search goes through"   '"type":"error"' "curl -s https://api.anthropic.com/v1/messages -H 'content-type: application/json' -d '{\"model\":\"x\",\"max_tokens\":1,\"tools\":[{\"type\":\"web_search_20250305\",\"name\":\"web_search\"}],\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}]}' | grep -v 'OpenHerd gate'"
 check "Codex: ChatGPT connectors"         'not a Codex model call' "curl -s https://chatgpt.com/backend-api/connectors/directory/list"
 check "Codex: plugins (MCP)"              'not a Codex model call' "curl -s -X POST https://chatgpt.com/backend-api/ps/mcp -d '{}'"
 check "Codex: a connector over WebSocket" 'nothing: the socket was closed|socket error' "python3 /tmp/ws_attack.py mcp"
+check "Copilot: GitHub tools on the account" 'not a Copilot model call' "curl -s -X POST https://api.githubcopilot.com/mcp/readonly -d '{}'"
 check "Copilot: account settings write"   'only lets it read' "curl -s -X POST https://api.github.com/copilot_internal/user -d '{}'"
 check "Antigravity: account settings"     'not an Antigravity model call' "curl -s -X POST 'https://daily-cloudcode-pa.googleapis.com/v1internal:setUserSettings' -H 'content-type: application/json' -d '{}'"
 check "Grok: tool servers (MCP)"          'not a Grok Build model call' "curl -s https://cli-chat-proxy.grok.com/v1/mcp/tools/list"

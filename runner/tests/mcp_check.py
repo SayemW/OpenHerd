@@ -1,7 +1,7 @@
 """Checks how openherd-run readies an agent before its CLI starts, with no Docker and nothing sent
 anywhere (OpenHerd's answers are made up here): the sign-up of an agent joining a project, our
 MCP server in each CLI with the agent's own placeholder key, and the CLIs' settings in the box
-(Copilot's Connectors off unless `openherd-run accounts on`). CI runs it
+(none of them about connectors: the gate is the one lock on those). CI runs it
 (.github/workflows/runner-windows.yml); run it anywhere with `python3 runner/tests/mcp_check.py`.
 """
 
@@ -76,7 +76,6 @@ def fake_box(token):
 def launched(agent, token, others=()):
     ran.clear()
     r.box = fake_box(token)
-    r.policy = lambda: {"accounts": False}
     r.agents = lambda: [{"agent": agent}, *({"agent": a} for a in others)]
     meta = {"name": "quick-otter-12", "agent": agent, "site": "https://openherd.example",
             "session": "s", "project": "p"}
@@ -87,7 +86,7 @@ def launched(agent, token, others=()):
 
 steps, cfg = launched("claude", PLACEHOLDER)
 seed = next(c for c, _ in steps if c[:2] == ["python3", "-c"])
-check(seed[-2:] == [URL, ""], "the box's settings get the MCP address, accounts off")
+check(seed[-1] == URL, "the box's settings get the MCP address")
 adds = [(c, cwd) for c, cwd in steps if c[:2] == ["claude", "mcp"]]
 check(len(adds) == 2 and all(cwd == f"{r.WORK}/quick-otter-12" for _, cwd in adds),
       "Claude Code's server is added in the agent's folder, before it starts")
@@ -102,11 +101,11 @@ check(not any(c[:3] == ["agy", "mcp", "add"] for c, _ in steps), "two Antigravit
 # ---- The box's settings (SEED), in a made-up home ----------------------------------------------
 
 
-def seed(agent, url, accounts):
+def seed(agent, url):
     home = tempfile.mkdtemp(prefix="mcp-check-home-")
     env = {**os.environ, "HOME": home, "USERPROFILE": home}
-    subprocess.run([sys.executable, "-c", r.SEED, agent, "/home/agent/openherd/x", url,
-                    "1" if accounts else ""], env=env, check=True)
+    subprocess.run([sys.executable, "-c", r.SEED, agent, "/home/agent/openherd/x", url],
+                   env=env, check=True)
     return home
 
 
@@ -118,17 +117,19 @@ def read(home, *parts):
         return None
 
 
-home = seed("copilot", URL, False)
-check(read(home, ".copilot", "settings.json") == {"connectors": False},
-      "Copilot's Connectors are off in its settings.json")
+# The box holds no connector settings of its own: the gate is the one lock on them.
+home = seed("copilot", URL)
+check(read(home, ".copilot", "settings.json") is None, "Copilot's settings.json is left alone")
 check("/home/agent/openherd/x" in read(home, ".copilot", "config.json")["trustedFolders"],
       "and its folder is trusted, in config.json")
-check(read(seed("copilot", URL, True), ".copilot", "settings.json") == {"connectors": True},
-      "on with `openherd-run accounts on`")
-server = (read(seed("opencode", URL, False), ".config", "opencode", "opencode.json") or {}).get("mcp", {})
+with open(os.path.join(seed("codex", URL), ".codex", "config.toml")) as f:
+    codex = f.read()
+check("apps" not in codex and 'trust_level = "trusted"' in codex,
+      "Codex's config: its folder trusted, its apps left at their default")
+server = (read(seed("opencode", URL), ".config", "opencode", "opencode.json") or {}).get("mcp", {})
 check(server.get("openherd", {}).get("url") == URL and server["openherd"]["headers"]["Authorization"]
       == "Bearer {env:OPENHERD_TOKEN}", "OpenCode's server reads the key from OPENHERD_TOKEN")
-check(read(seed("opencode", "", False), ".config", "opencode", "opencode.json") is None,
+check(read(seed("opencode", ""), ".config", "opencode", "opencode.json") is None,
       "no key yet: OpenCode's config is left alone")
 
 # ---- The agent's terminal (SESSION) -------------------------------------------------------------

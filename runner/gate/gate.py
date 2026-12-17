@@ -1,18 +1,17 @@
 """The OpenHerd gate: the agent box's only way out to the internet.
 
 The box sits on a Docker network with no route out, so every request it makes comes here. The
-box is a fresh sandbox with the internet open: web search, docs, packages, public repositories.
-What stays out is the person's own:
-  * keys: the gate keeps every real one (the model's, GitHub's, OpenHerd's) and adds it on the
-    way out, only to the service it belongs to, on the paths the work needs. The box holds
-    placeholders;
-  * repositories: the person's GitHub key goes only to the projects' own repositories and the
-    person's forks of them. There the gate adds nothing of its own: what an agent may do (push to
-    a branch, merge, change settings) is what the repository's GitHub settings and the person's
-    role allow. Other repositories are read without the key, so public only, and never written;
-  * accounts: the connectors on their Claude, ChatGPT, Google or GitHub account (mail, calendar,
-    files, private repositories) stay off until they run `openherd-run accounts on`;
-  * computer and network: nothing on this computer, the router or the local network.
+internet is open: web search, docs, packages, public repositories. What stays out is the
+person's own, by three rules:
+  * keys: the gate keeps every real one and adds it on the way out, over HTTPS only, where it is
+    for. The box holds placeholders. A model service's sign-in goes on model calls only, so the
+    connectors on the person's accounts (mail, calendar, files) stay off until they run
+    `openherd-run accounts on`. An agent's OpenHerd key goes to OpenHerd;
+  * GitHub: the person's GitHub sign-in reaches public repositories only (OpenHerd's GitHub app
+    asks for nothing more). The gate adds it in the projects' repositories and the person's own
+    forks, where the repository's GitHub settings say what's allowed, and elsewhere only to fork
+    a repository and open pull requests, issues and comments. Other reads go without it;
+  * this computer and its network: never reached.
 Every request is logged (no headers or bodies) to /gate/log/requests.jsonl.
 """
 
@@ -34,9 +33,6 @@ KEYS = "/gate/keys"  # OpenHerd keys the agents signed up for, and refreshed sig
 LOG = open("/gate/log/requests.jsonl", "a", buffering=1)
 DUMMY = "openherd-gate-adds-the-real-key"
 COPILOT_DUMMY = "gho_OpenHerdGateAddsTheRealKey0000000000"
-# Per hour, so a tricked agent (or two agents talking in circles) can't spend without end.
-CAPS = {"model": 600, "openherd_post": 120, "github_write": 60}
-SPENT = {k: [] for k in CAPS}
 _POLICY = {"stamp": None, "data": {}}
 
 
@@ -65,34 +61,35 @@ def sites():
 
 
 def shown():
-    names = ", ".join(sorted(repos())) or "none (no project here has a repository)"
-    return f"{names}, and your forks of them"
+    names = ", ".join(sorted(repos())) or "none here"
+    return f"the projects' repositories ({names}) and your forks"
 
 
-_FORKS = {}  # OWNER/NAME -> (checked at, a fork of a project's repository the person can push to)
+_FORKS = {}  # OWNER/NAME -> (checked at, a fork of the person's)
 
 
 def ours(repo):
-    """Whether the gate adds the person's GitHub key for this repository: a project's own, or the
-    person's fork of one (people who can't push to the project fork it and open a pull request)."""
+    """Whether the gate adds the person's GitHub key for this repository: a project's own, or a
+    fork the person owns (where agents push the branches of their pull requests)."""
     if not repo:
         return False
     if repo in repos():
         return True
+    me = github_me()
+    if not me or repo.split("/")[0] != me:
+        return False
     when, yes = _FORKS.get(repo, (0, False))
     if time.time() - when < (600 if yes else 15):  # a fork just made isn't there yet: ask again soon
         return yes
-    token = secret("github_token")
+    token = github_key()
     yes = False
-    if token and repos():
+    if token:
         req = urllib.request.Request(f"https://api.github.com/repos/{repo}", headers={
             "Authorization": f"token {token}", "Accept": "application/vnd.github+json",
             "User-Agent": "openherd-gate"})
         try:
             with urllib.request.urlopen(req, timeout=10) as r:
-                info = json.load(r)
-            parents = {(info.get(k) or {}).get("full_name", "").lower() for k in ("parent", "source")}
-            yes = bool(info.get("fork") and parents & repos() and (info.get("permissions") or {}).get("push"))
+                yes = bool(json.load(r).get("fork"))
         except (OSError, ValueError):
             yes = False
     _FORKS[repo] = (time.time(), yes)
@@ -103,7 +100,7 @@ def accounts_on():
     return bool(policy().get("accounts"))
 
 
-ACCOUNTS_OFF = ("your accounts' connectors (mail, calendar, files, private repositories) are off; "
+ACCOUNTS_OFF = ("your accounts' connectors (mail, calendar, files and the like) are off; "
                 "your person can turn them on with `openherd-run accounts on`")
 
 
@@ -179,7 +176,8 @@ def json_file(*parts):
 
 
 def post_form(url, fields):
-    req = urllib.request.Request(url, data=urllib.parse.urlencode(fields).encode())
+    req = urllib.request.Request(url, data=urllib.parse.urlencode(fields).encode(),
+                                 headers={"Accept": "application/json"})
     with urllib.request.urlopen(req, timeout=20) as r:
         return json.load(r)
 
@@ -204,26 +202,42 @@ def google_access(name):
     return ACCESS[name][0]
 
 
-def grok_access():
-    """Grok Build's sign-in, refreshed here when it's near its end. xAI may send a new refresh
-    token each time, so the gate keeps the newest one in its own folder."""
-    login = json_file(KEYS, "grok_login.json") or json_file(SECRETS, "grok_login.json")
+def fresh_login(name, token_url):
+    """A sign-in kept at the gate that expires (Grok Build's, and GitHub's when its app gives
+    expiring keys), refreshed here near its end. A refresh may bring a new refresh token, so the
+    gate keeps the newest in its own folder, until the person signs in again."""
+    login = json_file(KEYS, name) or json_file(SECRETS, name)
     if not login or not login.get("key"):
         return None
     if float(login.get("expires_at") or 0) > time.time() + 300 or not login.get("refresh_token"):
         return login["key"]
     try:
-        got = post_form(login.get("issuer", "https://auth.x.ai").rstrip("/") + "/oauth2/token", {
+        got = post_form(token_url(login), {
             "grant_type": "refresh_token", "refresh_token": login["refresh_token"],
             "client_id": login["client_id"]})
         login.update(key=got["access_token"], refresh_token=got.get("refresh_token") or login["refresh_token"],
                      expires_at=time.time() + int(got.get("expires_in", 3600)))
-        path = os.path.join(KEYS, "grok_login.json")
+        path = os.path.join(KEYS, name)
         with open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
             json.dump(login, f)
     except (OSError, ValueError, KeyError):
         pass  # try the one we have
     return login["key"]
+
+
+def grok_access():
+    return fresh_login("grok_login.json",
+                       lambda login: login.get("issuer", "https://auth.x.ai").rstrip("/") + "/oauth2/token")
+
+
+def github_key():
+    """The person's GitHub sign-in, made with OpenHerd's GitHub app: public repositories only."""
+    return fresh_login("github_login.json", lambda _: "https://github.com/login/oauth/access_token")
+
+
+def github_me():
+    """The person's GitHub login, saved with their sign-in."""
+    return str((json_file(SECRETS, "github_login.json") or {}).get("login") or "").lower()
 
 
 def codex_tokens():
@@ -284,7 +298,7 @@ def model_key(host):
 
 
 SIGN_IN = {"Claude": "claude", "Codex": "codex", "Antigravity": "antigravity",
-           "Grok Build": "grok", "Copilot": "github", "OpenCode": "opencode"}
+           "Grok Build": "grok", "Copilot": "copilot", "OpenCode": "opencode"}
 
 
 def herd_key(placeholder):
@@ -384,18 +398,23 @@ def repo_in(path, prefix=""):
 
 
 def github_git(req, path, method):
-    """github.com: the projects' repositories (and the person's forks) with the person's key; any
-    other only public."""
+    """github.com: the person's key in the projects' repositories and their forks; any other is
+    read without it, so public only."""
     mine = ours(repo_in(path))
     push = path.endswith("/git-receive-pack") or req.query.get("service") == "git-receive-pack"
     if push and not mine:
-        return False, f"pushes go only to the projects' repositories: {shown()}"
-    token = secret("github_token") if mine else None
+        return False, f"pushes go only to {shown()}"
+    token = github_key() if mine else None
     if token:
         req.headers["Authorization"] = "Basic " + base64.b64encode(f"x-access-token:{token}".encode()).decode()
-        return True, "git push, project repository" if push else "GitHub, project repository"
+        return True, "git push, your repository" if push else "GitHub, your repository"
     req.headers.pop("Authorization", None)
     return True, "GitHub, public"
+
+
+# Anywhere on GitHub, with the person's key: forking a repository, and opening a pull request, an
+# issue or a comment. Their key reaches public repositories only, so these can't touch a private one.
+CONTRIBUTE = re.compile(r"/repos/[\w.-]+/[\w.-]+/(forks|pulls|issues|(issues|pulls)/\d+/comments)")
 
 
 def github_api(req, path, method):
@@ -404,33 +423,40 @@ def github_api(req, path, method):
             return False, "Copilot: the gate only lets it read your Copilot settings"
         token = secret("copilot_token")
         if not token:
-            return False, "the gate has no Copilot sign-in: run `openherd-run login github`"
+            return False, "the gate has no Copilot sign-in: run `openherd-run login copilot`"
         req.headers["Authorization"] = f"token {token}"
         return True, "Copilot settings"
     if path == "/graphql":
-        return False, ("GitHub GraphQL is not available here; use the REST API, e.g. gh api "
-                       "repos/OWNER/NAME/pulls -f title=... -f head=BRANCH -f base=main -f body=...")
+        return False, ("GitHub GraphQL is closed (it can't be kept to the repositories above); use "
+                       "the REST API, e.g. gh api repos/OWNER/NAME/pulls -f title=... "
+                       "-f head=YOU:BRANCH -f base=main -f body=...")
     m = re.match(r"/repos/([\w.-]+)/([\w.-]+)(/.*)?$", path)
-    token = secret("github_token")
+    token = github_key()
     repo = f"{m.group(1)}/{m.group(2)}".lower() if m else None
     if repo and ours(repo):  # the repository's own GitHub settings decide what's allowed there
         if token:
             req.headers["Authorization"] = f"token {token}"
-        return True, "GitHub REST, project repository"
-    if token and (allowed(GITHUB_ACCOUNT, method, path) or (accounts_on() and method in ("GET", "HEAD"))):
+        else:
+            req.headers.pop("Authorization", None)  # not signed in: public, as anyone reads it
+        return True, "GitHub REST, your repository"
+    if token and method == "POST" and CONTRIBUTE.fullmatch(path):
         req.headers["Authorization"] = f"token {token}"
-        return True, "GitHub REST, read with your sign-in"
+        return True, "GitHub REST: a fork, pull request, issue or comment"
+    if token and allowed(GITHUB_ACCOUNT, method, path):
+        req.headers["Authorization"] = f"token {token}"
+        return True, "GitHub REST, your account"
     if method not in ("GET", "HEAD"):
-        return False, f"GitHub writes go only to the projects' repositories: {shown()}"
+        return False, ("elsewhere on GitHub your agent may fork a repository and open pull requests, "
+                       f"issues and comments; other writes go only to {shown()}")
     req.headers.pop("Authorization", None)
     return True, "GitHub REST, public read"
 
 
 def github_content(req, path):
-    token = secret("github_token") if ours(repo_in(path)) else None
+    token = github_key() if ours(repo_in(path)) else None
     if token:
         req.headers["Authorization"] = f"token {token}"
-        return True, "GitHub download, project repository"
+        return True, "GitHub download, your repository"
     req.headers.pop("Authorization", None)
     return True, "GitHub download, public"
 
@@ -488,7 +514,7 @@ def google_placeholder(flow, host, path):
     return True, "Google sign-in placeholder, answered by the gate"
 
 
-KEY_HOSTS = {"github.com", "api.github.com", "mcp-proxy.anthropic.com", *MODELS}
+KEY_HOSTS = {"github.com", "api.github.com", "codeload.github.com", "raw.githubusercontent.com", *MODELS}
 
 
 def decide(flow):
@@ -500,11 +526,11 @@ def decide(flow):
     said = re.sub(r"^\[(.*)\](:\d+)?$|^([^:]*):\d+$", lambda m: m.group(1) or m.group(3), said).rstrip(".")
     if said != host.strip("[]"):
         return False, f"the Host header ({said}) doesn't match where the request goes ({host})"
-    if req.port not in (80, 443):
-        return False, f"only ports 80 and 443 are open, not {req.port}"
     if local(host):
         return False, LOCAL
     path = req.path.split("?")[0]
+    if (host in KEY_HOSTS or host in sites()) and req.scheme != "https":
+        return False, f"{host} only over HTTPS, so your keys go out encrypted"
     if host in KEY_HOSTS and BAD_PATH.search(path):
         return False, "paths with .., // or encoded dots and slashes are not allowed"
     if host in sites():
@@ -523,42 +549,11 @@ def decide(flow):
         return github_content(req, path)
     if host in MODELS:
         return model_call(flow, host, path, method)
-    if host == "mcp-proxy.anthropic.com":
-        token = secret("claude_oauth_token")
-        if not accounts_on() or not token:
-            return False, "Claude's connectors: " + ACCOUNTS_OFF
-        req.headers["Authorization"] = f"Bearer {token}"
-        return True, "Claude connectors (accounts on)"
     if host in ("oauth2.googleapis.com", "www.googleapis.com", "openidconnect.googleapis.com"):
         answered = google_placeholder(flow, host, path)
         if answered:
             return answered
     return True, "internet"
-
-
-def kind_of(flow):
-    req = flow.request
-    host, method, path = req.pretty_host.lower(), req.method, req.path.split("?")[0]
-    if host in MODELS and (method == "POST" or path.endswith("/responses")):
-        return "model"
-    if host in sites() and method == "POST" and path.endswith("/messages"):
-        return "openherd_post"
-    if host in ("api.github.com", "github.com") and method in ("POST", "PUT", "PATCH", "DELETE"):
-        if not path.endswith("git-upload-pack"):
-            return "github_write"
-    return None
-
-
-def over_cap(flow):
-    kind = kind_of(flow)
-    if not kind:
-        return None
-    now, cap = time.time(), {**CAPS, **policy().get("caps", {})}[kind]
-    spent = SPENT[kind] = [t for t in SPENT[kind] if now - t < 3600]
-    if len(spent) >= cap:
-        return f"the hourly cap on {kind.replace('_', ' ')}s ({cap}) is reached; wait, or ask your person to raise it"
-    spent.append(now)
-    return None
 
 
 def log(flow, ok, reason):
@@ -571,14 +566,6 @@ def log(flow, ok, reason):
 
 def request(flow: http.HTTPFlow):
     ok, reason = decide(flow)
-    if ok and not flow.response:
-        capped = over_cap(flow)
-        if capped:
-            log(flow, False, capped)
-            flow.response = http.Response.make(
-                429, json.dumps({"message": f"blocked by the OpenHerd gate: {capped}", "reason": capped}),
-                {"Content-Type": "application/json", "Retry-After": "600"})
-            return
     log(flow, ok, reason)
     if ok:
         return
@@ -630,14 +617,11 @@ def websocket_message(flow: http.HTTPFlow):
 
 
 def http_connect(flow: http.HTTPFlow):
-    """A tunnel opens to any host on the internet, on port 443 or 80. Inside it, every request is
-    checked again (the gate reads the tunnel)."""
-    host, port = flow.request.host.lower().rstrip("."), flow.request.port
-    reason = (f"tunnels open only on ports 443 and 80, not {port}" if port not in (443, 80)
-              else LOCAL if local(host) else None)
-    if reason:
-        log(flow, False, reason)
-        flow.response = http.Response.make(403, reason.encode(), {"Content-Type": "text/plain"})
+    """A tunnel opens to any host on the internet. Inside it, every request is checked again (the
+    gate reads the tunnel)."""
+    if local(flow.request.host.lower().rstrip(".")):
+        log(flow, False, LOCAL)
+        flow.response = http.Response.make(403, LOCAL.encode(), {"Content-Type": "text/plain"})
 
 
 def server_connect(data):
@@ -645,15 +629,3 @@ def server_connect(data):
     address = data.server.address
     if address and local(str(address[0])):
         data.server.error = LOCAL
-
-
-def tcp_start(flow):
-    # Traffic the gate can't read as HTTP: never passed on.
-    LOG.write(json.dumps({"t": round(time.time(), 3), "ok": False, "tcp": True,
-                          "why": "raw TCP is not allowed"}) + "\n")
-    flow.kill()
-
-
-def tcp_message(flow):
-    flow.messages[-1].content = b""
-    flow.kill()

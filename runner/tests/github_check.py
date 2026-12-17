@@ -1,9 +1,10 @@
-"""Checks what the gate does with GitHub, and that openherd-run has no merge switch left, with no
-Docker and nothing sent anywhere (GitHub's answers about forks are made up here). The person's
-GitHub key goes only to the projects' repositories and their forks of them; there the gate adds
-no rules of its own (the repository's GitHub settings decide), and everywhere else GitHub is
-public and read-only. CI runs it (.github/workflows/runner-windows.yml); run it anywhere with
-`python3 runner/tests/github_check.py`.
+"""Checks what the gate does with GitHub, and openherd-run's GitHub sign-in, with no Docker and
+nothing sent anywhere (GitHub's answers are made up here). The person's GitHub sign-in reaches
+public repositories only (OpenHerd's GitHub app asks for `public_repo`). The gate adds it in the
+projects' repositories and the person's own forks, with no rules of its own there (the
+repository's GitHub settings decide); elsewhere only to fork a repository and open pull requests,
+issues and comments; every other read goes without it. CI runs it
+(.github/workflows/runner-windows.yml); run it anywhere with `python3 runner/tests/github_check.py`.
 """
 
 import builtins
@@ -65,15 +66,19 @@ finally:
 gate.POLICY_FILE = os.path.join(TMP, "gate", "policy.json")
 gate.SECRETS, gate.KEYS = os.path.join(TMP, "secrets"), os.path.join(TMP, "gate", "keys")
 gate.local = lambda host: False  # no DNS: these hosts are GitHub's
-with open(os.path.join(gate.SECRETS, "github_token"), "w") as f:
-    f.write("gh-test-token")  # made up
+with open(os.path.join(gate.SECRETS, "github_login.json"), "w") as f:
+    json.dump({"key": "gh-test-token", "login": "Me", "client_id": "test-app"}, f)  # made up
 
 REPO = "owner/project"
-FORKS = {"me/project": {"fork": True, "parent": {"full_name": REPO}, "permissions": {"push": True}},
-         "stranger/project": {"fork": True, "parent": {"full_name": REPO}, "permissions": {"push": False}}}
+FORKS = {"me/project": {"fork": True}, "me/hello-world": {"fork": True}, "me/mine": {"fork": False},
+         "stranger/project": {"fork": True}}
+TOKEN_URL = "https://github.com/login/oauth/access_token"
+REFRESHED = {"access_token": "gh-test-token-2", "refresh_token": "refresh-2", "expires_in": 28800}
 
 
 class Answer(io.BytesIO):
+    headers = {}
+
     def __enter__(self):
         return self
 
@@ -86,6 +91,8 @@ def fake_urlopen(req, timeout=None):
     name = url.removeprefix("https://api.github.com/repos/")
     if name in FORKS:
         return Answer(json.dumps(FORKS[name]).encode())
+    if url == TOKEN_URL:
+        return Answer(json.dumps(REFRESHED).encode())
     raise OSError("no network in this check")
 
 
@@ -116,7 +123,7 @@ class Headers(dict):
 class Request:
     def __init__(self, method, url, body=b""):
         u = urllib.parse.urlsplit(url)
-        self.method, self.host, self.port = method, u.hostname, 443
+        self.method, self.host, self.port, self.scheme = method, u.hostname, 443, u.scheme
         self.pretty_host = u.hostname
         self.path = u.path + (f"?{u.query}" if u.query else "")
         self.query = dict(urllib.parse.parse_qsl(u.query))
@@ -163,23 +170,58 @@ allows("the project's repository: open a pull request", "POST", f"https://api.gi
 allows("the project's repository: clone", "GET",
        f"https://github.com/{REPO}.git/info/refs?service=git-upload-pack")
 
-allows("another repository: read", "GET", "https://api.github.com/repos/octocat/hello-world", key=False)
+allows("my fork of another repository: push a branch", "POST",
+       "https://github.com/me/hello-world.git/git-receive-pack", PUSH % b"feature")
+
+OTHER = "https://api.github.com/repos/octocat/hello-world"
+allows("another repository: read", "GET", OTHER, key=False)
 allows("another repository: clone", "GET",
        "https://github.com/octocat/hello-world.git/info/refs?service=git-upload-pack", key=False)
-for method in ("POST", "PUT", "PATCH", "DELETE"):
-    refuses(f"another repository: {method}", method, "https://api.github.com/repos/octocat/hello-world/issues")
+for what, tail in (("fork it", "forks"), ("open a pull request", "pulls"), ("open an issue", "issues"),
+                   ("comment on an issue or pull request", "issues/7/comments"),
+                   ("comment on a pull request's code", "pulls/7/comments")):
+    allows(f"another repository: {what}", "POST", f"{OTHER}/{tail}")
+for method, tail in (("PATCH", "issues/7"), ("PUT", "pulls/7/merge"), ("DELETE", "git/refs/heads/main"),
+                     ("POST", "pulls/7/reviews"), ("PUT", "collaborators/someone"), ("POST", "releases"),
+                     ("PATCH", ""), ("PUT", "contents/x.txt")):
+    refuses(f"another repository: {method} {tail or 'its settings'}", method, f"{OTHER}/{tail}".rstrip("/"))
 refuses("another repository: push", "POST", "https://github.com/octocat/hello-world.git/git-receive-pack",
         PUSH % b"feature")
+refuses("my own repository, not a project's or a fork: push", "POST",
+        "https://github.com/me/mine.git/git-receive-pack", PUSH % b"main")
+refuses("my own repository: change its settings", "PATCH", "https://api.github.com/repos/me/mine")
+refuses("my own repository: add a collaborator", "PUT", "https://api.github.com/repos/me/mine/collaborators/x")
+allows("my own repository: open an issue", "POST", "https://api.github.com/repos/me/mine/issues")
 refuses("a stranger's fork of the project: push", "POST",
         "https://github.com/stranger/project.git/git-receive-pack", PUSH % b"feature")
 refuses("create a repository", "POST", "https://api.github.com/user/repos")
-refuses("GraphQL (it can't be kept to one repository)", "POST", "https://api.github.com/graphql")
+refuses("GraphQL (it can't be kept to the repositories above)", "POST", "https://api.github.com/graphql")
+refuses("plain HTTP (the key would go out unencrypted)", "GET", f"http://api.github.com/repos/{REPO}")
+allows("my account (gh auth status)", "GET", "https://api.github.com/user")
 
+set_policy(accounts=True)
+allows("accounts on: other repositories are still read without my key", "GET", OTHER, key=False)
+refuses("accounts on: still no other writes", "PATCH", f"{OTHER}/issues/7")
 set_policy(merge={REPO: False}, protect=["main"])  # an older runner's policy: no longer read
 allows("an older policy's merge and protect: ignored, merge", "PUT",
        f"https://api.github.com/repos/{REPO}/pulls/1/merge")
 allows("an older policy's merge and protect: ignored, push to main", "POST",
        f"https://github.com/{REPO}.git/git-receive-pack", PUSH % b"main")
+
+# Not signed in to GitHub yet: the project's repository is read as anyone reads it.
+os.rename(os.path.join(gate.SECRETS, "github_login.json"), os.path.join(TMP, "away.json"))
+ok, _, auth = decide("GET", f"https://api.github.com/repos/{REPO}")
+check(ok and not auth, "not signed in: the project's repository is read without the box's placeholder")
+os.rename(os.path.join(TMP, "away.json"), os.path.join(gate.SECRETS, "github_login.json"))
+
+# An expiring sign-in (the app's "Expire user access tokens"): refreshed at the gate near its end.
+with open(os.path.join(gate.SECRETS, "github_login.json"), "w") as f:
+    json.dump({"key": "gh-test-token-1", "login": "me", "client_id": "test-app",
+               "refresh_token": "refresh-1", "expires_at": 1}, f)
+_, _, auth = decide("GET", f"https://api.github.com/repos/{REPO}")
+kept = gate.json_file(gate.KEYS, "github_login.json") or {}
+check(auth == "token gh-test-token-2" and kept.get("refresh_token") == "refresh-2",
+      "an expired GitHub sign-in is refreshed, and the new refresh token kept at the gate")
 
 # ---- openherd-run: no merge switch --------------------------------------------------------------
 
@@ -204,6 +246,53 @@ with contextlib.redirect_stdout(io.StringIO()):
     except SystemExit as e:
         code = e.code
 check(code == r.__doc__, "`openherd-run merge` is no command: it shows the help")
+
+
+# ---- openherd-run: the GitHub sign-in, with OpenHerd's app --------------------------------------
+
+DEVICE = {"device_code": "dc", "user_code": "ABCD-1234", "verification_uri": "https://github.com/login/device",
+          "interval": 5, "expires_in": 900}
+
+
+def signs_in(scopes, polls):
+    answers = iter(polls)
+
+    def urlopen(req, timeout=None):
+        url = req.full_url
+        if url.endswith("/login/device/code"):
+            body = DEVICE
+        elif url == TOKEN_URL:
+            body = next(answers)
+        else:
+            a = Answer(json.dumps({"login": "me"}).encode())
+            a.headers = {"X-OAuth-Scopes": scopes}
+            return a
+        return Answer(json.dumps(body).encode())
+
+    r.urllib.request.urlopen, r.time.sleep, r.webbrowser_open = urlopen, lambda s: None, lambda u: None
+    r.GITHUB_APP = "test-app"
+    for f in (r.path("secrets", r.GITHUB_LOGIN), r.path("keys", r.GITHUB_LOGIN)):
+        if os.path.exists(f):
+            os.remove(f)
+    r.private_dirs()
+    out = io.StringIO()
+    try:
+        with contextlib.redirect_stdout(out):
+            r.login_github()
+    except SystemExit as e:
+        return str(e), out.getvalue()
+    return None, out.getvalue()
+
+
+PENDING, GOT = {"error": "authorization_pending"}, {"access_token": "gho_made_up", "scope": "public_repo"}
+problem, said = signs_in("public_repo", [PENDING, {"error": "slow_down", "interval": 10}, GOT])
+check(problem is None and "ABCD-1234" in said and r.github_login() == {
+    "key": "gho_made_up", "login": "me", "client_id": "test-app"},
+    "`login github`: the person enters GitHub's code; the key (public repositories only) is kept for the gate")
+problem, _ = signs_in("public_repo, repo", [GOT])
+check(problem and r.github_login() == {}, "a key that reaches private repositories is refused, never kept")
+problem, _ = signs_in("public_repo", [{"error": "access_denied"}])
+check(problem and r.github_login() == {}, "a sign-in the person cancels saves nothing")
 
 print(f"{sum(results)} passed, {len(results) - sum(results)} failed")
 raise SystemExit(0 if all(results) else 1)

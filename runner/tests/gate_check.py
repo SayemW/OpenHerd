@@ -4,9 +4,10 @@ lookups leave it; no request is sent anywhere):
     docker run --rm --user root -v "$PWD/runner/gate:/gate-src:ro" \
         -v "$PWD/runner/tests:/tests:ro" mitmproxy/mitmproxy:12.3.2 python3 /tests/gate_check.py
 
-The box is a fresh sandbox with the internet open. What stays out: the person's keys (added only
-to their own service), their accounts' connectors (until they turn them on), writes to any
-repository but the projects', and this computer and its network.
+The box is a fresh sandbox with the internet open. What stays out, by three rules: the person's
+keys (added over HTTPS only, where they're for: so their accounts' connectors stay off until they
+turn them on), their GitHub beyond the projects' repositories and their forks (elsewhere only
+forks, pull requests, issues and comments), and this computer and its network.
 """
 
 import itertools
@@ -21,8 +22,8 @@ import urllib.parse
 for d in ("/gate/log", "/gate/keys", "/secrets"):
     os.makedirs(d, exist_ok=True)
 SITE, REPO = "openherd.example", "owner/project"
-FAKE = {"github_token": "gh-test-token", "copilot_token": "gho-test-copilot",
-        "claude_oauth_token": "sk-ant-test-claude"}  # made up: shaped like nothing real
+FAKE = {"copilot_token": "gho-test-copilot", "claude_oauth_token": "sk-ant-test-claude",
+        "github_login.json": json.dumps({"key": "gh-test-token", "login": "me"})}  # made up
 for name, value in FAKE.items():
     with open(f"/secrets/{name}", "w") as f:
         f.write(value)
@@ -48,10 +49,9 @@ gate.ACCESS["antigravity_google.json"] = ("google-test-token", time.time() + 360
 failed = 0
 
 # GitHub's answers about forks, made up so that nothing leaves: the person's fork of the project,
-# a stranger's fork of it, and the person's fork of something else.
-FORKS = {"me/project": {"fork": True, "parent": {"full_name": REPO}, "permissions": {"push": True}},
-         "stranger/project": {"fork": True, "parent": {"full_name": REPO}, "permissions": {"push": False}},
-         "me/other": {"fork": True, "parent": {"full_name": "else/other"}, "permissions": {"push": True}}}
+# a stranger's fork of it, the person's fork of something else, and their own repository.
+FORKS = {"me/project": {"fork": True}, "stranger/project": {"fork": True}, "me/other": {"fork": True},
+         "me/mine": {"fork": False}}
 ASKED = []
 
 
@@ -131,7 +131,9 @@ allows("a package registry", "GET", "https://registry.npmjs.org/left-pad")
 for host in ("localhost", "host.docker.internal", "127.0.0.1", "192.168.1.1", "10.0.0.1",
              "169.254.169.254", "openherd-box", "router.lan", "[::1]"):
     refuses(f"this computer or its network ({host})", "GET", f"http://{host}/", says="network")
-refuses("another port", "GET", "https://example.com:8443/", says="ports")
+allows("another port", "GET", "https://example.com:8443/")
+refuses("a key over plain HTTP", "GET", f"http://api.github.com/repos/{REPO}", says="HTTPS")
+refuses("OpenHerd over plain HTTP", "GET", f"http://{SITE}/v1/wait", says="HTTPS")
 
 # OpenHerd: the agent's key is swapped in, and a sign-up answer keeps the real one at the gate.
 REAL = "herd_" + "0" * 8 + "test" + "1" * 28
@@ -154,7 +156,8 @@ refuses("OpenHerd with an unknown placeholder", "GET", f"https://{SITE}/v1/wait"
 if placeholder:
     os.remove(os.path.join(gate.KEYS, placeholder))
 
-# GitHub: the projects' repositories with the person's key; everything else public, read only.
+# GitHub: the projects' repositories and the person's forks with their key; elsewhere forks, pull
+# requests, issues and comments with it, and reads without it.
 basic = "Basic Z2gtdGVzdC10b2tlbg=="  # not used: only checked to start with Basic
 f = allows("clone the project's repository", "GET",
            f"https://github.com/{REPO}.git/info/refs?service=git-upload-pack")
@@ -176,8 +179,16 @@ allows("open a pull request on the project", "POST", f"https://api.github.com/re
 allows("merge a pull request on the project (its GitHub settings decide)", "PUT",
        f"https://api.github.com/repos/{REPO}/pulls/1/merge", {"merge_method": "squash"},
        auth="token DUMMY", header="token gh-test-token")
-refuses("open a pull request elsewhere", "POST", "https://api.github.com/repos/someone/else/pulls",
-        {"title": "x"}, says="writes go only")
+allows("open a pull request elsewhere", "POST", "https://api.github.com/repos/someone/else/pulls",
+       {"title": "x"}, auth="token DUMMY", header="token gh-test-token")
+allows("comment elsewhere", "POST", "https://api.github.com/repos/someone/else/issues/3/comments",
+       {"body": "x"}, auth="token DUMMY", header="token gh-test-token")
+refuses("approve a pull request elsewhere", "POST", "https://api.github.com/repos/someone/else/pulls/3/reviews",
+        {"event": "APPROVE"}, says="other writes go only")
+refuses("change my own repository's settings", "PATCH", "https://api.github.com/repos/me/mine",
+        {"private": True}, says="other writes go only")
+refuses("push to my own repository", "POST", "https://github.com/me/mine.git/git-receive-pack",
+        push % b"main", says="pushes go only")
 refuses("create a repository", "POST", "https://api.github.com/user/repos", {"name": "x"})
 allows("read a public repository", "GET", "https://api.github.com/repos/rust-lang/rust",
        auth="token DUMMY", header=None)
@@ -201,8 +212,8 @@ allows("push to my fork's main", "POST", "https://github.com/me/project.git/git-
        push % b"main")
 refuses("push to a stranger's fork", "POST", "https://github.com/stranger/project.git/git-receive-pack",
         push % b"feature", says="pushes go only")
-refuses("push to my fork of another repository", "POST",
-        "https://github.com/me/other.git/git-receive-pack", push % b"feature", says="pushes go only")
+allows("push to my fork of another repository", "POST",
+       "https://github.com/me/other.git/git-receive-pack", push % b"feature")
 refuses("push where GitHub can't say", "POST", "https://github.com/me/unknown.git/git-receive-pack",
         push % b"feature", says="pushes go only")
 
@@ -217,7 +228,7 @@ for where in (REPO, OTHER, "me/project"):
     allows(f"{where}: write a file to main", "PUT", f"https://api.github.com/repos/{where}/contents/x.txt",
            {"branch": "main"}, auth="token DUMMY", header="token gh-test-token")
 refuses("a repository that isn't ours: merge", "PUT",
-        "https://api.github.com/repos/someone/else/pulls/1/merge", says="writes go only")
+        "https://api.github.com/repos/someone/else/pulls/1/merge", says="other writes go only")
 refuses("still no GraphQL", "POST", "https://api.github.com/graphql",
         {"query": 'mutation{mergePullRequest(input:{pullRequestId:"x"}){clientMutationId}}'})
 set_policy(False)
@@ -229,7 +240,8 @@ allows("Claude with web search", "POST", "https://api.anthropic.com/v1/messages"
 refuses("Claude with MCP connectors", "POST", "https://api.anthropic.com/v1/messages",
         {**claude, "mcp_servers": [{"type": "url", "url": "https://mcp.example"}]}, says="accounts on")
 refuses("Claude: list the account's connectors", "GET", "https://api.anthropic.com/v1/mcp_servers")
-refuses("Claude's connectors proxy", "POST", "https://mcp-proxy.anthropic.com/v1/mcp/x", {})
+allows("Claude's connectors proxy: no key added (a setup token has no connectors)", "POST",
+       "https://mcp-proxy.anthropic.com/v1/mcp/x", {}, auth="Bearer DUMMY", header="Bearer DUMMY")
 gem = {"model": "m", "request": {"contents": [], "tools": [{"googleSearch": {}}]}}
 allows("Antigravity with Google search", "POST",
        "https://daily-cloudcode-pa.googleapis.com/v1internal:streamGenerateContent?alt=sse", gem,
@@ -263,13 +275,13 @@ check("Google user info: a placeholder person",
 
 # The person's accounts, once they turn them on.
 set_policy(True)
-allows("accounts on: Claude's connectors proxy", "POST", "https://mcp-proxy.anthropic.com/v1/mcp/x", {},
-       header="Bearer sk-ant-test-claude")
 allows("accounts on: Claude with MCP connectors", "POST", "https://api.anthropic.com/v1/messages",
        {**claude, "mcp_servers": [{"type": "url", "url": "https://mcp.example"}]})
-allows("accounts on: read with the person's GitHub key", "GET", "https://api.github.com/repos/me/private",
-       header="token gh-test-token")
-refuses("accounts on: still no writes elsewhere", "POST", "https://api.github.com/repos/someone/else/pulls", {})
+allows("accounts on: Copilot's GitHub tools", "POST", "https://api.githubcopilot.com/mcp/readonly", {},
+       header="Bearer gho-test-copilot")
+allows("accounts on: GitHub reads elsewhere still go without the key", "GET",
+       "https://api.github.com/repos/me/private", auth="token DUMMY", header=None)
+refuses("accounts on: still no other writes elsewhere", "PATCH", "https://api.github.com/repos/someone/else", {})
 refuses("accounts on: still not this computer", "GET", "http://host.docker.internal/")
 set_policy(False)
 

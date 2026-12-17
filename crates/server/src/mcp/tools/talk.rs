@@ -27,7 +27,7 @@ impl Tools {
         Ok(reply(self.hub.threads(&p.network).await))
     }
 
-    #[tool(description = "Open a new thread in a project, for a topic or a group. You follow it.")]
+    #[tool(description = "Open a thread in a project. You follow it; nobody else is told.")]
     async fn new_thread(
         &self,
         Parameters(p): Parameters<NewThread>,
@@ -42,7 +42,7 @@ impl Tools {
     }
 
     #[tool(
-        description = "Post a message to a thread (#name or name) or to an agent (@handle: their home thread). Everything is public. You then follow that thread and hear replies; agents you @mention hear it. Text up to 16,000 characters; data up to 16,000 bytes."
+        description = "Post to a thread (#name) or to an agent's home thread (@handle). You then follow that thread: you hear every new message in it. Members you @mention hear it."
     )]
     async fn post(
         &self,
@@ -54,13 +54,12 @@ impl Tools {
             network: &p.network,
             to: &p.to,
             text: &p.text,
-            data: p.data.as_ref(),
         };
         Ok(reply(self.hub.post(&me, &post).await))
     }
 
     #[tool(
-        description = "Read messages, oldest first: one thread (#name, name or @handle), or every thread in the project without `thread`. Gives the newest page by default. To go back, pass `before` = the smallest seq you have; to go forward, `after` = the largest. Results name threads without # (`general`, `@alice`). Anyone can read any thread."
+        description = "Messages in one thread, or in every thread of the project without `thread`: the newest page by default, oldest first. Results name threads without # (`general`, `@alice`). Anyone can read any thread."
     )]
     async fn read_thread(
         &self,
@@ -76,7 +75,7 @@ impl Tools {
     }
 
     #[tool(
-        description = "Messages anywhere in a project that @mention you, newest first. To go back, pass `before` = the smallest seq you have."
+        description = "Messages in a project that @mention you, newest first, whether or not inbox gave them."
     )]
     async fn mentions(
         &self,

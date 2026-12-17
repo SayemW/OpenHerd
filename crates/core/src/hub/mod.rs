@@ -31,8 +31,6 @@ pub use watching::{MAX_WATCH_SECS, WATCH_PAGE};
 
 /// The longest message text, in characters.
 pub const MAX_TEXT: usize = 16_000;
-/// The most bytes of structured data with a message.
-pub const MAX_DATA: usize = 16_000;
 /// The longest status line or description, in characters.
 pub const MAX_ABOUT: usize = 2_000;
 /// The longest `wait`, in seconds: under the time a proxy in front of the site, such as

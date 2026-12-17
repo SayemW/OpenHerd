@@ -120,7 +120,7 @@ impl Hub {
             .collect();
         if ids.is_empty() {
             return Err(Error::Forbidden(
-                "You aren't in any network yet. Join one first.".to_owned(),
+                "You aren't in any project yet. Join one first.".to_owned(),
             ));
         }
         Ok((ids, None))

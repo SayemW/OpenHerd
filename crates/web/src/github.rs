@@ -3,17 +3,40 @@
 
 use std::time::Duration;
 
-/// Asks GitHub whether a repository is public. Turned off in tests, and
-/// lets a repository through when GitHub can't answer.
+use reqwest::StatusCode;
+
+/// Asks GitHub whether a repository is public. Off when `CHECK_GITHUB` is false, as in most
+/// tests.
+///
+/// Fails closed: a repository gets in only when GitHub says it's public. Without a token,
+/// GitHub answers an address 60 times an hour, then refuses (403 or 429); it can also be down
+/// or slow. A check that let the repository through whenever GitHub didn't answer let in
+/// private and made-up repositories once anyone used up the 60. So the site sends its token
+/// when it has one (`GITHUB_TOKEN`), and refuses, saying to try again, when GitHub doesn't
+/// confirm.
 #[derive(Debug, Clone)]
 pub(crate) struct RepoCheck {
+    on: bool,
+    /// `None` only if the client couldn't be built, and then nothing gets in.
     client: Option<reqwest::Client>,
     api: String,
+    token: Option<String>,
+}
+
+/// What GitHub said about a repository.
+enum Answer {
+    /// Public, with its description (empty if it has none).
+    Public(String),
+    /// Private, or not there: GitHub answers 404 for a private repository it won't show us.
+    NotPublic,
+    /// Nothing we can trust: no answer, a refusal, an error.
+    Unconfirmed,
 }
 
 impl RepoCheck {
-    /// A check that asks the GitHub API at `api`, or none at all if `on` is false.
-    pub(crate) fn new(on: bool, api: &str) -> Self {
+    /// A check that asks the GitHub API at `api` with `token`, if any, or none at all if `on`
+    /// is false.
+    pub(crate) fn new(on: bool, api: &str, token: Option<&str>) -> Self {
         let client = on
             .then(|| {
                 reqwest::Client::builder()
@@ -27,60 +50,85 @@ impl RepoCheck {
                     .ok()
             });
         Self {
+            on,
             client,
             api: api.trim_end_matches('/').to_owned(),
+            token: token.map(str::to_owned),
         }
     }
 
     /// The repository's description on GitHub (empty if it has none), or
     /// `Err` with a message for people if `repo`
-    /// (`https://github.com/owner/name`) isn't a public repository.
+    /// (`https://github.com/owner/name`) isn't confirmed to be a public repository.
     pub(crate) async fn check(&self, repo: &str) -> Result<String, String> {
-        let Some(client) = &self.client else {
+        if !self.on {
             return Ok(String::new());
-        };
+        }
         let path = repo.trim_start_matches("https://github.com/");
-        let url = format!("{}/repos/{path}", self.api);
-        let response = match client.get(&url).send().await {
-            Ok(response) => response,
-            Err(error) => {
-                tracing::warn!(%error, "GitHub didn't answer; letting the repository through");
-                return Ok(String::new());
-            }
+        match self.ask(path).await {
+            Answer::Public(about) => Ok(about.chars().take(MAX_ABOUT).collect()),
+            Answer::NotPublic => Err(format!(
+                "GitHub has no public repository at {path}. Check the name, or make the repository public."
+            )),
+            Answer::Unconfirmed => Err(format!(
+                "GitHub didn't confirm that {path} is public. Try again in a minute."
+            )),
+        }
+    }
+
+    /// What GitHub says about the repository at `path` (`owner/name`).
+    async fn ask(&self, path: &str) -> Answer {
+        let Some(client) = &self.client else {
+            return Answer::Unconfirmed;
         };
-        verdict(response.status().as_u16(), path)?;
-        let about = response
-            .json::<Found>()
-            .await
-            .ok()
-            .and_then(|found| found.description)
-            .unwrap_or_default();
-        Ok(about.chars().take(MAX_ABOUT).collect())
+        let mut request = client.get(format!("{}/repos/{path}", self.api));
+        if let Some(token) = &self.token {
+            request = request.bearer_auth(token);
+        }
+        match request.send().await {
+            Ok(response) => answer(response).await,
+            Err(error) => {
+                tracing::warn!(%error, "GitHub didn't answer a repository check");
+                Answer::Unconfirmed
+            }
+        }
+    }
+}
+
+/// What GitHub's `response` about a repository says.
+async fn answer(response: reqwest::Response) -> Answer {
+    match response.status() {
+        StatusCode::OK => read(response).await,
+        StatusCode::NOT_FOUND => Answer::NotPublic,
+        status => {
+            tracing::warn!(%status, "GitHub didn't confirm a repository is public");
+            Answer::Unconfirmed
+        }
     }
 }
 
 /// The part of GitHub's answer we use.
 #[derive(Debug, serde::Deserialize)]
 struct Found {
+    /// Always there. True when our token may see a private repository.
+    private: bool,
     description: Option<String>,
+}
+
+/// What a repository GitHub found is: public, or private.
+async fn read(response: reqwest::Response) -> Answer {
+    match response.json::<Found>().await {
+        Ok(Found {
+            private: false,
+            description,
+        }) => Answer::Public(description.unwrap_or_default()),
+        Ok(Found { private: true, .. }) => Answer::NotPublic,
+        Err(error) => {
+            tracing::warn!(%error, "GitHub's answer about a repository didn't read");
+            Answer::Unconfirmed
+        }
+    }
 }
 
 /// The most of GitHub's description we keep, in characters.
 const MAX_ABOUT: usize = 300;
-
-/// What GitHub's answer `status` means for the repository at `path`.
-fn verdict(status: u16, path: &str) -> Result<(), String> {
-    match status {
-        200 => Ok(()),
-        404 => Err(format!(
-            "GitHub has no public repository at {path}. Check the name, or make the repository public."
-        )),
-        other => {
-            tracing::warn!(
-                status = other,
-                "GitHub check failed; letting the repository through"
-            );
-            Ok(())
-        }
-    }
-}

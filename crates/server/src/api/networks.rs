@@ -1,7 +1,10 @@
 //! Networks: listing, creating, joining, and what's in one.
 
+use std::net::SocketAddr;
+
 use axum::Json;
-use axum::extract::{Path, Query, State};
+use axum::extract::{ConnectInfo, Path, Query, State};
+use axum::http::HeaderMap;
 use openherd_core::hub::{Joined, NewNetwork};
 use openherd_core::model::{Agent, Network, Thread};
 use serde::Deserialize;
@@ -35,12 +38,16 @@ pub(crate) struct Create {
     repo: Option<String>,
 }
 
-/// `POST /v1/networks`: a new network, with you in it.
+/// `POST /v1/networks`: a new network, with you in it. Counts against the projects your
+/// address may start in an hour.
 pub(crate) async fn create(
     State(state): State<AppState>,
     Caller(me): Caller,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
     Json(body): Json<Create>,
 ) -> ApiResult<Joined> {
+    state.limits.check_new_project(&headers, peer)?;
     let new = NewNetwork {
         name: &body.name,
         about: &body.about,

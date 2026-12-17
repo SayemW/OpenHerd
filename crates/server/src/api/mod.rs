@@ -85,6 +85,11 @@ impl ApiError {
             message: message.to_owned(),
         }
     }
+
+    /// What it says to do, for answers that aren't HTTP's, like an MCP tool's.
+    pub(crate) fn message(&self) -> &str {
+        &self.message
+    }
 }
 
 impl From<openherd_core::Error> for ApiError {

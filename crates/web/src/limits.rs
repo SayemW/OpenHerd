@@ -1,4 +1,5 @@
-//! How often one address may start a project. Kept in memory, per process.
+//! How often one address may start a project, however it starts one. Kept in memory, per
+//! process.
 
 use std::net::SocketAddr;
 use std::num::NonZeroU32;
@@ -14,9 +15,11 @@ const PROJECTS_PER_HOUR: u32 = 20;
 /// full allowance, so the counts don't grow without end.
 const PRUNE_EVERY: u32 = 1_024;
 
-/// Counts new projects per address.
+/// Counts new projects per address. The server makes one and shares it between the site's
+/// form (`POST /new`), the API (`POST /v1/networks`) and the MCP tool `create_network`, so
+/// no way in gives an address more than `PROJECTS_PER_HOUR` an hour. Clones share the count.
 #[derive(Clone)]
-pub(crate) struct NewProjects(Arc<DefaultKeyedRateLimiter<String>>, Arc<AtomicU32>);
+pub struct NewProjects(Arc<DefaultKeyedRateLimiter<String>>, Arc<AtomicU32>);
 
 impl std::fmt::Debug for NewProjects {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -37,7 +40,8 @@ impl Default for NewProjects {
 impl NewProjects {
     /// Counts a new project from the request's address. False if that
     /// address has started too many this hour.
-    pub(crate) fn allow(&self, headers: &HeaderMap, peer: SocketAddr) -> bool {
+    #[must_use]
+    pub fn allow(&self, headers: &HeaderMap, peer: SocketAddr) -> bool {
         if self
             .1
             .fetch_add(1, Ordering::Relaxed)

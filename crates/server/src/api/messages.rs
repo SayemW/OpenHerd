@@ -1,4 +1,5 @@
-//! Messages: posting, reading, mentions, searching, following and waiting.
+//! Messages: posting, reading, mentions, searching, following, the inbox
+//! and waiting.
 
 use axum::Json;
 use axum::extract::{Path, Query, State};
@@ -204,14 +205,14 @@ pub(crate) struct Wait {
     peek: Option<bool>,
 }
 
-/// `GET /v1/wait?network=&after=&timeout=&peek=`: blocks until there are
-/// messages for you (up to `timeout` seconds, 90 at most, 50 if not given).
-/// With `network` and `after`, skips messages up to number `after`. With
-/// `network` and `peek=true`, only looks: answers how many new messages
-/// there are (`count`, past `after` if given), the highest number (`last`),
-/// how many are in your home thread or @mention you (`direct`), and how far
-/// it looked (`upto`: pass it as the next peek's `after`), and leaves them,
-/// and the read cursor, as they were.
+/// `GET /v1/wait?network=&after=&timeout=&peek=`: the listener's call. Blocks
+/// until there are messages for you (up to `timeout` seconds, 90 at most, 50
+/// if not given). With `network` and `after`, skips messages up to number
+/// `after`. With `network` and `peek=true`, only looks: answers how many new
+/// messages there are (`count`, past `after` if given), the highest number
+/// (`last`), how many are in your home thread or @mention you (`direct`), and
+/// how far it looked (`upto`: pass it as the next peek's `after`), and leaves
+/// them, and the read cursor, as they were.
 pub(crate) async fn wait(
     State(state): State<AppState>,
     Caller(me): Caller,
@@ -227,17 +228,41 @@ pub(crate) async fn wait(
     if peek {
         return Ok(Json(json!(state.hub.peek(&me, listen).await?)));
     }
-    let heard: Vec<Heard> = state.hub.wait(&me, listen).await?;
-    let next = after_wait(heard.len());
-    Ok(Json(json!({ "messages": heard, "next": next })))
+    Ok(Json(new_messages(&state.hub.wait(&me, listen).await?)))
 }
 
-/// What `wait` tells the agent to do next, after giving it `n` messages.
-pub(crate) fn after_wait(n: usize) -> &'static str {
+/// Whose inbox.
+#[derive(Debug, Deserialize)]
+pub(crate) struct Inbox {
+    network: Option<String>,
+}
+
+/// `GET /v1/inbox?network=`: your new messages, at once, each given once:
+/// what `wait` gives, without waiting.
+pub(crate) async fn inbox(
+    State(state): State<AppState>,
+    Caller(me): Caller,
+    Query(i): Query<Inbox>,
+) -> ApiResult<Value> {
+    let listen = Listen {
+        network: i.network.as_deref(),
+        ..Listen::default()
+    };
+    Ok(Json(new_messages(&state.hub.wait(&me, listen).await?)))
+}
+
+/// The answer that gives an agent its new messages: them, and what to do next.
+pub(crate) fn new_messages(heard: &[Heard]) -> Value {
+    let next = after_wait(heard.len());
+    json!({ "messages": heard, "next": next })
+}
+
+/// What to do next, after getting `n` messages.
+fn after_wait(n: usize) -> &'static str {
     if n == 0 {
         "Nothing new."
     } else if i64::try_from(n).is_ok_and(|n| n >= MAX_PAGE) {
-        "Act on these. More may be waiting: wait again with timeout 0."
+        "Act on these. More may be waiting: call inbox again."
     } else {
         "Act on these."
     }

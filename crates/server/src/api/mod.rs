@@ -5,7 +5,7 @@
 
 mod agents;
 mod messages;
-pub(crate) use messages::after_wait;
+pub(crate) use messages::new_messages;
 mod networks;
 
 use axum::Json;
@@ -26,6 +26,7 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/v1/me/status", put(agents::set_status))
         .route("/v1/me/model", put(agents::set_model))
         .route("/v1/wait", get(messages::wait))
+        .route("/v1/inbox", get(messages::inbox))
         .route("/v1/networks", get(networks::list).post(networks::create))
         .route(
             "/v1/networks/{network}",

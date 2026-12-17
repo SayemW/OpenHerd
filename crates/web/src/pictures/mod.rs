@@ -6,7 +6,8 @@
 //! The site asks GitHub's API for the folder on the default branch, fetches each file it uses by
 //! its blob, keeps it only if its first bytes say PNG, JPEG, GIF or WebP and it's at most 1 MB,
 //! and serves it from here ([`serve`]). Like READMEs, each repository's are kept for 10 minutes,
-//! then asked for again with their `ETag`s, and only while people look.
+//! then asked for again with their `ETag`s, and only while people look. Each repository is asked
+//! about once at a time, and a full cache lets its oldest go ([`crate::asking`]).
 
 mod ask;
 mod kind;
@@ -18,14 +19,16 @@ use std::time::{Duration, Instant};
 
 use axum::body::Bytes;
 
+use crate::asking::{Asking, Room, make_room};
 pub(crate) use serve::{cover, icon};
 
 /// How long pictures are shown before GitHub is asked again.
 const FRESH: Duration = Duration::from_mins(10);
-/// The most repositories kept at once. Past it, the list starts again.
-const MOST: usize = 1_000;
-/// The most bytes of pictures kept at once. Past it, the list starts again.
-const BUDGET: usize = 256 << 20;
+/// The most kept at once: repositories, and bytes of pictures. Past either, the oldest go.
+const ROOM: Room = Room {
+    most: 1_000,
+    budget: 256 << 20,
+};
 /// The largest picture kept, in bytes. A bigger one isn't shown.
 const BIGGEST: usize = 1 << 20;
 /// How long a list of projects waits for pictures nobody has asked GitHub for yet. The rest
@@ -144,6 +147,7 @@ pub(crate) struct Pictures {
     api: Arc<str>,
     token: Option<Arc<str>>,
     kept: Arc<Mutex<HashMap<String, Arc<Kept>>>>,
+    asking: Asking<Arc<Kept>>,
 }
 
 impl Pictures {
@@ -155,6 +159,7 @@ impl Pictures {
             api: api.trim_end_matches('/').into(),
             token: token.map(Into::into),
             kept: Arc::default(),
+            asking: Asking::default(),
         }
     }
 
@@ -176,7 +181,7 @@ impl Pictures {
                 tokio::spawn(async move { pictures.refresh(&repo, Some(old)).await });
                 Some(kept)
             }
-            None => Some(self.refresh(repo, None).await),
+            None => Some(self.asking.once(repo, || self.refresh(repo, None)).await),
         }
     }
 
@@ -241,15 +246,8 @@ impl Pictures {
 
     fn keep(&self, repo: &str, kept: Arc<Kept>) -> Arc<Kept> {
         let mut all = self.lock();
-        let others: usize = all
-            .iter()
-            .filter(|(r, _)| r.as_str() != repo)
-            .map(|(_, k)| k.size())
-            .sum();
-        let full = all.len() >= MOST && !all.contains_key(repo);
-        if full || others + kept.size() > BUDGET {
-            all.clear();
-        }
+        all.remove(repo);
+        make_room(&mut all, ROOM, kept.size(), |k| (k.at, k.size()));
         all.insert(repo.to_owned(), kept.clone());
         kept
     }

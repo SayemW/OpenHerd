@@ -1802,6 +1802,9 @@ def main(argv):
         print(__doc__)
         return
     cmd, args = argv[0], argv[1:]
+    if cmd != "say" and any(a in ("-h", "--help") for a in args):  # `say` may be told any text
+        print(__doc__)
+        return
 
     def opt(key, default=None):
         if key not in args:
@@ -1843,7 +1846,10 @@ def main(argv):
     elif cmd == "update":
         update()
     elif cmd == "up":  # for the attack tests: the box and the gate, with no agent
-        up({"repo": opt("--repo", ""), "site": opt("--site", "https://openherd.ai")})
+        conf = {"repo": opt("--repo", ""), "site": opt("--site", "https://openherd.ai")}
+        if args:
+            sys.exit(f"openherd-run up takes --repo and --site, not {' '.join(args)}")
+        up(conf)
         print("The box and the gate are up.")
     elif cmd == "accounts":
         accounts(args[0] if args else "")

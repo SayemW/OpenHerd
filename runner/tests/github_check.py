@@ -247,6 +247,28 @@ with contextlib.redirect_stdout(io.StringIO()):
 check(code == r.__doc__, "`openherd-run merge` is no command: it shows the help")
 
 
+def runs(argv):
+    """What `openherd-run ARGV` printed and exited with, and whether it brought the box up."""
+    started, out, code = [], io.StringIO(), None
+    real_up, r.up = r.up, lambda conf: started.append(conf)
+    with contextlib.redirect_stdout(out):
+        try:
+            r.main(argv)
+        except SystemExit as e:
+            code = e.code
+    r.up = real_up
+    return out.getvalue(), code, started
+
+
+for argv in (["up", "--help"], ["up", "-h"], ["status", "--help"]):
+    shown, _, started = runs(argv)
+    check(shown.strip() == r.__doc__.strip() and not started, f"`openherd-run {' '.join(argv)}` shows the help, starting nothing")
+_, code, started = runs(["up", "--repos", REPO])
+check(isinstance(code, str) and not started, "`openherd-run up` refuses an option it doesn't know, starting nothing")
+_, _, started = runs(["up", "--repo", REPO])
+check(started and started[0]["repo"] == REPO, "`openherd-run up --repo` still brings the box up")
+
+
 # ---- openherd-run: the GitHub sign-in, with OpenHerd's app --------------------------------------
 
 DEVICE = {"device_code": "dc", "user_code": "ABCD-1234", "verification_uri": "https://github.com/login/device",

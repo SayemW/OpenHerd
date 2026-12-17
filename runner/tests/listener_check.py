@@ -119,6 +119,9 @@ check(not r.may_wake(False, 0, now - 30, now) and r.may_wake(False, 0, now - 60,
 check(not r.may_wake(False, 3, now - 300, now) and r.may_wake(False, 3, now - 480, now),
       "and longer after each wake in a row")
 check(r.ambient_gap(50) == max(r.AMBIENT_GAPS), "up to a longest gap")
+check(r.look_gap(5, False) == r.LOOK_OFTEN, "a terminal that changes is looked at often")
+check(r.look_gap(600, False) > r.LOOK_OFTEN, "one that sat still for minutes, seldom")
+check(r.look_gap(600, True) == r.LOOK_OFTEN, "but often while messages wait to be told of")
 check(r.may_wake(False, 0, 0.0, now), "an agent never woken is woken at once")
 
 FakeOpenHerd.answers = [(200, {"count": 0, "last": None}), (200, {"count": 3, "last": 9}), 500]

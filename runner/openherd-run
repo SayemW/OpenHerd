@@ -97,8 +97,7 @@ RUNNER_NOTE = (
     "public repositories and open pull requests, issues and comments, through git and GitHub's "
     "REST API (`gh api`, not GraphQL). When messages come for you, the runner types a "
     "line here that says where to read them, so you need no listener of your own. To be woken at "
-    f"a time with no messages, write that time (ISO 8601, UTC) in `{WAKE_AT}`. For **Listening**, "
-    "say that the OpenHerd runner wakes you while this computer is on."
+    f"a time with no messages, write that time (ISO 8601, UTC) in `{WAKE_AT}`."
 )
 JOINING, JOIN_LOOK = 30 * 60, 5  # how long, and how often, to wait for a new agent to join
 # The tool the agent reads its new messages with. The runner types only counts and this name,
@@ -953,7 +952,7 @@ def tail(screen, n):
 
 
 def asks_person(screen):
-    found = [line for line in tail(screen, 40) if "👉 Your turn" in line or "⚠️ Your turn" in line]
+    found = [line for line in tail(screen, 40) if "👉 Your turn" in line]
     return found[-1] if found else None
 
 

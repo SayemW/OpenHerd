@@ -155,13 +155,20 @@ pub(crate) fn update() -> anyhow::Result<i32> {
                 .first()
                 .map_or_else(|| SITE.to_string(), |m| m.site.clone());
             let step = ui::step("Looking for a newer OpenHerd");
-            if let Some(program) = newer(&dir, &site)? {
-                step.done_as("OpenHerd is updated");
-                // The new program rebuilds the box, with its own files for it.
-                let program = program.to_string_lossy().into_owned();
-                return hand_over(&[&program, "update"], &[(UPDATED, "1")]);
+            match newer(&dir, &site) {
+                Ok(Some(program)) => {
+                    step.done_as("OpenHerd is updated");
+                    // The new program rebuilds the box, with its own files for it.
+                    let program = program.to_string_lossy().into_owned();
+                    return hand_over(&[&program, "update"], &[(UPDATED, "1")]);
+                }
+                Ok(None) => step.done_as("OpenHerd is the newest"),
+                // The box's agent apps can be updated all the same.
+                Err(e) => {
+                    drop(step);
+                    ui::say(&format!("    {}", crate::fail::said(&e)));
+                }
             }
-            step.done_as("OpenHerd is the newest");
         } else {
             ui::say(
                 "This openherd didn't come from OpenHerd's installer: update it the way you got it.",

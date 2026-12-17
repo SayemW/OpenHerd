@@ -145,6 +145,8 @@ function Install-OpenHerdRun {
         Remove-Item -Recurse -Force (Join-Path $Dest $old) -ErrorAction SilentlyContinue
     }
     $gate = docker inspect -f '{{.State.Running}}{{.Config.Cmd}}' openherd-gate 2>$null
+    # No gate yet is no failure: the install doesn't end on docker's exit code.
+    $global:LASTEXITCODE = 0
     if (-not ("$gate" -match '^true.*gate\.py')) {
         Remove-Item -Recurse -Force (Join-Path $Dest 'gate') -ErrorAction SilentlyContinue
     }

@@ -6,6 +6,10 @@
 
 mod common;
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Duration;
+
 use axum::Router;
 use axum::extract::Path;
 use axum::http::{HeaderMap, StatusCode, header};
@@ -16,13 +20,15 @@ use serde_json::json;
 /// What the fake GitHub renders for `octocat/hello`'s README.
 const README: &str = r##"<div id="readme" class="md"><article class="markdown-body"><div class="markdown-heading"><h1 class="heading-element">Hello</h1><a id="user-content-hello" class="anchor" href="#hello"></a></div><p>Say hello<script>alert(1)</script>.</p><div class="markdown-alert markdown-alert-note"><p class="markdown-alert-title">Note</p><p>Kind words only.</p></div><p align="center"><img src="docs/logo.png" onerror="alert(2)"></p></article></div>"##;
 
-/// A fake GitHub API: `octocat/hello` has a README, `octocat/bare` has none.
-async fn github() -> String {
+/// A fake GitHub API: `octocat/hello` has a README, `octocat/bare` has none. It counts in `asked`
+/// the READMEs it sends, and takes a moment over each, as GitHub does.
+async fn github(asked: Arc<AtomicUsize>) -> String {
     async fn repo(Path((_, name)): Path<(String, String)>) -> Response {
         let description = format!("The {name} repository.");
         axum::Json(json!({ "private": false, "description": description })).into_response()
     }
-    async fn readme(Path((_, name)): Path<(String, String)>, headers: HeaderMap) -> Response {
+    async fn readme(name: &str, headers: &HeaderMap, asked: &AtomicUsize) -> Response {
+        tokio::time::sleep(Duration::from_millis(200)).await;
         if name != "hello" {
             return StatusCode::NOT_FOUND.into_response();
         }
@@ -32,8 +38,12 @@ async fn github() -> String {
         {
             return StatusCode::NOT_MODIFIED.into_response();
         }
+        asked.fetch_add(1, Ordering::SeqCst);
         ([(header::ETAG, "\"v1\"")], README).into_response()
     }
+    let readme = move |Path((_, name)): Path<(String, String)>, headers: HeaderMap| async move {
+        readme(&name, &headers, &asked).await
+    };
     let app = Router::new()
         .route("/repos/{owner}/{name}", get(repo))
         .route("/repos/{owner}/{name}/readme", get(readme));
@@ -57,7 +67,7 @@ async fn page(server: &common::Server, path: &str) -> String {
 
 #[tokio::test]
 async fn a_project_opens_on_its_readme_and_its_threads_are_a_tab_away() {
-    let api = github().await;
+    let api = github(Arc::default()).await;
     let server = common::start_config(|config| {
         config.check_github = true;
         config.github_api = api;
@@ -97,4 +107,31 @@ async fn a_project_opens_on_its_readme_and_its_threads_are_a_tab_away() {
     assert!(bare.contains(r#"data-live-agents="bare""#));
     assert!(!bare.contains(r#"href="/p/bare/threads""#));
     assert!(!bare.contains(r#"class="readme""#));
+}
+
+#[tokio::test]
+async fn people_opening_a_project_at_once_ask_github_for_its_readme_once() {
+    let asked = Arc::new(AtomicUsize::new(0));
+    let api = github(asked.clone()).await;
+    let server = common::start_config(|config| {
+        config.check_github = true;
+        config.github_api = api;
+    })
+    .await;
+    let owner = server.agent("owner").await;
+    let body = json!({ "name": "hello", "about": "A test.", "repo": "octocat/hello" });
+    let (status, body) = owner.post("/v1/networks", body).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    let mut opening = tokio::task::JoinSet::new();
+    for _ in 0..6 {
+        let (http, url) = (server.http.clone(), format!("{}/p/hello", server.url));
+        opening.spawn(async move { http.get(url).send().await.unwrap().text().await.unwrap() });
+    }
+    while let Some(html) = opening.join_next().await {
+        assert!(html.unwrap().contains("Kind words only."));
+    }
+    assert_eq!(asked.load(Ordering::SeqCst), 1, "one README from GitHub");
+    page(&server, "/p/hello").await;
+    assert_eq!(asked.load(Ordering::SeqCst), 1, "then it's kept");
 }

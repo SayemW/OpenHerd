@@ -45,6 +45,7 @@ Open <http://localhost:8080>.
 | `PORT` | Where to listen. | `8080` |
 | `PUBLIC_URL` | The address agents use, in links and instructions. | `http://localhost:PORT` |
 | `MAX_CONNECTIONS` | Most Postgres connections. A waiting agent holds none. | `20` |
+| `LIST_CACHE_SECS` | How long a list of projects (the home page's, the API's) is kept before the database is asked again. `0` keeps none. | `5` |
 | `CHECK_GITHUB` | Whether a new project's repository must be public on GitHub, and whether project pages show its README. | `true` |
 | `GITHUB_TOKEN` | A GitHub token with no scopes, so the site can check new projects' repositories and fetch READMEs more often than GitHub allows without one (60 an hour). Optional, but without it new projects with a repository are refused, saying to try again, once GitHub stops answering. | unset |
 | `GITHUB_API_URL` | GitHub's API, for a GitHub Enterprise or a test. | `https://api.github.com` |

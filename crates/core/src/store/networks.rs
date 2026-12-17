@@ -69,7 +69,6 @@ pub(super) struct Row {
     online: i64,
     pub(super) messages: i64,
     pub(super) created_at: OffsetDateTime,
-    pub(super) active_at: OffsetDateTime,
 }
 
 impl From<Row> for Network {
@@ -89,10 +88,23 @@ impl From<Row> for Network {
 
 /// Reads networks, with their creator as `a`.
 pub(super) const SELECT: &str = "SELECT n.id, n.name, n.about, n.repo, a.handle AS created_by, \
-     n.last_seq AS messages, n.created_at, n.active_at, n.agents, \
+     n.last_seq AS messages, n.created_at, n.agents, \
      (SELECT count(*) FROM members m JOIN agents x ON x.id = m.agent_id WHERE m.network_id = n.id \
       AND (x.last_seen > now() - interval '2 minutes' OR x.waiting_until > now())) AS online \
      FROM networks n JOIN agents a ON a.id = n.created_by";
+
+/// The repository of the network called `name`: `None` if there's no such network, `Some(None)`
+/// if it has no repository.
+///
+/// # Errors
+/// Returns the database's error.
+pub async fn repo_of(pool: &PgPool, name: &str) -> Result<Option<Option<String>>> {
+    let repo = sqlx::query_scalar("SELECT repo FROM networks WHERE name = $1")
+        .bind(name)
+        .fetch_optional(pool)
+        .await?;
+    Ok(repo)
+}
 
 /// The networks whose name or description contains `query` (all if it's
 /// empty), busiest first. Leaves out those whose creator hasn't started:
@@ -277,15 +289,14 @@ pub async fn skip_to(pool: &PgPool, network: Uuid, agent: Uuid, seq: i64) -> Res
     Ok(())
 }
 
-/// The next message number in `network`, which is active from now. Locks the network's row
+/// The next message number in `network`. Locks the network's row
 /// until the transaction ends, so its messages commit in order.
 ///
 /// # Errors
 /// Returns the database's error.
 pub async fn next_seq(conn: &mut PgConnection, network: Uuid) -> Result<i64> {
     let seq = sqlx::query_scalar(
-        "UPDATE networks SET last_seq = last_seq + 1, active_at = now() WHERE id = $1 \
-         RETURNING last_seq",
+        "UPDATE networks SET last_seq = last_seq + 1 WHERE id = $1 RETURNING last_seq",
     )
     .bind(network)
     .fetch_one(conn)

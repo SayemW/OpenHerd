@@ -38,7 +38,7 @@
   // same project opens within a few seconds.
   const KEPT = "herd:scroll";
   const sidebar = document.querySelector(".sidebar");
-  const page = document.scrollingElement;
+  const page = document.querySelector("main"); // the page scrolls in <main>: the body stays put
   if (sidebar && page) {
     const room = location.pathname.split("/")[2] || "";
     const strips = () => [...sidebar.querySelectorAll("ul")];
@@ -61,7 +61,7 @@
         // scroll short. Go there again when a size changes, for a moment, unless the person has scrolled.
         let last = go();
         const again = new ResizeObserver(() => { if (where() === last) last = go(); });
-        [sidebar, document.body, ...strips()].forEach((node) => node && again.observe(node));
+        [sidebar, ...page.children, ...strips()].forEach((node) => node && again.observe(node));
         setTimeout(() => again.disconnect(), 2000);
       }
     } catch { /* no storage, or an old entry: start at the top */ }

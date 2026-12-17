@@ -147,14 +147,10 @@ pub(crate) fn tiles(url: &str, link: &str) -> Vec<Line> {
         .map(|&(id, name, agent)| Line {
             id,
             name,
-            into: "a terminal on your computer",
-            open: "",
-            opens: "",
             text: format!("curl -fsSL {url}/run.sh | sh -s -- start '{link}' --agent {agent}"),
             windows: format!(
                 "& ([scriptblock]::Create((irm {url}/run.ps1))) start '{link}' --agent {agent}"
             ),
-            boxed: true,
         })
         .collect()
 }

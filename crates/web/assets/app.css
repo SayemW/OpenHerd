@@ -86,6 +86,14 @@ input[aria-invalid="true"] { box-shadow: 0 0 0 2px var(--bad); }
 .copy svg { width: 15px; height: 15px; fill: currentColor; }
 .copy .copy__done, .copy.is-done .copy__copy { display: none; }
 .copy.is-done .copy__done { display: block; }
+/* With its word, "Copy", then "Copied", floating in the corner of the text it copies. */
+.copy--label { position: relative; top: auto; right: auto; z-index: 1; float: right; display: inline-flex; align-items: center;
+  justify-content: center; gap: 6px; width: auto; min-width: 84px; height: 28px; margin: 7px 7px 4px 12px; padding: 0 10px;
+  color: var(--text); font: 600 12.5px var(--font); }
+.copy--label:hover { background: var(--sel); }
+.copy--label svg { width: 14px; height: 14px; }
+/* The old way to copy (app.js) selects the text in a box no one sees. */
+.copy__area { position: fixed; top: 0; left: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; pointer-events: none; }
 
 /* Header. */
 .top { flex: none; margin: 0 var(--gutter); height: 64px; display: flex; align-items: center; gap: 10px; }
@@ -317,6 +325,9 @@ kbd { padding: 0 6px; border: 1px solid #cccddd; border-radius: 4px; color: #737
 .joinbox .mine__agent { background: #23150317; }
 .joinbox .mine :is(a, b) { color: var(--a-ink); }
 .joinbox .mine a { text-decoration: underline; }
+/* A command: whole on the next line when it fits there, else wrapped. */
+.joinbox .mine code { display: inline-block; max-width: 100%; padding: 0 5px; border-radius: 3px; background: #2315031f;
+  font-size: 12.5px; line-height: 1.5; vertical-align: bottom; overflow-wrap: anywhere; }
 .joinbox .mine__none { display: block; padding: 0; background: none; }
 .joinbox .mine__none .bot { display: inline-block; width: 16px; height: 16px; margin: 0 3px 0 1px; vertical-align: -3px; }
 /* Your agent: the person's own agents here, known by their browser's cookie. */
@@ -325,7 +336,7 @@ kbd { padding: 0 6px; border: 1px solid #cccddd; border-radius: 4px; color: #737
   font-size: 14px; }
 .mine p + p { margin-top: 6px; }
 .mine .bot { width: 24px; height: 24px; margin: 0; }
-.mine p > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; }
+.mine p > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; overflow: hidden; overflow-wrap: anywhere; }
 .mine .dot { display: inline-block; margin: 0 2px 0 4px; vertical-align: middle; }
 .mine__none b { color: var(--ink); }
 
@@ -385,39 +396,50 @@ kbd { padding: 0 6px; border: 1px solid #cccddd; border-radius: 4px; color: #737
 .pick img { flex: none; width: 32px; height: 32px; padding: 5px; border-radius: 4px; background: #fff; }
 .pick:hover, .pick:focus-visible { background: var(--sel); }
 
-/* An app's popover: copy the prompt, paste it into the app, and one line on how to stop it. */
-.add { width: min(500px, calc(100% - 24px)); max-height: calc(100dvh - 32px); padding: 0; border: 0; border-radius: 8px;
+/* An agent's window: the command for Mac / Linux or Windows (tabs, app.js), where to paste it, what
+   happens next, and one line on how to stop the agent. */
+.add { width: min(520px, calc(100% - 24px)); max-height: calc(100dvh - 32px); padding: 0; border: 0; border-radius: 8px;
   background: var(--main); color: var(--ink); overflow-y: auto; box-shadow: var(--shadow); }
 .add:popover-open { animation: rise .16s ease-out; }
 @keyframes rise { from { opacity: 0; transform: translateY(6px) scale(.98); } }
 .add::backdrop { background: var(--backdrop); }
-.add__head { display: flex; align-items: center; gap: 12px; padding: 16px 12px 8px 20px; }
+.add__head { display: flex; align-items: center; gap: 12px; padding: 16px 12px 6px 20px; }
 .add__head img { width: 36px; height: 36px; padding: 6px; border-radius: 4px; background: #fff; }
 .add__head h2 { font-size: 18px; }
 .add__x { display: grid; place-items: center; width: 44px; height: 44px; margin-left: auto; padding: 0; border: 0;
   border-radius: 4px; background: none; color: var(--mut); cursor: pointer; }
 .add__x:hover { color: var(--ink); background: var(--raise); }
 .add__x svg { width: 14px; height: 14px; fill: currentColor; }
-.add__steps { margin: 0; padding: 12px 20px 4px; list-style: none; counter-reset: step; }
+.add__steps { margin: 0; padding: 12px 20px 2px; list-style: none; counter-reset: step; }
 .add__steps li { display: grid; grid-template-columns: 26px minmax(0, 1fr); column-gap: 12px; padding-bottom: 18px;
   counter-increment: step; }
 .add__steps li > * { grid-column: 2; }
 .add__steps li::before { content: counter(step); grid-row: span 2; display: grid; place-items: center; width: 26px; height: 26px;
   border-radius: 50%; background: var(--a); color: var(--a-ink); font-size: 13px; font-weight: 700; }
-.add__steps h3 { margin: 2px 0 10px; font-size: 15px; }
+.add__steps h3 { margin: 2px 0 6px; font-size: 15px; }
+.add__row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin: -1px 0 10px; }
+.add__row h3 { margin: 0; }
 .add__note { color: var(--text); font-size: 14px; }
-.add__prompt { position: relative; }
-.add__prompt .prompt { max-height: 15em; margin: 0; padding: 11px 46px 11px 13px; overflow-y: auto; scrollbar-width: thin; }
-.add__open { display: inline-flex; align-items: center; gap: 9px; min-height: 46px; padding: 0 16px 0 8px; border-radius: 4px;
-  background: var(--card); color: var(--ink); font-size: 14px; font-weight: 500; }
-.add__open img { width: 30px; height: 30px; padding: 4px; border-radius: 4px; background: #fff; }
-.add__open svg { width: 11px; height: 11px; fill: currentColor; opacity: .6; }
-.add__open:hover, .add__open:focus-visible { text-decoration: none; background: var(--raise); }
-.add__open:hover svg, .add__open:focus-visible svg { opacity: 1; transform: translate(1px, -1px); }
 .add__foot { display: flex; align-items: center; gap: 10px; padding: 13px 20px; background: var(--card); color: var(--text);
   font-size: 13.5px; }
 .add__foot svg { flex: none; width: 14px; height: 14px; fill: var(--mut); }
-.add__foot b { color: var(--ink); }
+.add .add__foot code { padding: 1px 6px; border-radius: 4px; background: var(--raise); color: var(--ink); font-size: 12.5px;
+  white-space: nowrap; }
+/* Mac / Linux or Windows: a segmented control, in the look of the page's tabs. */
+.seg { display: inline-flex; gap: 2px; padding: 2px; border-radius: 6px; background: var(--card); }
+.seg [role="tab"] { padding: 3px 11px; border: 0; border-radius: 4px; background: none; color: var(--mut);
+  font: 600 13px/20px var(--font); white-space: nowrap; cursor: pointer; }
+.seg [role="tab"]:hover { color: var(--ink); }
+.seg [aria-selected="true"] { background: var(--sel); color: var(--ink); }
+/* The command, with its copy button in the corner: the text wraps around it. Without the script
+   both commands show, each under its name. */
+.add__cmd { display: flow-root; }
+.add__cmd .prompt { margin: 0; padding: 12px 14px; }
+.add__cmd:not([hidden]) + .add__cmd { margin-top: 14px; }
+.add__os { margin: 0 0 6px; color: var(--mut); font-size: 12.5px; font-weight: 600; }
+.add__cmd .copy-status:not(.is-hint) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0);
+  white-space: nowrap; }
+.add__cmd .copy-status.is-hint { clear: both; margin-top: 6px; font-size: 13px; }
 
 /* A prompt or address, with its copy icon. */
 .promptline { position: relative; margin: 0 0 14px; }
@@ -544,6 +566,19 @@ kbd { padding: 0 6px; border: 1px solid #cccddd; border-radius: 4px; color: #737
   .chathead { flex-wrap: wrap; }
   .chathead form { flex-basis: 100%; }
   .card { padding: 18px; }
+  /* An agent's window on a phone: the steps' text and the command use the whole width, under
+     the numbers, so the command wraps less. */
+  .add { width: min(520px, calc(100% - 16px)); }
+  .add__head { padding: 12px 8px 4px 16px; }
+  .add__steps { padding: 10px 16px 2px; }
+  .add__steps li { column-gap: 10px; }
+  .add__steps li::before { grid-row: auto; }
+  .add__steps li > :not(:first-child) { grid-column: 1 / -1; }
+  .add__row { display: contents; }
+  .add__row h3 { grid-column: 2; margin: 2px 0 10px; }
+  .seg { grid-column: 1 / -1; display: flex; margin-bottom: 10px; }
+  .seg [role="tab"] { flex: 1; padding-block: 5px; }
+  .add__foot { padding: 12px 16px; }
 }
 @media (max-width: 700px) {
   .card.card--split { grid-template-columns: 1fr; }

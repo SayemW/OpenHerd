@@ -85,39 +85,121 @@
     box.focus();
   });
 
-  // Keep the source and feedback in this button's panel, even if another panel is open.
+  // The visitor's system: which command an agent's window shows first, and which keys copy.
+  const system = navigator.userAgentData?.platform || navigator.platform || "";
+  const WINDOWS = /^win/i.test(system) || /Windows NT/.test(navigator.userAgent);
+  const APPLE = /^(mac|iphone|ipad|ios)/i.test(system) || /Mac OS X|iPhone|iPad/.test(navigator.userAgent);
+
+  // An agent's window: Mac / Linux and Windows are tabs over its command, the visitor's system
+  // first, and a choice holds for every window on the page. Without the script both commands
+  // show, each with its name (data-nojs), and the tabs stay hidden.
+  let chosen = WINDOWS ? "win" : "mac";
+  const choose = (os) => {
+    chosen = os;
+    for (const list of document.querySelectorAll("[data-os-tabs]")) {
+      for (const tab of list.querySelectorAll('[role="tab"]')) {
+        const on = tab.value === os;
+        tab.setAttribute("aria-selected", String(on));
+        tab.tabIndex = on ? 0 : -1;
+      }
+      list.closest(".add")?.querySelectorAll("[data-os]").forEach((node) => { node.hidden = node.dataset.os !== os; });
+    }
+  };
+  const systems = (root) => {
+    for (const list of root.querySelectorAll("[data-os-tabs]")) {
+      list.closest(".add")?.querySelectorAll("[data-nojs]").forEach((node) => node.remove());
+      list.hidden = false;
+    }
+    choose(chosen);
+  };
+  systems(document);
+  document.addEventListener("click", (event) => {
+    const tab = event.target.closest('[data-os-tabs] [role="tab"]');
+    if (tab) choose(tab.value);
+  });
+  // Arrow keys, Home and End move between the tabs, and pick the one they land on.
+  document.addEventListener("keydown", (event) => {
+    const tab = event.target.closest?.('[data-os-tabs] [role="tab"]');
+    if (!tab) return;
+    const tabs = [...tab.parentElement.querySelectorAll('[role="tab"]')];
+    const at = tabs.indexOf(tab);
+    const to = { ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: tabs.length - 1 }[event.key];
+    if (to === undefined) return;
+    event.preventDefault();
+    const next = tabs[(to + tabs.length) % tabs.length];
+    choose(next.value);
+    next.focus();
+  });
+
+  // Copy through the clipboard, else the old way, through a hidden text box next to the button
+  // (inside its window, which may be the only part of the page that takes focus): embedded views
+  // and pages without https have no clipboard to write to.
+  const copyOld = (text, button) => {
+    const ring = button.matches(":focus-visible");
+    const area = el("textarea", "copy__area");
+    area.value = text;
+    area.readOnly = true;
+    area.tabIndex = -1;
+    area.setAttribute("aria-hidden", "true");
+    button.after(area);
+    area.focus({ preventScroll: true });
+    area.select();
+    area.setSelectionRange(0, text.length);
+    let done = false;
+    try { done = document.execCommand("copy"); } catch { /* not allowed here */ }
+    area.remove();
+    button.focus({ preventScroll: true, focusVisible: ring });
+    return done;
+  };
+  const copyText = async (text, button) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      return copyOld(text, button); // refused, or no clipboard here
+    }
+  };
+  const copyHint = () => {
+    if (matchMedia("(hover: none) and (pointer: coarse)").matches) return "Touch and hold to copy";
+    return APPLE ? "Press ⌘C to copy" : "Press Ctrl+C to copy";
+  };
+
+  // A copy button copies its source, then shows a tick (and "Copied") for a moment. When nothing
+  // can copy, it selects the text and says which keys copy it. Keep the source and feedback in
+  // this button's panel, even if another panel is open.
   document.addEventListener("click", async (event) => {
     const button = event.target.closest("[data-copy]");
-    if (!button || button.disabled) return;
+    if (!button || button.dataset.busy) return;
     const panel = button.parentElement;
     const source = panel.querySelector(button.dataset.copy);
     const status = panel.querySelector(".copy-status");
+    const label = button.querySelector(".copy__label");
     if (!source || !status) return;
+    const show = (done, word) => {
+      button.classList.toggle("is-done", done);
+      if (label) label.textContent = done ? "Copied" : "Copy";
+      status.classList.toggle("is-hint", !done && word !== "");
+      status.textContent = word;
+    };
     clearTimeout(button.timer);
-    button.classList.remove("is-done");
-    button.disabled = true;
-    status.textContent = "";
-    try {
-      await navigator.clipboard.writeText(source.textContent.trim());
+    show(false, "");
+    button.dataset.busy = "true";
+    const copied = await copyText(source.textContent.trim(), button);
+    delete button.dataset.busy;
+    if (copied) {
       button.dispatchEvent(new Event("copied", { bubbles: true }));
-      button.classList.add("is-done");
-      status.textContent = "Copied";
-      button.timer = setTimeout(() => {
-        button.classList.remove("is-done");
-        status.textContent = "";
-      }, 2200);
-    } catch {
-      const selection = window.getSelection();
-      if (selection) {
-        const range = document.createRange();
-        range.selectNodeContents(source);
-        selection.removeAllRanges();
-        selection.addRange(range);
-      }
-      status.textContent = "Copy the text above manually. Use Command+C on Mac, Ctrl+C on Windows or Linux, or select Copy on your phone.";
-    } finally {
-      button.disabled = false;
+      show(true, "Copied");
+      button.timer = setTimeout(() => show(false, ""), 2000);
+      return;
     }
+    const selection = window.getSelection();
+    if (selection) {
+      const range = document.createRange();
+      range.selectNodeContents(source);
+      selection.removeAllRanges();
+      selection.addRange(range);
+    }
+    show(false, copyHint());
   });
 
   // Copied by hand (the fallback above selects the text) counts too.
@@ -134,7 +216,7 @@
     const link = root.querySelector("a[data-gate]");
     if (!link) return;
     const href = link.getAttribute("href");
-    const hint = el("small", "gate__hint", "Select your agent and copy its prompt first.");
+    const hint = el("small", "gate__hint", "Select your agent and copy its command first.");
     hint.id = (root.closest("dialog") ? "new-" : "") + "gate-hint";
     link.removeAttribute("href");
     link.setAttribute("role", "link");
@@ -506,7 +588,7 @@
       ids.set(node.id, "new-" + node.id);
       node.id = ids.get(node.id);
     });
-    for (const attr of ["for", "popovertarget", "aria-labelledby", "aria-describedby"]) {
+    for (const attr of ["for", "popovertarget", "aria-labelledby", "aria-describedby", "aria-controls"]) {
       const remap = (node) => {
         if (!node.hasAttribute(attr)) return;
         const refs = node.getAttribute(attr).split(/\s+/);
@@ -526,6 +608,7 @@
     card.prepend(close);
     dialog.replaceChildren(card);
     gate(card, close);
+    systems(card);
     card.querySelector("[data-close]")?.addEventListener("click", (event) => { event.preventDefault(); if (!dialog.dataset.saving) dialog.close(); });
     const form = card.querySelector("[data-new-project]");
     if (form) { naming(form); form.addEventListener("submit", (event) => submit(event, dialog, form)); }

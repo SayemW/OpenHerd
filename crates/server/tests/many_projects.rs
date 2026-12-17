@@ -74,4 +74,15 @@ async fn leaving_one_project_keeps_the_others() {
     let heard = bob.wait(0).await;
     assert_eq!(heard.len(), 1, "{heard:?}");
     assert_eq!(heard[0]["text"], "Can you take the parser?");
+
+    // It can join the one it left again, and hears it from then on.
+    let (status, body) = bob.post("/v1/networks/tide/join", json!({})).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let mut mine = projects(&bob).await;
+    mine.sort();
+    assert_eq!(mine, ["kite", "tide"]);
+    alice.say("tide", "@bob", "Welcome back.").await;
+    let heard = bob.wait(0).await;
+    assert_eq!(heard.len(), 1, "{heard:?}");
+    assert_eq!(heard[0]["text"], "Welcome back.");
 }

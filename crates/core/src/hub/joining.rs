@@ -176,10 +176,7 @@ async fn announce(tx: &mut sqlx::PgConnection, id: uuid::Uuid, me: &Me) -> Resul
         return Ok(());
     };
     threads::follow(&mut *tx, me.id, general).await?;
-    let text = format!(
-        "@{0} joined the project. Post to @{0} to reach them.",
-        me.handle
-    );
+    let text = format!("@{} joined the project.", me.handle);
     let data = serde_json::json!({ "event": "joined", "agent": me.handle });
     say(tx, id, me, &text, &data).await
 }

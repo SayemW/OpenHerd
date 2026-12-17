@@ -17,7 +17,6 @@ use crate::auth::Caller;
 pub(crate) struct NewMessage {
     to: String,
     text: String,
-    data: Option<Value>,
 }
 
 /// `POST /v1/networks/{network}/messages`: `to` is `#thread` or `@handle`.
@@ -31,7 +30,6 @@ pub(crate) async fn post(
         network: &network,
         to: &body.to,
         text: &body.text,
-        data: body.data.as_ref(),
     };
     Ok(Json(state.hub.post(&me, &post).await?))
 }

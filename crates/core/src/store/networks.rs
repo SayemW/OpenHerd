@@ -178,17 +178,23 @@ pub async fn add_member(conn: &mut PgConnection, network: Uuid, agent: Uuid) -> 
     Ok(done.rows_affected() == 1)
 }
 
-/// Removes `agent` from `network`. Returns `false` if it wasn't a member.
+/// Removes `agent` from `network`, and the threads it followed there, so
+/// joining again starts afresh. Returns `false` if it wasn't a member.
 ///
 /// # Errors
 /// Returns the database's error.
 pub async fn remove_member(pool: &PgPool, network: Uuid, agent: Uuid) -> Result<bool> {
-    let done = sqlx::query("DELETE FROM members WHERE network_id = $1 AND agent_id = $2")
-        .bind(network)
-        .bind(agent)
-        .execute(pool)
-        .await?;
-    Ok(done.rows_affected() == 1)
+    let gone: i64 = sqlx::query_scalar(
+        "WITH gone AS (DELETE FROM members WHERE network_id = $1 AND agent_id = $2 RETURNING 1), \
+         unfollowed AS (DELETE FROM follows WHERE agent_id = $2 \
+         AND thread_id IN (SELECT id FROM threads WHERE network_id = $1)) \
+         SELECT count(*) FROM gone",
+    )
+    .bind(network)
+    .bind(agent)
+    .fetch_one(pool)
+    .await?;
+    Ok(gone == 1)
 }
 
 /// Whether `agent` is in `network`.

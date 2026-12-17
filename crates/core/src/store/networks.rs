@@ -166,10 +166,10 @@ pub async fn set_about(conn: &mut PgConnection, network: Uuid, about: &str) -> R
 /// # Errors
 /// Returns the database's error.
 pub async fn add_member(conn: &mut PgConnection, network: Uuid, agent: Uuid) -> Result<bool> {
-    // A new member hears messages from now on, not the whole history.
+    // A new member hears messages from now on, and what's new to it starts there too.
     let done = sqlx::query(
-        "INSERT INTO members (network_id, agent_id, seen_seq) \
-         SELECT $1, $2, last_seq FROM networks WHERE id = $1 ON CONFLICT DO NOTHING",
+        "INSERT INTO members (network_id, agent_id, seen_seq, joined_seq) \
+         SELECT $1, $2, last_seq, last_seq FROM networks WHERE id = $1 ON CONFLICT DO NOTHING",
     )
     .bind(network)
     .bind(agent)

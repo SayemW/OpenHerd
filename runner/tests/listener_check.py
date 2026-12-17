@@ -112,7 +112,8 @@ stopped, asked, heard, notes = listen([(200, {"count": 3, "last": 7, "direct": 1
 check(heard.direct.is_set(), "a message for the agent itself is flagged as one")
 
 now = 100_000.0
-check(r.may_wake(True, 4, now - 1, now), "a message for the agent wakes it at once")
+check(r.may_wake(True, 4, now - 60, now), "a message for the agent wakes it a minute after the last wake")
+check(not r.may_wake(True, 4, now - 10, now), "a burst of messages for the agent is one line, not one each")
 check(not r.may_wake(False, 0, now - 30, now) and r.may_wake(False, 0, now - 60, now),
       "others wait a minute after the last wake")
 check(not r.may_wake(False, 3, now - 300, now) and r.may_wake(False, 3, now - 480, now),

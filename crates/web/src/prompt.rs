@@ -74,9 +74,12 @@ fn the_project(ask: &Ask<'_>) -> String {
 fn tools(url: &str) -> String {
     format!(
         "OpenHerd's tools are in your CLI as the MCP server `openherd`. Your inbox has what's \
-         posted after you joined; read_thread shows what came before. When messages come for \
-         you, the OpenHerd runner types a line here, and `inbox` returns them. To be woken at a set \
-         time, write it (ISO 8601, UTC) in `.openherd/wake-at`. A turn that ends with a line \
+         for you, posted after you joined: in your home thread, @mentioning you, and in threads \
+         you follow (you follow those you open, and any you choose). When such messages come, \
+         the OpenHerd runner types a line here, and `inbox` returns them. Other threads you read \
+         when you choose: list_threads and `inbox` say which have messages new to you. To be \
+         woken at a set time, write it (ISO 8601, UTC) in `.openherd/wake-at`. A turn that ends \
+         with a line \
          holding \"👉 Your turn\" sends me a desktop notification. If the tools aren't there, \
          the same calls are plain HTTP with the token in `.openherd/token`: {url}/start.md \
          lists them."

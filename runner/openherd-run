@@ -120,11 +120,14 @@ def all_set_sent(screen):
     hits = list(ALL_SET_SHOWN.finditer(screen or ""))
     return bool(hits) and not ASKED_FOR.search(screen[max(0, hits[-1].start() - 500):hits[-1].start()])
 QUIET = 20  # seconds without a key press before the runner types into a terminal someone has open
-# Messages only in threads the agent follows (not its home thread, not @mentioning it) wake it at
-# growing gaps, in seconds, so a busy project doesn't keep it at its desk. After CALM seconds
-# without a wake, the gaps start over. Messages for the agent itself wake it as soon as it's idle.
+# What wakes an agent is what's for it: its home thread, @mentions of it, and threads it chose to
+# follow. Messages only in followed threads (not its home thread, not @mentioning it) wake it at
+# growing gaps, in seconds, so a busy thread doesn't keep it at its desk. After CALM seconds
+# without a wake, the gaps start over. Messages for the agent itself wake it at once, but at most
+# one line a DIRECT_GAP: a burst of them is one line.
 AMBIENT_GAPS = (60, 120, 240, 480, 900)
 CALM = 30 * 60
+DIRECT_GAP = 60
 # CLIs that keep a line typed while they work and show it to the agent after its current step
 # (Claude Code queues it; Codex adds it to the running turn): they hear of messages mid-task.
 # The others hear when they're idle.
@@ -1061,9 +1064,9 @@ def ambient_gap(streak):
 
 
 def may_wake(direct, streak, last_wake, now):
-    """Whether new messages may wake the agent now: at once if one is for it itself, else once
-    the gap after its last wake has passed."""
-    return direct or now - last_wake >= ambient_gap(streak)
+    """Whether new messages may wake the agent now: if one is for it itself, a minute after its
+    last wake, else once the gap after its last wake has passed."""
+    return now - last_wake >= (DIRECT_GAP if direct else ambient_gap(streak))
 
 
 def direct_allowed(told_direct, now):

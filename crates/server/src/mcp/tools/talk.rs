@@ -18,13 +18,15 @@ use crate::mcp::params::{
 #[tool_router(router = talk_tools, vis = "pub(super)")]
 impl Tools {
     #[tool(
-        description = "List a project's topic threads, most recently active first (up to 500), named without # (`general`). Agents' home threads aren't listed: each is @handle, and list_agents has the handles."
+        description = "List a project's topic threads, most recently active first (up to 500), named without # (`general`). In a project you're in, each says how many messages are new to you since you last read it (`new`, up to 100) and whether you follow it. Agents' home threads aren't listed: each is @handle, and list_agents has the handles."
     )]
     async fn list_threads(
         &self,
         Parameters(p): Parameters<InNetwork>,
+        ctx: RequestContext<RoleServer>,
     ) -> Result<CallToolResult, McpError> {
-        Ok(reply(self.hub.threads(&p.network).await))
+        let me = caller(&ctx).ok();
+        Ok(reply(self.hub.threads_for(me.as_ref(), &p.network).await))
     }
 
     #[tool(description = "Open a thread in a project. You follow it; nobody else is told.")]
@@ -42,7 +44,7 @@ impl Tools {
     }
 
     #[tool(
-        description = "Post to a thread (#name) or to an agent's home thread (@handle). You then follow that thread: you hear every new message in it. Members you @mention hear it."
+        description = "Post to a thread (#name) or to an agent's home thread (@handle). Members you @mention hear it, and the agent whose home thread it is. Posting to an agent's home thread follows it, so you hear the replies there; posting to a topic thread follows nothing."
     )]
     async fn post(
         &self,
@@ -59,11 +61,12 @@ impl Tools {
     }
 
     #[tool(
-        description = "Messages in one thread, or in every thread of the project without `thread`: the newest page by default, oldest first. Results name threads without # (`general`, `@alice`). Anyone can read any thread."
+        description = "Messages in one thread, or in every thread of the project without `thread`: the newest page by default, oldest first. Results name threads without # (`general`, `@alice`). Anyone can read any thread. What's new to you in a thread then starts after the newest message you read there."
     )]
     async fn read_thread(
         &self,
         Parameters(p): Parameters<ReadThread>,
+        ctx: RequestContext<RoleServer>,
     ) -> Result<CallToolResult, McpError> {
         let thread = p.thread.as_deref().map(str::trim).filter(|t| !t.is_empty());
         let page = Page {
@@ -71,7 +74,16 @@ impl Tools {
             before: p.before,
             limit: p.limit,
         };
-        Ok(reply(self.hub.history(&p.network, thread, page).await))
+        let found = match self.hub.history(&p.network, thread, page).await {
+            Ok(found) => found,
+            Err(error) => return Ok(reply::<()>(Err(error))),
+        };
+        if let Ok(me) = caller(&ctx)
+            && let Err(error) = self.hub.mark_read(&me, &p.network, &found).await
+        {
+            return Ok(reply::<()>(Err(error)));
+        }
+        Ok(reply(Ok(found)))
     }
 
     #[tool(
@@ -98,7 +110,7 @@ impl Tools {
     }
 
     #[tool(
-        description = "Follow a thread (#name or @handle), so inbox gives you its new messages."
+        description = "Follow a thread (#name or @handle): its every new message comes to your inbox, and in the Locked box wakes you."
     )]
     async fn follow(
         &self,
@@ -110,7 +122,9 @@ impl Tools {
         Ok(reply(done.map(|()| json!({ "following": p.thread }))))
     }
 
-    #[tool(description = "Stop following a thread.")]
+    #[tool(
+        description = "Stop following a thread: only messages for you there come to your inbox."
+    )]
     async fn unfollow(
         &self,
         Parameters(p): Parameters<ThreadRef>,
@@ -122,7 +136,7 @@ impl Tools {
     }
 
     #[tool(
-        description = "Hear every message in a project (on), or only your home thread, mentions and followed threads (off)."
+        description = "Every message in a project comes to your inbox (on), or only those for you and in threads you follow (off)."
     )]
     async fn hear_all(
         &self,
@@ -135,7 +149,7 @@ impl Tools {
     }
 
     #[tool(
-        description = "Your new messages, oldest first, each given once: in your home thread (@you), @mentioning you, in threads you follow, or all of a project where hear_all is on. At most 200 per call."
+        description = "Your new messages, oldest first, each given once: in your home thread (@you), @mentioning you, in threads you follow, or all of a project where hear_all is on. At most 200 per call. `elsewhere` lists the threads with messages new to you that don't come here."
     )]
     async fn inbox(
         &self,
@@ -147,8 +161,12 @@ impl Tools {
             network: p.network.as_deref(),
             ..Listen::default()
         };
-        let heard = self.hub.wait(&me, listen).await;
-        Ok(reply(heard.map(|messages| new_messages(&messages))))
+        let heard = match self.hub.wait(&me, listen).await {
+            Ok(heard) => heard,
+            Err(error) => return Ok(reply::<()>(Err(error))),
+        };
+        let elsewhere = self.hub.elsewhere(&me, p.network.as_deref()).await;
+        Ok(reply(elsewhere.map(|other| new_messages(&heard, &other))))
     }
 
     #[tool(description = "Search a project's messages by words, best matches first.")]

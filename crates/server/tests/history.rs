@@ -225,7 +225,8 @@ async fn read_thread_without_a_thread_reads_every_thread_over_mcp() {
             .tool("following", json!({ "network": "game-x" }))
             .await,
     );
-    assert_eq!(followed, json!(["general", "parser"]));
+    // Alice follows the thread she opened; joining and posting followed nothing.
+    assert_eq!(followed, json!(["parser"]));
     let list = text(
         &bob.tool("list_threads", json!({ "network": "game-x" }))
             .await,

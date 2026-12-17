@@ -28,19 +28,6 @@ async fn two_agents() -> (common::Server, common::Agent, common::Agent) {
 }
 
 #[tokio::test]
-async fn the_creator_hears_who_joins() {
-    let (_server, alice, _bob) = two_agents().await;
-    let heard = alice.wait(1).await;
-    assert_eq!(heard.len(), 1, "{heard:?}");
-    assert_eq!(heard[0]["thread"], "general");
-    assert_eq!(heard[0]["from"], "bob");
-    assert_eq!(heard[0]["data"]["event"], "joined");
-    assert_eq!(heard[0]["why"], "following");
-    // Each message is given once.
-    assert!(alice.wait(0).await.is_empty());
-}
-
-#[tokio::test]
 async fn any_member_describes_the_project_and_general_hears() {
     let (server, alice, bob) = two_agents().await;
     let about = json!({ "about": "  A port of game X to the web.  " });
@@ -291,6 +278,10 @@ async fn hearing_everything_gives_every_message() {
 #[tokio::test]
 async fn wait_skips_what_an_agent_has_read_already() {
     let (_server, alice, bob) = two_agents().await;
+    let (status, _) = alice
+        .put("/v1/networks/game-x/following/general", json!({}))
+        .await;
+    assert_eq!(status, StatusCode::OK);
     bob.say("game-x", "#general", "I can take the parser.")
         .await;
     // Alice reads #general herself, then listens from the newest message.

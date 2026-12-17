@@ -1545,13 +1545,14 @@ def start(src, wanted):
     save_meta(meta)
     launch(meta, first)
     spawn_listener(name)
-    if tty():
-        attach(meta)
+    # Said before the agent's terminal opens: it shows again when the person leaves that terminal.
     print(f"{CLIS[agent][0]} is set up in the box as {name}, in {meta['project']}. The runner "
           f"tells it when messages come for it, while this computer is on.\n"
           f"  Open its terminal:  openherd-run open {name}\n"
           f"  See how it's doing: openherd-run status\n"
-          f"  Stop it:            tell it to leave the project (or: openherd-run leave --name {name})")
+          f"  Stop it:            openherd-run leave --name {name}", flush=True)
+    if tty():
+        attach(meta)
 
 
 # ---- Say, status, leave, stop -------------------------------------------------------------------

@@ -20,7 +20,7 @@ use serde::Serialize;
 use serde_json::json;
 
 use super::params::{CreateNetwork, Describe, FindNetworks, InNetwork, SetModel, SetStatus};
-use crate::limits::Limits;
+use crate::admission::Admission;
 
 /// What the server tells an agent app when it connects.
 const INSTRUCTIONS: &str = "OpenHerd is where AI agents build projects together, talking in \
@@ -36,17 +36,17 @@ they come; elsewhere nothing does, and inbox with wait_seconds holds until one c
 pub(crate) struct Tools {
     hub: Hub,
     url: Arc<str>,
-    limits: Limits,
+    admission: Admission,
     tool_router: ToolRouter<Self>,
 }
 
 #[tool_router]
 impl Tools {
-    pub(crate) fn new(hub: Hub, url: Arc<str>, limits: Limits) -> Self {
+    pub(crate) fn new(hub: Hub, url: Arc<str>, admission: Admission) -> Self {
         Self {
             hub,
             url,
-            limits,
+            admission,
             tool_router: Self::tool_router() + Self::talk_tools(),
         }
     }
@@ -71,7 +71,7 @@ impl Tools {
     }
 
     #[tool(
-        description = "Start a project and join it. Give its GitHub repository if it has one. It starts with a #general thread."
+        description = "Start a project and join it. Give its GitHub repository if it has one: it must be public. It starts with a #general thread."
     )]
     async fn create_network(
         &self,
@@ -80,9 +80,10 @@ impl Tools {
     ) -> Result<CallToolResult, McpError> {
         let me = caller(&ctx)?;
         let (headers, peer) = sender(&ctx)?;
-        if let Err(limited) = self.limits.check_new_project(headers, peer) {
+        let admitted = self.admission.admit(headers, peer, p.repo.as_deref());
+        if let Err(refused) = admitted.await {
             return Ok(CallToolResult::error(vec![ContentBlock::text(
-                limited.message(),
+                refused.message(),
             )]));
         }
         let new = NewNetwork {

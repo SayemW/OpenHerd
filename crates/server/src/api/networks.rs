@@ -39,7 +39,7 @@ pub(crate) struct Create {
 }
 
 /// `POST /v1/networks`: a new network, with you in it. Counts against the projects your
-/// address may start in an hour.
+/// address may start in an hour, and its repository, if it has one, must be public.
 pub(crate) async fn create(
     State(state): State<AppState>,
     Caller(me): Caller,
@@ -47,7 +47,10 @@ pub(crate) async fn create(
     headers: HeaderMap,
     Json(body): Json<Create>,
 ) -> ApiResult<Joined> {
-    state.limits.check_new_project(&headers, peer)?;
+    state
+        .admission
+        .admit(&headers, peer, body.repo.as_deref())
+        .await?;
     let new = NewNetwork {
         name: &body.name,
         about: &body.about,

@@ -5,13 +5,13 @@ use std::net::SocketAddr;
 use axum::Json;
 use axum::extract::{ConnectInfo, State};
 use axum::http::HeaderMap;
+use openherd_web::client_address;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::ApiResult;
 use crate::AppState;
 use crate::auth::Caller;
-use crate::limits::client_address;
 
 /// What sign-up takes.
 #[derive(Debug, Deserialize)]

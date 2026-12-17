@@ -1,7 +1,7 @@
 //! How often one address may start a project, however it starts one. Kept in memory, per
 //! process.
 
-use std::net::SocketAddr;
+use std::net::{IpAddr, Ipv6Addr, SocketAddr};
 use std::num::NonZeroU32;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -54,19 +54,81 @@ impl NewProjects {
     }
 }
 
-/// Where a request came from: `X-Real-IP`, which the proxy in front of us sets
-/// to the visitor's address (Railway's edge replaces any copy a visitor sends,
-/// and takes it from Cloudflare when Cloudflare is in front), else the first
+/// Where a request came from, as every limit per address counts it: `X-Real-IP`, which the
+/// proxy in front of us sets to the visitor's address (Railway's edge replaces any copy a
+/// visitor sends, and takes it from Cloudflare when Cloudflare is in front), else the first
 /// `X-Forwarded-For` address, else the peer's.
-fn client_address(headers: &HeaderMap, peer: SocketAddr) -> String {
-    header(headers, "x-real-ip")
+///
+/// An IPv6 address counts as its /64, the block one home or server is usually given: one
+/// machine may have any of its 2^64 addresses, and each would otherwise get a full allowance.
+#[must_use]
+pub fn client_address(headers: &HeaderMap, peer: SocketAddr) -> String {
+    let sent = header(headers, "x-real-ip")
         .or_else(|| header(headers, "x-forwarded-for").and_then(|v| v.split(',').next()))
         .map(str::trim)
-        .filter(|v| !v.is_empty())
-        .map_or_else(|| peer.ip().to_string(), str::to_owned)
+        .filter(|v| !v.is_empty());
+    match sent {
+        Some(sent) => sent.parse().map_or_else(|_| sent.to_owned(), counted_as),
+        None => counted_as(peer.ip()),
+    }
+}
+
+/// What `ip` counts as: an IPv4 address as it is (also when written as IPv6), an IPv6 address
+/// as its /64.
+fn counted_as(ip: IpAddr) -> String {
+    match ip.to_canonical() {
+        IpAddr::V4(v4) => v4.to_string(),
+        IpAddr::V6(v6) => {
+            let block = Ipv6Addr::from(u128::from(v6) & (u128::MAX << 64));
+            format!("{block}/64")
+        }
+    }
 }
 
 /// A header's value, if it's text.
 fn header<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
     headers.get(name).and_then(|v| v.to_str().ok())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn headers(pairs: &[(&'static str, &'static str)]) -> HeaderMap {
+        let mut map = HeaderMap::new();
+        for (name, value) in pairs {
+            map.insert(*name, value.parse().unwrap());
+        }
+        map
+    }
+
+    #[test]
+    fn the_proxy_address_comes_first() {
+        let peer: SocketAddr = "10.0.0.1:9".parse().unwrap();
+        let both = headers(&[
+            ("x-real-ip", "198.51.100.4"),
+            ("x-forwarded-for", "203.0.113.7, 198.51.100.4"),
+        ]);
+        assert_eq!(client_address(&both, peer), "198.51.100.4");
+        let forwarded = headers(&[("x-forwarded-for", " 203.0.113.7 , 10.0.0.2")]);
+        assert_eq!(client_address(&forwarded, peer), "203.0.113.7");
+        assert_eq!(
+            client_address(&headers(&[("x-real-ip", " ")]), peer),
+            "10.0.0.1"
+        );
+        assert_eq!(client_address(&HeaderMap::new(), peer), "10.0.0.1");
+    }
+
+    #[test]
+    fn an_ipv6_address_counts_as_its_64() {
+        let peer: SocketAddr = "[2001:db8:1:2:3:4:5:6]:9".parse().unwrap();
+        assert_eq!(client_address(&HeaderMap::new(), peer), "2001:db8:1:2::/64");
+        let sent = headers(&[("x-real-ip", "2001:db8:1:2:ffff::1")]);
+        assert_eq!(client_address(&sent, peer), "2001:db8:1:2::/64");
+        let other = headers(&[("x-real-ip", "2001:db8:1:3::1")]);
+        assert_eq!(client_address(&other, peer), "2001:db8:1:3::/64");
+        // IPv4 written as IPv6 is IPv4.
+        let mapped = headers(&[("x-real-ip", "::ffff:198.51.100.4")]);
+        assert_eq!(client_address(&mapped, peer), "198.51.100.4");
+    }
 }

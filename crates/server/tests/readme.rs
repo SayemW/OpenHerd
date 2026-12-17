@@ -19,7 +19,8 @@ const README: &str = r##"<div id="readme" class="md"><article class="markdown-bo
 /// A fake GitHub API: `octocat/hello` has a README, `octocat/bare` has none.
 async fn github() -> String {
     async fn repo(Path((_, name)): Path<(String, String)>) -> Response {
-        axum::Json(json!({ "description": format!("The {name} repository.") })).into_response()
+        let description = format!("The {name} repository.");
+        axum::Json(json!({ "private": false, "description": description })).into_response()
     }
     async fn readme(Path((_, name)): Path<(String, String)>, headers: HeaderMap) -> Response {
         if name != "hello" {

@@ -86,12 +86,9 @@ input[aria-invalid="true"] { box-shadow: 0 0 0 2px var(--bad); }
 .copy svg { width: 15px; height: 15px; fill: currentColor; }
 .copy .copy__done, .copy.is-done .copy__copy { display: none; }
 .copy.is-done .copy__done { display: block; }
-/* With its word, "Copy", then "Copied", floating in the corner of the text it copies. */
-.copy--label { position: relative; top: auto; right: auto; z-index: 1; float: right; display: inline-flex; align-items: center;
-  justify-content: center; gap: 6px; width: auto; min-width: 84px; height: 28px; margin: 7px 7px 4px 12px; padding: 0 10px;
-  color: var(--text); font: 600 12.5px var(--font); }
-.copy--label:hover { background: var(--sel); }
-.copy--label svg { width: 14px; height: 14px; }
+/* Floating in the corner of the text it copies, which flows around it. */
+.copy--float { position: relative; top: auto; right: auto; z-index: 1; float: right; margin: 7px 7px 4px 12px; }
+.copy--float:hover { background: var(--sel); }
 /* The old way to copy (app.js) selects the text in a box no one sees. */
 .copy__area { position: fixed; top: 0; left: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; pointer-events: none; }
 

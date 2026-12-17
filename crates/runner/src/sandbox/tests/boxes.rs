@@ -92,6 +92,9 @@ fn the_gate_runs_from_the_box_image_with_its_folder_and_the_sign_ins() {
             ]
         ));
         assert_eq!(args[at("--entrypoint") + 1], BOX_BIN);
+        // A gate that runs out of memory is killed, and starts again.
+        assert_eq!(args[at("--memory") + 1], "1g");
+        assert_eq!(args[at("--restart") + 1], "on-failure:5");
         #[cfg(unix)]
         {
             use std::os::unix::fs::MetadataExt;

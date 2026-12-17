@@ -68,7 +68,8 @@ fn mount(host: &Path, inside: &str) -> String {
 }
 
 /// How Docker runs the gate: as the owner of the state folder (on Linux and macOS), with its
-/// folder, its rules and the person's sign-ins.
+/// folder, its rules and the person's sign-ins. Its memory is capped; a gate that runs out is
+/// killed and starts again (five times at most), while `docker stop` stops it for good.
 // Only Linux and macOS ask who owns the state folder, which may fail.
 #[cfg_attr(not(unix), allow(clippy::unnecessary_wraps))]
 pub(super) fn gate_command() -> anyhow::Result<Vec<String>> {
@@ -82,6 +83,10 @@ pub(super) fn gate_command() -> anyhow::Result<Vec<String>> {
         OUT,
         "--entrypoint",
         BOX_BIN,
+        "--memory",
+        "1g",
+        "--restart",
+        "on-failure:5",
     ]
     .map(String::from)
     .to_vec();

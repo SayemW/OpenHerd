@@ -52,4 +52,6 @@ signal-hook = "0.3.18"
 workspace = true
 
 [dev-dependencies]
+# Time that stands still until every task waits: the gate's 30-second waits, checked at once.
+tokio = { workspace = true, features = ["io-util", "test-util"] }
 tokio-tungstenite = { version = "0.30.0", default-features = false, features = ["handshake"] }

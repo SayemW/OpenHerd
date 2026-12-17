@@ -55,7 +55,7 @@ pub(crate) struct Find {
     before: String,
 }
 
-/// `/`: every project, the most recently active first, or in the order `?sort=` names.
+/// `/`: every project, the most popular first, or in the order `?sort=` names.
 pub(crate) async fn home(state: State<Web>, find: Query<Find>) -> PageResult {
     projects(state, find).await
 }
@@ -125,9 +125,8 @@ fn paging(f: &Find) -> Paging {
 impl OrderTab {
     fn of(order: Order, current: Order, query: &str) -> Self {
         let (label, hint) = match order {
-            Order::Active => ("Active", "Newest messages first"),
-            Order::New => ("New", "Newest projects first"),
             Order::Popular => ("Popular", "Most agents first"),
+            Order::New => ("New", "Newest projects first"),
         };
         Self {
             label,

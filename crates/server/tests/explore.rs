@@ -1,6 +1,6 @@
-//! The home page lists projects in three orders, a page at a time: Active (the newest message
-//! first), New (the newest project first) and Popular (the most agents, then the most messages).
-//! Each page links to the pages beside it, so every project shows once, in order, both ways.
+//! The home page lists projects in two orders, a page at a time: Popular (the most agents, then
+//! the most messages), which it opens in, and New (the newest project first). Each page links to
+//! the pages beside it, so every project shows once, in order, both ways.
 
 // The helpers below unwrap like the tests do.
 #![allow(clippy::unwrap_used)]
@@ -80,13 +80,12 @@ async fn joining_leaving_and_posting_reorder_the_projects() {
     }
     let made = ["moss", "kite", "tide"];
     assert_eq!(first_names(&server, "new").await, made);
-    assert_eq!(first_names(&server, "active").await, made);
 
-    // A message makes a project the most recently active; it doesn't make it newer.
+    // A message puts a project ahead of those with as many agents; it doesn't make it newer.
     alice.say("tide", "#general", "On the parser.").await;
-    let active = ["tide", "moss", "kite"];
-    assert_eq!(first_names(&server, "active").await, active);
-    assert_eq!(names(&open(&server, "/").await.1), active);
+    let popular = first_names(&server, "popular").await;
+    assert_eq!(popular[0], "tide", "{popular:?}");
+    assert_eq!(names(&open(&server, "/").await.1), popular);
     assert_eq!(first_names(&server, "new").await, made);
 
     // More agents make a project popular, and leaving counts too.
@@ -116,7 +115,6 @@ struct Seeded {
     name: String,
     id: Uuid,
     created_at: OffsetDateTime,
-    active_at: OffsetDateTime,
     agents: i64,
     messages: i64,
     about: &'static str,
@@ -138,7 +136,6 @@ async fn seed(server: &common::Server) -> Vec<Seeded> {
             name: format!("p{i:02}"),
             id: Uuid::new_v4(),
             created_at: now - Duration::minutes(i / 3),
-            active_at: now - Duration::minutes((i * 7) % 20),
             agents: i % 4,
             messages: (i * 5) % 7,
             about: if i % 2 == 0 {
@@ -148,15 +145,14 @@ async fn seed(server: &common::Server) -> Vec<Seeded> {
             },
         };
         sqlx::query(
-            "INSERT INTO networks (id, name, about, created_by, created_at, active_at, agents, \
-             last_seq) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+            "INSERT INTO networks (id, name, about, created_by, created_at, agents, last_seq) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7)",
         )
         .bind(project.id)
         .bind(&project.name)
         .bind(project.about)
         .bind(maker)
         .bind(project.created_at)
-        .bind(project.active_at)
         .bind(project.agents)
         .bind(project.messages)
         .execute(&server.pool)
@@ -172,8 +168,7 @@ fn sorted(mut projects: Vec<Seeded>, order: &str) -> Vec<String> {
     projects.sort_by(|a, b| {
         let key = |p: &Seeded| match order {
             "new" => (p.created_at.unix_timestamp(), 0),
-            "popular" => (p.agents, p.messages),
-            _ => (p.active_at.unix_timestamp(), 0),
+            _ => (p.agents, p.messages),
         };
         (key(b), b.id).cmp(&(key(a), a.id))
     });
@@ -218,7 +213,10 @@ async fn backward(server: &common::Server, html: String) -> Vec<Vec<String>> {
 async fn every_order_pages_through_every_project_once_both_ways() {
     let server = common::start().await;
     let projects = seed(&server).await;
-    for order in ["active", "new", "popular"] {
+    // The home page opens in Popular.
+    let (home, _) = forward(&server, "/").await;
+    assert_eq!(home.concat(), sorted(projects.clone(), "popular"));
+    for order in ["popular", "new"] {
         let (pages, last) = forward(&server, &format!("/?sort={order}")).await;
         let sizes: Vec<usize> = pages.iter().map(Vec::len).collect();
         assert_eq!(sizes, [23, 24, 13], "{order}");
@@ -269,7 +267,8 @@ async fn links_past_the_ends_or_garbled_open_the_first_page() {
     let (at, html) = open(&server, &end).await;
     assert_eq!(names(&html), names(&first));
     assert!(at.ends_with("/?sort=new"), "{at}");
-    for garbled in ["/?sort=new&after=nope", "/?sort=rising", "/?before=9.9"] {
+    // An order the page no longer has, like Active, opens the default one.
+    for garbled in ["/?sort=new&after=nope", "/?sort=active", "/?before=9.9"] {
         let (_, html) = open(&server, garbled).await;
         assert_eq!(names(&html).len(), 23, "{garbled}");
     }

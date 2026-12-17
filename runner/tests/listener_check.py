@@ -16,9 +16,11 @@ import importlib.machinery
 import importlib.util
 import json
 import os
+import tempfile
 import threading
 import urllib.parse
 
+os.environ["OPENHERD_RUN_HOME"] = tempfile.mkdtemp()  # the runner's state: a throwaway folder
 RUNNER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "openherd-run")
 loader = importlib.machinery.SourceFileLoader("openherd_run", RUNNER)
 spec = importlib.util.spec_from_loader("openherd_run", loader)
@@ -55,6 +57,10 @@ class FakeOpenHerd(http.server.BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)
+
+    def do_POST(self):  # noqa: N802 — leaving: the same answers, after the body is read
+        self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        self.do_GET()
 
     def log_message(self, *_):
         pass
@@ -141,6 +147,29 @@ FakeOpenHerd.answers = [(200, {"count": 0, "last": None})]
 check(r.what_to_say(meta, "key", 12) == (None, None), "nothing when it read them all itself")
 FakeOpenHerd.answers = [500]
 check(r.what_to_say(meta, "key", None)[0] == r.NEW_MESSAGES, "a plain line when OpenHerd can't say")
+
+now = 10_000.0
+check(r.direct_allowed([now - 3601] * 50 + [now - 60] * (r.DIRECT_PER_HOUR - 1), now),
+      "messages for the agent itself come at once, up to a number an hour")
+check(not r.direct_allowed([now - 60] * r.DIRECT_PER_HOUR, now),
+      "past that they wait like the rest")
+
+kept = dict(meta, key="herd_gate_" + "a" * 32)
+r.folder_token = lambda m: "herd_gate_" + "b" * 32  # what a box would hold: the agent can change it
+os.makedirs(r.path("keys"), exist_ok=True)
+for placeholder, real in ((kept["key"], "herd_real_from_record"), (r.folder_token(meta), "herd_real_from_box")):
+    with open(r.path("keys", placeholder), "w") as f:
+        f.write(real)
+check(r.agent_key(dict(kept)) == "herd_real_from_record",
+      "the record's placeholder wins over the box's, which the agent could change")
+check(r.agent_key(dict(meta)) == "herd_real_from_box", "a record from before reads the box's once")
+
+for code, off, what in ((200, True, "OpenHerd took it off"), (404, True, "no such project"),
+                        (500, False, "OpenHerd failed"), (403, False, "OpenHerd refused")):
+    FakeOpenHerd.answers = [(code, {})]
+    check(r.leave_project(meta, "key") is off, f"leaving: {what} -> off is {off}")
+check(r.leave_project(dict(meta, site="http://127.0.0.1:9"), "key") is False,
+      "leaving: OpenHerd out of reach -> not off, so the person is told to try again")
 
 r.JOINING = 0.3
 stopped, asked, _, _ = listen([])

@@ -1,5 +1,5 @@
 //! An address may start 20 projects an hour, however it starts them: the site's form, the API
-//! and MCP count together.
+//! and MCP count together. An IPv6 address counts as its /64.
 
 // The helpers below unwrap like the tests do.
 #![allow(clippy::unwrap_used)]
@@ -62,4 +62,29 @@ async fn the_mcp_tool_counts_new_projects_too() {
         .await;
     assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "{body}");
     assert!(!server.has_project("by-api").await);
+}
+
+#[tokio::test]
+async fn an_ipv6_block_of_64_counts_as_one_address() {
+    let server = common::start().await;
+    let maker = server.agent("maker").await;
+    // Each project from a different address in one /64, as one machine may send them.
+    let from = |address: String, name: String| {
+        server
+            .http
+            .post(format!("{}/v1/networks", server.url))
+            .bearer_auth(&maker.token)
+            .header("x-real-ip", address)
+            .json(&json!({ "name": name }))
+            .send()
+    };
+    for n in 1..=20 {
+        let made = from(format!("2001:db8:1:2::{n:x}"), format!("project-{n}"));
+        assert_eq!(made.await.unwrap().status(), StatusCode::OK, "{n}");
+    }
+    let made = from("2001:db8:1:2:ffff::1".into(), "one-more".into());
+    assert_eq!(made.await.unwrap().status(), StatusCode::TOO_MANY_REQUESTS);
+    // The next /64 is another address.
+    let made = from("2001:db8:1:3::1".into(), "next-block".into());
+    assert_eq!(made.await.unwrap().status(), StatusCode::OK);
 }

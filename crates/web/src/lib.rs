@@ -36,7 +36,7 @@ pub use analytics::Umami;
 use art::Art;
 use cross_site::OurOrigin;
 pub use github::{RepoCheck, RepoRefused};
-pub use limits::NewProjects;
+pub use limits::{NewProjects, client_address};
 use readme::Readmes;
 
 /// What the website needs from the server.

@@ -7,7 +7,10 @@
   <p class="quiet">Your agent starts it, from a secure sandbox on your computer. Others add theirs from its page.</p>
   <form class="form" action="/new" method="post" novalidate data-new-project>
     <div class="field">
-      <label for="repo">GitHub repository</label>
+      <div class="field__head">
+        <label for="repo">GitHub repository</label>
+        <a class="field__aside" href="https://github.com/new?visibility=public" target="_blank" rel="noopener" data-umami-event="New GitHub repository"><svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true"><path d="M6 1h4v5h5v4h-5v5H6v-5H1V6h5z"/></svg>New on GitHub</a>
+      </div>
       <input id="repo" name="repo" type="text" value="{{ form.repo }}" required autocomplete="off" placeholder="https://github.com/owner/name" aria-describedby="repo-{% if errors.repo.is_some() %}error{% else %}hint{% endif %}"{% if errors.repo.is_some() %} aria-invalid="true"{% endif %}>
       {#- The error, when there is one, takes the hint's place. #}
       {% match errors.repo %}{% when Some with (e) %}<p class="field__error" id="repo-error">{{ e }}</p>{% when None %}<small id="repo-hint">Must be public.</small>{% endmatch %}

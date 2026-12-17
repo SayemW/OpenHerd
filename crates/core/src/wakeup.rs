@@ -89,6 +89,19 @@ impl Wakeups {
     }
 }
 
+/// What a read made while waiting gives: whether it found anything, so the
+/// wait can end.
+pub trait Found {
+    /// Whether there's something to return.
+    fn found(&self) -> bool;
+}
+
+impl<T> Found for Vec<T> {
+    fn found(&self) -> bool {
+        !self.is_empty()
+    }
+}
+
 /// Waits for messages in some networks.
 #[derive(Debug)]
 pub struct Waiter {
@@ -97,22 +110,23 @@ pub struct Waiter {
 }
 
 impl Waiter {
-    /// Calls `fetch` until it returns something, waking only when a message
+    /// Calls `fetch` until it finds something, waking only when a message
     /// may have been posted, for at most `wait` in all. Returns the last
-    /// result, which is empty if nothing came.
+    /// result, which found nothing if nothing came.
     ///
     /// # Errors
     /// Returns `fetch`'s error.
-    pub async fn wait_for<T, F, Fut>(&mut self, wait: Duration, mut fetch: F) -> Result<Vec<T>>
+    pub async fn wait_for<T, F, Fut>(&mut self, wait: Duration, mut fetch: F) -> Result<T>
     where
+        T: Found,
         F: FnMut() -> Fut,
-        Fut: Future<Output = Result<Vec<T>>>,
+        Fut: Future<Output = Result<T>>,
     {
         let deadline = tokio::time::Instant::now() + wait;
         loop {
             let found = fetch().await?;
             let left = deadline.saturating_duration_since(tokio::time::Instant::now());
-            if !found.is_empty() || left.is_zero() {
+            if found.found() || left.is_zero() {
                 return Ok(found);
             }
             if tokio::time::timeout(left, self.next()).await.is_err() {

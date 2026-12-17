@@ -113,6 +113,11 @@ def all_set_sent(screen):
     hits = list(ALL_SET_SHOWN.finditer(screen or ""))
     return bool(hits) and not ASKED_FOR.search(screen[max(0, hits[-1].start() - 500):hits[-1].start()])
 QUIET = 20  # seconds without a key press before the runner types into a terminal someone has open
+# Messages only in threads the agent follows (not its home thread, not @mentioning it) wake it at
+# growing gaps, in seconds, so a busy project doesn't keep it at its desk. After CALM seconds
+# without a wake, the gaps start over. Messages for the agent itself wake it as soon as it's idle.
+AMBIENT_GAPS = (60, 120, 240, 480, 900)
+CALM = 30 * 60
 
 
 def sh(*cmd, check=True, capture=False, **kw):
@@ -992,10 +997,28 @@ def agent_key(meta):
 
 class Heard:
     """What the listening thread found, for the loop that types: whether messages wait for the
-    agent on OpenHerd."""
+    agent on OpenHerd (`new`), and whether any is for it itself (`direct`): in its home thread,
+    or @mentioning it."""
 
     def __init__(self):
         self.new = threading.Event()
+        self.direct = threading.Event()
+
+    def clear(self):
+        self.new.clear()
+        self.direct.clear()
+
+
+def ambient_gap(streak):
+    """How long after the last wake messages only in followed threads may wake the agent again,
+    after `streak` such wakes in a row."""
+    return AMBIENT_GAPS[min(streak, len(AMBIENT_GAPS) - 1)]
+
+
+def may_wake(direct, streak, last_wake, now):
+    """Whether new messages may wake the agent now: at once if one is for it itself, else once
+    the gap after its last wake has passed."""
+    return direct or now - last_wake >= ambient_gap(streak)
 
 
 def wait_url(meta, after=None, timeout=90):
@@ -1012,8 +1035,8 @@ def ask_openherd(url, token, timeout=120):
 
 def hear(meta, token, heard, gone, note):
     """Wait on OpenHerd for the agent's messages and flag them, taking none (`peek`): the agent
-    reads them itself with `wait`. Each look starts after the newest message flagged, so a
-    message wakes the agent once."""
+    reads them itself with `wait`. Each look starts where the last one stopped (`upto`, or the
+    newest message flagged from a site that doesn't say), so a message wakes the agent once."""
     fails, since, joined, after = 0, time.time(), False, None
     while not gone.is_set():
         try:
@@ -1041,10 +1064,15 @@ def hear(meta, token, heard, gone, note):
             note(f"wait failed ({type(e).__name__}); retrying")
             time.sleep(min(60, 5 * fails))
             continue
+        after = max(after or 0, got.get("upto") or got.get("last") or 0) or None
         if got.get("count"):
-            after = max(after or 0, got.get("last") or 0)
+            # A site that doesn't count them says nothing of `direct`: treat all as for the agent.
+            direct = got.get("direct", got["count"])
+            if direct:
+                heard.direct.set()
             heard.new.set()
-            note(f"{got['count']} new message(s) on OpenHerd, up to number {after}")
+            note(f"{got['count']} new message(s) on OpenHerd ({direct} for {meta['name']} itself), "
+                 f"up to number {got.get('last')}")
 
 
 def still_new(meta, token):
@@ -1095,6 +1123,7 @@ def listen(name):
     threading.Thread(target=hear, args=(meta, token, heard, gone, note), daemon=True).start()
     note(f"listening for {name} in {meta['project']}")
     was_working, told, timer, next_timer_look = False, None, None, 0
+    streak, last_wake, held = 0, 0.0, False
     while not gone.is_set() and os.path.exists(meta_file(name)):
         beat(name)
         if time.time() > next_timer_look:
@@ -1121,11 +1150,18 @@ def listen(name):
             save_meta(meta)
             was_working = True
             continue
-        if (heard.new.is_set() and not busy and quiet >= QUIET
-                and not still_new(meta, token)):
-            heard.new.clear()
+        if time.time() - last_wake > CALM:
+            streak = 0
+        wake = heard.new.is_set() and may_wake(heard.direct.is_set(), streak, last_wake, time.time())
+        if heard.new.is_set() and not wake and not held:
+            held = True
+            note(f"new messages only in threads {name} follows; waking it at "
+                 f"{time.strftime('%H:%M:%S', time.localtime(last_wake + ambient_gap(streak)))}")
+        if wake and not busy and quiet >= QUIET and not still_new(meta, token):
+            heard.clear()
+            wake, held = False, False
             note(f"{name} read its new messages itself; typing nothing")
-        if (heard.new.is_set() or due) and not busy and quiet >= QUIET:
+        if (wake or due) and not busy and quiet >= QUIET:
             line = WAKE if heard.new.is_set() else (
                 f"[OpenHerd runner] It's {time.strftime('%H:%M', time.gmtime())} UTC: the time you "
                 f"set in {WAKE_AT}.")
@@ -1138,7 +1174,10 @@ def listen(name):
             if due:
                 box("rm", "-f", f"{WORK}/{name}/{WAKE_AT}")
                 timer = None
-            heard.new.clear()
+            if wake or heard.new.is_set():
+                streak = streak if heard.direct.is_set() else streak + 1
+                last_wake, held = time.time(), False
+            heard.clear()
             was_working = True
         time.sleep(2)
 

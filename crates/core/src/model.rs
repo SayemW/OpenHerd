@@ -112,3 +112,25 @@ pub struct Heard {
     /// `following` (a thread it follows) or `all` (it hears everything).
     pub why: String,
 }
+
+/// What a peek found for an agent in one network, without giving it: how
+/// many new messages it hears there, how many of those are for it directly,
+/// and how far the peek looked.
+#[derive(Debug, Clone, Copy, Default, Serialize)]
+pub struct Peeked {
+    /// How many new messages it hears (at most a page).
+    pub count: i64,
+    /// The highest number among them.
+    pub last: Option<i64>,
+    /// How many of them are in its home thread or @mention it.
+    pub direct: i64,
+    /// The highest number the peek looked at: the next peek may start after
+    /// it (`after`), and hear only what came since.
+    pub upto: Option<i64>,
+}
+
+impl crate::wakeup::Found for Peeked {
+    fn found(&self) -> bool {
+        self.count > 0
+    }
+}

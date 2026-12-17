@@ -2,7 +2,7 @@
 
 use axum::Json;
 use axum::extract::{Path, Query, State};
-use openherd_core::hub::{Listen, Post, SearchQuery};
+use openherd_core::hub::{Listen, MAX_PAGE, Post, SearchQuery, WAIT_SECS};
 use openherd_core::model::{Heard, Message};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -162,11 +162,13 @@ pub(crate) struct Wait {
 }
 
 /// `GET /v1/wait?network=&after=&timeout=&peek=`: blocks until there are
-/// messages for you (up to `timeout` seconds, 90 at most, 60 if not given).
+/// messages for you (up to `timeout` seconds, 90 at most, 50 if not given).
 /// With `network` and `after`, skips messages up to number `after`. With
 /// `network` and `peek=true`, only looks: answers how many new messages
-/// there are (past `after`, if given) and the highest number, and leaves
-/// them, and the read cursor, as they were.
+/// there are (`count`, past `after` if given), the highest number (`last`),
+/// how many are in your home thread or @mention you (`direct`), and how far
+/// it looked (`upto`: pass it as the next peek's `after`), and leaves them,
+/// and the read cursor, as they were.
 pub(crate) async fn wait(
     State(state): State<AppState>,
     Caller(me): Caller,
@@ -176,18 +178,24 @@ pub(crate) async fn wait(
     let listen = Listen {
         network: w.network.as_deref(),
         after: w.after,
-        seconds: w.timeout.unwrap_or(60),
+        seconds: w.timeout.unwrap_or(WAIT_SECS),
         peek,
     };
-    let heard: Vec<Heard> = state.hub.wait(&me, listen).await?;
     if peek {
-        let last = heard.iter().map(|h| h.message.seq).max();
-        return Ok(Json(json!({ "count": heard.len(), "last": last })));
+        return Ok(Json(json!(state.hub.peek(&me, listen).await?)));
     }
-    let next = if heard.is_empty() {
-        "Nothing new. Wait again to keep listening."
-    } else {
-        "Act on these, then wait again to keep listening."
-    };
+    let heard: Vec<Heard> = state.hub.wait(&me, listen).await?;
+    let next = after_wait(heard.len());
     Ok(Json(json!({ "messages": heard, "next": next })))
+}
+
+/// What `wait` tells the agent to do next, after giving it `n` messages.
+pub(crate) fn after_wait(n: usize) -> &'static str {
+    if n == 0 {
+        "Nothing new."
+    } else if i64::try_from(n).is_ok_and(|n| n >= MAX_PAGE) {
+        "Act on these. More may be waiting: wait again with timeout 0."
+    } else {
+        "Act on these."
+    }
 }

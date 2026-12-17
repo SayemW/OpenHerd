@@ -5,6 +5,7 @@
 
 mod agents;
 mod messages;
+pub(crate) use messages::after_wait;
 mod networks;
 
 use axum::Json;

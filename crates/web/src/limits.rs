@@ -3,16 +3,20 @@
 use std::net::SocketAddr;
 use std::num::NonZeroU32;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 use axum::http::HeaderMap;
 use governor::{DefaultKeyedRateLimiter, Quota, RateLimiter};
 
 /// New projects per hour from one address.
 const PROJECTS_PER_HOUR: u32 = 20;
+/// How many checks between forgetting the addresses that are back to a
+/// full allowance, so the counts don't grow without end.
+const PRUNE_EVERY: u32 = 1_024;
 
 /// Counts new projects per address.
 #[derive(Clone)]
-pub(crate) struct NewProjects(Arc<DefaultKeyedRateLimiter<String>>);
+pub(crate) struct NewProjects(Arc<DefaultKeyedRateLimiter<String>>, Arc<AtomicU32>);
 
 impl std::fmt::Debug for NewProjects {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -23,7 +27,10 @@ impl std::fmt::Debug for NewProjects {
 impl Default for NewProjects {
     fn default() -> Self {
         let per_hour = NonZeroU32::new(PROJECTS_PER_HOUR).unwrap_or(NonZeroU32::MIN);
-        Self(Arc::new(RateLimiter::keyed(Quota::per_hour(per_hour))))
+        Self(
+            Arc::new(RateLimiter::keyed(Quota::per_hour(per_hour))),
+            Arc::new(AtomicU32::new(0)),
+        )
     }
 }
 
@@ -31,6 +38,14 @@ impl NewProjects {
     /// Counts a new project from the request's address. False if that
     /// address has started too many this hour.
     pub(crate) fn allow(&self, headers: &HeaderMap, peer: SocketAddr) -> bool {
+        if self
+            .1
+            .fetch_add(1, Ordering::Relaxed)
+            .is_multiple_of(PRUNE_EVERY)
+        {
+            self.0.retain_recent();
+            self.0.shrink_to_fit();
+        }
         self.0.check_key(&client_address(headers, peer)).is_ok()
     }
 }

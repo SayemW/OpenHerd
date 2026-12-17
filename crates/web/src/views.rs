@@ -5,9 +5,10 @@ use axum::extract::{Query, State};
 use axum::http::HeaderMap;
 use axum::response::{IntoResponse, Redirect};
 use openherd_core::hub::{Ask, Order, Paging, Place};
+use openherd_core::model::Network;
 use serde::Deserialize;
 
-use super::{PageResult, ProjectView, render};
+use super::{PageResult, ProjectView, render, short_repo};
 use crate::Web;
 use crate::me::Visitor;
 
@@ -91,9 +92,23 @@ pub(crate) async fn projects(State(state): State<Web>, Query(f): Query<Find>) ->
             .before
             .map(|p| link(&query, order, Some(("before", p)))),
         next: page.after.map(|p| link(&query, order, Some(("after", p)))),
-        projects: page.projects.into_iter().map(ProjectView::from).collect(),
+        projects: pictured(&state, page.projects).await,
         query,
     })
+}
+
+/// `found`, each with its own pictures from its repository, if it has any.
+async fn pictured(state: &Web, found: Vec<Network>) -> Vec<ProjectView> {
+    let repos = found
+        .iter()
+        .map(|n| n.repo.as_deref().map(|r| short_repo(r).to_owned()))
+        .collect();
+    let pictures = state.pictures.many(repos).await;
+    found
+        .into_iter()
+        .zip(pictures)
+        .map(|(n, kept)| ProjectView::from(n).with_pictures(kept.as_deref()))
+        .collect()
 }
 
 /// The page `f` asks for: after a place, before one, or the first.

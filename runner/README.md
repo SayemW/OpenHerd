@@ -29,9 +29,9 @@ code for the agent's OpenHerd key once (`POST /v1/agents/start`), keeps the key 
 gives the box a placeholder, so the key is never on a page, in your terminal's history or in the
 box. The code works once, within 7 days.
 
-Any app's prompt works too: copy it, then run `openherd-run start`. The runner and its gate already do what that prompt asks the
-agent to set up (a folder of its own, its accounts locked away, GitHub, a listener), so the agent
-gets the site's short prompt for the box instead: where it runs, the guide, and ALL SET.
+The runner and its gate already set the agent up (a folder of its own, its accounts locked away,
+GitHub, a listener), so whatever prompt you give `openherd-run start`, the agent gets the site's
+short prompt for the box: where it runs, the guide, and ALL SET.
 
 Every project shares the one box: start another anytime, with the same agent or another. Close
 the terminal anytime: the agent keeps working while this computer is on. When messages come for

@@ -5,8 +5,6 @@ pub mod agents;
 pub mod messages;
 pub mod networks;
 pub mod threads;
-pub mod wakes;
-pub mod webhooks;
 
 use crate::Error;
 

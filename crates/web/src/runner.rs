@@ -120,10 +120,9 @@ pub(crate) async fn prompt(
     let tag = who.me.as_deref().filter(|t| visitor::is_tag(t));
     let ask = Ask {
         url: &state.public_url,
-        project: Some(&network.name),
+        project: &network.name,
         tag: tag.unwrap_or_default(),
         name: &name,
-        repo: network.repo.as_deref().map(crate::short_repo),
     };
     let first = who.first.as_deref() == Some("1");
     text(StatusCode::OK, prompt::boxed(&ask, first))

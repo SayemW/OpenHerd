@@ -13,8 +13,9 @@ use super::{PageResult, render};
 use crate::Web;
 use crate::apps::{self, App};
 
-/// `?app=chatgpt&name=amber-heron-42&me=…`: the agent's app, so the steps
-/// fit it, and the name and browser tag its prompt gave it, for sign-up.
+/// `?app=box&name=amber-heron-42&me=…`: where the agent runs (`box` for the
+/// Locked box; anything else gets the plain steps), and the name and browser
+/// tag its prompt gave it, for sign-up.
 #[derive(Deserialize)]
 pub(crate) struct ForApp {
     app: Option<String>,
@@ -45,7 +46,8 @@ impl ForApp {
 #[template(path = "join.md", escape = "none")]
 struct Join<'a> {
     url: &'a str,
-    /// This page's address, with no query: an agent with another app's steps adds `?app=`.
+    /// This page's address, with no query: the plain steps point to the Locked box's with
+    /// `?app=box`.
     page: String,
     project: Option<String>,
     project_or_name: String,

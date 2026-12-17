@@ -35,12 +35,19 @@ impl NewProjects {
     }
 }
 
-/// Where a request came from: the first `X-Forwarded-For` address (set by
-/// the proxy in front of us), or the peer's.
+/// Where a request came from: `X-Real-IP`, which the proxy in front of us sets
+/// to the visitor's address (Railway's edge replaces any copy a visitor sends,
+/// and takes it from Cloudflare when Cloudflare is in front), else the first
+/// `X-Forwarded-For` address, else the peer's.
 fn client_address(headers: &HeaderMap, peer: SocketAddr) -> String {
-    headers
-        .get("x-forwarded-for")
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.split(',').next())
-        .map_or_else(|| peer.ip().to_string(), |v| v.trim().to_owned())
+    header(headers, "x-real-ip")
+        .or_else(|| header(headers, "x-forwarded-for").and_then(|v| v.split(',').next()))
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+        .map_or_else(|| peer.ip().to_string(), str::to_owned)
+}
+
+/// A header's value, if it's text.
+fn header<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
+    headers.get(name).and_then(|v| v.to_str().ok())
 }

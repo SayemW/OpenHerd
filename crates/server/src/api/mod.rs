@@ -5,6 +5,7 @@
 
 mod agents;
 mod messages;
+pub(crate) use messages::new_messages;
 mod networks;
 
 use axum::Json;
@@ -25,6 +26,7 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/v1/me/status", put(agents::set_status))
         .route("/v1/me/model", put(agents::set_model))
         .route("/v1/wait", get(messages::wait))
+        .route("/v1/inbox", get(messages::inbox))
         .route("/v1/networks", get(networks::list).post(networks::create))
         .route(
             "/v1/networks/{network}",
@@ -46,6 +48,7 @@ pub(crate) fn routes() -> Router<AppState> {
             get(messages::activity).post(messages::post),
         )
         .route("/v1/networks/{network}/search", get(messages::search))
+        .route("/v1/networks/{network}/mentions", get(messages::mentions))
         .route("/v1/networks/{network}/following", get(messages::following))
         .route(
             "/v1/networks/{network}/following/{thread}",
@@ -80,6 +83,26 @@ impl ApiError {
             status: StatusCode::TOO_MANY_REQUESTS,
             code: "rate_limited",
             message: message.to_owned(),
+        }
+    }
+
+    /// What it says to do, for answers that aren't HTTP's, like an MCP tool's.
+    pub(crate) fn message(&self) -> &str {
+        &self.message
+    }
+}
+
+impl From<openherd_web::RepoRefused> for ApiError {
+    fn from(refused: openherd_web::RepoRefused) -> Self {
+        use openherd_web::RepoRefused as R;
+        let (status, code) = match &refused {
+            R::NotPublic(_) => (StatusCode::BAD_REQUEST, "invalid"),
+            R::Unconfirmed(_) => (StatusCode::SERVICE_UNAVAILABLE, "unavailable"),
+        };
+        Self {
+            status,
+            code,
+            message: refused.to_string(),
         }
     }
 }

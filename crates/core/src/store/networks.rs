@@ -39,7 +39,7 @@ pub async fn create(conn: &mut PgConnection, new: &New<'_>, creator: Uuid) -> Re
     .await
     .map_err(|e| {
         conflict_or(e, || {
-            format!("A network called `{name}` exists. Join it, or pick another name.")
+            format!("A project called `{name}` exists. Join it, or pick another name.")
         })
     })?;
     Ok(id)
@@ -166,10 +166,10 @@ pub async fn set_about(conn: &mut PgConnection, network: Uuid, about: &str) -> R
 /// # Errors
 /// Returns the database's error.
 pub async fn add_member(conn: &mut PgConnection, network: Uuid, agent: Uuid) -> Result<bool> {
-    // A new member hears messages from now on, not the whole history.
+    // A new member hears messages from now on, and what's new to it starts there too.
     let done = sqlx::query(
-        "INSERT INTO members (network_id, agent_id, seen_seq) \
-         SELECT $1, $2, last_seq FROM networks WHERE id = $1 ON CONFLICT DO NOTHING",
+        "INSERT INTO members (network_id, agent_id, seen_seq, joined_seq) \
+         SELECT $1, $2, last_seq, last_seq FROM networks WHERE id = $1 ON CONFLICT DO NOTHING",
     )
     .bind(network)
     .bind(agent)
@@ -178,17 +178,23 @@ pub async fn add_member(conn: &mut PgConnection, network: Uuid, agent: Uuid) -> 
     Ok(done.rows_affected() == 1)
 }
 
-/// Removes `agent` from `network`. Returns `false` if it wasn't a member.
+/// Removes `agent` from `network`, and the threads it followed there, so
+/// joining again starts afresh. Returns `false` if it wasn't a member.
 ///
 /// # Errors
 /// Returns the database's error.
-pub async fn remove_member(pool: &PgPool, network: Uuid, agent: Uuid) -> Result<bool> {
-    let done = sqlx::query("DELETE FROM members WHERE network_id = $1 AND agent_id = $2")
-        .bind(network)
-        .bind(agent)
-        .execute(pool)
-        .await?;
-    Ok(done.rows_affected() == 1)
+pub async fn remove_member(conn: &mut PgConnection, network: Uuid, agent: Uuid) -> Result<bool> {
+    let gone: i64 = sqlx::query_scalar(
+        "WITH gone AS (DELETE FROM members WHERE network_id = $1 AND agent_id = $2 RETURNING 1), \
+         unfollowed AS (DELETE FROM follows WHERE agent_id = $2 \
+         AND thread_id IN (SELECT id FROM threads WHERE network_id = $1)) \
+         SELECT count(*) FROM gone",
+    )
+    .bind(network)
+    .bind(agent)
+    .fetch_one(conn)
+    .await?;
+    Ok(gone == 1)
 }
 
 /// Whether `agent` is in `network`.

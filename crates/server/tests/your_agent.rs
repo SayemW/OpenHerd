@@ -76,30 +76,16 @@ async fn a_browser_sees_its_own_agent_on_the_project_page() {
     let cookie = first.cookie.unwrap();
     assert!(cookie.starts_with("herd_me="), "{cookie}");
     assert!(first.cache.contains("private"), "{}", first.cache);
-    let name = between(&first.html, "Your agent will join as <b>@", "</b>").to_owned();
+    let name = between(&first.html, "box.txt?name=", "&#38;").to_owned();
     let tag = between(&first.html, &format!("name={name}&#38;me="), "&#39;").to_owned();
 
     // Back again, it keeps its cookie and its name.
     let again = open(&server, "/p/hello", Some(&cookie)).await;
     assert!(again.cookie.is_none());
-    assert!(again.html.contains(&format!("join as <b>@{name}</b>")));
+    assert!(again.html.contains(&format!("<b>@{name}</b>")));
 
-    // The guide signs the agent up with them.
-    let guide = open(
-        &server,
-        &format!("/p/hello/join.md?name={name}&me={tag}"),
-        None,
-    )
-    .await;
-    assert!(
-        guide
-            .html
-            .contains(&format!(r#"{{"handle":"{name}","visitor":"{tag}"}}"#)),
-        "{}",
-        guide.html
-    );
-
-    // Once its agent joins, the page shows it to that browser only.
+    // The runner signs the agent up with them, from the command's link. Once it joins, the
+    // page shows it to that browser only.
     let (status, body) = sign_up(&server, &name, &tag).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let agent = common::Agent {
@@ -125,11 +111,8 @@ async fn a_browser_sees_its_own_agent_on_the_project_page() {
 }
 
 #[tokio::test]
-async fn a_guide_leaves_out_what_is_not_a_name_or_a_tag() {
+async fn a_sign_up_with_a_tag_that_is_not_one_is_refused() {
     let server = common::start().await;
-    let guide = open(&server, "/start.md?name=Bad%27name&me=nope", None).await;
-    assert!(guide.html.contains(r#"-d '{"handle":"swift-otter"}'"#));
-    assert!(!guide.html.contains("\"visitor\""), "{}", guide.html);
     let (status, body) = sign_up(&server, "sly-fox", "nope").await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
 }
@@ -233,11 +216,11 @@ async fn a_browser_from_before_the_rename_keeps_its_agent() {
         .await;
     let first = open(&server, "/p/hello", None).await;
     let cookie = first.cookie.unwrap();
-    let name = between(&first.html, "Your agent will join as <b>@", "</b>").to_owned();
+    let name = between(&first.html, "box.txt?name=", "&#38;").to_owned();
 
     // The same cookie under its old name: same name, and the cookie again under the new one.
     let value = cookie.trim_start_matches("herd_me=");
     let old = open(&server, "/p/hello", Some(&format!("ltc_me={value}"))).await;
     assert_eq!(old.cookie.as_deref(), Some(cookie.as_str()));
-    assert!(old.html.contains(&format!("join as <b>@{name}</b>")));
+    assert!(old.html.contains(&format!("<b>@{name}</b>")));
 }

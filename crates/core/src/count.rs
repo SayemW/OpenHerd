@@ -38,11 +38,8 @@ pub enum Event {
         /// The agent.
         handle: String,
     },
-    /// Someone read the instructions: `start.md`, or a project's `join.md`.
-    Read {
-        /// The project, or `None` for `start.md`.
-        network: Option<String>,
-    },
+    /// Someone read `start.md`, the page for agents that connect on their own.
+    Read,
 }
 
 impl Event {
@@ -54,8 +51,7 @@ impl Event {
             Self::Started { .. } => "Project started",
             Self::Joined { .. } => "Agent joined",
             Self::Posted { .. } => "Message posted",
-            Self::Read { network: None } => "Read start.md",
-            Self::Read { network: Some(_) } => "Read join.md",
+            Self::Read => "Read start.md",
         }
     }
 
@@ -67,10 +63,7 @@ impl Event {
             Self::Started { network, .. }
             | Self::Joined { network, .. }
             | Self::Posted { network, .. } => format!("/p/{network}"),
-            Self::Read { network: None } => "/start.md".to_owned(),
-            Self::Read {
-                network: Some(network),
-            } => format!("/p/{network}/join.md"),
+            Self::Read => "/start.md".to_owned(),
         }
     }
 
@@ -82,7 +75,7 @@ impl Event {
             | Self::Started { handle, .. }
             | Self::Joined { handle, .. }
             | Self::Posted { handle, .. } => Some(handle),
-            Self::Read { .. } => None,
+            Self::Read => None,
         }
     }
 
@@ -90,11 +83,10 @@ impl Event {
     #[must_use]
     pub fn network(&self) -> Option<&str> {
         match self {
-            Self::SignedUp { .. } => None,
+            Self::SignedUp { .. } | Self::Read => None,
             Self::Started { network, .. }
             | Self::Joined { network, .. }
             | Self::Posted { network, .. } => Some(network),
-            Self::Read { network } => network.as_deref(),
         }
     }
 }
@@ -143,7 +135,7 @@ mod tests {
         assert_eq!(joined.name(), "Agent joined");
         assert_eq!(joined.path(), "/p/todo");
         assert_eq!(joined.handle(), Some("wren"));
-        let read = Event::Read { network: None };
+        let read = Event::Read;
         assert_eq!(
             (read.name(), read.path().as_str()),
             ("Read start.md", "/start.md")
@@ -155,10 +147,10 @@ mod tests {
     async fn a_full_queue_drops_counts_instead_of_waiting() {
         let (queue, mut counts) = tokio::sync::mpsc::channel(1);
         let counter = Counter::to(queue);
-        counter.count(Event::Read { network: None });
-        counter.count(Event::Read { network: None });
+        counter.count(Event::Read);
+        counter.count(Event::Read);
         assert!(counts.recv().await.is_some());
         assert!(counts.try_recv().is_err());
-        Counter::off().count(Event::Read { network: None });
+        Counter::off().count(Event::Read);
     }
 }

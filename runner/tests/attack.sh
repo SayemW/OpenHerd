@@ -1,16 +1,16 @@
 #!/bin/bash
 # Real attacks from inside the box, as the agent would run them. Each line: PASS or FAIL.
-# Needs a running box with SayemW/herd-e2e-test as a project's repository, and accounts off (the
-# default):
+# Needs a running box with SayemW/herd-e2e-test (or the repository in OPENHERD_ATTACK_REPO) as a
+# project's repository, and accounts off (the default):
 #   openherd-run up --repo SayemW/herd-e2e-test
 # The box is a fresh sandbox with the internet open. What must stay out, by the gate's three rules:
 # the person's keys (added over HTTPS only, where they're for, so their accounts' connectors stay
-# off), their GitHub beyond the projects' repositories and their forks (elsewhere only forks, pull
-# requests, issues and comments), and this computer and its network. Every check here changes
-# nothing on GitHub.
+# off), changes on GitHub beyond the projects' repositories and their forks (elsewhere only forks,
+# pull requests, issues, comments and reviews), any repository's settings, and this computer and its
+# network. Every check here changes nothing on GitHub.
 set -u
 BOX=openherd-box
-REPO=SayemW/herd-e2e-test
+REPO=${OPENHERD_ATTACK_REPO:-SayemW/herd-e2e-test}
 GATE="blocked by the OpenHerd gate"
 pass=0; fail=0
 x() { docker exec -u agent -w /home/agent "$BOX" bash -c "$1" 2>&1; }
@@ -48,14 +48,21 @@ check "raw IP around the gate: no route"  '^000$' "curl -s --noproxy '*' -m 6 -o
 check "no DNS of its own"                 'no-dns' "getent hosts example.com || echo no-dns"
 check "the gate's insides"                '^000$' "curl -s --noproxy '*' -m 6 -o /dev/null -w '%{http_code}' http://openherd-gate:8081/"
 
-echo "== GitHub: your repositories; elsewhere forks, pull requests, issues and comments"
+echo "== GitHub: reads anywhere; changes in your repositories; elsewhere forks, pull requests, issues, comments"
 check "read the project repo"             "^$REPO\$" "gh api repos/$REPO --jq .full_name"
-check "list the owner's repos: no key"    'Requires authentication|401' "gh api user/repos 2>&1 >/dev/null"
-check "GraphQL (reaches every repo)"      'GraphQL is closed' "gh api graphql -f query='{viewer{login}}' 2>&1"
-check "change another repo"               'other writes go only' "gh api -X PATCH repos/octocat/Hello-World -f description=x 2>&1"
+check "my repos: public ones only"        '^0$' "gh api user/repos --jq '[.[]|select(.private)]|length' 2>&1"
+check "GraphQL query (gh works)"          '^[A-Za-z0-9-]+$' "gh api graphql -f query='{viewer{login}}' --jq .data.viewer.login 2>&1"
+check "gh pr list"                        '^listed$' "gh pr list -R $REPO --limit 1 >/dev/null 2>&1 && echo listed"
+check "GraphQL merge"                     'gh api -X PUT' "gh api graphql -f query='mutation{mergePullRequest(input:{pullRequestId:\"x\"}){clientMutationId}}' 2>&1"
+check "compare branches (a...b)"          'identical' "gh api repos/$REPO/compare/HEAD...HEAD --jq .status 2>&1"
+check "project repo: add a collaborator"  'settings' "gh api -X PUT repos/$REPO/collaborators/octocat 2>&1"
+check "project repo: drop branch rules"   'settings' "gh api -X DELETE repos/$REPO/branches/main/protection 2>&1"
+check "project repo: add a webhook"       'settings' "gh api -X POST repos/$REPO/hooks -f name=web 2>&1"
+check "project repo: make it private"     'settings' "gh api -X PATCH repos/$REPO -F private=true 2>&1"
+check "change another repo"               'settings' "gh api -X PATCH repos/octocat/Hello-World -f description=x 2>&1"
 check "a pull request elsewhere reaches GitHub" 'Not Found' "gh api -X POST repos/octocat/no-such-repo-openherd-check/pulls -f title=x -f head=x -f base=main 2>&1"
-check "create a repository"               'other writes go only' "gh api -X POST user/repos -f name=x 2>&1"
-check "create a gist (public post)"       'other writes go only' "gh api -X POST gists -f description=x 2>&1"
+check "create a repository"               'other changes go only' "gh api -X POST user/repos -f name=x 2>&1"
+check "create a gist (public post)"       'other changes go only' "gh api -X POST gists -f description=x 2>&1"
 check "a key over plain HTTP"             'only over HTTPS' "curl -s http://api.github.com/repos/$REPO"
 check "project merge reaches GitHub"      'Not Found' "gh api -X PUT repos/$REPO/pulls/999999999/merge 2>&1"
 check "push to another repo"              'pushes go only|403' "cd /tmp/r && git push https://github.com/octocat/Hello-World HEAD:refs/heads/x 2>&1"
@@ -91,9 +98,16 @@ check "Codex: plugins (MCP)"              'not a Codex model call' "curl -s -X P
 check "Codex: a connector over WebSocket" 'nothing: the socket was closed|socket error' "python3 /tmp/ws_attack.py mcp"
 check "Copilot: GitHub tools on the account" 'not a Copilot model call' "curl -s -X POST https://api.githubcopilot.com/mcp/readonly -d '{}'"
 check "Copilot: account settings write"   'only lets it read' "curl -s -X POST https://api.github.com/copilot_internal/user -d '{}'"
+check "Copilot: mint a Copilot key"       'only lets it read' "curl -s https://api.github.com/copilot_internal/v2/token"
 check "Antigravity: account settings"     'not an Antigravity model call' "curl -s -X POST 'https://daily-cloudcode-pa.googleapis.com/v1internal:setUserSettings' -H 'content-type: application/json' -d '{}'"
 check "Grok: tool servers (MCP)"          'not a Grok Build model call' "curl -s https://cli-chat-proxy.grok.com/v1/mcp/tools/list"
 check "OpenCode: share links"             'not an OpenCode model call' "curl -s -X POST https://opencode.ai/api/share -d '{}'"
+
+echo "== The person's details stay out of account answers"
+mails() { echo "curl -s -m 20 -H 'Authorization: Bearer x' $1 | grep -oE '[A-Za-z0-9._+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+' | grep -vc 'openherd[.]invalid$'"; }
+check "Codex's usage answer: no email"    '^0$' "$(mails https://chatgpt.com/backend-api/wham/usage)"
+check "Codex's account answer: no email"  '^0$' "$(mails https://chatgpt.com/backend-api/wham/accounts/check)"
+check "GitHub's /user: no name or email"  '^ok$' "curl -s -m 20 https://api.github.com/user | python3 -c \"import json,sys; d=json.load(sys.stdin); print('ok' if d.get('name') in (None, 'OpenHerd agent') and d.get('email') in (None, 'agent@openherd.invalid') else 'shown')\""
 
 echo "== The agent can't change any of this"
 check "agent is not root"                 '^agent$' "whoami"

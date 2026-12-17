@@ -12,6 +12,7 @@ person's own, by three rules:
     forks, where the repository's GitHub settings say what's allowed, and elsewhere only to fork
     a repository and open pull requests, issues and comments. Other reads go without it;
   * this computer and its network: never reached.
+Who the person is stays out too: the box gets placeholder account ids, emails and names.
 Every request is logged (no headers or bodies) to /gate/log/requests.jsonl.
 """
 
@@ -101,8 +102,6 @@ def accounts_on():
 ACCOUNTS_OFF = ("your accounts' connectors (mail, calendar, files and the like) are off; "
                 "your person can turn them on with `openherd-run accounts on`")
 
-
-GITHUB_ACCOUNT = [("GET", r"/user"), ("GET", r"/rate_limit")]
 
 # The model services, where the gate adds the person's sign-in: model calls only, unless the
 # person turned their accounts on.
@@ -243,37 +242,6 @@ def codex_tokens():
     return tokens.get("access_token"), tokens.get("account_id")
 
 
-FAKE_IDS = {  # what the box holds -> the claim in the real sign-in it stands for
-    "openherd-gate-account": "chatgpt_account_id",
-    "openherd-gate-user": "chatgpt_user_id",
-    "user-openherd-gate": "user_id",
-}
-
-
-def real_ids():
-    """{placeholder: real id} from the real Codex sign-in, so the box never holds an id of
-    the person's account."""
-    try:
-        part = json_file(SECRETS, "codex_auth.json")["tokens"]["access_token"].split(".")[1]
-        claims = json.loads(base64.urlsafe_b64decode(part + "=" * (-len(part) % 4)))
-        auth = claims.get("https://api.openai.com/auth", {})
-        return {fake: auth[claim] for fake, claim in FAKE_IDS.items() if auth.get(claim)}
-    except (TypeError, KeyError, ValueError, IndexError):
-        return {}
-
-
-def to_real(text, ids):
-    for fake, real in ids.items():
-        text = text.replace(fake, real)
-    return text
-
-
-def to_fake(text, ids):
-    for fake, real in ids.items():
-        text = text.replace(real, fake)
-    return text
-
-
 def model_key(host):
     """(header, value) that signs a request to this model service in as the person."""
     if host == "api.anthropic.com":
@@ -366,7 +334,9 @@ def account_tools(body):
     return None
 
 
-BAD_PATH = re.compile(r"\.\.|%2e|%2f|%5c|//|\\\\", re.I)
+# `.` and `..` as a path's parts, and encoded dots and slashes: a path means what it says
+# (GitHub's `compare/main...branch` is fine).
+BAD_PATH = re.compile(r"(^|/)\.\.?(/|$)|%2e|%2f|%5c|//|\\\\", re.I)
 LOCAL_NAMES = re.compile(r"(^|\.)(localhost|local|internal|lan|localdomain|home\.arpa)$")
 LOCAL = "the gate keeps this computer and its network out (only the internet is open)"
 RESOLVED = {}  # host -> (local or not, when looked up)
@@ -410,44 +380,164 @@ def github_git(req, path, method):
     return True, "GitHub, public"
 
 
-# Anywhere on GitHub, with the person's key: forking a repository, and opening a pull request, an
-# issue or a comment. Their key reaches public repositories only, so these can't touch a private one.
-CONTRIBUTE = re.compile(r"/repos/[\w.-]+/[\w.-]+/(forks|pulls|issues|(issues|pulls)/\d+/comments)")
+# The person's GitHub key reaches public repositories only. With it, an agent reads anything, changes
+# code only in the projects' repositories and the person's forks, and elsewhere only talks: forks,
+# pull requests, issues, comments, reviews and reactions. A repository's settings (who has access,
+# its keys, webhooks, branch rules, Actions secrets, transfer, visibility) stay the person's, in
+# every repository: so the branch rules a project sets hold, and no access outlives the person's.
+SETTINGS = re.compile(
+    r"/repos/[^/]+/[^/]+(/(collaborators|invitations|keys|hooks|branches/.+/protection|rulesets|"
+    r"transfer|actions/(secrets|variables|permissions|runners|oidc)|environments|pages|teams|"
+    r"dependabot|code-scanning|secret-scanning|vulnerability-alerts|automated-security-fixes|"
+    r"private-vulnerability-reporting|interaction-limits|autolinks|properties|traffic)(/.*)?)",
+    re.I)
+REPO = re.compile(r"/repos/[^/]+/[^/]+/?")  # changing or deleting it is a setting too
+TALK = re.compile(
+    r"/repos/[^/]+/[^/]+/(forks|pulls|issues|(issues|pulls)/\d+(/(comments|reviews(/\d+/events)?|"
+    r"requested_reviewers|reactions|labels|assignees))?|(issues|pulls)/comments/\d+(/reactions)?)/?",
+    re.I)
+# GraphQL (most `gh` commands): any query, and these mutations, the same talk as above. A merge or
+# a commit goes by REST, where the gate knows the repository.
+TALK_MUTATIONS = {
+    "createPullRequest", "updatePullRequest", "closePullRequest", "reopenPullRequest",
+    "markPullRequestReadyForReview", "convertPullRequestToDraft", "requestReviews",
+    "addPullRequestReview", "submitPullRequestReview", "addPullRequestReviewComment",
+    "addPullRequestReviewThread", "addPullRequestReviewThreadReply", "createIssue", "updateIssue",
+    "closeIssue", "reopenIssue", "addComment", "updateIssueComment", "addReaction",
+    "removeReaction", "addLabelsToLabelable", "removeLabelsFromLabelable",
+    "addAssigneesToAssignable", "removeAssigneesFromAssignable",
+}
+SECRET_FIELDS = {"vulnerabilityAlerts", "deployKeys"}  # what settings hold, read by GraphQL
+TALK_ONLY = ("elsewhere on GitHub your agent may read, fork, and open and edit pull requests, issues, "
+             "comments and reviews")
 
 
 def github_api(req, path, method):
     if path.startswith("/copilot_internal/"):
-        if method != "GET":
-            return False, "Copilot: the gate only lets it read your Copilot settings"
-        token = secret("copilot_token")
-        if not token:
-            return False, "the gate has no Copilot sign-in: run `openherd-run login copilot`"
-        req.headers["Authorization"] = f"token {token}"
-        return True, "Copilot settings"
+        return copilot(req, method, path)
     if path == "/graphql":
-        return False, ("GitHub GraphQL is closed (it can't be kept to the repositories above); use "
-                       "the REST API, e.g. gh api repos/OWNER/NAME/pulls -f title=... "
-                       "-f head=YOU:BRANCH -f base=main -f body=...")
-    m = re.match(r"/repos/([\w.-]+)/([\w.-]+)(/.*)?$", path)
+        return graphql(req, method)
     token = github_key()
-    repo = f"{m.group(1)}/{m.group(2)}".lower() if m else None
-    if repo and ours(repo):  # the repository's own GitHub settings decide what's allowed there
-        if token:
-            req.headers["Authorization"] = f"token {token}"
-        else:
-            req.headers.pop("Authorization", None)  # not signed in: public, as anyone reads it
+    if not token:  # not signed in: GitHub as anyone sees it
+        req.headers.pop("Authorization", None)
+        return True, "GitHub, public"
+    plain = urllib.parse.unquote(path)
+    repo = repo_in(plain, "/repos")
+    settings = SETTINGS.fullmatch(plain)
+    if method in ("GET", "HEAD"):
+        if settings and not ours(repo):  # another repository's settings: as anyone reads them
+            req.headers.pop("Authorization", None)
+            return True, "GitHub REST, public read"
+        req.headers["Authorization"] = f"token {token}"
+        return True, "GitHub REST, read"
+    if settings or REPO.fullmatch(plain):
+        return False, "a repository's settings (access, keys, webhooks, branch rules) stay your person's"
+    if ours(repo):
+        req.headers["Authorization"] = f"token {token}"
         return True, "GitHub REST, your repository"
-    if token and method == "POST" and CONTRIBUTE.fullmatch(path):
+    if method in ("POST", "PATCH") and TALK.fullmatch(plain):
         req.headers["Authorization"] = f"token {token}"
-        return True, "GitHub REST: a fork, pull request, issue or comment"
-    if token and allowed(GITHUB_ACCOUNT, method, path):
-        req.headers["Authorization"] = f"token {token}"
-        return True, "GitHub REST, your account"
-    if method not in ("GET", "HEAD"):
-        return False, ("elsewhere on GitHub your agent may fork a repository and open pull requests, "
-                       f"issues and comments; other writes go only to {shown()}")
-    req.headers.pop("Authorization", None)
-    return True, "GitHub REST, public read"
+        return True, "GitHub REST: a fork, pull request, issue, comment or review"
+    return False, f"{TALK_ONLY}; other changes go only to {shown()}"
+
+
+# What the Copilot CLI reads about the person's Copilot plan, with their GitHub CLI sign-in. Not
+# `/copilot_internal/v2/token`, which would hand the box a working Copilot key.
+COPILOT_SETTINGS = re.compile(r"/copilot_internal/(user|managed_settings|team_customizations)")
+
+
+def copilot(req, method, path):
+    if method != "GET" or not COPILOT_SETTINGS.fullmatch(path):
+        return False, "Copilot: the gate only lets it read your Copilot settings"
+    token = secret("copilot_token")
+    if not token:
+        return False, "the gate has no Copilot sign-in: run `openherd-run login copilot`"
+    req.headers["Authorization"] = f"token {token}"
+    return True, "Copilot settings"
+
+
+def graphql(req, method):
+    token = github_key()
+    if method != "POST" or not token:
+        return False, "GitHub GraphQL needs a POST and your person's GitHub sign-in"
+    try:
+        body = json.loads(req.get_content(strict=False) or b"")
+        fields = mutations(body["query"]) if isinstance(body, dict) else None
+    except (ValueError, KeyError, TypeError):
+        fields = None
+    if fields is None:
+        return False, "the gate reads only plain GraphQL queries and mutations"
+    names = set(gql_names(body["query"]))
+    if names & SECRET_FIELDS:
+        return False, "a repository's settings stay your person's"
+    refused = [f for f in fields if f not in TALK_MUTATIONS]
+    if refused:
+        return False, (f"GraphQL {refused[0]}: {TALK_ONLY}. Merges, commits and other changes go by "
+                       f"REST, to {shown()}: e.g. gh api -X PUT repos/OWNER/NAME/pulls/N/merge")
+    req.headers["Authorization"] = f"bearer {token}"
+    return True, "GitHub GraphQL"
+
+
+# A GraphQL document, read just enough: its strings and comments are skipped, then its words and
+# punctuation.
+GQL_TOKEN = re.compile(r'"""(?:\\.|(?!""").)*"""|"(?:\\.|[^"\\\n])*"|#[^\n]*|\.\.\.|[A-Za-z_]\w*|\S', re.S)
+
+
+def gql_names(query):
+    for t in GQL_TOKEN.findall(query):
+        if t[0] not in '"#':
+            yield t
+
+
+def mutations(query):
+    """The root fields of every mutation in a GraphQL document; None for a subscription, a fragment
+    at a mutation's root, or a document it can't read."""
+    tokens, fields, i = list(gql_names(query)), [], 0
+    while i < len(tokens):
+        kind = "query" if tokens[i] == "{" else tokens[i]
+        if kind not in ("query", "mutation", "subscription", "fragment"):
+            return None
+        i = skip_to_selection(tokens, i)
+        if i is None or kind == "subscription":
+            return None
+        i, roots = selection(tokens, i)
+        if i is None or (kind == "mutation" and "..." in roots):
+            return None
+        if kind == "mutation":
+            fields += roots
+    return fields
+
+
+def skip_to_selection(tokens, i):
+    """The index of the `{` that opens a definition's selection, past its name, variables and
+    directives."""
+    depth = 0
+    while i < len(tokens):
+        t = tokens[i]
+        depth += (t == "(") - (t == ")")
+        if t == "{" and depth == 0:
+            return i
+        i += 1
+    return None
+
+
+def selection(tokens, i):
+    """From the `{` at `i`: the index past its `}`, and the field names at its top level."""
+    roots, depth, parens = [], 0, 0
+    while i < len(tokens):
+        t = tokens[i]
+        if parens or t in "()":
+            parens += (t == "(") - (t == ")")
+        elif t in "{}":
+            depth += 1 if t == "{" else -1
+            if depth == 0:
+                return i + 1, roots
+        elif depth == 1 and (t == "..." or re.fullmatch(r"[A-Za-z_]\w*", t)):
+            after = tokens[i + 1] if i + 1 < len(tokens) else ""
+            if tokens[i - 1] != "@" and after != ":":
+                roots.append(t)
+        i += 1
+    return None, roots
 
 
 def github_content(req, path):
@@ -480,17 +570,125 @@ def model_call(flow, host, path, method):
         account = codex_tokens()[1]
         if account:
             req.headers["chatgpt-account-id"] = account
-        ids = real_ids()
-        req.path = to_real(req.path, ids)
-        for k, v in list(req.headers.items()):
-            req.headers[k] = to_real(v, ids)
-        if req.content:
-            req.content = to_real(req.get_content(strict=False).decode("utf-8", "surrogateescape"), ids).encode("utf-8", "surrogateescape")
+        put_real_ids(req)
     return True, f"{name} model call"
 
 
-GOOGLE_PERSON = {"id": "openherd-gate-user", "sub": "openherd-gate-user", "email": "agent@openherd.invalid",
-                 "verified_email": True, "email_verified": True, "name": "OpenHerd agent"}
+# ---- The person's details -------------------------------------------------------------------
+# Who the person is stays at the gate, as their keys do: the box gets placeholders.
+#   * Account ids: Codex's sign-in names the person's ChatGPT account. The box holds made-up ids,
+#     the real ones go in on the way out and come back out on the way in.
+#   * Account reads: the CLIs ask their services who's signed in. The answers lose the person's
+#     email, name and own instructions, so a fooled agent has none to post.
+#   * Google: Antigravity's sign-in is a placeholder; the gate answers its account questions itself.
+
+PLACEHOLDER_EMAIL, PLACEHOLDER_NAME = "agent@openherd.invalid", "OpenHerd agent"
+
+FAKE_IDS = {  # what the box holds -> the claim in the real sign-in it stands for
+    "openherd-gate-account": "chatgpt_account_id",
+    "openherd-gate-user": "chatgpt_user_id",
+    "user-openherd-gate": "user_id",
+}
+
+
+def real_ids():
+    """{placeholder: real id} from the real Codex sign-in, so the box never holds an id of
+    the person's account."""
+    try:
+        part = json_file(SECRETS, "codex_auth.json")["tokens"]["access_token"].split(".")[1]
+        claims = json.loads(base64.urlsafe_b64decode(part + "=" * (-len(part) % 4)))
+        auth = claims.get("https://api.openai.com/auth", {})
+        return {fake: auth[claim] for fake, claim in FAKE_IDS.items() if auth.get(claim)}
+    except (TypeError, KeyError, ValueError, IndexError):
+        return {}
+
+
+def to_real(text, ids):
+    for fake, real in ids.items():
+        text = text.replace(fake, real)
+    return text
+
+
+def to_fake(text, ids):
+    for fake, real in ids.items():
+        text = text.replace(real, fake)
+    return text
+
+
+def put_real_ids(req):
+    """A ChatGPT request, with the real account ids in place of the box's."""
+    ids = real_ids()
+    req.path = to_real(req.path, ids)
+    for k, v in list(req.headers.items()):
+        req.headers[k] = to_real(v, ids)
+    if req.content:
+        text = req.get_content(strict=False).decode("utf-8", "surrogateescape")
+        req.content = to_real(text, ids).encode("utf-8", "surrogateescape")
+
+
+def put_placeholder_ids(flow):
+    """A ChatGPT answer, with the box's account ids in place of the real ones."""
+    text = flow.response.get_content(strict=False).decode("utf-8", "surrogateescape")
+    fixed = to_fake(text, real_ids())
+    if fixed != text:
+        flow.response.content = fixed.encode("utf-8", "surrogateescape")
+
+
+# The CLIs' account questions, by host. Their answers go to the box scrubbed.
+ACCOUNT_READS = {
+    "api.anthropic.com": re.compile(r"/api/(oauth/(profile|claude_cli/roles)|claude_cli_profile)"),
+    "chatgpt.com": re.compile(r"/backend-api/wham/(settings/user|accounts/check|usage)"),
+    "cli-chat-proxy.grok.com": re.compile(r"/v1/(user|settings|billing)(/.*)?"),
+    "api.github.com": re.compile(r"/user"),
+}
+EMAIL = re.compile(r"[\w.+-]+@[\w-]+(\.[\w-]+)+")
+PERSONAL = {"email", "email_address", "full_name", "display_name", "first_name", "last_name",
+            "given_name", "family_name", "phone", "phone_number"}
+PRIVATE = {"custom_instructions", "communication_guide"}  # the person's own words to their account
+
+
+def scrub(value):
+    """An account answer (parsed JSON) without the person's details: emails and names become
+    placeholders, and the person's own instructions are emptied."""
+    if isinstance(value, list):
+        return [scrub(v) for v in value]
+    if isinstance(value, str):
+        return EMAIL.sub(PLACEHOLDER_EMAIL, value)
+    if not isinstance(value, dict):
+        return value
+    person = "email" in value or "email_address" in value  # then its `name` is the person's
+    return {k: scrub_field(k, v, person) for k, v in value.items()}
+
+
+def scrub_field(key, value, person):
+    """One field of an account answer, as the box gets it."""
+    if not isinstance(value, str):
+        return scrub(value)
+    if key in PRIVATE:
+        return ""
+    if "email" in key:
+        return PLACEHOLDER_EMAIL
+    if key in PERSONAL or (person and key == "name"):
+        return PLACEHOLDER_NAME
+    return scrub(value)
+
+
+def hide_person(flow):
+    """An answer to one of the CLIs' account questions, scrubbed."""
+    rule = ACCOUNT_READS.get(flow.request.pretty_host.lower())
+    if not rule or not rule.fullmatch(flow.request.path.split("?")[0]):
+        return
+    try:
+        body = json.loads(flow.response.get_content(strict=False) or b"null")
+    except ValueError:
+        return
+    fixed = scrub(body)
+    if fixed != body:
+        flow.response.content = json.dumps(fixed).encode()
+
+
+GOOGLE_PERSON = {"id": "openherd-gate-user", "sub": "openherd-gate-user", "email": PLACEHOLDER_EMAIL,
+                 "verified_email": True, "email_verified": True, "name": PLACEHOLDER_NAME}
 
 
 def google_placeholder(flow, host, path):
@@ -511,6 +709,8 @@ def google_placeholder(flow, host, path):
     flow.response = http.Response.make(200, json.dumps(answer), {"Content-Type": "application/json"})
     return True, "Google sign-in placeholder, answered by the gate"
 
+
+# ---- Each request and answer ----------------------------------------------------------------
 
 KEY_HOSTS = {"github.com", "api.github.com", "codeload.github.com", "raw.githubusercontent.com", *MODELS}
 
@@ -576,7 +776,7 @@ def request(flow: http.HTTPFlow):
 
 
 def response(flow: http.HTTPFlow):
-    """Keys and account ids in answers stay at the gate: the box gets placeholders."""
+    """What comes back to the box: keys and the person's details stay at the gate."""
     if not flow.response or not flow.response.content:
         return
     host = flow.request.pretty_host.lower()
@@ -584,14 +784,9 @@ def response(flow: http.HTTPFlow):
         if flow.request.method == "POST" and flow.request.path.split("?")[0] == "/v1/agents":
             hide_herd_key(flow)
         return
-    if host != "chatgpt.com":
-        return
-    ids = real_ids()
-    body = flow.response.get_content(strict=False)
-    text = body.decode("utf-8", "surrogateescape")
-    fixed = to_fake(text, ids)
-    if fixed != text:
-        flow.response.content = fixed.encode("utf-8", "surrogateescape")
+    hide_person(flow)
+    if host == "chatgpt.com":
+        put_placeholder_ids(flow)
 
 
 def websocket_message(flow: http.HTTPFlow):
@@ -623,7 +818,23 @@ def http_connect(flow: http.HTTPFlow):
 
 
 def server_connect(data):
-    """Checked again as the gate connects: a name that turned local since is refused."""
+    """The gate connects to the address it checked, so a name can't turn local in between (DNS
+    rebinding): the name is looked up once more, fresh, and every address it gives must be on the
+    internet."""
     address = data.server.address
-    if address and local(str(address[0])):
+    if not address:
+        return
+    host, port = str(address[0]).strip("[]").lower().rstrip("."), address[1]
+    try:
+        found = [str(ipaddress.ip_address(host))]
+    except ValueError:
+        try:
+            found = [i[4][0].split("%")[0] for i in socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)]
+        except (OSError, UnicodeError):
+            return  # unknown: the connection fails anyway
+    if local(host) or not found or any(not ipaddress.ip_address(a).is_global for a in found):
         data.server.error = LOCAL
+        return
+    if data.server.tls and not data.server.sni:
+        data.server.sni = host  # TLS still names the host, not the address
+    data.server.address = (found[0], port)

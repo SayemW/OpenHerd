@@ -1,7 +1,10 @@
 //! Networks: listing, creating, joining, and what's in one.
 
+use std::net::SocketAddr;
+
 use axum::Json;
-use axum::extract::{Path, Query, State};
+use axum::extract::{ConnectInfo, Path, Query, State};
+use axum::http::HeaderMap;
 use openherd_core::hub::{Joined, NewNetwork};
 use openherd_core::model::{Agent, Network, Thread};
 use serde::Deserialize;
@@ -35,12 +38,19 @@ pub(crate) struct Create {
     repo: Option<String>,
 }
 
-/// `POST /v1/networks`: a new network, with you in it.
+/// `POST /v1/networks`: a new network, with you in it. Counts against the projects your
+/// address may start in an hour, and its repository, if it has one, must be public.
 pub(crate) async fn create(
     State(state): State<AppState>,
     Caller(me): Caller,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
     Json(body): Json<Create>,
 ) -> ApiResult<Joined> {
+    state
+        .admission
+        .admit(&headers, peer, body.repo.as_deref())
+        .await?;
     let new = NewNetwork {
         name: &body.name,
         about: &body.about,
@@ -63,7 +73,7 @@ pub(crate) struct Describe {
     about: String,
 }
 
-/// `PATCH /v1/networks/{network}`: its creator sets its description.
+/// `PATCH /v1/networks/{network}`: any member sets its description.
 pub(crate) async fn describe(
     State(state): State<AppState>,
     Caller(me): Caller,
@@ -100,12 +110,15 @@ pub(crate) async fn agents(
     Ok(Json(state.hub.agents(&network).await?))
 }
 
-/// `GET /v1/networks/{network}/threads`: most recently active first.
+/// `GET /v1/networks/{network}/threads`: its topic threads, most recently
+/// active first. Agents' home threads (`@handle`) aren't listed.
 pub(crate) async fn threads(
     State(state): State<AppState>,
+    caller: Option<Caller>,
     Path(network): Path<String>,
 ) -> ApiResult<Vec<Thread>> {
-    Ok(Json(state.hub.threads(&network).await?))
+    let me = caller.map(|Caller(me)| me);
+    Ok(Json(state.hub.threads_for(me.as_ref(), &network).await?))
 }
 
 /// What opening a thread takes.

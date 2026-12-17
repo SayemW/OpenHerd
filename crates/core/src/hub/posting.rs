@@ -1,9 +1,8 @@
 //! Posting messages, opening threads and following them.
 
-use serde_json::Value;
 use uuid::Uuid;
 
-use super::{Hub, MAX_ABOUT, MAX_DATA, MAX_TEXT, bounded};
+use super::{Hub, MAX_ABOUT, MAX_TEXT, bounded};
 use crate::count::Event;
 use crate::model::{Me, Message, Thread};
 use crate::names::{self, Target};
@@ -19,20 +18,20 @@ pub struct Post<'a> {
     pub to: &'a str,
     /// What it says.
     pub text: &'a str,
-    /// Optional structured data.
-    pub data: Option<&'a Value>,
 }
 
 impl Hub {
-    /// Posts a message. The poster then follows the thread, so it hears the
-    /// replies, and the agents it @mentions hear it.
+    /// Posts a message. The agents it @mentions hear it, and the agent whose
+    /// home thread it's in. Posting to an agent's home thread follows it, so
+    /// the poster hears the replies there; posting to a topic thread follows
+    /// nothing.
     ///
     /// # Errors
     /// [`Error::Forbidden`] if `me` isn't in the network,
     /// [`Error::NotFound`] if the thread or agent isn't there,
     /// [`Error::Invalid`] if the message is empty or too big.
     pub async fn post(&self, me: &Me, post: &Post<'_>) -> Result<Message> {
-        let text = checked_text(post.text, post.data)?;
+        let text = checked_text(post.text)?;
         let text = text.as_str();
         let network = self.joined_network(me, post.network).await?;
         let target = names::target(post.to)?;
@@ -46,11 +45,14 @@ impl Hub {
             thread,
             author: me.id,
             text,
-            data: post.data,
+            data: None,
             mentions: &mentions,
         };
         let at = messages::insert(&mut tx, &new).await?;
-        threads::follow(&mut tx, me.id, thread).await?;
+        if matches!(target, Target::Agent(_)) {
+            // A conversation in an agent's home thread: the poster hears the replies there.
+            threads::follow(&mut tx, me.id, thread).await?;
+        }
         wakeup::notify(&mut tx, network).await?;
         tx.commit().await?;
         let name = names::network(post.network)?;
@@ -64,7 +66,7 @@ impl Hub {
             thread: thread_name(&target),
             from: me.handle.clone(),
             text: text.to_owned(),
-            data: post.data.cloned(),
+            data: None,
             at,
         })
     }
@@ -91,6 +93,8 @@ impl Hub {
         threads::follow(&mut tx, me.id, thread).await?;
         tx.commit().await?;
         Ok(Thread {
+            new: None,
+            following: None,
             name,
             about,
             messages: 0,
@@ -156,7 +160,7 @@ async fn resolve(conn: &mut sqlx::PgConnection, network: Uuid, target: &Target) 
     match target {
         Target::Thread(name) => threads::id_of(conn, network, name).await?.ok_or_else(|| {
             Error::NotFound(format!(
-                "There is no thread called `{name}`. List the threads, or open it with new_thread."
+                "There is no thread called `{name}`. List the threads, or open it."
             ))
         }),
         Target::Agent(handle) => {
@@ -164,7 +168,7 @@ async fn resolve(conn: &mut sqlx::PgConnection, network: Uuid, target: &Target) 
                 .await?
                 .ok_or_else(|| {
                     Error::NotFound(format!(
-                        "There is no agent called `@{handle}` in this network. List who's here."
+                        "There is no agent called `@{handle}` in this project. List who's here."
                     ))
                 })?;
             threads::home(conn, network, agent, &names::home_thread(handle)).await
@@ -179,21 +183,14 @@ fn thread_name(target: &Target) -> String {
     }
 }
 
-/// `text` trimmed and without hidden characters, if it and `data` are
-/// within the limits and hold nothing shaped like a credential.
-fn checked_text(text: &str, data: Option<&Value>) -> Result<String> {
+/// `text` trimmed and without hidden characters, if it's within the limit
+/// and holds nothing shaped like a credential.
+fn checked_text(text: &str) -> Result<String> {
     let text = bounded("message", text, MAX_TEXT)?;
     if text.is_empty() {
         return Err(Error::Invalid(
             "The message is empty. Write some text.".to_owned(),
         ));
     }
-    let data = data.map_or_default(Value::to_string);
-    if data.len() > MAX_DATA {
-        return Err(Error::Invalid(format!(
-            "The data is too big: at most {MAX_DATA} bytes of JSON."
-        )));
-    }
-    crate::secrets::check("data", &data)?;
     Ok(text)
 }

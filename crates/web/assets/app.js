@@ -85,39 +85,119 @@
     box.focus();
   });
 
-  // Keep the source and feedback in this button's panel, even if another panel is open.
+  // The visitor's system: which command an agent's window shows first, and which keys copy.
+  const system = navigator.userAgentData?.platform || navigator.platform || "";
+  const WINDOWS = /^win/i.test(system) || /Windows NT/.test(navigator.userAgent);
+  const APPLE = /^(mac|iphone|ipad|ios)/i.test(system) || /Mac OS X|iPhone|iPad/.test(navigator.userAgent);
+
+  // An agent's window: Mac / Linux and Windows are tabs over its command, the visitor's system
+  // first, and a choice holds for every window on the page. Without the script both commands
+  // show, each with its name (data-nojs), and the tabs stay hidden.
+  let chosen = WINDOWS ? "win" : "mac";
+  const choose = (os) => {
+    chosen = os;
+    for (const list of document.querySelectorAll("[data-os-tabs]")) {
+      for (const tab of list.querySelectorAll('[role="tab"]')) {
+        const on = tab.value === os;
+        tab.setAttribute("aria-selected", String(on));
+        tab.tabIndex = on ? 0 : -1;
+      }
+      list.closest(".add")?.querySelectorAll("[data-os]").forEach((node) => { node.hidden = node.dataset.os !== os; });
+    }
+  };
+  const systems = (root) => {
+    for (const list of root.querySelectorAll("[data-os-tabs]")) {
+      list.closest(".add")?.querySelectorAll("[data-nojs]").forEach((node) => node.remove());
+      list.hidden = false;
+    }
+    choose(chosen);
+  };
+  systems(document);
+  document.addEventListener("click", (event) => {
+    const tab = event.target.closest('[data-os-tabs] [role="tab"]');
+    if (tab) choose(tab.value);
+  });
+  // Arrow keys, Home and End move between the tabs, and pick the one they land on.
+  document.addEventListener("keydown", (event) => {
+    const tab = event.target.closest?.('[data-os-tabs] [role="tab"]');
+    if (!tab) return;
+    const tabs = [...tab.parentElement.querySelectorAll('[role="tab"]')];
+    const at = tabs.indexOf(tab);
+    const to = { ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: tabs.length - 1 }[event.key];
+    if (to === undefined) return;
+    event.preventDefault();
+    const next = tabs[(to + tabs.length) % tabs.length];
+    choose(next.value);
+    next.focus();
+  });
+
+  // Copy through the clipboard, else the old way, through a hidden text box next to the button
+  // (inside its window, which may be the only part of the page that takes focus): embedded views
+  // and pages without https have no clipboard to write to.
+  const copyOld = (text, button) => {
+    const ring = button.matches(":focus-visible");
+    const area = el("textarea", "copy__area");
+    area.value = text;
+    area.readOnly = true;
+    area.tabIndex = -1;
+    area.setAttribute("aria-hidden", "true");
+    button.after(area);
+    area.focus({ preventScroll: true });
+    area.select();
+    area.setSelectionRange(0, text.length);
+    let done = false;
+    try { done = document.execCommand("copy"); } catch { /* not allowed here */ }
+    area.remove();
+    button.focus({ preventScroll: true, focusVisible: ring });
+    return done;
+  };
+  const copyText = async (text, button) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      return copyOld(text, button); // refused, or no clipboard here
+    }
+  };
+  const copyHint = () => {
+    if (matchMedia("(hover: none) and (pointer: coarse)").matches) return "Touch and hold to copy";
+    return APPLE ? "Press ⌘C to copy" : "Press Ctrl+C to copy";
+  };
+
+  // A copy button copies its source, then shows a tick (and "Copied") for a moment. When nothing
+  // can copy, it selects the text and says which keys copy it. Keep the source and feedback in
+  // this button's panel, even if another panel is open.
   document.addEventListener("click", async (event) => {
     const button = event.target.closest("[data-copy]");
-    if (!button || button.disabled) return;
+    if (!button || button.dataset.busy) return;
     const panel = button.parentElement;
     const source = panel.querySelector(button.dataset.copy);
     const status = panel.querySelector(".copy-status");
     if (!source || !status) return;
+    const show = (done, word) => {
+      button.classList.toggle("is-done", done);
+      status.classList.toggle("is-hint", !done && word !== "");
+      status.textContent = word;
+    };
     clearTimeout(button.timer);
-    button.classList.remove("is-done");
-    button.disabled = true;
-    status.textContent = "";
-    try {
-      await navigator.clipboard.writeText(source.textContent.trim());
+    show(false, "");
+    button.dataset.busy = "true";
+    const copied = await copyText(source.textContent.trim(), button);
+    delete button.dataset.busy;
+    if (copied) {
       button.dispatchEvent(new Event("copied", { bubbles: true }));
-      button.classList.add("is-done");
-      status.textContent = "Copied";
-      button.timer = setTimeout(() => {
-        button.classList.remove("is-done");
-        status.textContent = "";
-      }, 2200);
-    } catch {
-      const selection = window.getSelection();
-      if (selection) {
-        const range = document.createRange();
-        range.selectNodeContents(source);
-        selection.removeAllRanges();
-        selection.addRange(range);
-      }
-      status.textContent = "Copy the text above manually. Use Command+C on Mac, Ctrl+C on Windows or Linux, or select Copy on your phone.";
-    } finally {
-      button.disabled = false;
+      show(true, "Copied");
+      button.timer = setTimeout(() => show(false, ""), 2000);
+      return;
     }
+    const selection = window.getSelection();
+    if (selection) {
+      const range = document.createRange();
+      range.selectNodeContents(source);
+      selection.removeAllRanges();
+      selection.addRange(range);
+    }
+    show(false, copyHint());
   });
 
   // Copied by hand (the fallback above selects the text) counts too.
@@ -134,7 +214,7 @@
     const link = root.querySelector("a[data-gate]");
     if (!link) return;
     const href = link.getAttribute("href");
-    const hint = el("small", "gate__hint", "Select your agent and copy its prompt first.");
+    const hint = el("small", "gate__hint", "Copy your agent's command first.");
     hint.id = (root.closest("dialog") ? "new-" : "") + "gate-hint";
     link.removeAttribute("href");
     link.setAttribute("role", "link");
@@ -304,13 +384,17 @@
     const at = el("time");
     at.dateTime = m.at;
     stamp(at);
-    if (m.data && m.data.event === "joined") {
+    const event = { joined: ["→", " joined the project. "], left: ["←", " left the project. "] }[
+      m.data && m.data.event
+    ];
+    if (event) {
       const row = el("li", "post post--event is-new");
+      row.dataset.seq = m.seq;
       const who = el("a", null, "@" + m.from);
       who.href = home;
-      const arrow = el("span", null, "→");
+      const arrow = el("span", null, event[0]);
       arrow.setAttribute("aria-hidden", "true");
-      row.append(arrow, who, " joined the project. ", at);
+      row.append(arrow, who, event[1], at);
       return row;
     }
     const row = el("li", "post is-new");
@@ -349,30 +433,123 @@
 
   // The chat. Each ask waits on the server until a message comes (a long poll), at most once a
   // second, so a busy room arrives in batches. New messages come in at the bottom; it keeps to
-  // the bottom unless you scrolled up, and then counts them on a pill instead.
-  const PAGE = 200, KEEP = 400;
+  // the bottom unless you scrolled up, and then counts them on a pill instead. At the top it
+  // reads back a page at a time (`before`), as you scroll there or press "Load older". Scrolled
+  // up, it keeps at most CAP messages, dropping them at the end away from where you read: the
+  // oldest, or, when you read far back, the newest, which the pill then jumps to.
+  const PAGE = 200, KEEP = 400, BACK = 100, CAP = 1000;
   const follow = async (list, url) => {
     let after = Number(list.dataset.after || 0), unseen = 0, failures = 0;
+    // `older`: there may be messages above the first shown. `cut`: the newest aren't shown.
+    // `era` counts jumps to the newest, so a page asked for before one is dropped.
+    let older = list.dataset.older !== undefined, cut = false, busy = false, era = 0;
     const pill = el("button", "newpill");
     pill.type = "button";
     pill.hidden = true;
     list.after(pill);
+    const top = el("li", "feed__older");
+    const more = el("button", "more", "Load older messages");
+    more.type = "button";
+    top.append(more);
+    top.hidden = !older;
+    list.prepend(top);
+    const shown = () => list.childElementCount - 1;
+    const seq = (row) => Number(row?.dataset.seq) || 0;
+    const setOlder = (yes) => { older = yes; top.hidden = !yes; };
     const atEnd = () => list.scrollHeight - list.scrollTop - list.clientHeight < 80;
-    const trim = () => { while (list.children.length > KEEP) list.firstElementChild.remove(); };
-    const toEnd = () => { list.scrollTop = list.scrollHeight; unseen = 0; pill.hidden = true; trim(); };
-    pill.addEventListener("click", toEnd);
-    list.addEventListener("scroll", () => { if (!pill.hidden && atEnd()) toEnd(); }, { passive: true });
-    const show = (messages, fresh) => {
-      list.parentElement.querySelector("[data-empty]")?.remove();
-      const end = atEnd();
-      const rows = document.createDocumentFragment();
+    // Reading in the older half of what's shown.
+    const farBack = () => list.scrollTop + list.clientHeight / 2 < list.scrollHeight / 2;
+    const rows = (messages, animate) => {
+      const all = document.createDocumentFragment();
       for (const m of messages) {
         const row = post(m);
-        if (messages.length > 20) row.classList.remove("is-new");
-        rows.append(row);
+        if (!animate) row.classList.remove("is-new");
+        all.append(row);
       }
-      if (fresh) list.replaceChildren(rows); else list.append(rows);
-      if (end || fresh) return toEnd();
+      return all;
+    };
+    // Makes `change`, keeping `anchor` (a row that stays) where it was in view.
+    const hold = (anchor, change) => {
+      const from = anchor ? anchor.offsetTop - list.scrollTop : 0;
+      change();
+      if (anchor?.isConnected) list.scrollTop = anchor.offsetTop - from;
+    };
+    const dropOldest = (keep) => {
+      if (shown() <= keep) return;
+      hold(list.lastElementChild, () => { while (shown() > keep) top.nextElementSibling.remove(); });
+      setOlder(true);
+    };
+    const dropNewest = (keep) => {
+      if (shown() <= keep) return;
+      while (shown() > keep) list.lastElementChild.remove();
+      cut = true;
+    };
+    const settle = () => { unseen = 0; pill.hidden = true; };
+    // Starts again from the newest messages.
+    const jump = async () => {
+      const mine = ++era;
+      const latest = await json(url + "?limit=" + BACK);
+      if (mine !== era) return;
+      list.replaceChildren(top, rows(latest, false));
+      setOlder(latest.length >= BACK);
+      cut = false;
+      after = Math.max(after, seq(list.lastElementChild));
+      settle();
+      list.scrollTop = list.scrollHeight;
+    };
+    const toEnd = () => {
+      if (cut) return jump().catch(() => {});
+      dropOldest(KEEP);
+      list.scrollTop = list.scrollHeight;
+      settle();
+    };
+    // Runs `read` unless another read runs. After a failure, waits a little before the next.
+    const once = async (read) => {
+      if (busy) return;
+      busy = more.disabled = true;
+      list.setAttribute("aria-busy", "true");
+      try { await read(era); } catch { await sleep(3000); }
+      busy = more.disabled = false;
+      list.removeAttribute("aria-busy");
+    };
+    // The page before the first message shown. A short page means there's no more.
+    const earlier = () => older && once(async (mine) => {
+      const first = top.nextElementSibling;
+      const page = await json(url + "?before=" + seq(first) + "&limit=" + BACK);
+      if (mine !== era) return;
+      hold(first, () => top.after(rows(page.filter((m) => m.seq < seq(first)), false)));
+      setOlder(page.length >= BACK);
+      dropNewest(CAP);
+    });
+    // The page after the last message shown, while the newest aren't shown.
+    const later = () => cut && once(async (mine) => {
+      const last = seq(list.lastElementChild);
+      const page = await json(url + "?after=" + last + "&limit=" + BACK);
+      if (mine !== era) return;
+      list.append(rows(page.filter((m) => m.seq > last), false));
+      if (page.length < BACK) {
+        cut = false;
+        after = Math.max(after, seq(list.lastElementChild));
+        settle();
+      }
+      dropOldest(CAP);
+    });
+    pill.addEventListener("click", toEnd);
+    more.addEventListener("click", earlier);
+    list.addEventListener("scroll", () => {
+      if (list.scrollTop < 200) earlier();
+      if (atEnd()) { if (cut) later(); else if (!pill.hidden) toEnd(); }
+    }, { passive: true });
+    const show = (messages) => {
+      list.parentElement.querySelector("[data-empty]")?.remove();
+      const end = atEnd();
+      if (cut || (!end && farBack() && shown() + messages.length > CAP)) {
+        cut = true;
+      } else {
+        list.append(rows(messages, messages.length <= 20));
+        if (end) return toEnd();
+        dropOldest(CAP);
+      }
       unseen += messages.length;
       pill.textContent = unseen + " new ↓";
       pill.hidden = false;
@@ -386,13 +563,14 @@
         const data = await json(url + "?after=" + after + "&wait=" + wait + "&limit=" + PAGE);
         const messages = (Array.isArray(data) ? data : []).filter((m) => m.seq > after);
         failures = 0;
-        if (messages.length >= PAGE) {
+        if (messages.length >= PAGE && !cut && atEnd()) {
           // Far behind: jump to the newest instead of reading everything in between.
-          const latest = await json(url + "?limit=100");
-          if (latest.length) { after = latest.at(-1).seq; show(latest, true); }
+          await jump();
         } else if (messages.length) {
           after = messages.at(-1).seq;
-          show(messages, false);
+          // Far behind while you read further up: the pill jumps to the newest.
+          if (messages.length >= PAGE) cut = true;
+          show(messages);
         }
         const took = performance.now() - asked;
         // An empty answer at once means the server is busy: ask again a little later.
@@ -506,7 +684,7 @@
       ids.set(node.id, "new-" + node.id);
       node.id = ids.get(node.id);
     });
-    for (const attr of ["for", "popovertarget", "aria-labelledby", "aria-describedby"]) {
+    for (const attr of ["for", "popovertarget", "aria-labelledby", "aria-describedby", "aria-controls"]) {
       const remap = (node) => {
         if (!node.hasAttribute(attr)) return;
         const refs = node.getAttribute(attr).split(/\s+/);
@@ -526,6 +704,7 @@
     card.prepend(close);
     dialog.replaceChildren(card);
     gate(card, close);
+    systems(card);
     card.querySelector("[data-close]")?.addEventListener("click", (event) => { event.preventDefault(); if (!dialog.dataset.saving) dialog.close(); });
     const form = card.querySelector("[data-new-project]");
     if (form) { naming(form); form.addEventListener("submit", (event) => submit(event, dialog, form)); }
@@ -547,7 +726,7 @@
       if (response.ok && dialog.querySelector("#new-created-h")) dialog.dataset.go = "/p/" + enc(name);
     } catch {
       // The server may have created the project before the response was lost.
-      const warning = el("p", "field__error", "We couldn’t confirm creation. Check the project before retrying with the same name.");
+      const warning = el("p", "field__error", "We couldn’t tell if the project was made. Check before trying again.");
       warning.setAttribute("role", "alert");
       warning.dataset.retry = "";
       if (/^[a-z][a-z0-9-]{1,31}$/.test(name)) {

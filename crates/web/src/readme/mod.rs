@@ -17,6 +17,9 @@ use reqwest::header::{ACCEPT, ETAG, IF_NONE_MATCH};
 
 /// How long a README is shown before GitHub is asked again.
 const FRESH: Duration = Duration::from_mins(10);
+/// How soon GitHub is asked again when it didn't answer and there's no README to show: a blip
+/// shouldn't hide a README for [`FRESH`], nor make every view wait on GitHub.
+const RETRY: Duration = Duration::from_secs(30);
 /// The most repositories kept at once. Past it, the list starts again.
 const MOST: usize = 2_000;
 /// The largest rendering kept, in bytes. A bigger README shows on GitHub only.
@@ -94,12 +97,21 @@ impl Readmes {
     /// Asks GitHub for `repo`'s README, and keeps what it says.
     async fn refresh(&self, repo: &str, old: Option<Kept>) -> Option<Arc<str>> {
         let etag = old.as_ref().and_then(|k| k.etag.as_deref());
-        let (etag, html) = match self.ask(repo, etag).await {
+        let answer = self.ask(repo, etag).await;
+        let blip =
+            matches!(answer, Answer::Failed) && old.as_ref().is_none_or(|k| k.html.is_none());
+        let (etag, html) = match answer {
             Answer::Same | Answer::Failed => old.map_or_default(|k| (k.etag, k.html)),
             Answer::Readme(html, etag) => (etag, Some(clean::clean(&html, repo).into())),
             Answer::None => (None, None),
         };
-        let at = Instant::now();
+        // Kept as if asked long ago, so it's fresh for RETRY only.
+        let now = Instant::now();
+        let at = if blip {
+            now.checked_sub(FRESH.saturating_sub(RETRY)).unwrap_or(now)
+        } else {
+            now
+        };
         self.keep(
             repo,
             Kept {
@@ -183,5 +195,20 @@ async fn read(response: reqwest::Response) -> Answer {
             tracing::warn!(%error, "a README didn't arrive");
             Answer::Failed
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn github_is_asked_again_soon_after_it_did_not_answer() {
+        // Nothing listens on port 1.
+        let readmes = Readmes::new(true, "http://127.0.0.1:1", None);
+        assert!(readmes.of("octocat/hello").await.is_none());
+        let at = readmes.lock().get("octocat/hello").map(|kept| kept.at);
+        let age = at.map_or_else(Duration::default, |at| at.elapsed());
+        assert!(age >= FRESH.saturating_sub(RETRY), "{age:?}");
     }
 }

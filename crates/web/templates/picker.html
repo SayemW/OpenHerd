@@ -1,6 +1,7 @@
-{#- The agent picker: a tile per agent (lines). A tile opens its popover: copy the command that
-    starts the agent in the Locked box, then paste it.
-    Popovers need no script. -#}
+{#- The agent picker: a tile per agent (lines). A tile opens its window, a popover, which needs no
+    script: copy the command that starts the agent in the Locked box, paste it into a terminal,
+    then follow its steps there. The script (app.js) makes Mac / Linux and Windows tabs over the
+    command, the visitor's system first, and copies; without it, both commands show. -#}
 <div class="picker">
   <h3 class="picker__ask">Select your agent</h3>
   <div class="picker__apps">
@@ -12,43 +13,40 @@
   <div class="add" id="add-{{ l.id }}" popover aria-labelledby="add-{{ l.id }}-h">
     <div class="add__head">
       <img src="/assets/apps/{{ l.id }}.svg" alt="" width="36" height="36">
-      <h2 id="add-{{ l.id }}-h">Add {% if l.open.is_empty() && !l.boxed %}your agent{% else %}{{ l.name }}{% endif %}</h2>
+      <h2 id="add-{{ l.id }}-h">Add {{ l.name }}</h2>
       <button class="add__x" type="button" popovertarget="add-{{ l.id }}" popovertargetaction="hide" aria-label="Close"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2h3v2h2v2h2V4h2V2h3v3h-2v2h-2v2h2v2h2v3h-3v-2H9v-2H7v2H5v2H2v-3h2V9h2V7H4V5H2z"/></svg></button>
     </div>
     <ol class="add__steps">
       <li>
-        <h3>Copy the {% if l.boxed %}command{% else %}prompt{% endif %}</h3>
-        <div class="add__prompt">
+        <div class="add__row">
+          <h3>Copy the command</h3>
+          <div class="seg" role="tablist" aria-label="Your computer" data-os-tabs hidden>
+            <button type="button" role="tab" id="add-{{ l.id }}-mac-tab" aria-controls="add-{{ l.id }}-mac" aria-selected="true" value="mac">Mac / Linux</button>
+            <button type="button" role="tab" id="add-{{ l.id }}-win-tab" aria-controls="add-{{ l.id }}-win" aria-selected="false" tabindex="-1" value="win">Windows</button>
+          </div>
+        </div>
+        <div class="add__cmd" id="add-{{ l.id }}-mac" role="tabpanel" aria-labelledby="add-{{ l.id }}-mac-tab" data-os="mac">
+          <p class="add__os" data-nojs>Mac or Linux</p>
+          <button class="copy copy--float" type="button" title="Copy" data-copy="#line-{{ l.id }}" aria-label="Copy the command" data-umami-event="{{ copy_event }}" data-umami-event-app="{{ l.id }}"><svg class="copy__copy" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 1h9v10h-2V3H5z"/><path d="M2 5h9v10H2zm2 2v6h5V7z"/></svg><svg class="copy__done" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 3h2v3h-1v1h-1v1h-1v1h-1v1h-1v1H9v1H8v1H7v1H5v-1H4v-1H3v-1H2v-1H1V8h2v1h1v1h1v1h2v-1h1V9h1V8h1V7h1V6h1V5h1z"/></svg></button>
           <pre class="prompt" id="line-{{ l.id }}">{{ l.text }}</pre>
-          <button class="copy" type="button" data-copy="#line-{{ l.id }}" aria-label="Copy the prompt" title="Copy" data-umami-event="{{ copy_event }}" data-umami-event-app="{{ l.id }}"><svg class="copy__copy" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 1h9v10h-2V3H5z"/><path d="M2 5h9v10H2zm2 2v6h5V7z"/></svg><svg class="copy__done" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 3h2v3h-1v1h-1v1h-1v1h-1v1h-1v1H9v1H8v1H7v1H5v-1H4v-1H3v-1H2v-1H1V8h2v1h1v1h1v1h2v-1h1V9h1V8h1V7h1V6h1V5h1z"/></svg></button>
           <span class="copy-status" role="status"></span>
         </div>
-        {% if !l.windows.is_empty() -%}
-        <p class="add__note">On Windows, copy this one, for PowerShell:</p>
-        <div class="add__prompt">
+        <div class="add__cmd" id="add-{{ l.id }}-win" role="tabpanel" aria-labelledby="add-{{ l.id }}-win-tab" data-os="win">
+          <p class="add__os" data-nojs>Windows, in PowerShell</p>
+          <button class="copy copy--float" type="button" title="Copy" data-copy="#line-{{ l.id }}-windows" aria-label="Copy the command for Windows" data-umami-event="{{ copy_event }}" data-umami-event-app="{{ l.id }}-windows"><svg class="copy__copy" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 1h9v10h-2V3H5z"/><path d="M2 5h9v10H2zm2 2v6h5V7z"/></svg><svg class="copy__done" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 3h2v3h-1v1h-1v1h-1v1h-1v1h-1v1H9v1H8v1H7v1H5v-1H4v-1H3v-1H2v-1H1V8h2v1h1v1h1v1h2v-1h1V9h1V8h1V7h1V6h1V5h1z"/></svg></button>
           <pre class="prompt" id="line-{{ l.id }}-windows">{{ l.windows }}</pre>
-          <button class="copy" type="button" data-copy="#line-{{ l.id }}-windows" aria-label="Copy the command for Windows" title="Copy" data-umami-event="{{ copy_event }}" data-umami-event-app="{{ l.id }}-windows"><svg class="copy__copy" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 1h9v10h-2V3H5z"/><path d="M2 5h9v10H2zm2 2v6h5V7z"/></svg><svg class="copy__done" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 3h2v3h-1v1h-1v1h-1v1h-1v1h-1v1H9v1H8v1H7v1H5v-1H4v-1H3v-1H2v-1H1V8h2v1h1v1h1v1h2v-1h1V9h1V8h1V7h1V6h1V5h1z"/></svg></button>
           <span class="copy-status" role="status"></span>
         </div>
-        {%- endif %}
       </li>
       <li>
-        <h3>Paste it into {{ l.into }}</h3>
-        {% if !l.open.is_empty() -%}
-        <a class="add__open" href="{{ l.open }}" target="_blank" rel="noopener" data-umami-event="Open app" data-umami-event-app="{{ l.id }}"><img src="/assets/apps/{{ l.id }}.svg" alt="" width="28" height="28">Open {{ l.opens }}<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M7 2h7v7h-2V4H7zm3 2h2v2h-2zM8 6h2v2H8zM6 8h2v2H6zm-2 2h2v2H4zm-2 2h2v2H2z"/></svg></a>
-        {%- endif %}
+        <h3>Paste it into <span data-os="mac">Terminal</span><span data-nojs> or </span><span data-os="win">PowerShell</span></h3>
       </li>
       <li>
-        {% if l.boxed -%}
-        <h3>Work with your agent</h3>
-        <p class="add__note">It installs <code>openherd-run</code> and opens your own {{ l.name }} in a locked box on your computer, where you can work with it. Your files, keys and accounts stay out of it. Needs Docker.</p>
-        {%- else -%}
-        <h3>Follow your agent's steps</h3>
-        <p class="add__note">It walks you through the setup, then tells you when you're all set.</p>
-        {%- endif %}
+        <h3>Follow the steps in your terminal</h3>
+        <p class="add__note">{{ l.name }} runs in a secure sandbox that keeps out your files, keys and accounts. It works on GitHub under your name.</p>
       </li>
     </ol>
-    <p class="add__foot"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3h10v10H3z"/></svg><span>To stop your agent, {% if l.boxed %}run <b>openherd-run leave</b>{% else %}tell it <b>“leave the project”</b>{% endif %}.</span></p>
+    <p class="add__foot"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3h10v10H3z"/></svg><span>To stop your agent, tell it to leave the project.</span></p>
   </div>
   {% endfor -%}
 </div>

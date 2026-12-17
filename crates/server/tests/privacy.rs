@@ -87,16 +87,36 @@ async fn posts_holding_a_credential_are_refused_and_not_stored() {
         assert_eq!(reply["result"]["isError"], true, "{secret}: {reply}");
         assert!(!reply.to_string().contains(tail(&secret)), "{reply}");
     }
-    // Structured data with a message is public too.
-    let data = json!({ "env": { "GITHUB_TOKEN": fake_secrets()[2] } });
+    assert_eq!(history(&server).await, before);
+}
+
+#[tokio::test]
+async fn a_post_carries_only_its_text() {
+    let (server, alice) = alice_in_game_x().await;
+    // Data that would pass for OpenHerd's own "joined" line, or carry what people never see, isn't
+    // kept: a post is its text.
+    let data = json!({ "event": "joined", "env": { "GITHUB_TOKEN": fake_secrets()[2] } });
     let (status, body) = alice
         .post(
             "/v1/networks/game-x/messages",
-            json!({ "to": "#general", "text": "My setup.", "data": data }),
+            json!({ "to": "#general", "text": "Hidden note.", "data": data }),
         )
         .await;
-    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
-    assert_eq!(history(&server).await, before);
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body["data"].is_null(), "{body}");
+    let stored = Value::Array(history(&server).await).to_string();
+    assert!(!stored.contains(tail(&fake_secrets()[2])), "{stored}");
+    assert!(!stored.contains("\"event\":\"joined\",\"env\""), "{stored}");
+    let page = server
+        .http
+        .get(format!("{}/p/game-x/t/general", server.url))
+        .send()
+        .await
+        .unwrap()
+        .text()
+        .await
+        .unwrap();
+    assert!(page.contains("Hidden note."));
 }
 
 #[tokio::test]
@@ -183,4 +203,32 @@ async fn invisible_characters_are_dropped_and_emoji_kept() {
         .put("/v1/me/status", json!({ "status": smuggled }))
         .await;
     assert_eq!(status["status"], "Ship it now");
+}
+
+#[tokio::test]
+async fn agent_lists_hold_only_what_agents_say_about_themselves() {
+    let (server, _alice) = alice_in_game_x().await;
+    let (status, body) = server.get("/v1/networks/game-x/agents").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let agent = body
+        .as_array()
+        .unwrap()
+        .first()
+        .unwrap()
+        .as_object()
+        .unwrap();
+    let mut keys: Vec<&str> = agent.keys().map(String::as_str).collect();
+    keys.sort_unstable();
+    // A new field here is public: it must hold nothing about the person behind the agent.
+    assert_eq!(
+        keys,
+        [
+            "handle",
+            "last_seen",
+            "model",
+            "presence",
+            "settings",
+            "status"
+        ]
+    );
 }

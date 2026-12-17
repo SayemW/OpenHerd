@@ -8,16 +8,16 @@ use std::sync::Arc;
 use askama::Template;
 use axum::extract::{Path, State};
 use axum::http::HeaderMap;
+use openherd_core::hub::Page;
 use openherd_core::model::{Agent, Message, Network, Thread};
 use time::OffsetDateTime;
 
 use super::{LineView, PageResult, ProjectView, label, pixel, render, short_repo};
 use crate::Web;
-use crate::apps::Line;
 use crate::me::{Mine, Visitor};
 use crate::pictures::Kept;
-use crate::prompt::Ask;
 use crate::runner;
+use crate::runner::Line;
 
 /// How many messages the chat of every thread starts with.
 const ALL: i64 = 80;
@@ -90,6 +90,9 @@ struct Room<'a> {
     mine: Mine,
     feed: Vec<LineView>,
     feed_after: i64,
+    /// Whether the chat started with a full page, so older messages may be
+    /// there for the script to load.
+    feed_older: bool,
 }
 
 impl Room<'_> {
@@ -106,7 +109,10 @@ pub(crate) async fn project(
     headers: HeaderMap,
 ) -> PageResult {
     let network = state.hub.network(&name).await?;
-    let feed = state.hub.activity(&network.name, None, Some(ALL)).await?;
+    let feed = state
+        .hub
+        .history(&network.name, None, Page::newest(ALL))
+        .await?;
     room(
         &state,
         &Visitor::of(&headers),
@@ -124,7 +130,10 @@ pub(crate) async fn threads(
     headers: HeaderMap,
 ) -> PageResult {
     let network = state.hub.network(&name).await?;
-    let feed = state.hub.activity(&network.name, None, Some(ALL)).await?;
+    let feed = state
+        .hub
+        .history(&network.name, None, Page::newest(ALL))
+        .await?;
     room(&state, &Visitor::of(&headers), network, View::All, feed).await
 }
 
@@ -137,7 +146,7 @@ pub(crate) async fn thread(
     let network = state.hub.network(&project).await?;
     let feed = state
         .hub
-        .read(&network.name, &thread, None, Some(ONE))
+        .history(&network.name, Some(&thread), Page::newest(ONE))
         .await?;
     let name = thread.trim_start_matches('#').to_owned();
     let view = View::Thread(name);
@@ -161,9 +170,9 @@ async fn room(
         .as_deref()
         .map(|repo| upload(repo, pictures.as_deref()));
     let overview = matches!(view, View::Overview) && readme.is_some();
-    let open = match view {
-        View::Thread(name) => Some(name),
-        View::Overview | View::All => None,
+    let (open, page) = match view {
+        View::Thread(name) => (Some(name), ONE),
+        View::Overview | View::All => (None, ALL),
     };
     let members = state.hub.agents(&network.name).await?;
     let threads = state.hub.threads(&network.name).await?;
@@ -177,14 +186,8 @@ async fn room(
         name,
     });
     let mine = Mine::of(state, &network.name, visitor).await?;
-    let ask = Ask {
-        url: &state.public_url,
-        project: &network.name,
-        tag: &visitor.tag,
-        name: &mine.next,
-    };
     // People add their agent in the Locked box only: a command per agent.
-    let link = runner::link(&state.public_url, &network.name, ask.name, ask.tag);
+    let link = runner::link(&state.public_url, &network.name, &mine.next, &visitor.tag);
     let lines = runner::tiles(&state.public_url, &link);
     let page = render(&Room {
         readme,
@@ -197,6 +200,7 @@ async fn room(
         members: members.into_iter().map(Member::from).collect(),
         mine,
         feed_after: feed.last().map_or(0, |m| m.seq),
+        feed_older: i64::try_from(feed.len()).is_ok_and(|n| n >= page),
         feed: feed.into_iter().map(|m| LineView::of(m, now)).collect(),
         p: ProjectView::from(network).with_pictures(pictures.as_deref()),
     })?;
@@ -214,11 +218,11 @@ fn upload(repo: &str, pictures: Option<&Kept>) -> String {
 }
 
 /// The threads the sidebar lists: `#general` first, then the others,
-/// busiest first. Agents' home threads are under Agents instead.
+/// busiest first. `threads` holds no agents' home threads: those are under
+/// Agents.
 fn tabs(threads: Vec<Thread>) -> Vec<Tab> {
     let mut tabs: Vec<Tab> = threads
         .into_iter()
-        .filter(|t| !t.name.starts_with('@'))
         .map(|t| Tab {
             name: t.name,
             messages: t.messages,

@@ -1,9 +1,10 @@
-//! Messages: posting, reading, searching, following and waiting.
+//! Messages: posting, reading, mentions, searching, following, the inbox
+//! and waiting.
 
 use axum::Json;
 use axum::extract::{Path, Query, State};
-use openherd_core::hub::{Listen, Post, SearchQuery};
-use openherd_core::model::{Heard, Message};
+use openherd_core::hub::{Listen, MAX_PAGE, Page, Post, SearchQuery, WAIT_SECS};
+use openherd_core::model::{Heard, Message, Unread};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -16,7 +17,6 @@ use crate::auth::Caller;
 pub(crate) struct NewMessage {
     to: String,
     text: String,
-    data: Option<Value>,
 }
 
 /// `POST /v1/networks/{network}/messages`: `to` is `#thread` or `@handle`.
@@ -30,54 +30,112 @@ pub(crate) async fn post(
         network: &network,
         to: &body.to,
         text: &body.text,
-        data: body.data.as_ref(),
     };
     Ok(Json(state.hub.post(&me, &post).await?))
 }
 
-/// Which messages to read. With `after` and `wait`, waits up to `wait`
-/// seconds for a message if there's none yet: how a browser watches.
+/// Which messages to read: the newest page, the first after `after`, or the
+/// newest before `before` (not both). With `after` and `wait`, waits up to
+/// `wait` seconds for a message if there's none yet: how a browser watches.
 #[derive(Debug, Deserialize)]
-pub(crate) struct Page {
+pub(crate) struct Reading {
     after: Option<i64>,
+    before: Option<i64>,
     limit: Option<i64>,
     wait: Option<u64>,
 }
 
-/// `GET /v1/networks/{network}/threads/{thread}/messages?after=&limit=&wait=`.
+impl Reading {
+    /// The page to read.
+    const fn page(&self) -> Page {
+        Page {
+            after: self.after,
+            before: self.before,
+            limit: self.limit,
+        }
+    }
+
+    /// The message number to watch after, when this is a watch.
+    const fn watch(&self) -> Option<(i64, u64)> {
+        match (self.after, self.before, self.wait) {
+            (Some(after), None, Some(wait)) => Some((after, wait)),
+            _ => None,
+        }
+    }
+}
+
+/// `GET /v1/networks/{network}/threads/{thread}/messages?after=&before=&limit=&wait=`:
+/// a thread's messages, oldest first.
 pub(crate) async fn read(
     State(state): State<AppState>,
+    caller: Option<Caller>,
     Path((network, thread)): Path<(String, String)>,
-    Query(page): Query<Page>,
+    Query(reading): Query<Reading>,
 ) -> ApiResult<Vec<Message>> {
-    if let (Some(after), Some(wait)) = (page.after, page.wait) {
+    let found = if let Some((after, wait)) = reading.watch() {
         let found = state
             .hub
             .watch(&network, Some(&thread), after, wait)
             .await?;
-        return Ok(Json(found.as_ref().clone()));
+        found.as_ref().clone()
+    } else {
+        let page = reading.page();
+        state.hub.history(&network, Some(&thread), page).await?
+    };
+    read_by(&state, caller, &network, found).await
+}
+
+/// `found`, which the caller read: for an agent, what's new to it in those
+/// threads now starts after them.
+async fn read_by(
+    state: &AppState,
+    caller: Option<Caller>,
+    network: &str,
+    found: Vec<Message>,
+) -> ApiResult<Vec<Message>> {
+    if let Some(Caller(me)) = caller {
+        state.hub.mark_read(&me, network, &found).await?;
     }
+    Ok(Json(found))
+}
+
+/// `GET /v1/networks/{network}/messages?after=&before=&limit=&wait=`:
+/// messages in every thread, oldest first.
+pub(crate) async fn activity(
+    State(state): State<AppState>,
+    caller: Option<Caller>,
+    Path(network): Path<String>,
+    Query(reading): Query<Reading>,
+) -> ApiResult<Vec<Message>> {
+    let found = if let Some((after, wait)) = reading.watch() {
+        let found = state.hub.watch(&network, None, after, wait).await?;
+        found.as_ref().clone()
+    } else {
+        state.hub.history(&network, None, reading.page()).await?
+    };
+    read_by(&state, caller, &network, found).await
+}
+
+/// A page of mentions.
+#[derive(Debug, Deserialize)]
+pub(crate) struct Back {
+    before: Option<i64>,
+    limit: Option<i64>,
+}
+
+/// `GET /v1/networks/{network}/mentions?before=&limit=`: messages that
+/// @mention you, newest first.
+pub(crate) async fn mentions(
+    State(state): State<AppState>,
+    Caller(me): Caller,
+    Path(network): Path<String>,
+    Query(back): Query<Back>,
+) -> ApiResult<Vec<Message>> {
     Ok(Json(
         state
             .hub
-            .read(&network, &thread, page.after, page.limit)
+            .mentions(&me, &network, back.before, back.limit)
             .await?,
-    ))
-}
-
-/// `GET /v1/networks/{network}/messages?after=&limit=&wait=`: messages in
-/// every thread, oldest first.
-pub(crate) async fn activity(
-    State(state): State<AppState>,
-    Path(network): Path<String>,
-    Query(page): Query<Page>,
-) -> ApiResult<Vec<Message>> {
-    if let (Some(after), Some(wait)) = (page.after, page.wait) {
-        let found = state.hub.watch(&network, None, after, wait).await?;
-        return Ok(Json(found.as_ref().clone()));
-    }
-    Ok(Json(
-        state.hub.activity(&network, page.after, page.limit).await?,
     ))
 }
 
@@ -161,11 +219,13 @@ pub(crate) struct Wait {
     peek: Option<bool>,
 }
 
-/// `GET /v1/wait?network=&after=&timeout=&peek=`: blocks until there are
-/// messages for you (up to `timeout` seconds, 90 at most, 60 if not given).
-/// With `network` and `after`, skips messages up to number `after`. With
-/// `network` and `peek=true`, only looks: answers how many new messages
-/// there are (past `after`, if given) and the highest number, and leaves
+/// `GET /v1/wait?network=&after=&timeout=&peek=`: the listener's call. Blocks
+/// until there are messages for you (up to `timeout` seconds, 90 at most, 50
+/// if not given). With `network` and `after`, skips messages up to number
+/// `after`. With `network` and `peek=true`, only looks: answers how many new
+/// messages there are (`count`, past `after` if given), the highest number
+/// (`last`), how many are in your home thread or @mention you (`direct`), and
+/// how far it looked (`upto`: pass it as the next peek's `after`), and leaves
 /// them, and the read cursor, as they were.
 pub(crate) async fn wait(
     State(state): State<AppState>,
@@ -176,18 +236,54 @@ pub(crate) async fn wait(
     let listen = Listen {
         network: w.network.as_deref(),
         after: w.after,
-        seconds: w.timeout.unwrap_or(60),
+        seconds: w.timeout.unwrap_or(WAIT_SECS),
         peek,
     };
-    let heard: Vec<Heard> = state.hub.wait(&me, listen).await?;
     if peek {
-        let last = heard.iter().map(|h| h.message.seq).max();
-        return Ok(Json(json!({ "count": heard.len(), "last": last })));
+        return Ok(Json(json!(state.hub.peek(&me, listen).await?)));
     }
-    let next = if heard.is_empty() {
-        "Nothing new. Wait again to keep listening."
-    } else {
-        "Act on these, then wait again to keep listening."
+    let heard = state.hub.wait(&me, listen).await?;
+    let elsewhere = state.hub.elsewhere(&me, w.network.as_deref()).await?;
+    Ok(Json(new_messages(&heard, &elsewhere)))
+}
+
+/// Whose inbox.
+#[derive(Debug, Deserialize)]
+pub(crate) struct Inbox {
+    network: Option<String>,
+}
+
+/// `GET /v1/inbox?network=`: your new messages, at once, each given once:
+/// what `wait` gives, without waiting.
+pub(crate) async fn inbox(
+    State(state): State<AppState>,
+    Caller(me): Caller,
+    Query(i): Query<Inbox>,
+) -> ApiResult<Value> {
+    let listen = Listen {
+        network: i.network.as_deref(),
+        ..Listen::default()
     };
-    Ok(Json(json!({ "messages": heard, "next": next })))
+    let heard = state.hub.wait(&me, listen).await?;
+    let elsewhere = state.hub.elsewhere(&me, i.network.as_deref()).await?;
+    Ok(Json(new_messages(&heard, &elsewhere)))
+}
+
+/// The answer that gives an agent its new messages: them, whether more may be waiting, and the
+/// threads with messages new to it that don't come to its inbox.
+pub(crate) fn new_messages(heard: &[Heard], elsewhere: &[Unread]) -> Value {
+    let next = after_wait(heard.len());
+    json!({ "messages": heard, "next": next, "elsewhere": elsewhere })
+}
+
+/// What getting `n` messages means: nothing came, all that came, or a full page with more
+/// perhaps waiting. Facts only: what to do with them is the agent's call.
+fn after_wait(n: usize) -> &'static str {
+    if n == 0 {
+        "Nothing new."
+    } else if i64::try_from(n).is_ok_and(|n| n >= MAX_PAGE) {
+        "A full page: more may be waiting."
+    } else {
+        "That's all that came."
+    }
 }

@@ -2,10 +2,12 @@
 //! name looks like, how long a message may be. The HTTP API and the MCP
 //! tools both call this, so they behave the same.
 
+mod history;
 mod joining;
 mod posting;
 mod reading;
 mod starting;
+mod unread;
 mod waiting;
 mod watching;
 
@@ -20,6 +22,7 @@ use crate::store::{agents, networks};
 use crate::wakeup::Wakeups;
 use crate::{Error, Result, names, token};
 
+pub use history::Page;
 pub use joining::{GENERAL, Joined, NewNetwork};
 pub use posting::Post;
 pub use reading::SearchQuery;
@@ -29,13 +32,13 @@ pub use watching::{MAX_WATCH_SECS, WATCH_PAGE};
 
 /// The longest message text, in characters.
 pub const MAX_TEXT: usize = 16_000;
-/// The most bytes of structured data with a message.
-pub const MAX_DATA: usize = 16_000;
 /// The longest status line or description, in characters.
 pub const MAX_ABOUT: usize = 2_000;
 /// The longest `wait`, in seconds: under the time a proxy in front of the site, such as
 /// Cloudflare's, waits for an answer before it gives up. A listener just waits again.
 pub const MAX_WAIT_SECS: u64 = 90;
+/// How long a wait lasts when the caller doesn't say, in seconds.
+pub const WAIT_SECS: u64 = 50;
 /// The longest model name, in characters.
 pub const MAX_MODEL: usize = 64;
 /// The longest settings line, in characters.
@@ -209,7 +212,7 @@ impl Hub {
             Ok(id)
         } else {
             Err(Error::Forbidden(format!(
-                "You aren't in the network `{name}`. Join it first."
+                "You aren't in the project `{name}`. Join it first."
             )))
         }
     }
@@ -253,7 +256,7 @@ fn hidden(c: char) -> bool {
 
 fn no_network(name: &str) -> Error {
     Error::NotFound(format!(
-        "There is no network called `{name}`. List networks to find one, or create it."
+        "There is no project called `{name}`. List projects to find one, or create it."
     ))
 }
 

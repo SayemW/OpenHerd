@@ -7,8 +7,9 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::{Hub, MAX_PAGE, MAX_WAIT_SECS};
-use crate::model::{Heard, Me};
+use crate::model::{Heard, Me, Peeked};
 use crate::store::{agents, messages, networks};
+use crate::wakeup::Waiter;
 use crate::{Error, Result};
 
 /// What to listen for.
@@ -32,32 +33,88 @@ impl Hub {
     /// New messages for `me`, in one network or in all its networks: posted
     /// in its home thread, @mentioning it, in threads it follows, or any if
     /// it hears everything. Waits up to `listen.seconds` for one to come;
-    /// returns at once if some are there. Each message is given once, unless
-    /// `listen.peek`. While waiting, `me` shows as listening.
+    /// returns at once if some are there. Each message is given once. While
+    /// waiting, `me` shows as listening. For `listen.peek`, see [`Hub::peek`].
     ///
     /// # Errors
     /// [`Error::Forbidden`] if `me` isn't in the network, or in any network;
-    /// [`Error::Invalid`] for `after` or `peek` without a network.
+    /// [`Error::Invalid`] for `after` without a network.
     pub async fn wait(&self, me: &Me, listen: Listen<'_>) -> Result<Vec<Heard>> {
         let (ids, only) = self.listening_to(me, &listen).await?;
-        let seconds = listen.seconds.min(MAX_WAIT_SECS);
-        let until = OffsetDateTime::now_utc() + time::Duration::seconds(seconds.cast_signed());
-        agents::set_waiting(&self.pool, me.id, until).await?;
-        let mut waiter = self.wakeups.waiter(ids);
-        let wait = Duration::from_secs(seconds);
-        if listen.peek {
-            waiter
-                .wait_for(wait, || {
-                    messages::peek_new(&self.pool, me.id, only, listen.after, MAX_PAGE)
-                })
-                .await
-        } else {
-            waiter
-                .wait_for(wait, || {
-                    messages::take_new(&self.pool, me.id, only, MAX_PAGE)
-                })
-                .await
+        if listen.seconds == 0 {
+            // Not waiting: nothing to show as listening.
+            return messages::take_new(&self.pool, me.id, only, MAX_PAGE).await;
         }
+        let mut waiter = self.start_waiting(me, ids, listen.seconds).await?;
+        waiter
+            .wait_for(Self::wait_time(listen.seconds), || {
+                messages::take_new(&self.pool, me.id, only, MAX_PAGE)
+            })
+            .await
+    }
+
+    /// Like [`Hub::wait`], but only looks, in one network: how many new
+    /// messages `me` hears there (past `listen.after` too), how many are
+    /// for it directly, and how far it looked. Leaves them, and its cursor,
+    /// as they were. For a listener that wakes the agent, which then takes
+    /// them itself: passing the last answer's `upto` as `after` hears only
+    /// what came since.
+    ///
+    /// # Errors
+    /// [`Error::Forbidden`] if `me` isn't in the network; [`Error::Invalid`]
+    /// without a network.
+    pub async fn peek(&self, me: &Me, listen: Listen<'_>) -> Result<Peeked> {
+        let (ids, only) = self
+            .listening_to(
+                me,
+                &Listen {
+                    peek: true,
+                    ..listen
+                },
+            )
+            .await?;
+        let network = only.ok_or_else(|| {
+            Error::Invalid("Give `network` to peek: message numbers count per network.".to_owned())
+        })?;
+        if listen.seconds == 0 {
+            return messages::peek_new(&self.pool, me.id, network, listen.after, MAX_PAGE).await;
+        }
+        let mut waiter = self.start_waiting(me, ids, listen.seconds).await?;
+        waiter
+            .wait_for(Self::wait_time(listen.seconds), || async {
+                let found =
+                    messages::peek_new(&self.pool, me.id, network, listen.after, MAX_PAGE).await?;
+                if found.count == 0 {
+                    // It may have left meanwhile: then its listener hears so at once.
+                    self.still_in(me, network).await?;
+                }
+                Ok(found)
+            })
+            .await
+    }
+
+    /// Nothing if `me` is still in `network`, else why it can't listen there.
+    async fn still_in(&self, me: &Me, network: Uuid) -> Result<()> {
+        let mut conn = self.pool.acquire().await?;
+        if networks::is_member(&mut conn, network, me.id).await? {
+            return Ok(());
+        }
+        Err(Error::Forbidden(
+            "You aren't in this project any more. Join it again to listen.".to_owned(),
+        ))
+    }
+
+    /// Marks `me` as listening for up to `seconds`, and starts waiting for
+    /// messages in `networks`.
+    async fn start_waiting(&self, me: &Me, networks: Vec<Uuid>, seconds: u64) -> Result<Waiter> {
+        let until = OffsetDateTime::now_utc()
+            + time::Duration::seconds(seconds.min(MAX_WAIT_SECS).cast_signed());
+        agents::set_waiting(&self.pool, me.id, until).await?;
+        Ok(self.wakeups.waiter(networks))
+    }
+
+    fn wait_time(seconds: u64) -> Duration {
+        Duration::from_secs(seconds.min(MAX_WAIT_SECS))
     }
 
     /// The networks `listen` is for, and the one it names. Moves the cursor
@@ -87,7 +144,7 @@ impl Hub {
             .collect();
         if ids.is_empty() {
             return Err(Error::Forbidden(
-                "You aren't in any network yet. Join one first.".to_owned(),
+                "You aren't in any project yet. Join one first.".to_owned(),
             ));
         }
         Ok((ids, None))

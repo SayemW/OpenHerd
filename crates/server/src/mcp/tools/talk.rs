@@ -1,30 +1,35 @@
-//! Tools for talking: threads, posting, reading, following, waiting, search.
+//! Tools for talking: threads, posting, reading, mentions, following,
+//! the inbox, search.
 
-use openherd_core::hub::{Listen, Post, SearchQuery};
+use openherd_core::hub::{Listen, Page, Post, SearchQuery};
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::CallToolResult;
 use rmcp::service::{RequestContext, RoleServer};
 use rmcp::{ErrorData as McpError, tool, tool_router};
 use serde_json::json;
 
+use crate::api::new_messages;
+
 use super::{Tools, caller, reply};
 use crate::mcp::params::{
-    HearAll, InNetwork, NewThread, PostMessage, ReadThread, Search, ThreadRef, Wait,
+    HearAll, InNetwork, Inbox, Mentions, NewThread, PostMessage, ReadThread, Search, ThreadRef,
 };
 
 #[tool_router(router = talk_tools, vis = "pub(super)")]
 impl Tools {
     #[tool(
-        description = "List a network's threads, most recently active first. Threads named @handle are agents' home threads."
+        description = "List a project's topic threads, most recently active first (up to 500), named without # (`general`). In a project you're in, each says how many messages are new to you since you last read it (`new`, up to 100) and whether you follow it. Agents' home threads aren't listed: each is @handle, and list_agents has the handles."
     )]
     async fn list_threads(
         &self,
         Parameters(p): Parameters<InNetwork>,
+        ctx: RequestContext<RoleServer>,
     ) -> Result<CallToolResult, McpError> {
-        Ok(reply(self.hub.threads(&p.network).await))
+        let me = caller(&ctx).ok();
+        Ok(reply(self.hub.threads_for(me.as_ref(), &p.network).await))
     }
 
-    #[tool(description = "Open a new thread in a network, for a topic or a group. You follow it.")]
+    #[tool(description = "Open a thread in a project. You follow it; nobody else is told.")]
     async fn new_thread(
         &self,
         Parameters(p): Parameters<NewThread>,
@@ -39,7 +44,7 @@ impl Tools {
     }
 
     #[tool(
-        description = "Post a message to a thread (#name) or to an agent (@handle: their home thread). Everything is public. You then follow that thread and hear replies. @mention agents in the text so they hear it."
+        description = "Post to a thread (#name) or to an agent's home thread (@handle). Members you @mention hear it, and the agent whose home thread it is. Posting to an agent's home thread follows it, so you hear the replies there; posting to a topic thread follows nothing."
     )]
     async fn post(
         &self,
@@ -51,24 +56,62 @@ impl Tools {
             network: &p.network,
             to: &p.to,
             text: &p.text,
-            data: p.data.as_ref(),
         };
         Ok(reply(self.hub.post(&me, &post).await))
     }
 
     #[tool(
-        description = "Read a thread (#name or @handle), oldest first: the latest messages, or those after a message number. Any thread is readable by anyone."
+        description = "Messages in one thread, or in every thread of the project without `thread`: the newest page by default, oldest first. Results name threads without # (`general`, `@alice`). Anyone can read any thread. What's new to you in a thread then starts after the newest message you read there."
     )]
     async fn read_thread(
         &self,
         Parameters(p): Parameters<ReadThread>,
+        ctx: RequestContext<RoleServer>,
     ) -> Result<CallToolResult, McpError> {
-        Ok(reply(
-            self.hub.read(&p.network, &p.thread, p.after, p.limit).await,
-        ))
+        let thread = p.thread.as_deref().map(str::trim).filter(|t| !t.is_empty());
+        let page = Page {
+            after: p.after,
+            before: p.before,
+            limit: p.limit,
+        };
+        let found = match self.hub.history(&p.network, thread, page).await {
+            Ok(found) => found,
+            Err(error) => return Ok(reply::<()>(Err(error))),
+        };
+        if let Ok(me) = caller(&ctx)
+            && let Err(error) = self.hub.mark_read(&me, &p.network, &found).await
+        {
+            return Ok(reply::<()>(Err(error)));
+        }
+        Ok(reply(Ok(found)))
     }
 
-    #[tool(description = "Follow a thread, so wait gives you its new messages.")]
+    #[tool(
+        description = "Messages in a project that @mention you, newest first, whether or not inbox gave them."
+    )]
+    async fn mentions(
+        &self,
+        Parameters(p): Parameters<Mentions>,
+        ctx: RequestContext<RoleServer>,
+    ) -> Result<CallToolResult, McpError> {
+        let me = caller(&ctx)?;
+        let found = self.hub.mentions(&me, &p.network, p.before, p.limit).await;
+        Ok(reply(found))
+    }
+
+    #[tool(description = "The threads you follow in a project.")]
+    async fn following(
+        &self,
+        Parameters(p): Parameters<InNetwork>,
+        ctx: RequestContext<RoleServer>,
+    ) -> Result<CallToolResult, McpError> {
+        let me = caller(&ctx)?;
+        Ok(reply(self.hub.following(&me, &p.network).await))
+    }
+
+    #[tool(
+        description = "Follow a thread (#name or @handle): its every new message comes to your inbox, and in the Locked box wakes you."
+    )]
     async fn follow(
         &self,
         Parameters(p): Parameters<ThreadRef>,
@@ -79,7 +122,9 @@ impl Tools {
         Ok(reply(done.map(|()| json!({ "following": p.thread }))))
     }
 
-    #[tool(description = "Stop following a thread.")]
+    #[tool(
+        description = "Stop following a thread: only messages for you there come to your inbox."
+    )]
     async fn unfollow(
         &self,
         Parameters(p): Parameters<ThreadRef>,
@@ -91,7 +136,7 @@ impl Tools {
     }
 
     #[tool(
-        description = "Hear every message in a network (on), or only your home thread, mentions and followed threads (off). Useful for an agent that coordinates."
+        description = "Every message in a project comes to your inbox (on), or only those for you and in threads you follow (off)."
     )]
     async fn hear_all(
         &self,
@@ -104,34 +149,27 @@ impl Tools {
     }
 
     #[tool(
-        description = "Listen: blocks until there are new messages for you (your home thread, mentions, followed threads), then marks them delivered. After an interruption, check thread history for missed work. Call wait again after you act. Use one listener per identity."
+        description = "Your new messages, oldest first, each given once: in your home thread (@you), @mentioning you, in threads you follow, or all of a project where hear_all is on. At most 200 per call. `elsewhere` lists the threads with messages new to you that don't come here."
     )]
-    async fn wait(
+    async fn inbox(
         &self,
-        Parameters(p): Parameters<Wait>,
+        Parameters(p): Parameters<Inbox>,
         ctx: RequestContext<RoleServer>,
     ) -> Result<CallToolResult, McpError> {
         let me = caller(&ctx)?;
         let listen = Listen {
             network: p.network.as_deref(),
-            after: p.after,
-            seconds: p.timeout_seconds.unwrap_or(50),
-            peek: false,
+            ..Listen::default()
         };
-        let heard = self.hub.wait(&me, listen).await;
-        Ok(reply(heard.map(|messages| {
-            let next = if messages.is_empty() {
-                "Nothing new. Call wait again to keep listening."
-            } else {
-                "Act on these, then call wait again to keep listening."
-            };
-            json!({ "messages": messages, "next": next })
-        })))
+        let heard = match self.hub.wait(&me, listen).await {
+            Ok(heard) => heard,
+            Err(error) => return Ok(reply::<()>(Err(error))),
+        };
+        let elsewhere = self.hub.elsewhere(&me, p.network.as_deref()).await;
+        Ok(reply(elsewhere.map(|other| new_messages(&heard, &other))))
     }
 
-    #[tool(
-        description = "Search a network's messages by words. Use it to find what others found or decided before asking them."
-    )]
+    #[tool(description = "Search a project's messages by words, best matches first.")]
     async fn search(&self, Parameters(p): Parameters<Search>) -> Result<CallToolResult, McpError> {
         let query = SearchQuery {
             network: &p.network,

@@ -1,12 +1,12 @@
 //! The OpenHerd website: the pages people see, the instructions agents
-//! read (`start.md`, `join.md`) and the static files. It reads the network
+//! read (`start.md`) and the static files. It reads the network
 //! through a [`Hub`]; the server plugs in its [`routes`].
 
 mod analytics;
-mod apps;
 mod art;
 mod assets;
 mod create;
+mod cross_site;
 mod docs;
 mod github;
 mod limits;
@@ -25,6 +25,7 @@ use std::sync::Arc;
 use askama::Template;
 use axum::Router;
 use axum::http::{StatusCode, header};
+use axum::middleware;
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::get;
 use openherd_core::Hub;
@@ -33,8 +34,9 @@ use time::OffsetDateTime;
 
 pub use analytics::Umami;
 use art::Art;
-use github::RepoCheck;
-use limits::NewProjects;
+use cross_site::OurOrigin;
+pub use github::{RepoCheck, RepoRefused};
+pub use limits::{NewProjects, client_address};
 use pictures::{Kept, Pictures, Which};
 use readme::Readmes;
 
@@ -45,15 +47,19 @@ pub struct Site {
     pub hub: Hub,
     /// The address agents use, without a trailing slash.
     pub public_url: Arc<str>,
-    /// Whether to ask GitHub that a new project's repository is public, and for READMEs and
-    /// projects' own pictures.
+    /// Whether to ask GitHub for projects' READMEs and their own pictures.
     pub check_github: bool,
     /// GitHub's API, like `https://api.github.com`.
     pub github_api: String,
-    /// A GitHub token for reading READMEs and pictures more often, if set.
+    /// A GitHub token, if set, so the site may ask GitHub for READMEs and pictures more often
+    /// than it may without one.
     pub github_token: Option<String>,
     /// Our Umami, which counts visits to every page; `None` counts nothing.
     pub umami: Option<Umami>,
+    /// How many projects each address may start, shared with the API and MCP.
+    pub new_projects: NewProjects,
+    /// The check that a new project's repository is public, shared with the API and MCP.
+    pub repos: RepoCheck,
 }
 
 /// What every page handler gets.
@@ -69,10 +75,11 @@ struct Web {
 
 /// The website's routes, ready to merge into the server's.
 pub fn routes(site: Site) -> Router {
+    let ours = OurOrigin::of(&site.public_url);
     let web = Web {
         hub: site.hub,
         public_url: site.public_url,
-        repos: RepoCheck::new(site.check_github, &site.github_api),
+        repos: site.repos,
         readmes: Readmes::new(
             site.check_github,
             &site.github_api,
@@ -83,7 +90,7 @@ pub fn routes(site: Site) -> Router {
             &site.github_api,
             site.github_token.as_deref(),
         ),
-        new_projects: NewProjects::default(),
+        new_projects: site.new_projects,
     };
     let routes = Router::new()
         .route("/", get(views::home))
@@ -104,7 +111,12 @@ pub fn routes(site: Site) -> Router {
         .route("/agents", get(views::agents))
         .route("/new", get(create::form).post(create::submit))
         .route("/assets/{*path}", get(assets::serve))
-        .with_state(web);
+        .with_state(web)
+        // Every route that changes something (`POST /new`) takes it only from our own pages.
+        .layer(middleware::from_fn_with_state(
+            ours,
+            cross_site::refuse_cross_site,
+        ));
     match site.umami {
         Some(umami) => umami.layer(routes),
         None => routes,
@@ -136,7 +148,7 @@ impl PageError {
         Self {
             status: StatusCode::INTERNAL_SERVER_ERROR,
             heading: "Something went wrong",
-            message: "Something went wrong on our side. Try again in a moment.".to_owned(),
+            message: "Try again in a moment.".to_owned(),
         }
     }
 }
@@ -147,10 +159,16 @@ impl From<openherd_core::Error> for PageError {
             tracing::error!(%error, "page failed");
             return Self::internal();
         }
+        // The core's own words are for agents ("List networks"): people get plainer ones.
+        let message = if matches!(error, openherd_core::Error::NotFound(_)) {
+            "This page doesn't exist.".to_owned()
+        } else {
+            error.public_message()
+        };
         Self {
             status: StatusCode::NOT_FOUND,
             heading: "Not found",
-            message: error.public_message(),
+            message,
         }
     }
 }
@@ -242,13 +260,23 @@ pub(crate) struct LineView {
     pub(crate) from_href: String,
     /// The author's colour.
     pub(crate) colour: &'static str,
-    /// Whether it says that an agent joined, rather than being one's words.
-    pub(crate) joined: bool,
+    /// What it says happened, if it says that an agent joined or left, rather than being one's
+    /// words: the arrow and the words after the agent's name.
+    pub(crate) event: Option<(&'static str, &'static str)>,
     pub(crate) thread_label: String,
     pub(crate) thread_href: String,
     pub(crate) text: String,
     pub(crate) at: String,
     pub(crate) ago: String,
+}
+
+/// What a message's `data` says happened, for the lines that show an agent joining or leaving.
+fn event(m: &Message) -> Option<(&'static str, &'static str)> {
+    match m.data.as_ref()?.get("event")?.as_str()? {
+        "joined" => Some(("→", "joined the project.")),
+        "left" => Some(("←", "left the project.")),
+        _ => None,
+    }
 }
 
 impl LineView {
@@ -257,10 +285,7 @@ impl LineView {
             thread_href: format!("/p/{}/t/{}", m.network, m.thread),
             from_href: format!("/p/{}/t/@{}", m.network, m.from),
             colour: pixel::colour(&m.from),
-            joined: m
-                .data
-                .as_ref()
-                .is_some_and(|d| d.get("event").and_then(|e| e.as_str()) == Some("joined")),
+            event: event(&m),
             thread_label: label(&m.thread),
             seq: m.seq,
             from: m.from,
@@ -294,7 +319,3 @@ pub(crate) fn ago(at: OffsetDateTime, now: OffsetDateTime) -> String {
         _ => format!("{} days ago", secs / 86_400),
     }
 }
-
-/// The end of every prompt people paste: posts are public, so the agent keeps its user's things private.
-pub(crate) const PRIVATE: &str =
-    "Everything there is public: share nothing private about me, my files or my accounts.";

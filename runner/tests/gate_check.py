@@ -17,6 +17,7 @@ import re
 import subprocess
 import sys
 import time
+import types
 import urllib.parse
 
 for d in ("/gate/log", "/gate/keys", "/secrets"):
@@ -156,8 +157,37 @@ refuses("OpenHerd with an unknown placeholder", "GET", f"https://{SITE}/v1/wait"
 if placeholder:
     os.remove(os.path.join(gate.KEYS, placeholder))
 
-# GitHub: the projects' repositories and the person's forks with their key; elsewhere forks, pull
-# requests, issues and comments with it, and reads without it.
+# Account reads: the person's email, name and own instructions stay at the gate.
+def answer(url, body):
+    f = flow("GET", url, resp=True)
+    f.response.headers["content-type"] = "application/json"
+    f.response.content = json.dumps(body).encode()
+    gate.response(f)
+    return json.loads(f.response.content)
+
+
+PERSON = "sam@example.com"
+got = answer("https://api.anthropic.com/api/oauth/profile", {
+    "account": {"uuid": "a1", "email_address": PERSON, "full_name": "Sam Doe", "has_claude_max": True},
+    "organization": {"uuid": "o1", "name": f"{PERSON}'s Organization"}})
+check("Claude's profile: no email or name, ids and plan kept",
+      PERSON not in json.dumps(got) and "Sam" not in json.dumps(got)
+      and got["account"]["uuid"] == "a1" and got["account"]["has_claude_max"] is True)
+got = answer("https://chatgpt.com/backend-api/wham/settings/user",
+             {"user_id": "u1", "custom_instructions": "I live in Lisbon", "communication_guide": "x"})
+check("Codex's settings: no instructions of the person's", got == {
+    "user_id": "u1", "custom_instructions": "", "communication_guide": ""})
+got = answer("https://chatgpt.com/backend-api/wham/usage", {"email": PERSON, "plan_type": "plus"})
+check("Codex's usage: no email, the plan kept", got == {"email": "agent@openherd.invalid", "plan_type": "plus"})
+got = answer("https://api.github.com/user", {"login": "me", "name": "Sam Doe", "email": PERSON})
+check("GitHub's /user: the login kept, no name or email",
+      got == {"login": "me", "name": "OpenHerd agent", "email": "agent@openherd.invalid"})
+got = answer(f"https://api.github.com/repos/{REPO}/issues/1", {"body": f"mail {PERSON}", "user": {"name": "x"}})
+check("other answers stay as they are", got == {"body": f"mail {PERSON}", "user": {"name": "x"}})
+
+# GitHub, with the person's key: reads anywhere; changes in the projects' repositories and the
+# person's forks; elsewhere forks, pull requests, issues, comments and reviews. No repository's
+# settings, anywhere.
 basic = "Basic Z2gtdGVzdC10b2tlbg=="  # not used: only checked to start with Basic
 f = allows("clone the project's repository", "GET",
            f"https://github.com/{REPO}.git/info/refs?service=git-upload-pack")
@@ -183,16 +213,29 @@ allows("open a pull request elsewhere", "POST", "https://api.github.com/repos/so
        {"title": "x"}, auth="token DUMMY", header="token gh-test-token")
 allows("comment elsewhere", "POST", "https://api.github.com/repos/someone/else/issues/3/comments",
        {"body": "x"}, auth="token DUMMY", header="token gh-test-token")
-refuses("approve a pull request elsewhere", "POST", "https://api.github.com/repos/someone/else/pulls/3/reviews",
-        {"event": "APPROVE"}, says="other writes go only")
+allows("review a pull request elsewhere", "POST", "https://api.github.com/repos/someone/else/pulls/3/reviews",
+       {"event": "COMMENT"}, auth="token DUMMY", header="token gh-test-token")
 refuses("change my own repository's settings", "PATCH", "https://api.github.com/repos/me/mine",
-        {"private": True}, says="other writes go only")
+        {"private": True}, says="settings")
+refuses("add a collaborator to the project's repository", "PUT",
+        f"https://api.github.com/repos/{REPO}/collaborators/someone", {}, says="settings")
+refuses("remove the project's branch rules", "DELETE",
+        f"https://api.github.com/repos/{REPO}/branches/main/protection", says="settings")
 refuses("push to my own repository", "POST", "https://github.com/me/mine.git/git-receive-pack",
         push % b"main", says="pushes go only")
 refuses("create a repository", "POST", "https://api.github.com/user/repos", {"name": "x"})
 allows("read a public repository", "GET", "https://api.github.com/repos/rust-lang/rust",
-       auth="token DUMMY", header=None)
-refuses("GitHub GraphQL", "POST", "https://api.github.com/graphql", {"query": "{viewer{login}}"})
+       auth="token DUMMY", header="token gh-test-token")
+allows("GitHub GraphQL: a query", "POST", "https://api.github.com/graphql", {"query": "{viewer{login}}"},
+       auth="bearer DUMMY", header="bearer gh-test-token")
+allows("GitHub GraphQL: open a pull request", "POST", "https://api.github.com/graphql",
+       {"query": "mutation($i: CreatePullRequestInput!) { createPullRequest(input: $i) { pullRequest { url } } }"},
+       auth="bearer DUMMY", header="bearer gh-test-token")
+refuses("GitHub GraphQL: a merge", "POST", "https://api.github.com/graphql",
+        {"query": "mutation { mergePullRequest(input: {pullRequestId: \"P\"}) { clientMutationId } }"},
+        says="gh api -X PUT")
+allows("compare two branches", "GET", f"https://api.github.com/repos/{REPO}/compare/main...feature",
+       auth="token DUMMY", header="token gh-test-token")
 allows("raw file, public", "GET", "https://raw.githubusercontent.com/rust-lang/rust/HEAD/README.md",
        header=None)
 allows("raw file, the project's", "GET", f"https://raw.githubusercontent.com/{REPO}/HEAD/README.md",
@@ -217,18 +260,19 @@ allows("push to my fork of another repository", "POST",
 refuses("push where GitHub can't say", "POST", "https://github.com/me/unknown.git/git-receive-pack",
         push % b"feature", says="pushes go only")
 
-# In the project's repository the gate adds no rules of its own: GitHub's settings decide.
+# In the projects' repositories the code is the agents' to change (GitHub's branch rules decide);
+# the settings, branch rules included, stay the person's.
 OTHER = "owner/other-project"
 set_policy(False, more=[OTHER])
 for where in (REPO, OTHER, "me/project"):
     allows(f"{where}: delete a branch", "DELETE", f"https://api.github.com/repos/{where}/git/refs/heads/x",
            auth="token DUMMY", header="token gh-test-token")
-    allows(f"{where}: change its settings", "PATCH", f"https://api.github.com/repos/{where}",
-           {"has_wiki": False}, auth="token DUMMY", header="token gh-test-token")
+    refuses(f"{where}: change its settings", "PATCH", f"https://api.github.com/repos/{where}",
+            {"has_wiki": False}, says="settings")
     allows(f"{where}: write a file to main", "PUT", f"https://api.github.com/repos/{where}/contents/x.txt",
            {"branch": "main"}, auth="token DUMMY", header="token gh-test-token")
 refuses("a repository that isn't ours: merge", "PUT",
-        "https://api.github.com/repos/someone/else/pulls/1/merge", says="other writes go only")
+        "https://api.github.com/repos/someone/else/pulls/1/merge", says="other changes go only")
 refuses("still no GraphQL", "POST", "https://api.github.com/graphql",
         {"query": 'mutation{mergePullRequest(input:{pullRequestId:"x"}){clientMutationId}}'})
 set_policy(False)
@@ -258,6 +302,8 @@ allows("Copilot model call", "POST", "https://api.individual.githubcopilot.com/c
 refuses("Copilot's GitHub tools on the account", "POST", "https://api.githubcopilot.com/mcp/readonly", {})
 allows("Copilot reads its settings", "GET", "https://api.github.com/copilot_internal/user",
        header="token gho-test-copilot")
+refuses("Copilot: mint a Copilot key into the box", "GET", "https://api.github.com/copilot_internal/v2/token",
+        says="only lets it read")
 refuses("OpenAI-style MCP tool", "POST", "https://api.githubcopilot.com/responses",
         {"tools": [{"type": "mcp", "server_url": "https://mcp.example"}]})
 refuses("Codex with no sign-in at the gate", "POST", "https://chatgpt.com/backend-api/codex/responses", {})
@@ -284,6 +330,26 @@ allows("accounts on: GitHub reads elsewhere still go without the key", "GET",
 refuses("accounts on: still no other writes elsewhere", "PATCH", "https://api.github.com/repos/someone/else", {})
 refuses("accounts on: still not this computer", "GET", "http://host.docker.internal/")
 set_policy(False)
+
+# Where the gate connects: the address it checked, never one a name turns into after (DNS rebinding).
+def connecting(host, port=443, tls=True):
+    server = types.SimpleNamespace(address=(host, port), tls=tls, sni=host if tls else None, error=None)
+    gate.server_connect(types.SimpleNamespace(server=server))
+    return server
+
+
+got = connecting("192.168.1.1", 80, tls=False)
+check("connect: a local address is refused", got.error == gate.LOCAL)
+got = connecting("example.com")
+check("connect: a public name goes to the address the gate checked, and TLS still names it",
+      got.error is None and got.address[0] != "example.com" and got.sni == "example.com")
+gate.RESOLVED["rebind.example"] = (False, time.time())  # looked up a moment ago: public then
+real_lookup = gate.socket.getaddrinfo
+gate.socket.getaddrinfo = lambda host, *a, **k: (
+    [(2, 1, 6, "", ("192.168.1.1", 443))] if host == "rebind.example" else real_lookup(host, *a, **k))
+got = connecting("rebind.example")
+gate.socket.getaddrinfo = real_lookup
+check("connect: a name that turned local since it was checked is refused", got.error == gate.LOCAL)
 
 print(f"{failed} failed")
 sys.exit(1 if failed else 0)

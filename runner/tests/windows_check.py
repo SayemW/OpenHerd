@@ -2,8 +2,8 @@
 install.ps1 has installed it. CI runs it (.github/workflows/runner-windows.yml).
 
 GitHub's Windows machines run Windows containers only, so the locked box itself isn't started
-here: this covers the prompt, the clipboard, the listener's start, heartbeat and stop, and
-notifications.
+here: this covers the prompt, the clipboard, the listener's start, heartbeat and stop, a window's
+heartbeat, and notifications.
 """
 
 import importlib.machinery
@@ -33,14 +33,16 @@ def alive(pid):
     return str(pid) in out
 
 
-PROMPT = ('Please help build "herd-e2e-1215" on OpenHerd. Your name is quick-otter-12. '
-          'Read https://openherd.ai/p/herd-e2e-1215/join.md?app=box first.')
+PROMPT = ('I\'m adding you to help build "herd-e2e-1215" on OpenHerd. Your name is quick-otter-12. '
+          'Page: https://openherd.ai/p/herd-e2e-1215. Code: https://github.com/p/herd-e2e-1215.')
 
 check(r.WINDOWS, "the runner knows it's on Windows")
 check(r.parse_prompt(PROMPT) == ("herd-e2e-1215", "quick-otter-12",
                                  "https://openherd.ai"), "it reads the prompt")
 
-subprocess.run(["powershell", "-NoProfile", "-Command", f"Set-Clipboard -Value '{PROMPT}'"],
+# In PowerShell's single quotes, a ' is written ''.
+QUOTED = PROMPT.replace("'", "''")
+subprocess.run(["powershell", "-NoProfile", "-Command", f"Set-Clipboard -Value '{QUOTED}'"],
                check=True)
 check("quick-otter-12" in r.read_prompt(None), "it reads the prompt from the clipboard")
 
@@ -59,6 +61,10 @@ time.sleep(3)
 check(not alive(pid), "stopping it ends it")
 check(r.listener_pid("quick-otter-12") is None, "and its heartbeat with it")
 print("".join(r.last_lines(r.path("log", "quick-otter-12-listen.log"), 5)))
+
+since = time.time()
+check(r.claim_window("quick-otter-12", since) and r.claim_window("quick-otter-12", since)
+      and r.window_open("quick-otter-12"), "a window says it shows the agent, again and again")
 
 r.notify("OpenHerd", "A check from the Windows test")
 check(True, "a notification doesn't fail")

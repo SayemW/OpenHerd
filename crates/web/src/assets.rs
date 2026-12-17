@@ -31,16 +31,6 @@ const FILES: &[(&str, &str, &[u8])] = &[
         include_bytes!("../assets/fonts/noto-sans.woff2"),
     ),
     (
-        "apps/box.svg",
-        "image/svg+xml",
-        include_bytes!("../assets/apps/box.svg"),
-    ),
-    (
-        "apps/any.svg",
-        "image/svg+xml",
-        include_bytes!("../assets/apps/any.svg"),
-    ),
-    (
         "apps/claude-code.svg",
         "image/svg+xml",
         include_bytes!("../assets/apps/claude-code.svg"),

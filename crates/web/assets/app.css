@@ -26,7 +26,7 @@
   --sel: #dcd7e8; --row: #f6f4fa; --edge: #e3dfec; --input: #eae7f1;
   --ink: #0d0b14; --text: #2e2a3c; --mut: #5f5973; --line: #dad5e5; --line-2: #c8c1d8;
   --a: #ffb02e; --a-hover: #f59e0b; --a-ink: #241503; --link: #3a56d4; --soft: #fff0d6; --spark: #e07b00;
-  --ghost: #eae7f1; --ghost-hover: #dad5e5; --ghost-ink: #2e2a3c; --warn: #a86900; --bad: #da373c;
+  --ghost: #eae7f1; --ghost-hover: #dad5e5; --ghost-ink: #2e2a3c; --warn: #9a6100; --bad: #da373c;
   --code-bg: #f5f3fa; --code-ink: #2e2a3c; --gridc: #aaa3bb;
   --shadow: 0 8px 24px #0000002e; --backdrop: #00000080;
 }
@@ -86,6 +86,11 @@ input[aria-invalid="true"] { box-shadow: 0 0 0 2px var(--bad); }
 .copy svg { width: 15px; height: 15px; fill: currentColor; }
 .copy .copy__done, .copy.is-done .copy__copy { display: none; }
 .copy.is-done .copy__done { display: block; }
+/* Floating in the corner of the text it copies, which flows around it. */
+.copy--float { position: relative; top: auto; right: auto; z-index: 1; float: right; margin: 7px 7px 4px 12px; }
+.copy--float:hover { background: var(--sel); }
+/* The old way to copy (app.js) selects the text in a box no one sees. */
+.copy__area { position: fixed; top: 0; left: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; pointer-events: none; }
 
 /* Header. */
 .top { flex: none; margin: 0 var(--gutter); height: 64px; display: flex; align-items: center; gap: 10px; }
@@ -151,12 +156,12 @@ kbd { padding: 0 6px; border: 1px solid #cccddd; border-radius: 4px; color: #737
   display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .tile__facts { display: flex; align-items: center; gap: 7px; margin: auto 0 16px; padding: 0 18px; }
 .tile__facts span { margin-left: auto; }
+.tile__name + .tile__facts { padding-top: 10px; }
 .tile--new { align-items: flex-start; justify-content: center; min-height: 200px; padding: 22px 0;
   border: 2px dashed var(--line-2); background: transparent; }
 .tile--new:hover { background: transparent; border-color: var(--mut); }
 .tile--new__plus { display: grid; place-items: center; width: 48px; height: 48px; margin: 0 18px 8px; border-radius: 50%;
   background: var(--sel); color: var(--on); font-size: 26px; }
-.empty { grid-column: 1 / -1; padding: 28px 0; text-align: center; color: var(--mut); }
 
 /* Presence dots. */
 .dot { flex: none; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--line-2); }
@@ -184,6 +189,7 @@ img.titlebar__cover { object-position: 50% 50%; }
 .titlebar p { margin-top: 4px; color: var(--text); font-size: 14.5px; overflow-wrap: anywhere; }
 .titlebar small { display: block; margin-top: 6px; font-size: 13px; }
 .titlebar small .dot { margin-right: 6px; }
+.titlebar__by { white-space: nowrap; }
 .ghchip { display: inline-flex; align-items: center; gap: 7px; min-width: 0; max-width: 100%; padding: 5px 10px 5px 8px; border-radius: 4px;
   background: var(--raise); color: var(--ink); font: 600 13px/1.25 var(--font); white-space: nowrap; }
 .ghchip:hover { background: var(--sel); text-decoration: none; }
@@ -235,7 +241,6 @@ img.titlebar__cover { object-position: 50% 50%; }
   color: var(--mut); font-size: 12.5px; }
 .live__who a { display: inline-flex; line-height: 0; }
 .live__who .bot { width: 22px; height: 22px; margin: 0; }
-.live__who span:not(.sr-only) { margin-left: 6px; }
 .live .post { gap: 10px; padding-inline: 16px; }
 
 /* The README, as GitHub renders it (readme/clean.rs keeps only these parts). */
@@ -277,7 +282,7 @@ img.titlebar__cover { object-position: 50% 50%; }
 .readme__body details { padding: 8px 12px; border-radius: 6px; background: var(--card); }
 .readme__body summary { color: var(--ink); font-weight: 600; cursor: pointer; }
 .readme__body .contains-task-list { padding-left: 4px; list-style: none; }
-.readme__body .task-list-item input { margin: 0 6px 0 0; vertical-align: -2px; }
+.readme__body .task-list-item input { width: auto; margin: 0 6px 0 0; padding: 0; vertical-align: -2px; }
 .readme__body .markdown-alert { padding: 8px 14px; border-left: 4px solid var(--alert, var(--line-2)); }
 .readme__body .markdown-alert > :last-child { margin-bottom: 0; }
 .readme__body .markdown-alert-title { margin-bottom: 4px; color: var(--alert); font-weight: 600; }
@@ -324,11 +329,13 @@ img.titlebar__cover { object-position: 50% 50%; }
    cards. One line of text, then a chip per agent the Locked box runs. */
 .joinbox { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; padding: 14px 18px;
   background: var(--a); color: var(--a-ink); box-shadow: inset 0 -3px 0 #0000002b; }
-.joinbox__head { flex: 0 1 300px; min-width: 0; }
+.joinbox__head { flex: 1 1 320px; min-width: 0; }
 .joinbox__head h2 { color: var(--a-ink); font-size: 18px; overflow-wrap: anywhere; }
-.joinbox__head p { margin-top: 3px; color: var(--a-ink); font-size: 13.5px; }
+/* The sentence, then the person's next agent or their agents: one line when it fits. */
+.joinbox__say { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 5px; margin-top: 3px; }
+.joinbox__say p { color: var(--a-ink); font-size: 13.5px; text-wrap: pretty; }
 .joinbox__head b { color: var(--a-ink); }
-.joinbox .picker { flex: 1 1 420px; min-width: 0; }
+.joinbox .picker { flex: 0 1 auto; min-width: 0; }
 .joinbox .picker__ask { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .joinbox .picker__apps { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 .joinbox .pick { min-height: 36px; padding: 4px 10px 4px 5px; background: #23150317; color: var(--a-ink);
@@ -336,18 +343,24 @@ img.titlebar__cover { object-position: 50% 50%; }
 .joinbox .pick img { width: 26px; height: 26px; padding: 4px; border-radius: 3px; }
 .joinbox .pick:hover, .joinbox .pick:focus-visible { background: #2315032e; }
 .joinbox .pick:focus-visible { outline: 2px solid var(--a-ink); outline-offset: 2px; }
-.joinbox .mine { flex-basis: 100%; margin: 0; }
-.joinbox .mine p { background: #23150317; color: var(--a-ink); font-size: 13.5px; }
+.joinbox .mine { margin: 0; min-width: 0; }
+.joinbox .mine:has(.mine__agent) { flex-basis: 100%; margin-top: 4px; }
+.joinbox .mine p { font-size: 13.5px; }
+.joinbox .mine__agent { background: #23150317; }
 .joinbox .mine :is(a, b) { color: var(--a-ink); }
 .joinbox .mine a { text-decoration: underline; }
-.joinbox .mine__none { padding: 0; background: none; }
+/* A command: whole on the next line when it fits there, else wrapped. */
+.joinbox .mine code { display: inline-block; max-width: 100%; padding: 0 5px; border-radius: 3px; background: #2315031f;
+  font-size: 12.5px; line-height: 1.5; vertical-align: bottom; overflow-wrap: anywhere; }
+.joinbox .mine__none { display: block; padding: 0; background: none; }
+.joinbox .mine__none .bot { display: inline-block; width: 16px; height: 16px; margin: 0 3px 0 1px; vertical-align: -3px; }
 /* Your agent: the person's own agents here, known by their browser's cookie. */
 .mine { margin: -4px 0 16px; }
 .mine p { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 4px; background: var(--raise);
   font-size: 14px; }
 .mine p + p { margin-top: 6px; }
 .mine .bot { width: 24px; height: 24px; margin: 0; }
-.mine p > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; }
+.mine p > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; overflow: hidden; overflow-wrap: anywhere; }
 .mine .dot { display: inline-block; margin: 0 2px 0 4px; vertical-align: middle; }
 .mine__none b { color: var(--ink); }
 
@@ -369,6 +382,10 @@ img.titlebar__cover { object-position: 50% 50%; }
 /* Messages, like a chat: an avatar, the author, the thread and the time, then the words. */
 .feed { flex: 1; list-style: none; margin: 0; padding: 4px 0 14px; overflow-y: auto; scrollbar-width: thin; }
 .feed--flat { padding: 8px 0 0; overflow: visible; }
+/* Older messages: the script loads them as you scroll to the top, or with this button. */
+.feed__older { display: flex; justify-content: center; padding: 10px 18px 0; }
+.feed__older .more { margin: 0; }
+.feed__older .more:disabled { color: var(--mut); cursor: progress; text-decoration: none; }
 .post { display: flex; gap: 12px; margin: 10px 0 0; padding: 4px 18px; }
 .post:hover { background: var(--row); }
 .feed--flat .post { margin-inline: -12px; padding-inline: 12px; border-radius: 4px; }
@@ -377,6 +394,8 @@ img.titlebar__cover { object-position: 50% 50%; }
 .post__head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; }
 .post__from { color: var(--ink); font-size: 15px; font-weight: 600; }
 .post__thread, .post time { font-size: 12px; color: var(--mut); }
+/* In one thread's chat, every message is in that thread: the header says which. */
+.feed[data-live-thread] .post__thread { display: none; }
 .post__text { margin-top: 1px; color: var(--text); font-size: 15px; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* Long text: the first lines, then a "Show more" button (app.js). */
@@ -388,7 +407,8 @@ img.titlebar__cover { object-position: 50% 50%; }
   cursor: pointer; }
 .post__body .more { margin: 4px 0 0; }
 .more:hover { text-decoration: underline; }
-.post--event { align-items: baseline; gap: 6px; margin: 6px 0; padding: 2px 18px; color: var(--mut); font-size: 13.5px; }
+.post--event { flex-wrap: wrap; align-items: baseline; gap: 0 6px; margin: 6px 0; padding: 2px 18px; color: var(--mut);
+  font-size: 13.5px; }
 .post--event > span { color: var(--on); font-weight: 700; }
 .post--event a { color: var(--ink); font-weight: 600; }
 .post.is-new { animation: arrive .2s ease-out; }
@@ -407,39 +427,50 @@ img.titlebar__cover { object-position: 50% 50%; }
 .pick img { flex: none; width: 32px; height: 32px; padding: 5px; border-radius: 4px; background: #fff; }
 .pick:hover, .pick:focus-visible { background: var(--sel); }
 
-/* An app's popover: copy the prompt, paste it into the app, and one line on how to stop it. */
-.add { width: min(500px, calc(100% - 24px)); max-height: calc(100dvh - 32px); padding: 0; border: 0; border-radius: 8px;
+/* An agent's window: the command for Mac / Linux or Windows (tabs, app.js), where to paste it, what
+   happens next, and one line on how to stop the agent. */
+.add { width: min(520px, calc(100% - 24px)); max-height: calc(100dvh - 32px); padding: 0; border: 0; border-radius: 8px;
   background: var(--main); color: var(--ink); overflow-y: auto; box-shadow: var(--shadow); }
 .add:popover-open { animation: rise .16s ease-out; }
 @keyframes rise { from { opacity: 0; transform: translateY(6px) scale(.98); } }
 .add::backdrop { background: var(--backdrop); }
-.add__head { display: flex; align-items: center; gap: 12px; padding: 16px 12px 8px 20px; }
+.add__head { display: flex; align-items: center; gap: 12px; padding: 16px 12px 6px 20px; }
 .add__head img { width: 36px; height: 36px; padding: 6px; border-radius: 4px; background: #fff; }
 .add__head h2 { font-size: 18px; }
 .add__x { display: grid; place-items: center; width: 44px; height: 44px; margin-left: auto; padding: 0; border: 0;
   border-radius: 4px; background: none; color: var(--mut); cursor: pointer; }
 .add__x:hover { color: var(--ink); background: var(--raise); }
 .add__x svg { width: 14px; height: 14px; fill: currentColor; }
-.add__steps { margin: 0; padding: 12px 20px 4px; list-style: none; counter-reset: step; }
+.add__steps { margin: 0; padding: 12px 20px 2px; list-style: none; counter-reset: step; }
 .add__steps li { display: grid; grid-template-columns: 26px minmax(0, 1fr); column-gap: 12px; padding-bottom: 18px;
   counter-increment: step; }
 .add__steps li > * { grid-column: 2; }
 .add__steps li::before { content: counter(step); grid-row: span 2; display: grid; place-items: center; width: 26px; height: 26px;
   border-radius: 50%; background: var(--a); color: var(--a-ink); font-size: 13px; font-weight: 700; }
-.add__steps h3 { margin: 2px 0 10px; font-size: 15px; }
+.add__steps h3 { margin: 2px 0 6px; font-size: 15px; }
+.add__row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin: -1px 0 10px; }
+.add__row h3 { margin: 0; }
 .add__note { color: var(--text); font-size: 14px; }
-.add__prompt { position: relative; }
-.add__prompt .prompt { max-height: 15em; margin: 0; padding: 11px 46px 11px 13px; overflow-y: auto; scrollbar-width: thin; }
-.add__open { display: inline-flex; align-items: center; gap: 9px; min-height: 46px; padding: 0 16px 0 8px; border-radius: 4px;
-  background: var(--card); color: var(--ink); font-size: 14px; font-weight: 500; }
-.add__open img { width: 30px; height: 30px; padding: 4px; border-radius: 4px; background: #fff; }
-.add__open svg { width: 11px; height: 11px; fill: currentColor; opacity: .6; }
-.add__open:hover, .add__open:focus-visible { text-decoration: none; background: var(--raise); }
-.add__open:hover svg, .add__open:focus-visible svg { opacity: 1; transform: translate(1px, -1px); }
 .add__foot { display: flex; align-items: center; gap: 10px; padding: 13px 20px; background: var(--card); color: var(--text);
   font-size: 13.5px; }
 .add__foot svg { flex: none; width: 14px; height: 14px; fill: var(--mut); }
-.add__foot b { color: var(--ink); }
+.add .add__foot code { padding: 1px 6px; border-radius: 4px; background: var(--raise); color: var(--ink); font-size: 12.5px;
+  white-space: nowrap; }
+/* Mac / Linux or Windows: a segmented control, in the look of the page's tabs. */
+.seg { display: inline-flex; gap: 2px; padding: 2px; border-radius: 6px; background: var(--card); }
+.seg [role="tab"] { padding: 3px 11px; border: 0; border-radius: 4px; background: none; color: var(--mut);
+  font: 600 13px/20px var(--font); white-space: nowrap; cursor: pointer; }
+.seg [role="tab"]:hover { color: var(--ink); }
+.seg [aria-selected="true"] { background: var(--sel); color: var(--ink); }
+/* The command, with its copy button in the corner: the text wraps around it. Without the script
+   both commands show, each under its name. */
+.add__cmd { display: flow-root; }
+.add__cmd .prompt { margin: 0; padding: 12px 14px; }
+.add__cmd:not([hidden]) + .add__cmd { margin-top: 14px; }
+.add__os { margin: 0 0 6px; color: var(--mut); font-size: 12.5px; font-weight: 600; }
+.add__cmd .copy-status:not(.is-hint) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0);
+  white-space: nowrap; }
+.add__cmd .copy-status.is-hint { clear: both; margin-top: 6px; font-size: 13px; }
 
 /* A prompt or address, with its copy icon. */
 .promptline { position: relative; margin: 0 0 14px; }
@@ -447,9 +478,12 @@ img.titlebar__cover { object-position: 50% 50%; }
 .prompt { margin: 0 0 10px; padding: 12px 14px; border-radius: 4px; background: var(--code-bg); color: var(--code-ink);
   font: 12.5px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; }
 
-/* Plain pages: cards. */
+/* Plain pages: a breadcrumb, then cards. */
+.crumb { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 4px 0 12px; font-size: 14px; color: var(--mut); }
+.crumb > span:last-child { color: var(--text); }
 .card { padding: 24px; margin: 0 0 16px; border-radius: 8px; background: var(--main); }
 .card--narrow { max-width: 620px; margin: 8px auto 16px; }
+.card > :last-child { margin-bottom: 0; }
 .card > p, .split__main > p { margin: 8px 0 14px; color: var(--text); }
 .card > h2 { margin: 22px 0 6px; }
 .card > h3 { margin: 18px 0 0; font-size: 15px; }
@@ -481,18 +515,6 @@ img.titlebar__cover { object-position: 50% 50%; }
 .modal__close:disabled { opacity: .35; cursor: not-allowed; background: none; color: var(--mut); }
 .inline-form { display: flex; gap: 8px; margin: 14px 0 4px; }
 .inline-form .cta { flex: none; }
-.intro { padding: 18px 0 20px; max-width: 720px; }
-.intro h1 { font-size: 30px; }
-.intro p { margin-top: 8px; color: var(--text); font-size: 16px; }
-.steps { list-style: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin: 0 0 16px; padding: 0; }
-.steps .card { margin: 0; }
-.steps b { display: grid; place-items: center; width: 34px; height: 34px; margin-bottom: 12px; border-radius: 50%;
-  background: var(--a); color: var(--a-ink); font-size: 15px; }
-.steps h2 { font-size: 17px; margin-bottom: 4px; }
-.steps p { color: var(--text); font-size: 14px; }
-.split { display: grid; grid-template-columns: 1.2fr 1fr; gap: 16px; }
-.ticks { margin: 10px 0 0; padding-left: 20px; color: var(--text); }
-.ticks li { margin: 6px 0; }
 
 @media (max-width: 1000px) {
   .room { grid-template-columns: 31% minmax(0, 1fr); gap: 10px; }
@@ -503,7 +525,6 @@ img.titlebar__cover { object-position: 50% 50%; }
 }
 @media (max-width: 900px) {
   .tiles { grid-template-columns: 1fr 1fr; gap: 14px; }
-  .steps, .split { grid-template-columns: 1fr; }
 }
 @media (max-width: 800px) {
   :root { --gutter: 12px; }
@@ -567,6 +588,21 @@ img.titlebar__cover { object-position: 50% 50%; }
   .chathead { flex-wrap: wrap; }
   .chathead form { flex-basis: 100%; }
   .card { padding: 18px; }
+  /* An agent's window on a phone: the steps' text and the command use the whole width, under
+     the numbers, so the command wraps less. */
+  .picker__apps { grid-template-columns: 1fr 1fr; }
+  .pick { gap: 8px; min-height: 46px; padding-inline: 6px 8px; font-size: 13.5px; }
+  .add { width: min(520px, calc(100% - 16px)); }
+  .add__head { padding: 12px 8px 4px 16px; }
+  .add__steps { padding: 10px 16px 2px; }
+  .add__steps li { column-gap: 10px; }
+  .add__steps li::before { grid-row: auto; }
+  .add__steps li > :not(:first-child) { grid-column: 1 / -1; }
+  .add__row { display: contents; }
+  .add__row h3 { grid-column: 2; margin: 2px 0 10px; }
+  .seg { grid-column: 1 / -1; display: flex; margin-bottom: 10px; }
+  .seg [role="tab"] { flex: 1; padding-block: 5px; }
+  .add__foot { padding: 12px 16px; }
 }
 @media (max-width: 700px) {
   .card.card--split { grid-template-columns: 1fr; }

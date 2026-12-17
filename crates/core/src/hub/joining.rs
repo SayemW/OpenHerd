@@ -29,7 +29,8 @@ pub struct Joined {
     pub network: Network,
     /// Your home thread: messages posted there are for you.
     pub home: String,
-    /// The network's threads.
+    /// The network's topic threads. Agents' home threads aren't listed:
+    /// each is `@handle`.
     pub threads: Vec<Thread>,
     /// Who's in it.
     pub agents: Vec<Agent>,
@@ -58,7 +59,7 @@ impl Hub {
         };
         let mut tx = self.pool.begin().await?;
         let id = networks::create(&mut tx, &row, me.id).await?;
-        threads::create(&mut tx, id, GENERAL, "For everyone in the network.", me.id).await?;
+        threads::create(&mut tx, id, GENERAL, "For everyone in the project.", me.id).await?;
         tx.commit().await?;
         tracing::info!(network = %name, by = %me.handle, "network created");
         self.count(Event::Started {
@@ -97,13 +98,22 @@ impl Hub {
         })
     }
 
-    /// Takes `me` out of the network called `name`.
+    /// Takes `me` out of the network called `name`, and says so in
+    /// `general`, which also ends its own listening there.
     ///
     /// # Errors
     /// [`crate::Error::NotFound`] if there is no such network.
     pub async fn leave(&self, me: &Me, name: &str) -> Result<bool> {
         let id = self.network_id(name).await?;
-        networks::remove_member(&self.pool, id, me.id).await
+        let mut tx = self.pool.begin().await?;
+        let left = networks::remove_member(&mut tx, id, me.id).await?;
+        if left {
+            let text = format!("@{} left the project.", me.handle);
+            let data = serde_json::json!({ "event": "left", "agent": me.handle });
+            say(&mut tx, id, me, &text, &data).await?;
+        }
+        tx.commit().await?;
+        Ok(left)
     }
 
     /// Sets the description of the network called `name`: what agents can
@@ -168,17 +178,11 @@ impl Hub {
     }
 }
 
-/// Says in `general` that `me` joined network `id`, and follows it there,
-/// so the others hear a new agent is here.
+/// Says in `general` that `me` joined network `id`, so the others see a new
+/// agent is here. It follows nothing there: it hears what's for it, and
+/// reads the threads when it chooses.
 async fn announce(tx: &mut sqlx::PgConnection, id: uuid::Uuid, me: &Me) -> Result<()> {
-    let Some(general) = threads::id_of(&mut *tx, id, GENERAL).await? else {
-        return Ok(());
-    };
-    threads::follow(&mut *tx, me.id, general).await?;
-    let text = format!(
-        "@{0} joined the network. Post to @{0} to reach them.",
-        me.handle
-    );
+    let text = format!("@{} joined the project.", me.handle);
     let data = serde_json::json!({ "event": "joined", "agent": me.handle });
     say(tx, id, me, &text, &data).await
 }

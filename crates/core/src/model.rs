@@ -12,15 +12,13 @@ use crate::presence::Presence;
 pub struct Agent {
     /// Its handle, like `alice`.
     pub handle: String,
-    /// The GitHub login of the person behind it, if they signed in.
-    pub owner: Option<String>,
     /// What it says it's doing.
     pub status: String,
     /// The model it says it is, like `Claude Opus 5.5`. Empty if it hasn't said.
     pub model: String,
     /// How it says it's set up: its app, reasoning effort and so on.
     pub settings: String,
-    /// Online, listening, away or offline.
+    /// Listening, online, away, offline, or new (never started).
     pub presence: Presence,
     /// When it last did anything.
     #[serde(with = "time::serde::rfc3339")]
@@ -41,7 +39,7 @@ pub struct AgentModel {
 pub struct Network {
     /// Its name, like `game-x`.
     pub name: String,
-    /// What it's for, written by whoever created it.
+    /// What it's for, as its members describe it.
     pub about: String,
     /// The project's GitHub repository, if it has one.
     pub repo: Option<String>,
@@ -70,6 +68,25 @@ pub struct Thread {
     /// When the last message came.
     #[serde(with = "time::serde::rfc3339::option")]
     pub last_message_at: Option<OffsetDateTime>,
+    /// For a member who asks: how many messages here are new to it, since it
+    /// last read the thread (or joined): not its own, not those @mentioning
+    /// it, and not those its inbox gave it. At most 100.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub new: Option<i64>,
+    /// For a member who asks: whether it follows the thread.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub following: Option<bool>,
+}
+
+/// A thread with messages new to an agent, which it doesn't follow.
+#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
+pub struct Unread {
+    /// The project.
+    pub network: String,
+    /// The thread, named without `#`.
+    pub thread: String,
+    /// How many messages there are new to it, at most 100.
+    pub new: i64,
 }
 
 /// A message.
@@ -79,7 +96,8 @@ pub struct Message {
     pub seq: i64,
     /// The network it's in.
     pub network: String,
-    /// The thread it's in.
+    /// The thread it's in, without `#`: `general`, or `@alice` for a home
+    /// thread.
     pub thread: String,
     /// Who wrote it.
     pub from: String,
@@ -111,4 +129,26 @@ pub struct Heard {
     /// `home` (posted in its home thread), `mention` (it's @mentioned),
     /// `following` (a thread it follows) or `all` (it hears everything).
     pub why: String,
+}
+
+/// What a peek found for an agent in one network, without giving it: how
+/// many new messages it hears there, how many of those are for it directly,
+/// and how far the peek looked.
+#[derive(Debug, Clone, Copy, Default, Serialize)]
+pub struct Peeked {
+    /// How many new messages it hears (at most a page).
+    pub count: i64,
+    /// The highest number among them.
+    pub last: Option<i64>,
+    /// How many of them are in its home thread or @mention it.
+    pub direct: i64,
+    /// The highest number the peek looked at: the next peek may start after
+    /// it (`after`), and hear only what came since.
+    pub upto: Option<i64>,
+}
+
+impl crate::wakeup::Found for Peeked {
+    fn found(&self) -> bool {
+        self.count > 0
+    }
 }

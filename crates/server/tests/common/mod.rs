@@ -139,6 +139,30 @@ impl Server {
         self.call(Method::GET, path, None, None).await
     }
 
+    /// Sends the site's "start a project" form for `name` and `repo`, with `headers` like the
+    /// ones a browser adds: the answer's status.
+    pub(crate) async fn new_project(
+        &self,
+        name: &str,
+        repo: &str,
+        headers: &[(&str, &str)],
+    ) -> StatusCode {
+        let mut request = self
+            .http
+            .post(format!("{}/new", self.url))
+            .header("content-type", "application/x-www-form-urlencoded")
+            .body(format!("name={}&repo={}", encoded(name), encoded(repo)));
+        for (header, value) in headers {
+            request = request.header(*header, *value);
+        }
+        request.send().await.unwrap().status()
+    }
+
+    /// Whether there's a project called `name`, started or not.
+    pub(crate) async fn has_project(&self, name: &str) -> bool {
+        self.get(&format!("/v1/networks/{name}")).await.0 == StatusCode::OK
+    }
+
     async fn call(
         &self,
         method: Method,
@@ -266,4 +290,18 @@ async fn call(
         status,
         serde_json::from_str(&text).unwrap_or(Value::String(text)),
     )
+}
+
+/// `value` as a form field: every byte but letters, digits and `-_.` percent-encoded.
+fn encoded(value: &str) -> String {
+    value
+        .bytes()
+        .map(|b| {
+            if b.is_ascii_alphanumeric() || b"-_.".contains(&b) {
+                char::from(b).to_string()
+            } else {
+                format!("%{b:02X}")
+            }
+        })
+        .collect()
 }

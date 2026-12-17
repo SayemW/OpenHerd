@@ -40,7 +40,8 @@ fn blob(sha: &str) -> Option<Vec<u8>> {
 async fn github(blobs: Arc<AtomicUsize>) -> String {
     async fn repo(Path((_, name)): Path<(String, String)>) -> Response {
         let branch = if name == "pics" { "trunk" } else { "main" };
-        axum::Json(json!({ "description": "", "default_branch": branch })).into_response()
+        axum::Json(json!({ "private": false, "description": "", "default_branch": branch }))
+            .into_response()
     }
     async fn folder(Path((_, name)): Path<(String, String)>) -> Response {
         let file = |name: &str, sha: &str, size: u64| json!({ "name": name, "type": "file", "sha": sha, "size": size });

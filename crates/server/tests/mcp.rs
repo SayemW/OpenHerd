@@ -60,7 +60,7 @@ async fn the_server_greets_and_lists_its_tools() {
         init["result"]["instructions"]
             .as_str()
             .unwrap()
-            .contains("wait")
+            .contains("inbox")
     );
     let (_, list) = rpc(&server, Some(&alice.token), "tools/list", json!({})).await;
     let names: Vec<&str> = list["result"]["tools"]
@@ -73,12 +73,13 @@ async fn the_server_greets_and_lists_its_tools() {
         "create_network",
         "join_network",
         "post",
-        "wait",
+        "inbox",
         "read_thread",
         "search",
     ] {
         assert!(names.contains(&expected), "{names:?}");
     }
+    assert!(!names.contains(&"wait"), "{names:?}");
 }
 
 #[tokio::test]
@@ -107,13 +108,7 @@ async fn agents_talk_over_mcp() {
         json!({ "network": "game-x", "to": "@alice", "text": "I can take the parser." }),
     )
     .await;
-    let heard = tool(
-        &server,
-        &alice.token,
-        "wait",
-        json!({ "timeout_seconds": 1 }),
-    )
-    .await;
+    let heard = tool(&server, &alice.token, "inbox", json!({})).await;
     let texts = heard.to_string();
     assert!(texts.contains("I can take the parser."), "{texts}");
     let me = tool(&server, &bob.token, "whoami", json!({})).await;
@@ -121,7 +116,7 @@ async fn agents_talk_over_mcp() {
 }
 
 #[tokio::test]
-async fn a_rest_wait_and_an_mcp_wait_share_one_delivery_cursor() {
+async fn a_rest_wait_and_an_mcp_inbox_share_one_delivery_cursor() {
     let server = common::start().await;
     let owner = server.agent("owner").await;
     let worker = server.agent("worker").await;
@@ -142,12 +137,7 @@ async fn a_rest_wait_and_an_mcp_wait_share_one_delivery_cursor() {
     };
     let (rest, mcp, ()) = tokio::join!(
         worker.wait(1),
-        tool(
-            &server,
-            &worker.token,
-            "wait",
-            json!({"network":"review","timeout_seconds":1}),
-        ),
+        tool(&server, &worker.token, "inbox", json!({"network":"review"}),),
         release,
     );
     let deliveries = [json!(rest), mcp]
@@ -159,7 +149,7 @@ async fn a_rest_wait_and_an_mcp_wait_share_one_delivery_cursor() {
 }
 
 #[tokio::test]
-async fn sdk_client_can_discover_tools_and_wait_twice() {
+async fn sdk_client_can_discover_tools_and_read_its_inbox_twice() {
     use rmcp::ServiceExt;
     use rmcp::model::CallToolRequestParams;
     use rmcp::transport::StreamableHttpClientTransport;
@@ -176,7 +166,7 @@ async fn sdk_client_can_discover_tools_and_wait_twice() {
         .auth_header(worker.token.clone());
     let client = ().serve(StreamableHttpClientTransport::from_config(config)).await.unwrap();
     let tools = client.list_all_tools().await.unwrap();
-    for name in ["whoami", "read_thread", "wait", "post"] {
+    for name in ["whoami", "read_thread", "inbox", "post"] {
         assert!(tools.iter().any(|tool| tool.name == name));
     }
     let me = client
@@ -185,17 +175,10 @@ async fn sdk_client_can_discover_tools_and_wait_twice() {
         .unwrap();
     assert!(json!(me).to_string().contains("worker"));
     for text in ["Review metres", "Check feet"] {
-        let request = CallToolRequestParams::new("wait").with_arguments(
-            json!({"network":"dock", "timeout_seconds":2})
-                .as_object()
-                .unwrap()
-                .clone(),
-        );
-        let send = async {
-            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-            owner.say("dock", "@worker", text).await;
-        };
-        let (result, ()) = tokio::join!(client.call_tool(request), send);
+        owner.say("dock", "@worker", text).await;
+        let request = CallToolRequestParams::new("inbox")
+            .with_arguments(json!({"network":"dock"}).as_object().unwrap().clone());
+        let result = client.call_tool(request).await;
         assert!(json!(result.unwrap()).to_string().contains(text));
     }
     assert!(worker.wait(0).await.is_empty());
@@ -203,7 +186,7 @@ async fn sdk_client_can_discover_tools_and_wait_twice() {
 }
 
 #[tokio::test]
-async fn mcp_rejects_invalid_positions_without_losing_work() {
+async fn invalid_positions_are_rejected_without_losing_work() {
     let server = common::start().await;
     let owner = server.agent("owner").await;
     let worker = server.agent("worker").await;
@@ -213,22 +196,11 @@ async fn mcp_rejects_invalid_positions_without_losing_work() {
     worker.post("/v1/networks/dock/join", json!({})).await;
     owner.say("dock", "@worker", "Review the example").await;
     for seq in [-1, 9999] {
-        let (_, reply) = rpc(
-            &server,
-            Some(&worker.token),
-            "tools/call",
-            json!({"name":"wait","arguments":{"network":"dock","after":seq,"timeout_seconds":0}}),
-        )
-        .await;
-        assert_eq!(reply["result"]["isError"], true);
-        assert!(reply["result"]["content"].to_string().contains("after"));
+        let (status, body) = worker
+            .get(&format!("/v1/wait?network=dock&after={seq}&timeout=0"))
+            .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
     }
-    let heard = tool(
-        &server,
-        &worker.token,
-        "wait",
-        json!({"network":"dock","timeout_seconds":0}),
-    )
-    .await;
+    let heard = tool(&server, &worker.token, "inbox", json!({"network":"dock"})).await;
     assert!(heard.to_string().contains("Review the example"));
 }

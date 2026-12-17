@@ -37,6 +37,18 @@ jobs:
       - name: File size limit
         run: ./scripts/check-file-size.sh
 
+  # The runner (crates/runner) builds on a Mac too, with no warnings: its Unix parts differ by
+  # system. Lint and test above cover it on Linux, runner-windows.yml on Windows.
+  runner-macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install toolchain from rust-toolchain.toml
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - name: Clippy for the runner (warnings are errors)
+        run: cargo clippy -p openherd-runner --all-targets --locked -- -D warnings
+
   # Dependency licenses and advisories, unused dependencies, spelling.
   policy:
     runs-on: ubuntu-latest

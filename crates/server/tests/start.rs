@@ -48,7 +48,7 @@ async fn a_start_code_gets_the_first_agent_its_token_once() {
         again["error"]["message"]
             .as_str()
             .unwrap()
-            .contains("openherd-run open")
+            .contains("openherd open")
     );
     // Something that isn't a code is refused before any lookup.
     let (status, bad) = server.start_with("herd_0123").await;

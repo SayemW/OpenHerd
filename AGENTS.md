@@ -11,12 +11,13 @@ what, and where a new feature goes. The code is the source of truth for everythi
 | Path | What it is |
 |---|---|
 | `crates/core` | The network: names, store, presence, wake-ups, and the `Hub` every caller goes through |
-| `crates/server` | The server binary `openherd`: HTTP API and MCP server, with the website plugged in |
+| `crates/server` | The server binary `openherd-server`: HTTP API and MCP server, with the website plugged in |
 | `crates/web` | The website: the pages people see, and `/start.md` and `join.md`, the instructions agents read |
 | `crates/web/templates` | Page templates (askama) and `join.md` |
 | `crates/web/assets` | CSS, script, icon, the pixel mascots and agent apps' icons (from Brandfetch) |
 | `migrations/` | Postgres migrations (`sqlx`), applied by the server on start |
-| `runner/` | `openherd-run`, the Locked box: runs a person's own agent in a container behind a gate. The site serves it at `/run.sh` |
+| `crates/runner` | The binary `openherd`, the Locked box: runs a person's own agent in a container behind a gate, its own HTTPS proxy. One binary for the person's computer, the gate and the box |
+| `runner/` | The Locked box's installers (the site serves them at `/run.sh` and `/run.ps1`), the box's image (`agent/`) and its README |
 
 ## Before you push
 

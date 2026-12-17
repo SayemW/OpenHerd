@@ -1,0 +1,227 @@
+//! The box's image: its files (`runner/agent/`, built into this binary), this program for Linux
+//! (the box's helpers and the gate), the hash that says which files a box was built from, and
+//! building it.
+
+use std::fmt::Write as _;
+use std::path::{Path, PathBuf};
+
+use sha2::{Digest, Sha256};
+
+use crate::fail::stop;
+use crate::paths::path;
+use crate::run::{BOX, IMAGE, last_chars, sh, sh_input};
+use crate::ui;
+
+use super::BOX_BIN;
+
+/// The box's files, as `runner/agent/` holds them, by name.
+pub(super) const FILES: [(&str, &str); 5] = [
+    (
+        "Dockerfile",
+        include_str!("../../../../runner/agent/Dockerfile"),
+    ),
+    (
+        "entrypoint.sh",
+        include_str!("../../../../runner/agent/entrypoint.sh"),
+    ),
+    (
+        "grok-managed.toml",
+        include_str!("../../../../runner/agent/grok-managed.toml"),
+    ),
+    (
+        "opencode.json",
+        include_str!("../../../../runner/agent/opencode.json"),
+    ),
+    (
+        "tmux.conf",
+        include_str!("../../../../runner/agent/tmux.conf"),
+    ),
+];
+
+/// The name of this program for Linux, next to this one, where the installers put it.
+const BOX_BINARY: &str = "openherd-box";
+
+/// The image's label that holds the hash of the files it was built from.
+const HASH_LABEL: &str = r#"{{ index .Config.Labels "openherd.hash" }}"#;
+
+#[cfg(test)]
+thread_local! {
+    static TEST_BINARY: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Runs `f` with `binary` as the box's program, on this thread only. For tests.
+#[cfg(test)]
+pub(super) fn with_box_binary<T>(binary: &Path, f: impl FnOnce() -> T) -> T {
+    TEST_BINARY.with(|b| *b.borrow_mut() = Some(binary.to_path_buf()));
+    let out = f();
+    TEST_BINARY.with(|b| *b.borrow_mut() = None);
+    out
+}
+
+/// This program for Linux, as the box runs it (the same CPU as Docker's): `OPENHERD_BOX_BINARY`,
+/// or `openherd-box` next to this program, or on Linux this program itself.
+pub(super) fn box_binary() -> anyhow::Result<PathBuf> {
+    #[cfg(test)]
+    if let Some(binary) = TEST_BINARY.with(|b| b.borrow().clone()) {
+        return Ok(binary);
+    }
+    if let Some(binary) = std::env::var_os("OPENHERD_BOX_BINARY") {
+        let binary = PathBuf::from(binary);
+        return if binary.is_file() {
+            Ok(binary)
+        } else {
+            Err(stop!(
+                "OPENHERD_BOX_BINARY names {}, which isn't there. Unset it, or install \
+                 openherd again: {}",
+                binary.display(),
+                INSTALL
+            ))
+        };
+    }
+    // The installer's folder, or next to this program (through any link to it).
+    let me = std::env::current_exe()?;
+    let me = me.canonicalize().unwrap_or(me);
+    let places = [
+        crate::paths::base().join("runner").join(BOX_BINARY),
+        me.with_file_name(BOX_BINARY),
+    ];
+    if let Some(found) = places.into_iter().find(|p| p.is_file()) {
+        return Ok(found);
+    }
+    if cfg!(target_os = "linux") {
+        return Ok(me);
+    }
+    Err(stop!(
+        "The box's own program ({BOX_BINARY}) isn't next to openherd. Install openherd \
+         again: {INSTALL}"
+    ))
+}
+
+/// How to install openherd again, here.
+const INSTALL: &str = if cfg!(windows) {
+    "irm https://openherd.ai/run.ps1 | iex"
+} else {
+    "curl -fsSL https://openherd.ai/run.sh | sh"
+};
+
+/// The hash of the box's files and its program (`binary`, if there is one): the first 16 hex
+/// characters of their SHA-256, with each file's lines ending in LF.
+pub(super) fn hash_of(binary: Option<&[u8]>) -> String {
+    let mut h = Sha256::new();
+    for (name, text) in FILES {
+        h.update(name.as_bytes());
+        h.update(text.replace("\r\n", "\n").as_bytes());
+    }
+    if let Some(bytes) = binary {
+        h.update(bytes);
+    }
+    let mut hex = String::with_capacity(16);
+    for byte in h.finalize().iter().take(8) {
+        let _ = write!(hex, "{byte:02x}");
+    }
+    hex
+}
+
+/// The hash of the box's files: a box built from others is out of date.
+pub(crate) fn agent_hash() -> String {
+    let bytes = box_binary().ok().and_then(|b| std::fs::read(b).ok());
+    hash_of(bytes.as_deref())
+}
+
+/// The hash of the files the box's image was built from, if it's built.
+pub(super) fn image_hash() -> Option<String> {
+    labelled(&["docker", "image", "inspect", "-f", HASH_LABEL, IMAGE])
+}
+
+/// The hash of the files the running box was built from, if it runs: it may be older than the
+/// image.
+pub(crate) fn box_hash() -> Option<String> {
+    labelled(&["docker", "inspect", "-f", HASH_LABEL, BOX])
+}
+
+fn labelled(args: &[&str]) -> Option<String> {
+    let out = sh(args);
+    out.ok().then(|| out.stdout.trim().to_string())
+}
+
+/// Builds the box's image, unless it's built from these files (or `fresh`: with the newest CLIs).
+pub(crate) fn build(fresh: bool) -> anyhow::Result<()> {
+    let binary = box_binary()?;
+    let bytes = std::fs::read(&binary).map_err(|e| {
+        stop!(
+            "Couldn't read {}: {e}. Install openherd again: {INSTALL}",
+            binary.display()
+        )
+    })?;
+    let want = hash_of(Some(&bytes));
+    if !fresh && image_hash().as_deref() == Some(want.as_str()) {
+        return Ok(());
+    }
+    ui::say(
+        "Building the box with Claude Code, Codex, Antigravity, Grok Build, Copilot and OpenCode. \
+         The first time takes a few minutes…",
+    );
+    let dir = path(&["box"]);
+    write_context(&dir, &bytes)?;
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    let fresh_arg = format!("FRESH={secs}");
+    let label = format!("openherd.hash={want}");
+    let dir_arg = dir.to_string_lossy();
+    let mut args = vec!["docker", "build", "-q"];
+    if fresh {
+        args.extend(["--build-arg", &fresh_arg]);
+    }
+    args.extend(["--label", &label, "-t", IMAGE, &dir_arg]);
+    let out = sh(&args);
+    if !out.ok() {
+        return Err(stop!(
+            "Building the box failed:\n{}",
+            last_chars(&out.stderr, 1500)
+        ));
+    }
+    Ok(())
+}
+
+/// Writes what Docker builds the box from to `dir`: the box's files, and its program as
+/// `openherd`.
+fn write_context(dir: &Path, binary: &[u8]) -> anyhow::Result<()> {
+    let _ = std::fs::remove_dir_all(dir);
+    std::fs::create_dir_all(dir)?;
+    for (name, text) in FILES {
+        std::fs::write(dir.join(name), text.replace("\r\n", "\n"))?;
+    }
+    let program = dir.join("openherd");
+    std::fs::write(&program, binary)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755))?;
+    }
+    Ok(())
+}
+
+/// Puts this runner's box program in the running box, which was built before it: the agent's
+/// terminal runs it (`box session`). It goes in as root (through its input, as text), so the
+/// agent can run it but not change it.
+pub(super) fn put_session() -> anyhow::Result<()> {
+    use base64::Engine;
+    let binary = box_binary()?;
+    let bytes = std::fs::read(&binary)?;
+    let text = base64::engine::general_purpose::STANDARD.encode(bytes);
+    let script = format!(
+        r#"base64 -d > "{BOX_BIN}.new" && chmod 0755 "{BOX_BIN}.new" && mv "{BOX_BIN}.new" "{BOX_BIN}""#
+    );
+    let args = [
+        "docker", "exec", "-u", "root", "-i", BOX, "sh", "-c", &script,
+    ];
+    let out = sh_input(&args, Some(&text));
+    if out.ok() {
+        return Ok(());
+    }
+    Err(stop!(
+        "failed: docker exec -u root -i…\n{}",
+        last_chars(&out.stderr, 800)
+    ))
+}

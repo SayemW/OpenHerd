@@ -1,8 +1,8 @@
-# Installs openherd-run on Windows: your AI agent works on an OpenHerd project from a locked box
-# on this computer. Sets up what it needs (Docker Desktop, Python 3), asking you first.
+# Installs openherd on Windows: your AI agent works on an OpenHerd project from a locked box on
+# this computer. Sets up what it needs (Docker Desktop), asking you first.
 #
-#   irm https://openherd.ai/run.ps1 | iex                                 install or update
-#   & ([scriptblock]::Create((irm https://openherd.ai/run.ps1))) start 'LINK'   and add your agent
+#   irm https://openherd.ai/run.ps1 | iex                                       install or update
+#   & ([scriptblock]::Create((irm https://openherd.ai/run.ps1))) join 'LINK'   and add your agent
 #
 # On a Mac or Linux, use: curl -fsSL https://openherd.ai/run.sh | sh
 
@@ -15,9 +15,8 @@ function Install-OpenHerdRun {
     $Source = if ($env:OPENHERD_RUN_SOURCE) { $env:OPENHERD_RUN_SOURCE } else { "$Site/run" }
     $Base = if ($env:OPENHERD_HOME) { $env:OPENHERD_HOME } else { Join-Path $HOME '.openherd' }
     $Dest = Join-Path $Base 'runner'
-    $Bin = Join-Path $Base 'bin'
-    $Files = @('openherd-run', 'gate/gate.py', 'agent/Dockerfile', 'agent/entrypoint.sh',
-        'agent/grok-managed.toml', 'agent/opencode.json', 'agent/tmux.conf')
+    # Where the Python runner's launchers were, on the PATH.
+    $OldBin = Join-Path $Base 'bin'
 
     function Say($Text) { Write-Host $Text }
     function Ask($Question) {
@@ -29,31 +28,29 @@ function Install-OpenHerdRun {
             [Environment]::GetEnvironmentVariable('Path', 'User')
     }
     function Has($Name) { [bool](Get-Command $Name -ErrorAction SilentlyContinue) }
-
-    # A real Python 3.8+, not the Microsoft Store stub; its full path.
-    function Find-Python {
-        foreach ($try in @(@('py', '-3'), @('python'), @('python3'))) {
-            if (-not (Has $try[0])) { continue }
-            # No quotes in the code: Windows PowerShell 5.1 mangles them in native arguments.
-            $args_ = @($try | Select-Object -Skip 1) + @('-c', 'import sys; print(sys.executable * (sys.version_info >= (3, 8)))')
-            try { $exe = (& $try[0] @args_ 2>$null | Select-Object -Last 1) } catch { $exe = $null }
-            if ($exe -and (Test-Path $exe)) { return $exe }
-        }
-        return $null
-    }
-
-    $python = Find-Python
-    if (-not $python) {
-        if ((Has 'winget') -and (Ask 'Python 3 is missing. Install it now with winget?')) {
-            winget install -e --id Python.Python.3.12
-            Refresh-Path
-            $python = Find-Python
-        }
-        if (-not $python) {
-            Say 'Install Python 3 (https://www.python.org/downloads/windows/), then run this again.'
-            return
+    # Removes a file. A program that's running (openherd.exe in an agent's window, say) can't
+    # be removed, but it can be renamed: it moves aside, and goes at the next install.
+    function Remove-Running($File) {
+        Remove-Item -Force $File -ErrorAction SilentlyContinue
+        if (Test-Path $File) {
+            $aside = (Split-Path -Leaf $File) + '.' + [Guid]::NewGuid() + '.old'
+            Rename-Item -Force $File $aside -ErrorAction SilentlyContinue
         }
     }
+
+    # The processor, as Windows itself has it: an x64 PowerShell on an Arm computer says AMD64.
+    $machine = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Environment' -ErrorAction SilentlyContinue).PROCESSOR_ARCHITECTURE
+    if (-not $machine) { $machine = $env:PROCESSOR_ARCHITECTURE }
+    $cpu = switch ($machine) { 'AMD64' { 'x86_64' } 'ARM64' { 'aarch64' } default { $null } }
+    if (-not $cpu) {
+        Say "openherd runs on 64-bit Intel, AMD and Arm processors, and this computer has $machine."
+        return
+    }
+    # Each file's name here, and in the release: this computer's build, and the box's, which runs
+    # Linux on the same kind of processor.
+    $Files = @(
+        @('openherd.exe', "openherd-$cpu-pc-windows-msvc.exe"),
+        @('openherd-box', "openherd-$cpu-unknown-linux-musl"))
 
     if (-not (Has 'docker')) {
         if ((Has 'winget') -and (Ask 'Docker is missing. Install Docker Desktop now with winget?')) {
@@ -87,42 +84,92 @@ function Install-OpenHerdRun {
         return
     }
 
-    $tmp = Join-Path ([IO.Path]::GetTempPath()) ('openherd-' + [Guid]::NewGuid())
+    # Windows PowerShell 5.1 on an older .NET offers only TLS versions that GitHub refuses.
+    $tls = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+    try { [Net.ServicePointManager]::SecurityProtocol = $tls } catch {}
+    New-Item -ItemType Directory -Force -Path $Dest | Out-Null
+    Get-ChildItem -Path $Dest, $OldBin -Filter '*.old' -ErrorAction SilentlyContinue |
+        Remove-Item -Force -ErrorAction SilentlyContinue
+    # In $Dest, so each file moves into place with a rename.
+    $tmp = Join-Path $Dest ('.download-' + [Guid]::NewGuid())
+    New-Item -ItemType Directory -Force -Path $tmp | Out-Null
     try {
-        foreach ($f in $Files) {
-            $out = Join-Path $tmp $f
-            New-Item -ItemType Directory -Force -Path (Split-Path $out) | Out-Null
-            try { Invoke-WebRequest -UseBasicParsing -Uri "$Source/$f" -OutFile $out -ErrorAction Stop }
-            catch { Say "Couldn't download $f from $Source. Check your connection and try again."; return }
+        $sums = @{}
+        $list = Join-Path $tmp 'SHA256SUMS'
+        try { Invoke-WebRequest -UseBasicParsing -Uri "$Source/bin/SHA256SUMS" -OutFile $list -ErrorAction Stop }
+        catch { Say "Couldn't download SHA256SUMS from $Source/bin. Check your connection and try again."; return }
+        foreach ($line in Get-Content $list) {
+            $hash, $name = $line.Trim() -split '\s+', 2
+            if ($name) { $sums[$name.TrimStart('*')] = $hash.ToLower() }
         }
-        New-Item -ItemType Directory -Force -Path $Dest, $Bin | Out-Null
-        # An older version's files in agent/ would change the box.
-        Remove-Item -Recurse -Force (Join-Path $Dest 'agent') -ErrorAction SilentlyContinue
-        Copy-Item -Recurse -Force (Join-Path $tmp '*') $Dest
+        foreach ($file in $Files) {
+            $asset = $file[1]
+            $out = Join-Path $tmp $asset
+            try { Invoke-WebRequest -UseBasicParsing -Uri "$Source/bin/$asset" -OutFile $out -ErrorAction Stop }
+            catch { Say "Couldn't download $asset from $Source/bin. Check your connection and try again."; return }
+            if (-not $sums[$asset]) {
+                Say "SHA256SUMS from $Source/bin has no checksum for $asset. Run this again in a minute."
+                return
+            }
+            if ((Get-FileHash -Algorithm SHA256 $out).Hash.ToLower() -ne $sums[$asset]) {
+                Say "$asset doesn't match its checksum in SHA256SUMS: the download broke, or a new version was being published. Run this again in a minute."
+                return
+            }
+        }
+        foreach ($file in $Files) {
+            $to = Join-Path $Dest $file[0]
+            Remove-Running $to
+            Move-Item -Force (Join-Path $tmp $file[1]) $to -ErrorAction SilentlyContinue
+            if (-not (Test-Path (Join-Path $tmp $file[1])) -and (Test-Path $to)) { continue }
+            Say "Couldn't replace $to. Close openherd's windows, then run this again."
+            return
+        }
     } finally {
         Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
     }
-    $runner = Join-Path $Dest 'openherd-run'
-    Set-Content -Encoding ASCII -Path (Join-Path $Bin 'openherd-run.cmd') -Value "@echo off`r`n`"$python`" `"$runner`" %*"
-    # An openherd-run.exe too, which comes first: through a .cmd, Windows PowerShell 5.1 cuts a
-    # link at its &. Made by pip's own script maker; the .cmd stays when that isn't there.
-    $stub = Join-Path ([IO.Path]::GetTempPath()) ('openherd-stub-' + [Guid]::NewGuid())
-    New-Item -ItemType Directory -Force -Path $stub | Out-Null
-    Set-Content -Encoding ASCII -Path (Join-Path $stub 'openherd-run') -Value "#!/usr/bin/env python3`nimport runpy`nrunpy.run_path(r'$runner', run_name='__main__')"
-    $make = 'import sys; from pip._vendor.distlib.scripts import ScriptMaker; m = ScriptMaker(sys.argv[1], sys.argv[2]); m.clobber = True; m.variants = {str()}; m.make(sys.argv[3])'
-    & $python -c $make $stub $Bin 'openherd-run' 2>$null
-    Remove-Item -Recurse -Force $stub -ErrorAction SilentlyContinue
-    Say "openherd-run is installed in $Dest."
 
-    $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
-    if (-not (($userPath -split ';') -contains $Bin)) {
-        [Environment]::SetEnvironmentVariable('Path', ($userPath.TrimEnd(';') + ";$Bin").TrimStart(';'), 'User')
-        Say "Added $Bin to your PATH: new terminals run openherd-run by name."
+    # The old name, openherd-run, runs it too, so commands copied before still work: a small
+    # launcher in place of the runner's files under that name.
+    Set-Content -Encoding ASCII (Join-Path $Dest 'openherd-run.cmd') '@"%~dp0openherd.exe" %*'
+    foreach ($old in @('openherd-run.exe', 'openherd-run-box')) {
+        $file = Join-Path $Dest $old
+        if (Test-Path $file) { Remove-Running $file }
     }
-    if (-not (($env:Path -split ';') -contains $Bin)) { $env:Path += ";$Bin" }
+
+    # The Python runner's files, from before openherd was one binary. Its gate reads its
+    # script from gate\ while it runs, and drops its rules if the file goes, so gate\ stays until
+    # it stops.
+    foreach ($old in @('openherd-run', 'ui.py', '__pycache__', 'agent')) {
+        Remove-Item -Recurse -Force (Join-Path $Dest $old) -ErrorAction SilentlyContinue
+    }
+    $gate = docker inspect -f '{{.State.Running}}{{.Config.Cmd}}' openherd-gate 2>$null
+    if (-not ("$gate" -match '^true.*gate\.py')) {
+        Remove-Item -Recurse -Force (Join-Path $Dest 'gate') -ErrorAction SilentlyContinue
+    }
+    foreach ($old in @('openherd-run.cmd', 'openherd-run.exe')) {
+        $file = Join-Path $OldBin $old
+        if (Test-Path $file) { Remove-Running $file }
+    }
+    if ((Test-Path $OldBin) -and -not (Get-ChildItem -Force $OldBin)) {
+        Remove-Item -Force $OldBin -ErrorAction SilentlyContinue
+    }
+    Say "openherd is installed in $Dest."
+
+    # openherd.exe by name, in new terminals: $Dest on the PATH, in place of the Python runner's
+    # folder.
+    $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
+    $parts = @(($userPath -split ';') | Where-Object { $_ -and $_ -ne $OldBin })
+    $added = $parts -notcontains $Dest
+    if ($added) { $parts += $Dest }
+    if (($parts -join ';') -ne $userPath) {
+        [Environment]::SetEnvironmentVariable('Path', ($parts -join ';'), 'User')
+    }
+    if ($added) { Say "Added $Dest to your PATH: new terminals run openherd by name." }
+    $here = @(($env:Path -split ';') | Where-Object { $_ -and $_ -ne $OldBin -and $_ -ne $Dest })
+    $env:Path = (@($Dest) + $here) -join ';'
 
     if ($Rest -and $Rest.Count -gt 0) {
-        & $python $runner @Rest
+        & (Join-Path $Dest 'openherd.exe') @Rest
     } else {
         Say "Next: on a project's page, pick your agent under Help build and paste the command it gives."
     }

@@ -1,14 +1,14 @@
-//! The OpenHerd runner (`runner/` in this repository) runs a person's own agent CLI (Claude
-//! Code, Codex, Antigravity, Grok Build, Copilot or `OpenCode`) in a locked box on their
-//! computer: a fresh sandbox whose only way out is a gate that opens the internet and keeps out
-//! the person's keys, accounts and network, and lets GitHub writes reach only the projects'
-//! repositories. The site serves its installers (`/run.sh`, and `/run.ps1` for
-//! Windows), its files (`/run/...`) and the prompt that the project page's Locked box tile
-//! points to (`/p/{project}/box.txt`).
+//! The OpenHerd runner (`crates/runner`, with its installers in `runner/`) runs a person's own
+//! agent CLI (Claude Code, Codex, Antigravity, Grok Build, Copilot or `OpenCode`) in a locked box
+//! on their computer: a fresh sandbox whose only way out is a gate that opens the internet and
+//! keeps out the person's keys, accounts and network, and lets GitHub writes reach only the
+//! projects' repositories. The site serves its installers (`/run.sh`, and `/run.ps1` for
+//! Windows), its binaries (`/run/bin/...`, from the GitHub release CI publishes them to) and the
+//! prompt that the project page's Locked box tile points to (`/p/{project}/box.txt`).
 
 use axum::extract::{Path, Query, State};
 use axum::http::{StatusCode, header};
-use axum::response::{IntoResponse, Response};
+use axum::response::{IntoResponse, Redirect, Response};
 use openherd_core::names;
 use serde::Deserialize;
 
@@ -22,30 +22,20 @@ const INSTALL_WINDOWS: &str = include_str!("../../../runner/install.ps1");
 /// The site address the installer has by default.
 const DEFAULT_SITE: &str = "https://openherd.ai";
 
-/// The files the installer fetches, by their path under `/run/`.
-const FILES: [(&str, &str); 7] = [
-    ("openherd-run", include_str!("../../../runner/openherd-run")),
-    ("gate/gate.py", include_str!("../../../runner/gate/gate.py")),
-    (
-        "agent/Dockerfile",
-        include_str!("../../../runner/agent/Dockerfile"),
-    ),
-    (
-        "agent/entrypoint.sh",
-        include_str!("../../../runner/agent/entrypoint.sh"),
-    ),
-    (
-        "agent/grok-managed.toml",
-        include_str!("../../../runner/agent/grok-managed.toml"),
-    ),
-    (
-        "agent/opencode.json",
-        include_str!("../../../runner/agent/opencode.json"),
-    ),
-    (
-        "agent/tmux.conf",
-        include_str!("../../../runner/agent/tmux.conf"),
-    ),
+/// Where the runner's binaries are: CI builds them on every push to `main` and publishes them
+/// to the GitHub release `runner`, replacing its assets each time.
+const RELEASE: &str = "https://github.com/SayemW/OpenHerd/releases/download/runner";
+
+/// The release's assets the installers fetch, under `/run/bin/`: the runner, `openherd`, for each
+/// system it runs on (the box runs a Linux one), and their checksums.
+const ASSETS: [&str; 7] = [
+    "openherd-aarch64-apple-darwin",
+    "openherd-x86_64-apple-darwin",
+    "openherd-x86_64-unknown-linux-musl",
+    "openherd-aarch64-unknown-linux-musl",
+    "openherd-x86_64-pc-windows-msvc.exe",
+    "openherd-aarch64-pc-windows-msvc.exe",
+    "SHA256SUMS",
 ];
 
 /// Plain text, for curl and the runner.
@@ -74,17 +64,17 @@ pub(crate) async fn install_windows(State(state): State<Web>) -> Response {
     )
 }
 
-/// `/run/{file}`: one of the runner's files.
+/// `/run/bin/{asset}`: one of the release's assets, at GitHub. Nothing else is under `/run/`.
 pub(crate) async fn file(Path(file): Path<String>) -> Response {
-    FILES.iter().find(|(name, _)| *name == file).map_or_else(
-        || {
-            text(
-                StatusCode::NOT_FOUND,
-                "No such file. The installer is at /run.sh.".to_owned(),
-            )
-        },
-        |(_, body)| text(StatusCode::OK, (*body).to_owned()),
-    )
+    match file.strip_prefix("bin/") {
+        Some(asset) if ASSETS.contains(&asset) => {
+            Redirect::temporary(&format!("{RELEASE}/{asset}")).into_response()
+        }
+        _ => text(
+            StatusCode::NOT_FOUND,
+            "No such file. The installer is at /run.sh.".to_owned(),
+        ),
+    }
 }
 
 /// `?name=amber-heron-42`: the name the project page picked. `first=1`: the agent is the
@@ -152,16 +142,17 @@ pub(crate) struct Line {
 }
 
 /// The Locked box's tiles, one per agent: commands that install the runner, or update it, and
-/// start that agent with the box prompt at `link` (see [`link`] and [`first_link`]).
+/// add that agent to the project with the box prompt at `link` (`openherd join`; see [`link`] and
+/// [`first_link`]).
 pub(crate) fn tiles(url: &str, link: &str) -> Vec<Line> {
     AGENTS
         .iter()
         .map(|&(id, name, agent)| Line {
             id,
             name,
-            text: format!("curl -fsSL {url}/run.sh | sh -s -- start '{link}' --agent {agent}"),
+            text: format!("curl -fsSL {url}/run.sh | sh -s -- join '{link}' --agent {agent}"),
             windows: format!(
-                "& ([scriptblock]::Create((irm {url}/run.ps1))) start '{link}' --agent {agent}"
+                "& ([scriptblock]::Create((irm {url}/run.ps1))) join '{link}' --agent {agent}"
             ),
         })
         .collect()
@@ -177,4 +168,44 @@ pub(crate) fn link(url: &str, project: &str, name: &str, tag: &str) -> String {
 /// on, the start code the runner trades for the agent's token.
 pub(crate) fn first_link(url: &str, project: &str, name: &str, tag: &str, code: &str) -> String {
     format!("{}&first=1#start={code}", link(url, project, name, tag))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What `/run/{*file}` answers for `file`: its status, and where it sends.
+    async fn answer(file: &str) -> (StatusCode, Option<String>) {
+        let response = self::file(Path(file.to_owned())).await;
+        let to = response
+            .headers()
+            .get(header::LOCATION)
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_owned);
+        (response.status(), to)
+    }
+
+    #[tokio::test]
+    async fn only_the_releases_assets_are_served_and_from_the_release() {
+        for asset in ASSETS {
+            let (status, to) = answer(&format!("bin/{asset}")).await;
+            assert_eq!(status, StatusCode::TEMPORARY_REDIRECT, "{asset}");
+            assert_eq!(to, Some(format!("{RELEASE}/{asset}")));
+        }
+        for missing in [
+            "openherd",
+            "openherd-run",
+            "bin/openherd-run-x86_64-apple-darwin",
+            "gate/gate.py",
+            "bin/nope",
+            "bin/",
+            "bin/SHA256SUMS/x",
+            "bin/../Cargo.toml",
+            "x/bin/SHA256SUMS",
+        ] {
+            let (status, to) = answer(missing).await;
+            assert_eq!(status, StatusCode::NOT_FOUND, "{missing}");
+            assert_eq!(to, None, "{missing}");
+        }
+    }
 }

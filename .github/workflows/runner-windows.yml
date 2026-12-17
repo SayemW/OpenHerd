@@ -1,15 +1,26 @@
 name: Runner on Windows
 
-# openherd-run's Windows parts on a real Windows machine: the PowerShell installer, the
-# openherd-run command, and the runner's prompt, clipboard, listener and notifications.
-# GitHub's Windows machines run Windows containers only, so the locked box itself isn't
-# started here. Runs when the runner changes.
+# openherd on a real Windows machine: its tests, and the PowerShell installer with the openherd
+# command it installs (and openherd-run, its old name). GitHub's Windows machines run Windows
+# containers only, so the locked box itself isn't started here. Runs when the runner changes.
 on:
   pull_request:
-    paths: ["runner/**", ".github/workflows/runner-windows.yml"]
+    paths:
+      - "crates/runner/**"
+      - "runner/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+      - ".github/workflows/runner-windows.yml"
   push:
     branches: [main]
-    paths: ["runner/**", ".github/workflows/runner-windows.yml"]
+    paths:
+      - "crates/runner/**"
+      - "runner/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+      - ".github/workflows/runner-windows.yml"
 
 permissions:
   contents: read
@@ -18,18 +29,40 @@ concurrency:
   group: runner-windows-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  CARGO_TERM_COLOR: always
+
 jobs:
   windows:
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
+      - name: Install toolchain from rust-toolchain.toml
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
 
-      # The installer fetches each file from where the site serves it: runner/ has the same layout.
-      - name: Serve the runner's files, as the site does
+      - name: Build openherd
+        run: cargo build --locked -p openherd-runner
+
+      - name: The runner's tests
+        run: cargo test --locked -p openherd-runner
+
+      # The installer fetches each file from where the site sends it, the release: bin/ has the
+      # same names, with this build for Windows and a stand-in for the box's Linux build.
+      - name: Serve a release with this build, as the site does
         shell: pwsh
         run: |
-          Start-Process python -ArgumentList '-m', 'http.server', '8791', '--directory', 'runner' -WindowStyle Hidden
+          New-Item -ItemType Directory -Force release\bin | Out-Null
+          Copy-Item runner\install.ps1 release\
+          Copy-Item target\debug\openherd.exe release\bin\openherd-x86_64-pc-windows-msvc.exe
+          Set-Content -NoNewline -Encoding ASCII release\bin\openherd-x86_64-unknown-linux-musl 'a stand-in for the box''s build'
+          $files = Get-ChildItem release\bin -File
+          $files | ForEach-Object {
+            "$((Get-FileHash -Algorithm SHA256 $_.FullName).Hash.ToLower())  $($_.Name)"
+          } | Set-Content -Encoding ASCII release\bin\SHA256SUMS
+          Get-Content release\bin\SHA256SUMS
+          Start-Process python -ArgumentList '-m', 'http.server', '8791', '--directory', 'release' -WindowStyle Hidden
           Start-Sleep 3
           (Invoke-WebRequest -UseBasicParsing http://127.0.0.1:8791/install.ps1).StatusCode
 
@@ -47,14 +80,51 @@ jobs:
           '@ | Set-Content -Encoding ASCII fake\docker.cmd
           "$PWD\fake" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
 
+      # As older versions left it: the Python runner's files and its launchers on the PATH, and
+      # the runner under its old name, openherd-run.
+      - name: The Python runner, and openherd-run, as installed before
+        shell: pwsh
+        run: |
+          $runner = "$HOME\.openherd\runner"
+          New-Item -ItemType Directory -Force "$runner\agent", "$runner\gate", "$HOME\.openherd\bin" | Out-Null
+          foreach ($f in 'openherd-run', 'agent\tmux.conf', 'gate\gate.py', 'openherd-run.exe', 'openherd-run-box') { Set-Content "$runner\$f" 'old' }
+          foreach ($f in 'openherd-run.cmd', 'openherd-run.exe') { Set-Content "$HOME\.openherd\bin\$f" 'old' }
+          $user = [Environment]::GetEnvironmentVariable('Path', 'User')
+          [Environment]::SetEnvironmentVariable('Path', "$user;$HOME\.openherd\bin".TrimStart(';'), 'User')
+
       - name: Install with install.ps1, in Windows PowerShell 5.1
         shell: powershell
         env:
           OPENHERD_RUN_SOURCE: http://127.0.0.1:8791
         run: |
           & ([scriptblock]::Create((Get-Content runner\install.ps1 -Raw)))
-          Get-ChildItem $HOME\.openherd\bin | Select-Object -ExpandProperty Name
-          if (-not (Test-Path $HOME\.openherd\runner\agent\tmux.conf)) { exit 1 }
+          $runner = "$HOME\.openherd\runner"
+          Get-ChildItem -Force $runner | Select-Object -ExpandProperty Name
+          $built = (Get-FileHash target\debug\openherd.exe).Hash
+          if ((Get-FileHash "$runner\openherd.exe").Hash -ne $built) { exit 1 }
+          if ((Get-Content -Raw "$runner\openherd-box") -ne "a stand-in for the box's build") { exit 1 }
+          # The old name is a launcher for openherd.exe.
+          if ((Get-Content -Raw "$runner\openherd-run.cmd").Trim() -ne '@"%~dp0openherd.exe" %*') { exit 1 }
+          # Nothing is left of the Python runner, of the old name's files, nor of the download.
+          foreach ($gone in 'openherd-run', 'agent', 'gate', 'openherd-run.exe', 'openherd-run-box') { if (Test-Path "$runner\$gone") { exit 1 } }
+          if (Test-Path "$HOME\.openherd\bin") { exit 1 }
+          if (Get-ChildItem -Force $runner -Filter '.download-*') { exit 1 }
+          $user = [Environment]::GetEnvironmentVariable('Path', 'User') -split ';'
+          if ($user -notcontains $runner -or $user -contains "$HOME\.openherd\bin") { exit 1 }
+
+      - name: A download that doesn't match SHA256SUMS installs nothing
+        shell: pwsh
+        env:
+          OPENHERD_RUN_SOURCE: http://127.0.0.1:8791
+          OPENHERD_HOME: ${{ runner.temp }}\broken
+        run: |
+          $sums = Get-Content release\bin\SHA256SUMS
+          ($sums -replace '^[0-9a-f]{64}  (openherd-x86_64-pc)', ('0' * 64 + '  $1')) | Set-Content -Encoding ASCII release\bin\SHA256SUMS
+          $out = & ([scriptblock]::Create((Get-Content runner\install.ps1 -Raw))) *>&1 | Out-String
+          $sums | Set-Content -Encoding ASCII release\bin\SHA256SUMS
+          $out
+          if ($out -notmatch 'checksum') { exit 1 }
+          if (Test-Path "$env:OPENHERD_HOME\runner\openherd.exe") { exit 1 }
 
       - name: Install again the way people paste it, in PowerShell 7
         shell: pwsh
@@ -62,19 +132,52 @@ jobs:
           OPENHERD_RUN_SOURCE: http://127.0.0.1:8791
         run: irm http://127.0.0.1:8791/install.ps1 | iex
 
-      - name: openherd-run works by name in a new Command Prompt
+      # A batch file run from another returns only with `call`; a person's prompt needs none.
+      - name: openherd and openherd-run work by name in a new Command Prompt
         shell: cmd
         run: |
-          set "PATH=%USERPROFILE%\.openherd\bin;%PATH%"
-          openherd-run --help
+          set "PATH=%USERPROFILE%\.openherd\runner;%PATH%"
+          where openherd || exit /b 1
+          openherd --help || exit /b 1
+          where openherd-run || exit /b 1
+          call openherd-run --version || exit /b 1
+          rem Its exit code comes through the launcher.
+          call openherd-run no-such-command
+          if not errorlevel 1 exit /b 1
+          exit /b 0
 
-      # Through a .cmd, Windows PowerShell 5.1 would cut the link at its &.
+      - name: openherd and openherd-run work by name in PowerShell
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $env:Path = "$HOME\.openherd\runner;" + $env:Path
+          (Get-Command openherd).Source
+          openherd --help
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          (Get-Command openherd-run).Source
+          $out = openherd-run --version | Out-String
+          $out
+          if ($LASTEXITCODE -ne 0 -or $out -notmatch 'openherd') { exit 1 }
+          # Its exit code comes through the launcher.
+          openherd-run no-such-command 2>&1 | Out-Null
+          if ($LASTEXITCODE -eq 0) { exit 1 }
+          exit 0
+
+      - name: openherd-run works by name in Windows PowerShell 5.1
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $env:Path = "$HOME\.openherd\runner;" + $env:Path
+          $out = openherd-run --version | Out-String
+          $out
+          if ($LASTEXITCODE -ne 0 -or $out -notmatch 'openherd') { exit 1 }
+
       - name: A link with & reaches the runner whole, from Windows PowerShell 5.1
         shell: powershell
         run: |
           $ErrorActionPreference = 'Continue'  # the runner's error goes to stderr, as it should
-          $env:Path = "$HOME\.openherd\bin;" + $env:Path
-          $out = openherd-run start 'https://openherd.invalid/p/x/box.txt?name=a&me=b' 2>&1 | Out-String
+          $env:Path = "$HOME\.openherd\runner;" + $env:Path
+          $out = openherd join 'https://openherd.invalid/p/x/box.txt?name=a&me=b' 2>&1 | Out-String
           $out
           if ($out -match 'name=a&me=b') { exit 0 } else { exit 1 }
 
@@ -82,23 +185,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Continue'
-          $env:Path = "$HOME\.openherd\bin;" + $env:Path
-          $out = openherd-run start 'https://openherd.invalid/p/x/box.txt?name=a&me=b' 2>&1 | Out-String
+          $env:Path = "$HOME\.openherd\runner;" + $env:Path
+          $out = openherd join 'https://openherd.invalid/p/x/box.txt?name=a&me=b' 2>&1 | Out-String
           $out
           if ($out -match 'name=a&me=b') { exit 0 } else { exit 1 }
-
-      - name: The Windows parts of the runner
-        shell: pwsh
-        run: python runner\tests\windows_check.py
-
-      - name: The listener peeks and wakes, waits for a new agent to join, and stops when it leaves
-        shell: pwsh
-        run: python runner\tests\listener_check.py
-
-      - name: GitHub through the gate - the person's key only on the projects' repositories, no merge switch
-        shell: pwsh
-        run: python runner\tests\github_check.py
-
-      - name: A joining agent is signed up, and each CLI gets the MCP server with its own key
-        shell: pwsh
-        run: python runner\tests\mcp_check.py

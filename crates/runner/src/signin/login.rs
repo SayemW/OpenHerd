@@ -1,0 +1,215 @@
+//! `openherd login`: signing in to an agent's service, or GitHub, for the gate. A CLI signs in
+//! with its own command in a throwaway container from the box's image, which reaches the internet
+//! and holds none of the person's files; the runner keeps what it saved.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use super::claude::{claude_login, paste_key};
+use super::github::login_github;
+use super::keys::private_dirs;
+use super::{AGY_LOGIN, GROK_LOGIN, tell};
+use crate::fail::stop;
+use crate::paths::{path, tty, write_private};
+use crate::run::{IMAGE, sh};
+
+/// What `login` signs in to.
+pub(super) const WHICH: [&str; 7] = [
+    "claude",
+    "codex",
+    "antigravity",
+    "grok",
+    "copilot",
+    "opencode",
+    "github",
+];
+
+/// A sign-in that runs the CLI's own command in a throwaway container.
+pub(super) struct CliSignIn {
+    /// The CLI's id.
+    pub(super) which: &'static str,
+    /// Its name, for the person.
+    pub(super) title: &'static str,
+    /// What runs in the container (with `sh -c`).
+    pub(super) script: &'static str,
+    /// What it saves in `~/out`.
+    pub(super) got: &'static str,
+    /// Where the gate keeps it, in `state/secrets/`.
+    pub(super) keep: &'static str,
+}
+
+/// The sign-ins that run in a container: what each runs, what it saves in `~/out`, and where the
+/// gate keeps it. Antigravity's and Grok Build's then run the runner's own helper there
+/// (`openherd signin-helper`, in the box's image).
+pub(super) const SIGN_INS: [CliSignIn; 4] = [
+    CliSignIn {
+        which: "codex",
+        title: "Codex",
+        script: "codex login --device-auth && cp ~/.codex/auth.json ~/out/",
+        got: "auth.json",
+        keep: "codex_login.json",
+    },
+    CliSignIn {
+        which: "copilot",
+        title: "Copilot",
+        script: "gh auth login --hostname github.com --git-protocol https --web && gh auth token \
+                 > ~/out/token",
+        got: "token",
+        keep: super::COPILOT_LOGIN,
+    },
+    CliSignIn {
+        which: "antigravity",
+        title: "Antigravity",
+        script: "AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1 agy login --no-browser && \
+                 /usr/local/bin/openherd signin-helper keep-antigravity",
+        got: "login.json",
+        keep: AGY_LOGIN,
+    },
+    CliSignIn {
+        which: "grok",
+        title: "Grok Build",
+        script: "grok login --device-auth && /usr/local/bin/openherd signin-helper keep-grok",
+        got: "login.json",
+        keep: GROK_LOGIN,
+    },
+];
+
+/// How a sign-in container runs: on Docker's own network, with no powers but dropping to the
+/// agent's user.
+const LOCKED: [&str; 12] = [
+    "--network",
+    "bridge",
+    "--cap-drop",
+    "ALL",
+    "--cap-add",
+    "SETUID",
+    "--cap-add",
+    "SETGID",
+    "--security-opt",
+    "no-new-privileges",
+    "-e",
+    "LANG=C.UTF-8",
+];
+
+/// Signs in to an agent's service, or GitHub (`which`), for the gate: its key never enters the
+/// box.
+pub(crate) fn login(which: &str) -> anyhow::Result<()> {
+    crate::ui::hold(|| sign_in(which))
+}
+
+/// Signs in, with the checklist's spinner paused.
+fn sign_in(which: &str) -> anyhow::Result<()> {
+    if !WHICH.contains(&which) {
+        return Err(stop!(
+            "Sign in to what? openherd login claude, codex, antigravity, grok, copilot, \
+             opencode or github"
+        ));
+    }
+    private_dirs()?;
+    if which == "github" {
+        // A code to enter on github.com: nothing to type here.
+        return login_github();
+    }
+    if !tty() {
+        return Err(stop!("Sign in from a terminal: openherd login {which}"));
+    }
+    if which != "opencode"
+        && let Some(problem) = crate::sandbox::docker_problem()
+    {
+        return Err(stop!("{problem}"));
+    }
+    match which {
+        "claude" => claude_login(),
+        "opencode" => paste_key(which),
+        _ => SIGN_INS
+            .iter()
+            .find(|s| s.which == which)
+            .map_or_else(|| paste_key(which), cli_sign_in),
+    }
+}
+
+/// Runs a CLI's own sign-in in its container, and keeps what it saved, for the gate.
+pub(super) fn cli_sign_in(how: &CliSignIn) -> anyhow::Result<()> {
+    if how.which == "antigravity" {
+        tell(
+            "Antigravity's Google sign-in starts: open the link it shows, sign in, then paste \
+             the code Google gives you.",
+        );
+    }
+    let out = sign_in_dir()?;
+    let kept = keep_what_it_saved(how, &out);
+    let _ = fs::remove_dir_all(&out); // a throwaway folder
+    kept?;
+    tell(&format!("{} is signed in, for the gate only.", how.title));
+    Ok(())
+}
+
+/// Runs the sign-in with `out` as its `~/out`, and keeps what it saved there.
+fn keep_what_it_saved(how: &CliSignIn, out: &Path) -> anyhow::Result<()> {
+    signin_box(&["sh", "-c", how.script], Some(out))?;
+    let got = fs::read_to_string(out.join(how.got)).unwrap_or_default();
+    if got.is_empty() {
+        return Err(stop!(
+            "The sign-in didn't finish. Try again: openherd login {}",
+            how.which
+        ));
+    }
+    write_private(&path(&["secrets", how.keep]), &got)?;
+    // The gate's refreshed copy of the old sign-in, if there's one.
+    let _ = fs::remove_file(path(&["keys", how.keep]));
+    Ok(())
+}
+
+/// Runs a CLI's own sign-in in a throwaway container from the box's image: it reaches the
+/// internet, and holds none of the person's files. `out` is a folder of this computer it may
+/// write. Its exit code.
+pub(super) fn signin_box(cmd: &[&str], out: Option<&Path>) -> anyhow::Result<i32> {
+    if !cfg!(test) {
+        crate::sandbox::build(false)?;
+    }
+    let term = std::env::var("TERM")
+        .ok()
+        .filter(|t| !t.is_empty())
+        .unwrap_or_else(|| "xterm-256color".into());
+    let term = format!("TERM={term}");
+    // Its own name: two sign-ins at once don't collide.
+    let name = format!("openherd-signin-{}", std::process::id());
+    let mut args = vec!["docker", "run", "--rm", "-it", "--name", &name];
+    args.extend(LOCKED);
+    args.extend(["-e", &term]);
+    let mount = out.map(|o| format!("{}:/home/agent/out", o.display()));
+    if let Some(mount) = &mount {
+        args.extend(["-v", mount]);
+    }
+    args.push(IMAGE);
+    args.extend(cmd);
+    let code = interactive(&args);
+    sh(&["docker", "rm", "-f", &name]);
+    code
+}
+
+/// Hands this terminal to a program until it ends: its exit code. In tests, the program is the
+/// test's stand-in (`run::with_fake`).
+fn interactive(args: &[&str]) -> anyhow::Result<i32> {
+    if cfg!(test) {
+        Ok(sh(args).code)
+    } else {
+        crate::run::hand_over(args, &[])
+    }
+}
+
+/// A folder the sign-in container may write, inside the runner's private secrets folder.
+pub(super) fn sign_in_dir() -> anyhow::Result<PathBuf> {
+    let id: String = uuid::Uuid::new_v4()
+        .simple()
+        .to_string()
+        .chars()
+        .take(8)
+        .collect();
+    let out = path(&["secrets", &format!("login-{id}")]);
+    fs::create_dir(&out)?;
+    // The container's user writes here; the folder around it is private.
+    #[cfg(unix)]
+    fs::set_permissions(&out, std::os::unix::fs::PermissionsExt::from_mode(0o777))?;
+    Ok(out)
+}

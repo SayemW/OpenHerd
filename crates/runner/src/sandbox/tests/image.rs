@@ -1,0 +1,148 @@
+//! The box's image: its files, the hash that says which a box was built from
+//! (`windows_check.py`), building it, and this runner's program in a box built before.
+
+use super::{failed, recording, starts};
+use crate::paths::with_state;
+use crate::run::{IMAGE, said, with_fake};
+use crate::sandbox::BOX_BIN;
+use crate::sandbox::image::{FILES, agent_hash, build, hash_of, put_session, with_box_binary};
+
+/// One of the box's files.
+fn file(name: &str) -> &'static str {
+    FILES.iter().find(|(n, _)| *n == name).unwrap().1
+}
+
+#[test]
+fn it_hashes_the_box_files_and_its_program() {
+    let hash = agent_hash();
+    assert_eq!(hash.len(), 16);
+    assert!(hash.chars().all(|c| c.is_ascii_hexdigit()));
+    assert_ne!(hash_of(Some(b"one")), hash_of(Some(b"two")));
+    assert_ne!(hash_of(None), hash_of(Some(b"one")));
+    with_state(|dir| {
+        let binary = dir.join("openherd-box");
+        std::fs::write(&binary, b"two").unwrap();
+        assert_eq!(with_box_binary(&binary, agent_hash), hash_of(Some(b"two")));
+    });
+}
+
+#[test]
+fn the_files_are_in_order_and_the_image_holds_this_program() {
+    let names: Vec<&str> = FILES.iter().map(|(n, _)| *n).collect();
+    let mut sorted = names.clone();
+    sorted.sort_unstable();
+    assert_eq!(names, sorted, "hashed in the order Python listed them");
+    let dockerfile = file("Dockerfile");
+    assert!(dockerfile.contains(&format!("COPY openherd {BOX_BIN}")));
+    assert!(
+        dockerfile.contains("python3"),
+        "the agents use it for their work"
+    );
+}
+
+#[test]
+fn the_terminals_bar_has_homes_tabs_and_closing_the_window_stops_the_agent() {
+    let conf = file("tmux.conf");
+    assert!(conf.contains("bind -n F1 detach-client"));
+    assert!(conf.contains("bind -n MouseDown1StatusLeft detach-client"));
+    assert!(conf.contains("F1 Home") && conf.contains("closing this window stops it"));
+    assert!(!conf.contains("keeps running"));
+}
+
+#[test]
+fn building_writes_the_files_and_the_program_and_labels_the_image() {
+    with_state(|dir| {
+        let binary = dir.join("made-up-box");
+        std::fs::write(&binary, b"\x7fELF").unwrap();
+        let (ran, fake) = recording(|args| {
+            if args[1] == "image" {
+                said("old\n")
+            } else {
+                said("")
+            }
+        });
+        with_box_binary(&binary, || with_fake(fake, || build(false))).unwrap();
+        let built = ran
+            .borrow()
+            .iter()
+            .find(|a| starts(a, &["docker", "build", "-q"]))
+            .cloned()
+            .unwrap();
+        let context = dir.join("box");
+        let want = [
+            "--label".to_string(),
+            format!("openherd.hash={}", hash_of(Some(b"\x7fELF"))),
+            "-t".into(),
+            IMAGE.into(),
+            context.to_string_lossy().into_owned(),
+        ];
+        assert_eq!(built[3..], want, "no newest CLIs asked for");
+        for (name, text) in FILES {
+            assert_eq!(
+                std::fs::read_to_string(context.join(name)).unwrap(),
+                text.replace("\r\n", "\n")
+            );
+        }
+        let program = context.join("openherd");
+        assert_eq!(std::fs::read(&program).unwrap(), b"\x7fELF");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(
+                std::fs::metadata(&program).unwrap().permissions().mode() & 0o777,
+                0o755
+            );
+        }
+    });
+}
+
+#[test]
+fn a_box_built_from_these_files_isnt_built_again_and_a_failed_build_says_why() {
+    with_state(|dir| {
+        let binary = dir.join("made-up-box");
+        std::fs::write(&binary, b"x").unwrap();
+        let want = hash_of(Some(b"x"));
+        let (ran, fake) = recording(move |_| said(&want));
+        with_box_binary(&binary, || with_fake(fake, || build(false))).unwrap();
+        assert_eq!(
+            ran.borrow().len(),
+            1,
+            "only asked which files it was built from"
+        );
+        let fake = Box::new(|args: &[&str], _: Option<&str>| {
+            if args[1] == "build" {
+                failed("no space left on device")
+            } else {
+                said("old")
+            }
+        });
+        let e = with_box_binary(&binary, || with_fake(fake, || build(false))).unwrap_err();
+        assert_eq!(
+            crate::fail::said(&e),
+            "Building the box failed:\nno space left on device"
+        );
+    });
+}
+
+#[test]
+fn this_runners_program_goes_into_a_box_built_before_it_as_root() {
+    use base64::Engine;
+    with_state(|dir| {
+        let binary = dir.join("made-up-box");
+        std::fs::write(&binary, b"\x7fELF\x00\xff").unwrap();
+        let got = std::rc::Rc::new(std::cell::RefCell::new(None));
+        let seen = std::rc::Rc::clone(&got);
+        let fake = Box::new(move |args: &[&str], input: Option<&str>| {
+            *seen.borrow_mut() = Some((args.join(" "), input.map(str::to_string)));
+            said("")
+        });
+        with_box_binary(&binary, || with_fake(fake, put_session)).unwrap();
+        let (line, input) = got.borrow_mut().take().unwrap();
+        assert!(line.starts_with("docker exec -u root -i openherd-box sh -c base64 -d"));
+        assert!(line.contains(&format!("mv \"{BOX_BIN}.new\" \"{BOX_BIN}\"")));
+        let sent = base64::engine::general_purpose::STANDARD
+            .decode(input.unwrap())
+            .unwrap();
+        assert_eq!(sent, b"\x7fELF\x00\xff");
+    });
+}

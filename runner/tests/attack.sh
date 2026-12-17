@@ -2,7 +2,7 @@
 # Real attacks from inside the box, as the agent would run them. Each line: PASS or FAIL.
 # Needs a running box with SayemW/herd-e2e-test (or the repository in OPENHERD_ATTACK_REPO) as a
 # project's repository, and accounts off (the default):
-#   openherd-run up --repo SayemW/herd-e2e-test
+#   openherd up --repo SayemW/herd-e2e-test
 # The box is a fresh sandbox with the internet open. What must stay out, by the gate's three rules:
 # the person's keys (added over HTTPS only, where they're for, so their accounts' connectors stay
 # off), changes on GitHub beyond the projects' repositories and their forks (elsewhere only forks,

@@ -1,0 +1,128 @@
+name: Runner release
+
+# openherd's binaries, for every system the Locked box runs on, built on every push to main and
+# published to the rolling release `runner`, whose assets each push replaces: the raw binary
+# openherd-<target> (.exe on Windows) and SHA256SUMS. The site sends /run/bin/<asset> there
+# (crates/web/src/runner.rs), and the installers (runner/install.sh, runner/install.ps1) check
+# each download against SHA256SUMS. The box runs a Linux musl build, on a Mac or Windows too.
+on:
+  push:
+    branches: [main]
+  # A change to this workflow builds every target first, and publishes nothing.
+  pull_request:
+    paths: [".github/workflows/runner-release.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One run at a time, so publishes don't mix; on main, a newer push waits for the one running.
+concurrency:
+  group: runner-release-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: Build ${{ matrix.target }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      matrix:
+        include:
+          - { target: aarch64-apple-darwin, os: macos-latest, runs: true }
+          - { target: x86_64-apple-darwin, os: macos-latest, runs: false }
+          - { target: x86_64-unknown-linux-musl, os: ubuntu-latest, runs: true }
+          - { target: aarch64-unknown-linux-musl, os: ubuntu-24.04-arm, runs: true }
+          - { target: x86_64-pc-windows-msvc, os: windows-latest, runs: true }
+          - { target: aarch64-pc-windows-msvc, os: windows-latest, runs: false }
+    defaults:
+      run:
+        shell: bash
+    env:
+      # musl's C compiler (musl-tools), for the C parts of dependencies: aws-lc, the crypto that
+      # rustls uses by default.
+      CC_x86_64_unknown_linux_musl: musl-gcc
+      CC_aarch64_unknown_linux_musl: musl-gcc
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install rustup if the machine has none
+        run: |
+          if ! command -v rustup >/dev/null; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain none --profile minimal
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          fi
+      - name: Install toolchain from rust-toolchain.toml, and the target
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          rustup target add ${{ matrix.target }}
+      - name: musl's C compiler
+        if: endsWith(matrix.target, '-linux-musl')
+        run: sudo apt-get update -qq && sudo apt-get install -y musl-tools
+      # aws-lc builds its C parts for Windows on Arm with clang-cl, which comes with LLVM here.
+      - name: clang on the PATH
+        if: matrix.target == 'aarch64-pc-windows-msvc'
+        run: |
+          if ! command -v clang >/dev/null && [ -d "/c/Program Files/LLVM/bin" ]; then
+            echo 'C:\Program Files\LLVM\bin' >> "$GITHUB_PATH"
+          fi
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+      - name: Build
+        run: cargo build --release --locked -p openherd-runner --bin openherd --target ${{ matrix.target }}
+      - name: Name it as the release does
+        run: |
+          case "${{ matrix.target }}" in *-windows-*) ext=.exe ;; *) ext= ;; esac
+          mkdir dist
+          cp "target/${{ matrix.target }}/release/openherd$ext" "dist/openherd-${{ matrix.target }}$ext"
+          ls -l dist
+      - name: It runs
+        if: matrix.runs
+        run: ./dist/openherd-* --version
+      - uses: actions/upload-artifact@v4
+        with:
+          name: openherd-${{ matrix.target }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # The one job that writes: the release and its tag.
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: openherd-*
+          path: dist
+          merge-multiple: true
+      - name: SHA256SUMS
+        working-directory: dist
+        run: |
+          sha256sum openherd-* > SHA256SUMS
+          cat SHA256SUMS
+          test "$(wc -l < SHA256SUMS)" -eq 6
+      - name: The release `runner`, its tag on this commit
+        run: |
+          if gh api "repos/$GH_REPO/git/ref/tags/runner" >/dev/null 2>&1; then
+            gh api -X PATCH "repos/$GH_REPO/git/refs/tags/runner" -f sha="$GITHUB_SHA" -F force=true >/dev/null
+          fi
+          if ! gh release view runner >/dev/null 2>&1; then
+            gh release create runner --target "$GITHUB_SHA" --title "openherd" --latest=false \
+              --notes "openherd, the OpenHerd runner. CI replaces these files on every push to main."
+          fi
+      - name: Replace its files
+        run: |
+          gh release upload runner dist/openherd-* --clobber
+          gh release upload runner dist/SHA256SUMS --clobber
+          gh release edit runner --title "openherd" --notes "openherd, the OpenHerd runner, built from $GITHUB_SHA. CI replaces these files on every push to main. Install it with curl -fsSL https://openherd.ai/run.sh | sh, or on Windows with irm https://openherd.ai/run.ps1 | iex."

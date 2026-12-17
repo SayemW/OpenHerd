@@ -40,7 +40,9 @@ check(r.WINDOWS, "the runner knows it's on Windows")
 check(r.parse_prompt(PROMPT) == ("herd-e2e-1215", "quick-otter-12",
                                  "https://openherd.ai"), "it reads the prompt")
 
-subprocess.run(["powershell", "-NoProfile", "-Command", f"Set-Clipboard -Value '{PROMPT}'"],
+# In PowerShell's single quotes, a ' is written ''.
+QUOTED = PROMPT.replace("'", "''")
+subprocess.run(["powershell", "-NoProfile", "-Command", f"Set-Clipboard -Value '{QUOTED}'"],
                check=True)
 check("quick-otter-12" in r.read_prompt(None), "it reads the prompt from the clipboard")
 

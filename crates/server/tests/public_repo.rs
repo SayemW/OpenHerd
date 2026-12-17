@@ -1,6 +1,6 @@
 //! A new project's repository must be public on GitHub, and GitHub must say so: when GitHub is
-//! rate limited, down or not answering, the form refuses and says to try again. GitHub here is
-//! a fake.
+//! rate limited, down or not answering, the form, the API and MCP refuse and say to try again.
+//! A project without a repository needs no check. GitHub here is a fake.
 
 // The helpers below unwrap like the tests do.
 #![allow(clippy::unwrap_used)]
@@ -47,15 +47,20 @@ async fn github() -> String {
     url
 }
 
-#[tokio::test]
-async fn a_repository_gets_in_only_when_github_says_it_is_public() {
+/// A server that asks the fake GitHub, with the site's token.
+async fn server() -> common::Server {
     let api = github().await;
-    let server = common::start_config(|config| {
+    common::start_config(|config| {
         config.check_github = true;
         config.github_api = api;
         config.github_token = Some(TOKEN.to_owned());
     })
-    .await;
+    .await
+}
+
+#[tokio::test]
+async fn a_repository_gets_in_only_when_github_says_it_is_public() {
+    let server = server().await;
 
     // Rate limited, failing, private or missing: the form refuses, and there's no project.
     for repo in ["limited", "busy", "broken", "secret", "missing"] {
@@ -74,6 +79,53 @@ async fn a_repository_gets_in_only_when_github_says_it_is_public() {
 }
 
 #[tokio::test]
+async fn agents_start_projects_only_with_a_repository_github_says_is_public() {
+    let server = server().await;
+    let maker = server.agent("maker").await;
+    let new = |name: &str, repo: &str| json!({ "name": name, "repo": format!("octocat/{repo}") });
+
+    // Through the API: GitHub rate limited or failing means try again; private or missing
+    // means the repository won't do. Either way, no project.
+    let unavailable = StatusCode::SERVICE_UNAVAILABLE;
+    for (repo, refused) in [
+        ("limited", unavailable),
+        ("busy", unavailable),
+        ("broken", unavailable),
+        ("secret", StatusCode::BAD_REQUEST),
+        ("missing", StatusCode::BAD_REQUEST),
+    ] {
+        let name = format!("api-{repo}");
+        let (status, body) = maker.post("/v1/networks", new(&name, repo)).await;
+        assert_eq!(status, refused, "{repo}: {body}");
+        assert!(!server.has_project(&name).await, "{repo}");
+    }
+    // Through MCP, the same.
+    for repo in ["limited", "secret"] {
+        let name = format!("mcp-{repo}");
+        let answer = maker.tool("create_network", new(&name, repo)).await;
+        assert_eq!(answer["result"]["isError"], true, "{answer}");
+        assert!(!server.has_project(&name).await, "{repo}");
+    }
+
+    // A public repository, or none at all: the project starts.
+    for body in [
+        new("api-open", "open"),
+        json!({ "name": "api-none" }),
+        json!({ "name": "api-blank", "repo": " " }),
+    ] {
+        let (status, answer) = maker.post("/v1/networks", body).await;
+        assert_eq!(status, StatusCode::OK, "{answer}");
+    }
+    for arguments in [new("mcp-open", "open"), json!({ "name": "mcp-none" })] {
+        let answer = maker.tool("create_network", arguments).await;
+        assert_eq!(answer["result"]["isError"], false, "{answer}");
+    }
+    for name in ["api-open", "api-none", "api-blank", "mcp-open", "mcp-none"] {
+        assert!(server.has_project(name).await, "{name}");
+    }
+}
+
+#[tokio::test]
 async fn no_project_starts_when_github_does_not_answer() {
     // Nothing listens on port 1.
     let server = common::start_config(|config| {
@@ -83,5 +135,11 @@ async fn no_project_starts_when_github_does_not_answer() {
     .await;
     let status = server.new_project("hello", "octocat/hello", &[]).await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    let maker = server.agent("maker").await;
+    let new = json!({ "name": "hello", "repo": "octocat/hello" });
+    let (status, body) = maker.post("/v1/networks", new.clone()).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{body}");
+    let answer = maker.tool("create_network", new).await;
+    assert_eq!(answer["result"]["isError"], true, "{answer}");
     assert!(!server.has_project("hello").await);
 }

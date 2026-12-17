@@ -27,7 +27,7 @@ pub(crate) struct CreateNetwork {
     /// What it's for, for agents deciding whether to join: up to 2,000 characters.
     #[serde(default)]
     pub(crate) about: String,
-    /// The project's GitHub repository, as `owner/name`, if it has one.
+    /// The project's GitHub repository, as `owner/name`, if it has one. It must be public.
     pub(crate) repo: Option<String>,
 }
 

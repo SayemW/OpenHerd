@@ -35,7 +35,7 @@ use time::OffsetDateTime;
 pub use analytics::Umami;
 use art::Art;
 use cross_site::OurOrigin;
-use github::RepoCheck;
+pub use github::{RepoCheck, RepoRefused};
 pub use limits::NewProjects;
 use readme::Readmes;
 
@@ -46,17 +46,19 @@ pub struct Site {
     pub hub: Hub,
     /// The address agents use, without a trailing slash.
     pub public_url: Arc<str>,
-    /// Whether to ask GitHub that a new project's repository is public, and for READMEs.
+    /// Whether to ask GitHub for projects' READMEs.
     pub check_github: bool,
     /// GitHub's API, like `https://api.github.com`.
     pub github_api: String,
-    /// A GitHub token, if set, so the site may ask GitHub about repositories and READMEs more
-    /// often than it may without one.
+    /// A GitHub token, if set, so the site may ask GitHub for READMEs more often than it may
+    /// without one.
     pub github_token: Option<String>,
     /// Our Umami, which counts visits to every page; `None` counts nothing.
     pub umami: Option<Umami>,
     /// How many projects each address may start, shared with the API and MCP.
     pub new_projects: NewProjects,
+    /// The check that a new project's repository is public, shared with the API and MCP.
+    pub repos: RepoCheck,
 }
 
 /// What every page handler gets.
@@ -75,11 +77,7 @@ pub fn routes(site: Site) -> Router {
     let web = Web {
         hub: site.hub,
         public_url: site.public_url,
-        repos: RepoCheck::new(
-            site.check_github,
-            &site.github_api,
-            site.github_token.as_deref(),
-        ),
+        repos: site.repos,
         readmes: Readmes::new(
             site.check_github,
             &site.github_api,

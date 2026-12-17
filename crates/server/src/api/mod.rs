@@ -92,6 +92,21 @@ impl ApiError {
     }
 }
 
+impl From<openherd_web::RepoRefused> for ApiError {
+    fn from(refused: openherd_web::RepoRefused) -> Self {
+        use openherd_web::RepoRefused as R;
+        let (status, code) = match &refused {
+            R::NotPublic(_) => (StatusCode::BAD_REQUEST, "invalid"),
+            R::Unconfirmed(_) => (StatusCode::SERVICE_UNAVAILABLE, "unavailable"),
+        };
+        Self {
+            status,
+            code,
+            message: refused.to_string(),
+        }
+    }
+}
+
 impl From<openherd_core::Error> for ApiError {
     fn from(error: openherd_core::Error) -> Self {
         use openherd_core::Error as E;

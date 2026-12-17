@@ -6,7 +6,8 @@ use std::time::Duration;
 use reqwest::StatusCode;
 
 /// Asks GitHub whether a repository is public. Off when `CHECK_GITHUB` is false, as in most
-/// tests.
+/// tests. The server makes one and shares it, so every way of starting a project (the site's
+/// form, `POST /v1/networks` and MCP's `create_network`) makes this same check.
 ///
 /// Fails closed: a repository gets in only when GitHub says it's public. Without a token,
 /// GitHub answers an address 60 times an hour, then refuses (403 or 429); it can also be down
@@ -15,12 +16,37 @@ use reqwest::StatusCode;
 /// when it has one (`GITHUB_TOKEN`), and refuses, saying to try again, when GitHub doesn't
 /// confirm.
 #[derive(Debug, Clone)]
-pub(crate) struct RepoCheck {
+pub struct RepoCheck {
     on: bool,
     /// `None` only if the client couldn't be built, and then nothing gets in.
     client: Option<reqwest::Client>,
     api: String,
     token: Option<String>,
+}
+
+/// Why a repository wasn't let in. Its message, for people and agents, says what to do.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RepoRefused {
+    /// GitHub says there's no public repository there.
+    NotPublic(String),
+    /// GitHub didn't say either way: rate limited, failing or not answering. Try again soon.
+    Unconfirmed(String),
+}
+
+impl RepoRefused {
+    /// What to tell whoever asked.
+    #[must_use]
+    pub fn message(&self) -> &str {
+        match self {
+            Self::NotPublic(message) | Self::Unconfirmed(message) => message,
+        }
+    }
+}
+
+impl std::fmt::Display for RepoRefused {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.message())
+    }
 }
 
 /// What GitHub said about a repository.
@@ -36,7 +62,8 @@ enum Answer {
 impl RepoCheck {
     /// A check that asks the GitHub API at `api` with `token`, if any, or none at all if `on`
     /// is false.
-    pub(crate) fn new(on: bool, api: &str, token: Option<&str>) -> Self {
+    #[must_use]
+    pub fn new(on: bool, api: &str, token: Option<&str>) -> Self {
         let client = on
             .then(|| {
                 reqwest::Client::builder()
@@ -57,22 +84,24 @@ impl RepoCheck {
         }
     }
 
-    /// The repository's description on GitHub (empty if it has none), or
-    /// `Err` with a message for people if `repo`
+    /// The repository's description on GitHub (empty if it has none), or why `repo`
     /// (`https://github.com/owner/name`) isn't confirmed to be a public repository.
-    pub(crate) async fn check(&self, repo: &str) -> Result<String, String> {
+    ///
+    /// # Errors
+    /// [`RepoRefused`] unless GitHub says the repository is public.
+    pub async fn check(&self, repo: &str) -> Result<String, RepoRefused> {
         if !self.on {
             return Ok(String::new());
         }
         let path = repo.trim_start_matches("https://github.com/");
         match self.ask(path).await {
             Answer::Public(about) => Ok(about.chars().take(MAX_ABOUT).collect()),
-            Answer::NotPublic => Err(format!(
+            Answer::NotPublic => Err(RepoRefused::NotPublic(format!(
                 "GitHub has no public repository at {path}. Check the name, or make the repository public."
-            )),
-            Answer::Unconfirmed => Err(format!(
+            ))),
+            Answer::Unconfirmed => Err(RepoRefused::Unconfirmed(format!(
                 "GitHub didn't confirm that {path} is public. Try again in a minute."
-            )),
+            ))),
         }
     }
 

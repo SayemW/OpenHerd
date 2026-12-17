@@ -22,7 +22,7 @@ use crate::auth::signed_in;
 pub(crate) fn routes(state: &AppState, hosts: Vec<String>) -> Router {
     let hub = state.hub.clone();
     let url = state.public_url.clone();
-    let limits = state.limits.clone();
+    let admission = state.admission.clone();
     let config = StreamableHttpServerConfig::default()
         .with_legacy_session_mode(false)
         .with_json_response(true)
@@ -33,7 +33,7 @@ pub(crate) fn routes(state: &AppState, hosts: Vec<String>) -> Router {
             Ok(tools::Tools::new(
                 hub.clone(),
                 Arc::clone(&url),
-                limits.clone(),
+                admission.clone(),
             ))
         },
         Arc::new(LocalSessionManager::default()),

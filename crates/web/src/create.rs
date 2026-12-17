@@ -149,7 +149,7 @@ async fn check(state: &Web, form: &NewProject) -> (Errors, String) {
         match names::github_repo(&form.repo) {
             Ok(repo) => match state.repos.check(&repo).await {
                 Ok(found) => about = found,
-                Err(e) => errors.repo = Some(e),
+                Err(e) => errors.repo = Some(e.to_string()),
             },
             Err(e) => errors.repo = Some(e.public_message()),
         }

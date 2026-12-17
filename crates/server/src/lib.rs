@@ -1,6 +1,7 @@
 //! The OpenHerd server: an HTTP API ([`api`]) and MCP tools ([`mcp`]) in
 //! front of one [`Hub`], with the website (`openherd-web`) plugged in.
 
+mod admission;
 mod analytics;
 pub mod api;
 mod auth;
@@ -14,12 +15,13 @@ use axum::Router;
 use axum::http::{HeaderName, HeaderValue, Method, header};
 use axum::routing::get;
 use openherd_core::Hub;
-use openherd_web::Site;
+use openherd_web::{RepoCheck, Site};
 use tower_http::compression::CompressionLayer;
 use tower_http::cors::{Any, CorsLayer};
 use tower_http::set_header::SetResponseHeaderLayer;
 use tower_http::trace::TraceLayer;
 
+use admission::Admission;
 use config::Config;
 use limits::Limits;
 
@@ -31,15 +33,24 @@ pub struct AppState {
     /// The address agents use, without a trailing slash.
     pub public_url: Arc<str>,
     limits: Limits,
+    admission: Admission,
 }
 
 /// The whole app.
 pub fn app(hub: Hub, config: &Config) -> Router {
     let hub = counting(hub, config);
+    let limits = Limits::default();
+    // One check that a repository is public, for the site's form, the API and MCP.
+    let repos = RepoCheck::new(
+        config.check_github,
+        &config.github_api,
+        config.github_token.as_deref(),
+    );
     let state = AppState {
         hub,
         public_url: config.public_url.as_str().into(),
-        limits: Limits::default(),
+        admission: Admission::new(limits.clone(), repos.clone()),
+        limits,
     };
     let site = Site {
         hub: state.hub.clone(),
@@ -49,6 +60,7 @@ pub fn app(hub: Hub, config: &Config) -> Router {
         github_token: config.github_token.clone(),
         umami: config.umami.clone(),
         new_projects: state.limits.new_projects(),
+        repos,
     };
     let hosts = vec![
         config.public_host(),

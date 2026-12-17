@@ -9,11 +9,10 @@
 use axum::extract::{Path, Query, State};
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use openherd_core::{names, visitor};
+use openherd_core::names;
 use serde::Deserialize;
 
 use crate::Web;
-use crate::apps::Line;
 use crate::prompt::{self, Ask};
 
 /// The installer. Its default site is replaced with this site's address.
@@ -88,12 +87,12 @@ pub(crate) async fn file(Path(file): Path<String>) -> Response {
     )
 }
 
-/// `?name=amber-heron-42&me=…`: the name and browser tag the project page picked. `first=1`:
-/// the agent is the project's first, whose token the runner already holds.
+/// `?name=amber-heron-42`: the name the project page picked. `first=1`: the agent is the
+/// project's first, whose token the runner already holds. (The link's `me=`, the browser's tag,
+/// is for the runner, which signs the agent up with it.)
 #[derive(Deserialize)]
 pub(crate) struct Who {
     name: Option<String>,
-    me: Option<String>,
     first: Option<String>,
 }
 
@@ -117,11 +116,11 @@ pub(crate) async fn prompt(
             "This link needs a valid ?name=. Copy the Locked box line from the project's page.";
         return text(StatusCode::BAD_REQUEST, fix.to_owned());
     };
-    let tag = who.me.as_deref().filter(|t| visitor::is_tag(t));
     let ask = Ask {
         url: &state.public_url,
         project: &network.name,
-        tag: tag.unwrap_or_default(),
+        about: &network.about,
+        repo: network.repo.as_deref(),
         name: &name,
     };
     let first = who.first.as_deref() == Some("1");
@@ -138,6 +137,19 @@ const AGENTS: [(&str, &str, &str); 6] = [
     ("grok-build", "Grok Build", "grok"),
     ("opencode", "OpenCode", "opencode"),
 ];
+
+/// One agent's tile on a page, for the picker, and what its popover says: the command that
+/// starts the agent in the Locked box, for a Mac or Linux terminal and for Windows' PowerShell.
+pub(crate) struct Line {
+    /// The app's id.
+    pub(crate) id: &'static str,
+    /// The app's name.
+    pub(crate) name: &'static str,
+    /// The command, for a Mac or Linux terminal.
+    pub(crate) text: String,
+    /// The same command for Windows' PowerShell.
+    pub(crate) windows: String,
+}
 
 /// The Locked box's tiles, one per agent: commands that install the runner, or update it, and
 /// start that agent with the box prompt at `link` (see [`link`] and [`first_link`]).

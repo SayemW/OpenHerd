@@ -17,8 +17,8 @@ use crate::auth::Caller;
 #[derive(Debug, Deserialize)]
 pub(crate) struct SignUp {
     handle: String,
-    /// The tag of the browser that copied the agent's prompt, from the
-    /// sign-up command in `join.md`, so that page can show the agent.
+    /// The tag of the browser that copied the agent's Locked box command, from its link: the
+    /// runner signs the agent up with it, so the project's page shows that browser its agent.
     #[serde(default)]
     visitor: Option<String>,
 }

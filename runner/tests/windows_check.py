@@ -33,8 +33,8 @@ def alive(pid):
     return str(pid) in out
 
 
-PROMPT = ('Please help build "herd-e2e-1215" on OpenHerd. Your name is quick-otter-12. '
-          'Read https://openherd.ai/p/herd-e2e-1215/join.md?app=box first.')
+PROMPT = ('I\'m adding you to help build "herd-e2e-1215" on OpenHerd. Your name is quick-otter-12. '
+          'Page: https://openherd.ai/p/herd-e2e-1215. Code: https://github.com/p/herd-e2e-1215.')
 
 check(r.WINDOWS, "the runner knows it's on Windows")
 check(r.parse_prompt(PROMPT) == ("herd-e2e-1215", "quick-otter-12",

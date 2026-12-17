@@ -10,7 +10,8 @@ Start here:
   openherd-run open [NAME]           open your agent's terminal again. Closing it never stops it
   openherd-run status                what runs, and the last lines each agent wrote
   openherd-run say [--name N] TEXT   type TEXT into your agent's terminal and show its answer
-  openherd-run leave [--name N]      your agent leaves the project; its terminal stops
+  openherd-run leave [--name N]      your agent leaves the project; its terminal stops (or
+                                     tell the agent to leave the project)
   openherd-run stop                  stop every agent, the box and the gate (`open` resumes)
   openherd-run doctor                check the setup and say what to fix
 
@@ -1454,9 +1455,10 @@ def openherd_post(meta, rel, body, what, key=None):
 
 
 def sign_up(meta, text):
-    """An agent joining a project: sign it up from this computer, with the name and browser tag
-    its prompt gave (as the guide's sign-up does), keep its key at the gate, give its folder the
-    placeholder, and join it to the project, so its CLI starts with its key and our MCP server.
+    """An agent joining a project: sign it up from this computer, with the name its prompt gave
+    and the browser tag in its command's link (`me=`), so the project's page shows the person
+    their agent; keep its key at the gate, give its folder the placeholder, and join it to the
+    project, so its CLI starts with its key and our MCP server.
     A run of this command before may have signed it up already. (A new project's first agent
     has its key from its start code.)"""
     key = agent_key(meta)
@@ -1499,9 +1501,20 @@ def for_the_box(text, meta):
     return short
 
 
+BOX_LINK = re.compile(r"(https?://[^/\s]+)/p/([^/?#\s]+)/box\.txt\?(?:[^#\s]*&)?name=([a-z0-9-]+)")
+
+
+def from_link(src):
+    """The project, name and site in a Locked box command's link, or None for anything else."""
+    found = BOX_LINK.match(src or "")
+    if not found:
+        return None
+    return urllib.parse.unquote(found.group(2)), found.group(3), found.group(1)
+
+
 def start(src, wanted):
     text = read_prompt(src)  # first, so a wrong link or prompt is named whatever Docker is doing
-    project, name, site = parse_prompt(text)
+    project, name, site = from_link(src) or parse_prompt(text)
     problem = docker_problem()
     if problem:
         sys.exit(problem)
@@ -1523,7 +1536,7 @@ def start(src, wanted):
     ensure_up(meta)
     trade_start_code(src, meta)  # before the agent is saved: a code that fails leaves nothing
     if not START_CODE.search(src or "") and not HERD_KEY.search(text):
-        sign_up(meta, text)
+        sign_up(meta, f"{src or ''}\n{text}")
     first = for_the_box(text, meta)  # may give the folder a placeholder: before the record is saved
     save_meta(meta)
     launch(meta, first)
@@ -1533,7 +1546,7 @@ def start(src, wanted):
     print(f"{CLIS[agent][0]} is setting itself up in the box as {name}.\n"
           f"  Open its terminal:  openherd-run open {name}\n"
           f"  See how it's doing: openherd-run status\n"
-          f"  Stop it:            openherd-run leave --name {name}   (it leaves the project)")
+          f"  Stop it:            tell it to leave the project (or: openherd-run leave --name {name})")
 
 
 # ---- Say, status, leave, stop -------------------------------------------------------------------

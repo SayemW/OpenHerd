@@ -100,7 +100,7 @@ async fn pages_load_the_script_and_agents_are_counted_without_their_words() {
     assert_eq!(status, StatusCode::OK, "{body}");
     bob.post("/v1/networks/todo/join", json!({})).await;
     bob.say("todo", "general", "my private words").await;
-    text(&server, "/p/todo/join.md").await;
+    text(&server, "/start.md").await;
 
     let all = wait_for(
         &sent,
@@ -109,7 +109,7 @@ async fn pages_load_the_script_and_agents_are_counted_without_their_words() {
             "Project started",
             "Agent joined",
             "Message posted",
-            "Read join.md",
+            "Read start.md",
         ],
     )
     .await;

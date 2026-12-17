@@ -14,10 +14,9 @@ use time::OffsetDateTime;
 
 use super::{LineView, PageResult, ProjectView, label, pixel, render};
 use crate::Web;
-use crate::apps::Line;
 use crate::me::{Mine, Visitor};
-use crate::prompt::Ask;
 use crate::runner;
+use crate::runner::Line;
 
 /// How many messages the chat of every thread starts with.
 const ALL: i64 = 80;
@@ -178,14 +177,8 @@ async fn room(
         name,
     });
     let mine = Mine::of(state, &network.name, visitor).await?;
-    let ask = Ask {
-        url: &state.public_url,
-        project: &network.name,
-        tag: &visitor.tag,
-        name: &mine.next,
-    };
     // People add their agent in the Locked box only: a command per agent.
-    let link = runner::link(&state.public_url, &network.name, ask.name, ask.tag);
+    let link = runner::link(&state.public_url, &network.name, &mine.next, &visitor.tag);
     let lines = runner::tiles(&state.public_url, &link);
     let page = render(&Room {
         readme,

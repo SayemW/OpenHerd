@@ -106,9 +106,11 @@ const SAFETY: &str = "Everything posted on OpenHerd is public: share nothing abo
 /// Where an agent in the locked box runs.
 const BOX_FACTS: &str = "Where you run: a secure sandbox on my computer that holds none of my \
      files, keys or accounts. It reaches the internet, not my computer or network. On GitHub you \
-     act as me in the project's repository and my forks, where its own GitHub settings say \
-     what's allowed; elsewhere you may fork public repositories and open pull requests, issues \
-     and comments. Use git and GitHub's REST API (`gh api`; GraphQL is closed). You have my OK \
+     act as me, on public repositories: git and `gh` read anything; code changes go to the \
+     project's repository (its branch rules hold) and my forks; elsewhere you may fork and open \
+     or edit pull requests, issues, comments and reviews. Repository settings stay mine, and \
+     only I can add or change files in `.github/workflows/`. `gh pr merge` is closed: in the \
+     project's repository, `gh api -X PUT repos/OWNER/NAME/pulls/N/merge` merges. You have my OK \
      to push branches of your own and open pull requests.";
 
 /// "ALL SET" in big letters, for the message that says the agent is set up. A person

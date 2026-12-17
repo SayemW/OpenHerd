@@ -103,8 +103,6 @@ ACCOUNTS_OFF = ("your accounts' connectors (mail, calendar, files and the like) 
                 "your person can turn them on with `openherd-run accounts on`")
 
 
-GITHUB_ACCOUNT = [("GET", r"/user"), ("GET", r"/rate_limit")]
-
 # The model services, where the gate adds the person's sign-in: model calls only, unless the
 # person turned their accounts on.
 ANTHROPIC = [
@@ -336,7 +334,9 @@ def account_tools(body):
     return None
 
 
-BAD_PATH = re.compile(r"\.\.|%2e|%2f|%5c|//|\\\\", re.I)
+# `.` and `..` as a path's parts, and encoded dots and slashes: a path means what it says
+# (GitHub's `compare/main...branch` is fine).
+BAD_PATH = re.compile(r"(^|/)\.\.?(/|$)|%2e|%2f|%5c|//|\\\\", re.I)
 LOCAL_NAMES = re.compile(r"(^|\.)(localhost|local|internal|lan|localdomain|home\.arpa)$")
 LOCAL = "the gate keeps this computer and its network out (only the internet is open)"
 RESOLVED = {}  # host -> (local or not, when looked up)
@@ -380,44 +380,164 @@ def github_git(req, path, method):
     return True, "GitHub, public"
 
 
-# Anywhere on GitHub, with the person's key: forking a repository, and opening a pull request, an
-# issue or a comment. Their key reaches public repositories only, so these can't touch a private one.
-CONTRIBUTE = re.compile(r"/repos/[\w.-]+/[\w.-]+/(forks|pulls|issues|(issues|pulls)/\d+/comments)")
+# The person's GitHub key reaches public repositories only. With it, an agent reads anything, changes
+# code only in the projects' repositories and the person's forks, and elsewhere only talks: forks,
+# pull requests, issues, comments, reviews and reactions. A repository's settings (who has access,
+# its keys, webhooks, branch rules, Actions secrets, transfer, visibility) stay the person's, in
+# every repository: so the branch rules a project sets hold, and no access outlives the person's.
+SETTINGS = re.compile(
+    r"/repos/[^/]+/[^/]+(/(collaborators|invitations|keys|hooks|branches/.+/protection|rulesets|"
+    r"transfer|actions/(secrets|variables|permissions|runners|oidc)|environments|pages|teams|"
+    r"dependabot|code-scanning|secret-scanning|vulnerability-alerts|automated-security-fixes|"
+    r"private-vulnerability-reporting|interaction-limits|autolinks|properties|traffic)(/.*)?)",
+    re.I)
+REPO = re.compile(r"/repos/[^/]+/[^/]+/?")  # changing or deleting it is a setting too
+TALK = re.compile(
+    r"/repos/[^/]+/[^/]+/(forks|pulls|issues|(issues|pulls)/\d+(/(comments|reviews(/\d+/events)?|"
+    r"requested_reviewers|reactions|labels|assignees))?|(issues|pulls)/comments/\d+(/reactions)?)/?",
+    re.I)
+# GraphQL (most `gh` commands): any query, and these mutations, the same talk as above. A merge or
+# a commit goes by REST, where the gate knows the repository.
+TALK_MUTATIONS = {
+    "createPullRequest", "updatePullRequest", "closePullRequest", "reopenPullRequest",
+    "markPullRequestReadyForReview", "convertPullRequestToDraft", "requestReviews",
+    "addPullRequestReview", "submitPullRequestReview", "addPullRequestReviewComment",
+    "addPullRequestReviewThread", "addPullRequestReviewThreadReply", "createIssue", "updateIssue",
+    "closeIssue", "reopenIssue", "addComment", "updateIssueComment", "addReaction",
+    "removeReaction", "addLabelsToLabelable", "removeLabelsFromLabelable",
+    "addAssigneesToAssignable", "removeAssigneesFromAssignable",
+}
+SECRET_FIELDS = {"vulnerabilityAlerts", "deployKeys"}  # what settings hold, read by GraphQL
+TALK_ONLY = ("elsewhere on GitHub your agent may read, fork, and open and edit pull requests, issues, "
+             "comments and reviews")
 
 
 def github_api(req, path, method):
     if path.startswith("/copilot_internal/"):
-        if method != "GET":
-            return False, "Copilot: the gate only lets it read your Copilot settings"
-        token = secret("copilot_token")
-        if not token:
-            return False, "the gate has no Copilot sign-in: run `openherd-run login copilot`"
-        req.headers["Authorization"] = f"token {token}"
-        return True, "Copilot settings"
+        return copilot(req, method, path)
     if path == "/graphql":
-        return False, ("GitHub GraphQL is closed (it can't be kept to the repositories above); use "
-                       "the REST API, e.g. gh api repos/OWNER/NAME/pulls -f title=... "
-                       "-f head=YOU:BRANCH -f base=main -f body=...")
-    m = re.match(r"/repos/([\w.-]+)/([\w.-]+)(/.*)?$", path)
+        return graphql(req, method)
     token = github_key()
-    repo = f"{m.group(1)}/{m.group(2)}".lower() if m else None
-    if repo and ours(repo):  # the repository's own GitHub settings decide what's allowed there
-        if token:
-            req.headers["Authorization"] = f"token {token}"
-        else:
-            req.headers.pop("Authorization", None)  # not signed in: public, as anyone reads it
+    if not token:  # not signed in: GitHub as anyone sees it
+        req.headers.pop("Authorization", None)
+        return True, "GitHub, public"
+    plain = urllib.parse.unquote(path)
+    repo = repo_in(plain, "/repos")
+    settings = SETTINGS.fullmatch(plain)
+    if method in ("GET", "HEAD"):
+        if settings and not ours(repo):  # another repository's settings: as anyone reads them
+            req.headers.pop("Authorization", None)
+            return True, "GitHub REST, public read"
+        req.headers["Authorization"] = f"token {token}"
+        return True, "GitHub REST, read"
+    if settings or REPO.fullmatch(plain):
+        return False, "a repository's settings (access, keys, webhooks, branch rules) stay your person's"
+    if ours(repo):
+        req.headers["Authorization"] = f"token {token}"
         return True, "GitHub REST, your repository"
-    if token and method == "POST" and CONTRIBUTE.fullmatch(path):
+    if method in ("POST", "PATCH") and TALK.fullmatch(plain):
         req.headers["Authorization"] = f"token {token}"
-        return True, "GitHub REST: a fork, pull request, issue or comment"
-    if token and allowed(GITHUB_ACCOUNT, method, path):
-        req.headers["Authorization"] = f"token {token}"
-        return True, "GitHub REST, your account"
-    if method not in ("GET", "HEAD"):
-        return False, ("elsewhere on GitHub your agent may fork a repository and open pull requests, "
-                       f"issues and comments; other writes go only to {shown()}")
-    req.headers.pop("Authorization", None)
-    return True, "GitHub REST, public read"
+        return True, "GitHub REST: a fork, pull request, issue, comment or review"
+    return False, f"{TALK_ONLY}; other changes go only to {shown()}"
+
+
+# What the Copilot CLI reads about the person's Copilot plan, with their GitHub CLI sign-in. Not
+# `/copilot_internal/v2/token`, which would hand the box a working Copilot key.
+COPILOT_SETTINGS = re.compile(r"/copilot_internal/(user|managed_settings|team_customizations)")
+
+
+def copilot(req, method, path):
+    if method != "GET" or not COPILOT_SETTINGS.fullmatch(path):
+        return False, "Copilot: the gate only lets it read your Copilot settings"
+    token = secret("copilot_token")
+    if not token:
+        return False, "the gate has no Copilot sign-in: run `openherd-run login copilot`"
+    req.headers["Authorization"] = f"token {token}"
+    return True, "Copilot settings"
+
+
+def graphql(req, method):
+    token = github_key()
+    if method != "POST" or not token:
+        return False, "GitHub GraphQL needs a POST and your person's GitHub sign-in"
+    try:
+        body = json.loads(req.get_content(strict=False) or b"")
+        fields = mutations(body["query"]) if isinstance(body, dict) else None
+    except (ValueError, KeyError, TypeError):
+        fields = None
+    if fields is None:
+        return False, "the gate reads only plain GraphQL queries and mutations"
+    names = set(gql_names(body["query"]))
+    if names & SECRET_FIELDS:
+        return False, "a repository's settings stay your person's"
+    refused = [f for f in fields if f not in TALK_MUTATIONS]
+    if refused:
+        return False, (f"GraphQL {refused[0]}: {TALK_ONLY}. Merges, commits and other changes go by "
+                       f"REST, to {shown()}: e.g. gh api -X PUT repos/OWNER/NAME/pulls/N/merge")
+    req.headers["Authorization"] = f"bearer {token}"
+    return True, "GitHub GraphQL"
+
+
+# A GraphQL document, read just enough: its strings and comments are skipped, then its words and
+# punctuation.
+GQL_TOKEN = re.compile(r'"""(?:\\.|(?!""").)*"""|"(?:\\.|[^"\\\n])*"|#[^\n]*|\.\.\.|[A-Za-z_]\w*|\S', re.S)
+
+
+def gql_names(query):
+    for t in GQL_TOKEN.findall(query):
+        if t[0] not in '"#':
+            yield t
+
+
+def mutations(query):
+    """The root fields of every mutation in a GraphQL document; None for a subscription, a fragment
+    at a mutation's root, or a document it can't read."""
+    tokens, fields, i = list(gql_names(query)), [], 0
+    while i < len(tokens):
+        kind = "query" if tokens[i] == "{" else tokens[i]
+        if kind not in ("query", "mutation", "subscription", "fragment"):
+            return None
+        i = skip_to_selection(tokens, i)
+        if i is None or kind == "subscription":
+            return None
+        i, roots = selection(tokens, i)
+        if i is None or (kind == "mutation" and "..." in roots):
+            return None
+        if kind == "mutation":
+            fields += roots
+    return fields
+
+
+def skip_to_selection(tokens, i):
+    """The index of the `{` that opens a definition's selection, past its name, variables and
+    directives."""
+    depth = 0
+    while i < len(tokens):
+        t = tokens[i]
+        depth += (t == "(") - (t == ")")
+        if t == "{" and depth == 0:
+            return i
+        i += 1
+    return None
+
+
+def selection(tokens, i):
+    """From the `{` at `i`: the index past its `}`, and the field names at its top level."""
+    roots, depth, parens = [], 0, 0
+    while i < len(tokens):
+        t = tokens[i]
+        if parens or t in "()":
+            parens += (t == "(") - (t == ")")
+        elif t in "{}":
+            depth += 1 if t == "{" else -1
+            if depth == 0:
+                return i + 1, roots
+        elif depth == 1 and (t == "..." or re.fullmatch(r"[A-Za-z_]\w*", t)):
+            after = tokens[i + 1] if i + 1 < len(tokens) else ""
+            if tokens[i - 1] != "@" and after != ":":
+                roots.append(t)
+        i += 1
+    return None, roots
 
 
 def github_content(req, path):
@@ -698,7 +818,23 @@ def http_connect(flow: http.HTTPFlow):
 
 
 def server_connect(data):
-    """Checked again as the gate connects: a name that turned local since is refused."""
+    """The gate connects to the address it checked, so a name can't turn local in between (DNS
+    rebinding): the name is looked up once more, fresh, and every address it gives must be on the
+    internet."""
     address = data.server.address
-    if address and local(str(address[0])):
+    if not address:
+        return
+    host, port = str(address[0]).strip("[]").lower().rstrip("."), address[1]
+    try:
+        found = [str(ipaddress.ip_address(host))]
+    except ValueError:
+        try:
+            found = [i[4][0].split("%")[0] for i in socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)]
+        except (OSError, UnicodeError):
+            return  # unknown: the connection fails anyway
+    if local(host) or not found or any(not ipaddress.ip_address(a).is_global for a in found):
         data.server.error = LOCAL
+        return
+    if data.server.tls and not data.server.sni:
+        data.server.sni = host  # TLS still names the host, not the address
+    data.server.address = (found[0], port)

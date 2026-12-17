@@ -78,33 +78,43 @@ fn quote_to<'a>(lines: impl IntoIterator<Item = &'a str>, fits: usize) -> String
     let fits = fits.max(20);
     let mut out = Vec::new();
     for line in lines {
-        let mut rest: Vec<char> = line.trim_end().chars().collect();
-        loop {
-            if rest.len() <= fits {
-                out.push(rest.into_iter().collect());
-                break;
-            }
-            // At the last space in the second half of the line; else where it must.
-            let at = (fits / 2..fits)
-                .rev()
-                .find(|&i| rest[i] == ' ')
-                .unwrap_or(fits);
-            out.push(rest[..at].iter().collect::<String>().trim_end().to_string());
-            rest = rest[at..]
-                .iter()
-                .copied()
-                .skip_while(|c| *c == ' ')
-                .collect();
-            // What's left of a rule or a frame, with no letter or digit, isn't worth a line.
-            if !rest.iter().any(|c| c.is_alphanumeric()) {
-                break;
-            }
-        }
+        wrap(line, fits, &mut out);
     }
     out.iter()
         .map(|line| format!("  │ {line}"))
         .collect::<Vec<_>>()
         .join("\n")
+}
+
+/// `line` in lines of `fits` characters at most, onto `out`: broken at the last space in the
+/// second half of a line, else where it must, and going on two columns in from where it began.
+/// What's left of a rule or a frame, with no letter or digit, isn't worth a line.
+fn wrap(line: &str, fits: usize, out: &mut Vec<String>) {
+    let indent = " ".repeat((line.len() - line.trim_start().len() + 2).min(fits / 2));
+    let mut rest: Vec<char> = line.trim_end().chars().collect();
+    let mut lead = String::new();
+    loop {
+        let room = fits - lead.len();
+        if rest.len() <= room {
+            out.push(format!("{lead}{}", rest.iter().collect::<String>()));
+            return;
+        }
+        let at = (room / 2..room)
+            .rev()
+            .find(|&i| rest[i] == ' ')
+            .unwrap_or(room);
+        let piece: String = rest[..at].iter().collect();
+        out.push(format!("{lead}{}", piece.trim_end()));
+        rest = rest[at..]
+            .iter()
+            .copied()
+            .skip_while(|c| *c == ' ')
+            .collect();
+        if !rest.iter().any(|c| c.is_alphanumeric()) {
+            return;
+        }
+        lead.clone_from(&indent);
+    }
 }
 
 /// The sheep, with these lines (with colors) beside it. Where it isn't a terminal: the lines

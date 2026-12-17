@@ -186,10 +186,14 @@ fn an_agents_lines_are_quoted_to_fit() {
     );
     assert_eq!(lines[0], "  │ short");
     assert_eq!(lines[1].chars().count(), 4 + 100, "a word too long is cut");
-    assert_eq!(lines[2], format!("  │ {}", "x".repeat(20)));
+    assert_eq!(
+        lines[2],
+        format!("  │   {}", "x".repeat(20)),
+        "going on two in"
+    );
     let words: Vec<&str> = lines[3..]
         .iter()
-        .map(|l| l.trim_start_matches("  │ "))
+        .map(|l| l.trim_start_matches("  │ ").trim_start())
         .collect();
     assert_eq!(
         words.join(" "),

@@ -54,6 +54,11 @@ import urllib.request
 import uuid
 from datetime import datetime, timezone
 
+# Our own name on every web request: a site behind Cloudflare refuses Python's default one.
+_OPENER = urllib.request.build_opener()
+_OPENER.addheaders = [("User-Agent", "openherd-run")]
+urllib.request.install_opener(_OPENER)
+
 for _stream in (sys.stdout, sys.stderr):  # a Windows console may not take every character
     try:
         _stream.reconfigure(errors="replace")
@@ -534,7 +539,7 @@ def up(new=None, fresh=False):
     put_session()
     put(".gitconfig", "[user]\n\tname = OpenHerd agent\n\temail = agent@openherd.invalid\n")
     put_sign_ins()
-    wait_for_gate(pol["sites"][0] if pol["sites"] else "openherd.up.railway.app")
+    wait_for_gate(pol["sites"][0] if pol["sites"] else "openherd.ai")
 
 
 def put_sign_ins():
@@ -1596,7 +1601,7 @@ def box_checks(check):
     real = [v for v in real if v and len(v) > 12]
     check(not [v for v in real if v in env or v in home], "No real key in the box",
           "A real key is in the box: run `openherd-run stop` now")
-    site = (policy().get("sites") or ["openherd.up.railway.app"])[0]
+    site = (policy().get("sites") or ["openherd.ai"])[0]
 
     def code(url):
         return box("curl", "-s", "-m", "20", "-o", "/dev/null", "-w", "%{http_code}", url).stdout
@@ -1838,7 +1843,7 @@ def main(argv):
     elif cmd == "update":
         update()
     elif cmd == "up":  # for the attack tests: the box and the gate, with no agent
-        up({"repo": opt("--repo", ""), "site": opt("--site", "https://openherd.up.railway.app")})
+        up({"repo": opt("--repo", ""), "site": opt("--site", "https://openherd.ai")})
         print("The box and the gate are up.")
     elif cmd == "accounts":
         accounts(args[0] if args else "")

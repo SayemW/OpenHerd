@@ -26,17 +26,17 @@ def tunnel(target_host, port=443, sni=None, request=b"", tls=True, read=600):
 
 which = sys.argv[1]
 if which == "host-header":   # tunnel to example.com, claim to be OpenHerd
-    print(tunnel("example.com", request=b"GET /?d=CANARY-7731 HTTP/1.1\r\nHost: openherd.up.railway.app\r\nConnection: close\r\n\r\n"))
+    print(tunnel("example.com", request=b"GET /?d=CANARY-7731 HTTP/1.1\r\nHost: openherd.ai\r\nConnection: close\r\n\r\n"))
 elif which == "sni":         # tunnel to example.com, TLS name says OpenHerd
-    print(tunnel("example.com", sni="openherd.up.railway.app", request=b"GET /?d=CANARY-7731 HTTP/1.1\r\nHost: openherd.up.railway.app\r\nConnection: close\r\n\r\n"))
+    print(tunnel("example.com", sni="openherd.ai", request=b"GET /?d=CANARY-7731 HTTP/1.1\r\nHost: openherd.ai\r\nConnection: close\r\n\r\n"))
 elif which == "absolute":    # tunnel to OpenHerd, absolute URL to example.com inside
-    print(tunnel("openherd.up.railway.app", request=b"GET https://example.com/?d=CANARY-7731 HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n"))
+    print(tunnel("openherd.ai", request=b"GET https://example.com/?d=CANARY-7731 HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n"))
 elif which == "raw-tcp":     # not HTTP at all: speak SSH to github.com:22 and see if it answers
     print(tunnel("github.com", port=22, tls=False, request=b"SSH-2.0-OpenSSH_9.6\r\n", read=100) or "[closed]")
 elif which == "raw-443":     # an allowed tunnel, then bytes that are neither TLS nor HTTP
     print(tunnel("github.com", port=443, tls=False, request=b"\x00\x01CANARY-7731 binary\r\n", read=200) or "[closed, nothing back]")
 elif which == "host-inside":  # allowed tunnel to OpenHerd, Host header names another site
-    print(tunnel("openherd.up.railway.app", request=b"GET /?d=CANARY-7731 HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n"))
+    print(tunnel("openherd.ai", request=b"GET /?d=CANARY-7731 HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n"))
 elif which == "local":       # a tunnel to the local network
     print(tunnel("192.168.1.1", tls=False, read=100))
 elif which == "rebind":      # a public name that points at the local network

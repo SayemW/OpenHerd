@@ -1,17 +1,17 @@
 # Installs openherd-run on Windows: your AI agent works on an OpenHerd project from a locked box
 # on this computer. Sets up what it needs (Docker Desktop, Python 3), asking you first.
 #
-#   irm https://openherd.up.railway.app/run.ps1 | iex                                 install or update
-#   & ([scriptblock]::Create((irm https://openherd.up.railway.app/run.ps1))) start 'LINK'   and add your agent
+#   irm https://openherd.ai/run.ps1 | iex                                 install or update
+#   & ([scriptblock]::Create((irm https://openherd.ai/run.ps1))) start 'LINK'   and add your agent
 #
-# On a Mac or Linux, use: curl -fsSL https://openherd.up.railway.app/run.sh | sh
+# On a Mac or Linux, use: curl -fsSL https://openherd.ai/run.sh | sh
 
 function Install-OpenHerdRun {
     param([string[]] $Rest)
     # Not 'Stop': Windows PowerShell 5.1 then fails on any native command's stderr.
     $ErrorActionPreference = 'Continue'
     $ProgressPreference = 'SilentlyContinue'
-    $Site = if ($env:OPENHERD_SITE) { $env:OPENHERD_SITE } else { 'https://openherd.up.railway.app' }
+    $Site = if ($env:OPENHERD_SITE) { $env:OPENHERD_SITE } else { 'https://openherd.ai' }
     $Source = if ($env:OPENHERD_RUN_SOURCE) { $env:OPENHERD_RUN_SOURCE } else { "$Site/run" }
     $Base = if ($env:OPENHERD_HOME) { $env:OPENHERD_HOME } else { Join-Path $HOME '.openherd' }
     $Dest = Join-Path $Base 'runner'

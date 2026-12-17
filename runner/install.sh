@@ -2,13 +2,13 @@
 # Installs openherd-run: your AI agent works on an OpenHerd project from a locked box on this
 # computer. Sets up what it needs (Docker, Python 3), asking you first.
 #
-#   curl -fsSL https://openherd.up.railway.app/run.sh | sh                  install or update
-#   curl -fsSL https://openherd.up.railway.app/run.sh | sh -s -- start LINK  and add your agent
+#   curl -fsSL https://openherd.ai/run.sh | sh                  install or update
+#   curl -fsSL https://openherd.ai/run.sh | sh -s -- start LINK  and add your agent
 #
-# On Windows, use PowerShell: irm https://openherd.up.railway.app/run.ps1 | iex
+# On Windows, use PowerShell: irm https://openherd.ai/run.ps1 | iex
 set -eu
 
-SITE="${OPENHERD_SITE:-https://openherd.up.railway.app}"
+SITE="${OPENHERD_SITE:-https://openherd.ai}"
 SOURCE="${OPENHERD_RUN_SOURCE:-$SITE/run}"
 DEST="${OPENHERD_HOME:-$HOME/.openherd}/runner"
 BIN="$HOME/.local/bin"

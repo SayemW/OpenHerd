@@ -21,7 +21,7 @@ const INSTALL: &str = include_str!("../../../runner/install.sh");
 /// The installer for Windows' PowerShell, likewise.
 const INSTALL_WINDOWS: &str = include_str!("../../../runner/install.ps1");
 /// The site address the installer has by default.
-const DEFAULT_SITE: &str = "https://openherd.up.railway.app";
+const DEFAULT_SITE: &str = "https://openherd.ai";
 
 /// The files the installer fetches, by their path under `/run/`.
 const FILES: [(&str, &str); 7] = [

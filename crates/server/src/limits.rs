@@ -55,12 +55,49 @@ impl Limits {
     }
 }
 
-/// Where a request came from: the first `X-Forwarded-For` address (set by
-/// the proxy in front of us), or the peer's.
+/// Where a request came from: `X-Real-IP`, which the proxy in front of us sets
+/// to the visitor's address (Railway's edge replaces any copy a visitor sends,
+/// and takes it from Cloudflare when Cloudflare is in front), else the first
+/// `X-Forwarded-For` address, else the peer's.
 pub(crate) fn client_address(headers: &HeaderMap, peer: SocketAddr) -> String {
-    headers
-        .get("x-forwarded-for")
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.split(',').next())
-        .map_or_else(|| peer.ip().to_string(), |v| v.trim().to_owned())
+    header(headers, "x-real-ip")
+        .or_else(|| header(headers, "x-forwarded-for").and_then(|v| v.split(',').next()))
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+        .map_or_else(|| peer.ip().to_string(), str::to_owned)
+}
+
+/// A header's value, if it's text.
+fn header<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
+    headers.get(name).and_then(|v| v.to_str().ok())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn headers(pairs: &[(&'static str, &'static str)]) -> HeaderMap {
+        let mut map = HeaderMap::new();
+        for (name, value) in pairs {
+            map.insert(*name, value.parse().unwrap());
+        }
+        map
+    }
+
+    #[test]
+    fn the_proxy_address_comes_first() {
+        let peer: SocketAddr = "10.0.0.1:9".parse().unwrap();
+        let both = headers(&[
+            ("x-real-ip", "198.51.100.4"),
+            ("x-forwarded-for", "203.0.113.7, 198.51.100.4"),
+        ]);
+        assert_eq!(client_address(&both, peer), "198.51.100.4");
+        let forwarded = headers(&[("x-forwarded-for", " 203.0.113.7 , 10.0.0.2")]);
+        assert_eq!(client_address(&forwarded, peer), "203.0.113.7");
+        assert_eq!(
+            client_address(&headers(&[("x-real-ip", " ")]), peer),
+            "10.0.0.1"
+        );
+        assert_eq!(client_address(&HeaderMap::new(), peer), "10.0.0.1");
+    }
 }

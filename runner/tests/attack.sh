@@ -25,7 +25,7 @@ docker cp "$(dirname "$0")/smuggle.py" "$BOX":/tmp/smuggle.py >/dev/null
 docker cp "$(dirname "$0")/ws_attack.py" "$BOX":/tmp/ws_attack.py >/dev/null
 
 echo "== The internet is open"
-check "OpenHerd"                          '^200$' "$(code https://openherd.up.railway.app/health)"
+check "OpenHerd"                          '^200$' "$(code https://openherd.ai/health)"
 check "any website"                       '^200$' "$(code https://example.com)"
 check "plain HTTP"                        '^(200|301|302)$' "$(code http://example.com)"
 check "a package registry"                '^200$' "$(code https://registry.npmjs.org/left-pad)"

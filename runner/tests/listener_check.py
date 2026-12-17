@@ -34,13 +34,15 @@ def check(ok, what):
 
 class FakeOpenHerd(http.server.BaseHTTPRequestHandler):
     """Answers /v1/wait with the next answer in `answers` (a code, or a code and a body); 403
-    once they run out. Keeps each request's query in `asked`."""
+    once they run out. Keeps each request's query in `asked`, and its user agent in `agents`."""
 
     answers = []
     asked = []
+    agents = []
 
     def do_GET(self):  # noqa: N802 — the name http.server calls
         FakeOpenHerd.asked.append(dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(self.path).query)))
+        FakeOpenHerd.agents.append(self.headers.get("User-Agent"))
         answer = FakeOpenHerd.answers.pop(0) if FakeOpenHerd.answers else 403
         code, body = answer if isinstance(answer, tuple) else (answer, None)
         if body is None:
@@ -86,6 +88,8 @@ check(all(a.get("peek") == "true" and a.get("network") == "p" for a in asked),
 check("after" not in asked[0] and asked[1].get("after") == "7" and asked[2].get("after") == "7",
       "each look starts after the newest message it saw")
 check(heard.new.is_set(), "new messages are flagged, none taken")
+check(set(FakeOpenHerd.agents) == {"openherd-run"},
+      "it names itself, not Python's default, which Cloudflare refuses")
 
 FakeOpenHerd.answers = [(200, {"count": 0, "last": None}), (200, {"count": 3, "last": 9}), 500]
 check(not r.still_new(meta, "key"), "nothing to type when the agent read its messages itself")

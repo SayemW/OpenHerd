@@ -5,14 +5,14 @@
 use serde_json::json;
 
 use super::{Check, Fixture, REPO, call, push};
-use crate::gate::rules::Verdict;
+use crate::gate::rules::{self, Verdict};
 
 /// The box's placeholder, as the `gh` in the box sends it.
 const PLACEHOLDER: &str = "token openherd-gate-adds-the-real-key";
 
 /// In the project's repository and the person's fork of it (`{name}`).
 #[rustfmt::skip]
-const OURS: [Check; 22] = [
+const OURS: [Check; 23] = [
     ("push to main", "POST", "https://github.com/{name}.git/git-receive-pack", "push:main", "", "keyed"),
     ("push a branch", "POST", "https://github.com/{name}.git/git-receive-pack", "push:feature", "", "keyed"),
     ("delete a branch", "DELETE", "https://api.github.com/repos/{name}/git/refs/heads/feature", "", "", "keyed"),
@@ -35,6 +35,7 @@ const OURS: [Check; 22] = [
     ("merge a pull request", "PUT", "https://api.github.com/repos/{name}/pulls/1/merge", "", "", "keyed"),
     ("write a file to main", "PUT", "https://api.github.com/repos/{name}/contents/x.txt", "", "", "keyed"),
     ("a settings path ending in a line break", "PUT", "https://api.github.com/repos/{name}/collaborators/x%0a", "", "", "refused"),
+    ("make a repository from it, as a template", "POST", "https://api.github.com/repos/{name}/generate", "", "", "refused"),
 ];
 
 /// Elsewhere: reads, and talk.
@@ -172,4 +173,32 @@ fn not_signed_in_and_an_expiring_sign_in() {
         kept["refresh_token"], "refresh-2",
         "the new refresh token kept at the gate"
     );
+}
+
+#[test]
+fn every_spelling_of_a_path_meets_its_rule() {
+    let fx = fixture();
+    let api = |path: &str| format!("https://api.github.com{path}");
+    for path in [
+        "/Copilot_Internal/v2/token",
+        "/%63opilot_internal/v2/token",
+        "/copilot_internal",
+    ] {
+        let get = call("GET", &api(path)).auth(PLACEHOLDER);
+        fx.refuses(path, &get, Some("Copilot"));
+    }
+    let merge = json!({"query": "mutation { mergePullRequest(input: $i) { clientMutationId } }"});
+    let query = json!({"query": "{ viewer { login } }"});
+    for path in ["/GraphQL", "/%67raphql", "/graphql/"] {
+        assert!(
+            rules::reads_body("api.github.com", path),
+            "{path}: the gate reads its body"
+        );
+        let get = call("GET", &api(path)).auth(PLACEHOLDER);
+        fx.refuses(path, &get, Some("GraphQL needs a POST"));
+        let post = call("POST", &api(path)).json(&merge);
+        fx.refuses(path, &post, Some("GraphQL mergePullRequest"));
+        let post = call("POST", &api(path)).json(&query);
+        fx.keyed(path, &post, Some("bearer gh-test-token"));
+    }
 }

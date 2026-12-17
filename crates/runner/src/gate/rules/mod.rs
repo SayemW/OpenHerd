@@ -110,6 +110,24 @@ pub(crate) fn named(value: &str) -> String {
     host.trim_end_matches('.').to_string()
 }
 
+/// A path (without its query) as the most forgiving server reads it: decoded, lowercased, its
+/// empty and `.` segments dropped and each `..` taking one back, with no trailing `/`. The rules
+/// that depend on a path's spelling ask this, so no spelling of the path skips them.
+pub(crate) fn spelled(path: &str) -> String {
+    let decoded = github::unquote(path).to_ascii_lowercase();
+    let mut segments: Vec<&str> = Vec::new();
+    for segment in decoded.split('/') {
+        match segment {
+            "" | "." => {}
+            ".." => {
+                segments.pop();
+            }
+            other => segments.push(other),
+        }
+    }
+    format!("/{}", segments.join("/"))
+}
+
 /// Whether `s` is `:` and a port's digits.
 fn port(s: &str) -> bool {
     s.strip_prefix(':')
@@ -256,11 +274,12 @@ pub(crate) fn blocked_json(why: &str) -> String {
     ]))
 }
 
-/// Whether the rules read this request's body: model calls, GitHub's GraphQL, and Google's
-/// sign-in (for the placeholder).
+/// Whether the rules read this request's body: model calls, GitHub's GraphQL (however its path is
+/// spelled), and Google's sign-in (for the placeholder).
 pub(crate) fn reads_body(host: &str, path: &str) -> bool {
+    let path_only = path.split('?').next().unwrap_or("");
     models::service(host).is_some()
-        || (host == "api.github.com" && path.split('?').next() == Some("/graphql"))
+        || (host == "api.github.com" && github::part(path_only) == github::Part::Graphql)
         || matches!(
             host,
             "oauth2.googleapis.com" | "www.googleapis.com" | "openidconnect.googleapis.com"
@@ -281,5 +300,14 @@ mod tests {
         assert_eq!(named("example.com:x"), "example.com:x");
         assert_eq!(named("user@example.com"), "user@example.com");
         assert!(patterns().is_some(), "every pattern compiles");
+    }
+
+    #[test]
+    fn a_path_as_a_forgiving_server_reads_it() {
+        assert_eq!(spelled("/V1/Agents/%73tart/"), "/v1/agents/start");
+        assert_eq!(spelled("//v1/./agents/x/../start"), "/v1/agents/start");
+        assert_eq!(spelled("/../user"), "/user");
+        assert_eq!(spelled("/"), "/");
+        assert_eq!(spelled(""), "/");
     }
 }

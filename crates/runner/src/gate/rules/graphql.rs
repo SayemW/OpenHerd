@@ -42,8 +42,13 @@ const SECRET_FIELDS: [&str; 2] = ["vulnerabilityAlerts", "deployKeys"];
 const UNREAD: &str = "the gate reads only plain GraphQL queries and mutations";
 
 /// A GraphQL request: a POST with the person's sign-in, a document the gate can read, and no
-/// mutation but talk.
+/// mutation but talk. Its URL has no query string: the gate reads the body only.
 pub(crate) fn check(gate: &Gate, req: &mut Req) -> Verdict {
+    if req.path.contains('?') {
+        return refuse(
+            "GitHub GraphQL with a query string in its URL: the gate reads the body only",
+        );
+    }
     let token = gate.github_key();
     let Some(token) = token.filter(|_| req.method == "POST") else {
         return refuse("GitHub GraphQL needs a POST and your person's GitHub sign-in");
@@ -58,7 +63,7 @@ pub(crate) fn check(gate: &Gate, req: &mut Req) -> Verdict {
     let Some(fields) = mutations(&query) else {
         return refuse(UNREAD);
     };
-    if words(&query).iter().any(|w| SECRET_FIELDS.contains(w)) {
+    if words(&query).is_some_and(|w| w.iter().any(|w| SECRET_FIELDS.contains(w))) {
         return refuse("a repository's settings stay your person's");
     }
     if let Some(field) = fields
@@ -74,87 +79,146 @@ pub(crate) fn check(gate: &Gate, req: &mut Req) -> Verdict {
     allow("GitHub GraphQL")
 }
 
-/// The document's words and punctuation, its strings and comments left out.
-pub(crate) fn words(query: &str) -> Vec<&str> {
+/// The document's words, numbers and punctuation, its strings and comments left out, read as
+/// GraphQL's spec (October 2021) reads it, so its strings end where GitHub's do. None if it holds
+/// anything else: a string or block string that doesn't end, an escape GraphQL hasn't, a control
+/// character, or a character no token has.
+pub(crate) fn words(query: &str) -> Option<Vec<&str>> {
+    if query
+        .chars()
+        .any(|c| c < ' ' && !matches!(c, '\t' | '\n' | '\r'))
+    {
+        return None;
+    }
     let mut out = Vec::new();
     let mut at = 0;
     while let Some(c) = query[at..].chars().next() {
-        if c.is_whitespace() {
+        // White space, line ends and the byte order mark are no tokens.
+        if matches!(c, ' ' | '\t' | '\n' | '\r' | '\u{feff}') {
             at += c.len_utf8();
             continue;
         }
-        let (len, skipped) = token(&query[at..]);
+        let (len, skipped) = token(&query[at..])?;
         if !skipped {
             out.push(&query[at..at + len]);
         }
         at += len;
     }
-    out
+    Some(out)
 }
 
-/// The length of the token `rest` starts with, and whether it's a string or a comment.
-fn token(rest: &str) -> (usize, bool) {
-    if rest.starts_with("\"\"\"")
-        && let Some(len) = block_string(rest)
-    {
-        return (len, true);
+/// The length of the token `rest` starts with, and whether it's a string or a comment; None if
+/// GraphQL has no such token.
+fn token(rest: &str) -> Option<(usize, bool)> {
+    if rest.starts_with("\"\"\"") {
+        return Some((block_string(rest)?, true));
     }
-    if rest.starts_with('"')
-        && let Some(len) = string(rest)
-    {
-        return (len, true);
+    if rest.starts_with('"') {
+        return Some((string(rest)?, true));
     }
     if rest.starts_with('#') {
         // A comment ends at a line's end: `\n` or `\r`, as GraphQL reads it.
-        return (rest.find(['\n', '\r']).unwrap_or(rest.len()), true);
+        return Some((rest.find(['\n', '\r']).unwrap_or(rest.len()), true));
     }
     if rest.starts_with("...") {
-        return (3, false);
+        return Some((3, false));
     }
-    let first = rest.chars().next().unwrap_or(' ');
+    let first = rest.chars().next()?;
     if first.is_ascii_alphabetic() || first == '_' {
         let len = rest
-            .char_indices()
-            .find(|(_, c)| !(c.is_alphanumeric() || *c == '_'))
-            .map_or(rest.len(), |(i, _)| i);
-        return (len, false);
+            .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+            .unwrap_or(rest.len());
+        return Some((len, false));
     }
-    (first.len_utf8(), false)
+    if first == '-' || first.is_ascii_digit() {
+        return Some((number(rest)?, false));
+    }
+    // GraphQL's punctuators, and the comma (no token to GraphQL; a word to the gate, which reads
+    // no document with one between its definitions).
+    "!$&()=:@[]{|},".contains(first).then_some((1, false))
 }
 
-/// The length of the block string (`"""…"""`) `rest` starts with; None if it doesn't end.
+/// The length of the block string (`"""…"""`) `rest` starts with; None if it doesn't end. In a
+/// block string only `\"""` is an escape: every other backslash is just a backslash. None too
+/// where a quote follows that escape or the closing `"""`: servers' readers part from the spec
+/// in a run of quotes, and no client writes one.
 fn block_string(rest: &str) -> Option<usize> {
-    let mut chars = rest.char_indices().skip(3);
-    while let Some((i, c)) = chars.next() {
-        if c == '\\' {
-            chars.next()?;
-        } else if rest[i..].starts_with("\"\"\"") {
-            return Some(i + 3);
+    let mut at = 3;
+    loop {
+        let tail = rest.get(at..)?;
+        if let Some(after) = tail.strip_prefix("\\\"\"\"") {
+            if after.starts_with('"') {
+                return None;
+            }
+            at += 4;
+        } else if let Some(after) = tail.strip_prefix("\"\"\"") {
+            return (!after.starts_with('"')).then_some(at + 3);
+        } else {
+            at += tail.chars().next()?.len_utf8();
         }
     }
-    None
 }
 
-/// The length of the string (`"…"`, on one line) `rest` starts with; None if it doesn't end.
+/// The length of the string (`"…"`, on one line) `rest` starts with; None if it doesn't end on
+/// its line (`\n` or `\r`), or holds an escape GraphQL hasn't.
 fn string(rest: &str) -> Option<usize> {
     let mut chars = rest.char_indices().skip(1);
     while let Some((i, c)) = chars.next() {
         match c {
-            '\\' => {
-                chars.next()?;
-            }
             '"' => return Some(i + 1),
-            '\n' => return None,
+            '\n' | '\r' => return None,
+            '\\' => escape(&mut chars)?,
             _ => {}
         }
     }
     None
 }
 
+/// Reads the escape after a string's `\`: one of `" \ / b f n r t`, or `u` and four hex digits.
+fn escape(chars: &mut impl Iterator<Item = (usize, char)>) -> Option<()> {
+    match chars.next()?.1 {
+        '"' | '\\' | '/' | 'b' | 'f' | 'n' | 'r' | 't' => Some(()),
+        'u' => (0..4)
+            .all(|_| chars.next().is_some_and(|(_, c)| c.is_ascii_hexdigit()))
+            .then_some(()),
+        _ => None,
+    }
+}
+
+/// The length of the number (`-1`, `0.5`, `2e10`) `rest` starts with; None if it isn't one as
+/// GraphQL writes them, or a digit, `.` or a name's letter follows it.
+fn number(rest: &str) -> Option<usize> {
+    let b = rest.as_bytes();
+    let digits = |from: usize| b[from..].iter().take_while(|c| c.is_ascii_digit()).count();
+    let mut at = usize::from(b.first() == Some(&b'-'));
+    let whole = digits(at);
+    if whole == 0 || (whole > 1 && b[at] == b'0') {
+        return None;
+    }
+    at += whole;
+    if b.get(at) == Some(&b'.') {
+        let part = digits(at + 1);
+        if part == 0 {
+            return None;
+        }
+        at += 1 + part;
+    }
+    if matches!(b.get(at), Some(b'e' | b'E')) {
+        at += 1 + usize::from(matches!(b.get(at + 1), Some(b'+' | b'-')));
+        let power = digits(at);
+        if power == 0 {
+            return None;
+        }
+        at += power;
+    }
+    let next = b.get(at).copied().unwrap_or(b' ');
+    (!(next.is_ascii_alphanumeric() || next == b'_' || next == b'.')).then_some(at)
+}
+
 /// The root fields of every mutation in a document; None for a subscription, a fragment at a
 /// mutation's root, or a document it can't read.
 pub(crate) fn mutations(query: &str) -> Option<Vec<String>> {
-    let tokens = words(query);
+    let tokens = words(query)?;
     let mut fields = Vec::new();
     let mut i = 0;
     while i < tokens.len() {
@@ -232,16 +296,66 @@ mod tests {
             words(
                 r#"query { a(x: "m { b }") # c { d }
                       e """ f "" g """ }"#
-            ),
+            )
+            .unwrap(),
             ["query", "{", "a", "(", "x", ":", ")", "e", "}"]
         );
         assert_eq!(
-            words(r#"{ a(s: "x\"y") }"#),
+            words(r#"{ a(s: "x\"y") }"#).unwrap(),
             ["{", "a", "(", "s", ":", ")", "}"]
         );
-        // An unended string is one quote, and the rest is read.
-        assert_eq!(words("\"x\n y"), ["\"", "x", "y"]);
-        assert_eq!(words("\"\"\"x"), ["\"", "x"]);
+        // A string that doesn't end: the document can't be read.
+        assert!(words("\"x\n y\"").is_none());
+        assert!(words("\"x\r y\"").is_none());
+        assert!(words("\"\"\"x").is_none());
+    }
+
+    #[test]
+    fn a_block_strings_only_escape_is_an_escaped_triple_quote() {
+        // Spec, Block Strings: `\"""` is an escape; any other backslash is itself.
+        assert_eq!(words(r#""""a \""" b""" c"#).unwrap(), ["c"]);
+        assert_eq!(words(r#""""a \n \u \ """ c"#).unwrap(), ["c"]);
+        // A backslash, then `\"""`: the string goes on past it.
+        assert_eq!(words(r#""""a \\""" b""" c"#).unwrap(), ["c"]);
+        assert!(words(r#""""a \\""" b"#).is_none());
+        assert_eq!(words(r#""""a ""\""" """ b"#).unwrap(), ["b"]);
+        assert_eq!(words(r#"["""a""" "" """b"""]"#).unwrap(), ["[", "]"]);
+        // A quote right after the escape, or after the closing quotes: refused.
+        assert!(words(r#""""a \"""" """ b"#).is_none());
+        assert!(words(r#""""a"""" b"#).is_none());
+        assert!(words(r#""""a""""""b""""#).is_none());
+    }
+
+    #[test]
+    fn a_strings_escapes_are_graphqls_only() {
+        for good in [
+            r#""\" \\ \/ \b \f \n \r \t""#,
+            r#""\u00e9\uD83D\uDE00""#,
+            "\"é 😀\"",
+        ] {
+            assert_eq!(words(good).unwrap(), Vec::<&str>::new(), "{good}");
+        }
+        for bad in [r#""\q""#, r#""\u00g0""#, r#""\u{e9}""#, r#""\x41""#, "\"\\"] {
+            assert!(words(bad).is_none(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn numbers_names_and_stray_characters() {
+        assert_eq!(
+            words("{ a(x: -1.5e+3, y: 0, z: 10E2) }").unwrap(),
+            [
+                "{", "a", "(", "x", ":", "-1.5e+3", ",", "y", ":", "0", ",", "z", ":", "10E2", ")",
+                "}"
+            ]
+        );
+        assert_eq!(words("\u{feff}{ a }").unwrap(), ["{", "a", "}"]);
+        for bad in [
+            "01", "1.", "1x", "1.5.2", "-", "1e", ".5", "..", "a ; b", "a\u{0}b", "a\u{b}b",
+            "a\u{a0}b", "é",
+        ] {
+            assert!(words(bad).is_none(), "{bad:?}");
+        }
     }
 
     #[test]

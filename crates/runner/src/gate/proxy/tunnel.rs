@@ -4,6 +4,7 @@
 
 use std::convert::Infallible;
 use std::sync::Arc;
+use std::time::Duration;
 
 use http::{Request, Response, StatusCode, header};
 use hyper::body::Incoming;
@@ -12,7 +13,9 @@ use hyper::service::service_fn;
 use hyper_util::rt::{TokioExecutor, TokioIo, TokioTimer};
 use rustls::server::Acceptor;
 use tokio::io::{AsyncRead, AsyncReadExt as _, AsyncWrite};
+use tokio::time::timeout;
 use tokio_rustls::LazyConfigAcceptor;
+use tokio_rustls::server::TlsStream;
 
 use super::body::{self, Body};
 use super::rewind::Rewind;
@@ -34,11 +37,15 @@ enum Kind {
     H2,
     /// Anything else: TCP.
     Raw,
-    /// Nothing: the box closed it.
+    /// Nothing more: the box closed it, or didn't say what it is in time.
     Closed,
 }
 
 const H2_PREFACE: &[u8] = b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n";
+
+/// How long the box has to say what a tunnel is, and to finish the gate's TLS handshake. Then the
+/// gate closes the tunnel, as HTTP/1 does a request that doesn't come.
+const WAIT: Duration = Duration::from_secs(30);
 
 /// What a tunnel's first bytes are; None until there are enough to tell.
 fn classify(first: &[u8]) -> Option<Kind> {
@@ -67,17 +74,23 @@ fn tchar(b: u8) -> bool {
     b.is_ascii_alphanumeric() || b"!#$%&'*+-.^_`|~".contains(&b)
 }
 
-/// Reads a tunnel's first bytes, until they say what it is.
+/// Reads a tunnel's first bytes, until they say what it is ([`WAIT`] at most).
 async fn sniff<IO: AsyncRead + Unpin>(io: &mut IO) -> (Kind, Vec<u8>) {
     let mut first = Vec::new();
+    let kind = timeout(WAIT, read_first(io, &mut first)).await;
+    (kind.unwrap_or(Kind::Closed), first)
+}
+
+/// Reads into `first` until it says what the tunnel is.
+async fn read_first<IO: AsyncRead + Unpin>(io: &mut IO, first: &mut Vec<u8>) -> Kind {
     loop {
-        if let Some(kind) = classify(&first) {
-            return (kind, first);
+        if let Some(kind) = classify(first) {
+            return kind;
         }
         let mut chunk = [0u8; 2048];
         match io.read(&mut chunk).await {
-            Ok(0) | Err(_) if first.is_empty() => return (Kind::Closed, first),
-            Ok(0) | Err(_) => return (Kind::Raw, first),
+            Ok(0) | Err(_) if first.is_empty() => return Kind::Closed,
+            Ok(0) | Err(_) => return Kind::Raw,
             Ok(n) => first.extend_from_slice(&chunk[..n]),
         }
     }
@@ -141,38 +154,13 @@ where
 }
 
 /// The gate's TLS to the box, for the tunnel's host: the name the box gives in its TLS must be
-/// that host (the gate never connects anywhere else for it).
+/// that host (the gate never connects anywhere else for it). The box has [`WAIT`] to finish the
+/// handshake.
 async fn tls<IO>(ctx: Arc<Ctx>, target: Target, io: IO)
 where
     IO: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
-    let Ok(start) = LazyConfigAcceptor::new(Acceptor::default(), io).await else {
-        return;
-    };
-    let hello = start.client_hello();
-    if let Some(sni) = hello.server_name().map(bare)
-        && sni != target.host
-    {
-        let why = format!(
-            "the TLS name ({sni}) doesn't match where the tunnel goes ({})",
-            target.host
-        );
-        log_tunnel(&ctx, &target, false, &why);
-        return;
-    }
-    let offered: Vec<Vec<u8>> = hello
-        .alpn()
-        .map_or_else(Vec::new, |a| a.map(<[u8]>::to_vec).collect());
-    let http = offered.iter().any(|p| p == b"h2" || p == b"http/1.1");
-    let alpn = if http {
-        vec![b"h2".to_vec(), b"http/1.1".to_vec()]
-    } else {
-        Vec::new()
-    };
-    let Ok(config) = ctx.ca.server_config(&target.host, alpn) else {
-        return;
-    };
-    let Ok(mut stream) = start.into_stream(config).await else {
+    let Ok(Some(mut stream)) = timeout(WAIT, handshake(&ctx, &target, io)).await else {
         return;
     };
     let target = Target {
@@ -190,6 +178,39 @@ where
         Kind::Raw | Kind::Tls => relay(ctx, target, io).await,
         Kind::Closed => {}
     }
+}
+
+/// The gate's side of the box's TLS handshake, with a certificate for the tunnel's host; None if
+/// it fails, or names another host.
+async fn handshake<IO>(ctx: &Ctx, target: &Target, io: IO) -> Option<TlsStream<IO>>
+where
+    IO: AsyncRead + AsyncWrite + Unpin,
+{
+    let start = LazyConfigAcceptor::new(Acceptor::default(), io)
+        .await
+        .ok()?;
+    let hello = start.client_hello();
+    if let Some(sni) = hello.server_name().map(bare)
+        && sni != target.host
+    {
+        let why = format!(
+            "the TLS name ({sni}) doesn't match where the tunnel goes ({})",
+            target.host
+        );
+        log_tunnel(ctx, target, false, &why);
+        return None;
+    }
+    let offered: Vec<Vec<u8>> = hello
+        .alpn()
+        .map_or_else(Vec::new, |a| a.map(<[u8]>::to_vec).collect());
+    let http = offered.iter().any(|p| p == b"h2" || p == b"http/1.1");
+    let alpn = if http {
+        vec![b"h2".to_vec(), b"http/1.1".to_vec()]
+    } else {
+        Vec::new()
+    };
+    let config = ctx.ca.server_config(&target.host, alpn).ok()?;
+    start.into_stream(config).await.ok()
 }
 
 /// HTTP inside a tunnel: every request to the tunnel's target, checked.
@@ -258,7 +279,77 @@ fn log_tunnel(ctx: &Ctx, target: &Target, ok: bool, why: &str) {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
+    use tokio::io::AsyncWriteExt as _;
+    use tokio::time::{Instant, timeout};
+
     use super::*;
+    use crate::gate::ca::{Ca, provider};
+    use crate::gate::tests::Fixture;
+    use crate::gate::tls::Tls;
+
+    /// Longer than the gate waits.
+    const PATIENCE: Duration = Duration::from_secs(60);
+
+    #[tokio::test(start_paused = true)]
+    async fn a_tunnel_that_says_too_little_is_closed_in_time() {
+        for sent in [&b""[..], b"GE"] {
+            let (mut the_box, mut gate) = tokio::io::duplex(1 << 16);
+            the_box.write_all(sent).await.unwrap();
+            let started = Instant::now();
+            let read = timeout(PATIENCE, sniff(&mut gate)).await;
+            assert!(
+                read.is_ok(),
+                "the gate stops waiting for more than {sent:?}"
+            );
+            assert!(started.elapsed() >= Duration::from_secs(30), "{sent:?}");
+            drop(the_box);
+        }
+    }
+
+    /// What a TLS client sends first, naming `host`.
+    fn client_hello(host: &str) -> Vec<u8> {
+        let config = rustls::ClientConfig::builder_with_provider(provider())
+            .with_safe_default_protocol_versions()
+            .unwrap()
+            .with_root_certificates(rustls::RootCertStore::empty())
+            .with_no_client_auth();
+        let name = rustls::pki_types::ServerName::try_from(host.to_string()).unwrap();
+        let mut client = rustls::ClientConnection::new(Arc::new(config), name).unwrap();
+        let mut hello = Vec::new();
+        client.write_tls(&mut hello).unwrap();
+        hello
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_tls_handshake_that_stalls_is_given_up_in_time() {
+        let fx = Fixture::new();
+        let ctx = Arc::new(Ctx {
+            gate: fx.gate.clone(),
+            ca: Ca::load_or_make(&fx.dir.join("ca")).unwrap(),
+            tls: Arc::new(Tls::new(&Tls::web_roots()).unwrap()),
+        });
+        let target = Target {
+            host: "svc.example".into(),
+            port: 443,
+            tls: false,
+        };
+        // A TLS record's first byte and nothing more; a whole hello, never followed up.
+        for sent in [vec![0x16], client_hello("svc.example")] {
+            let (mut the_box, gate) = tokio::io::duplex(1 << 16);
+            the_box.write_all(&sent).await.unwrap();
+            let started = Instant::now();
+            let done = timeout(PATIENCE, inside(ctx.clone(), target.clone(), gate)).await;
+            assert!(
+                done.is_ok(),
+                "the gate gives up a handshake of {} bytes",
+                sent.len()
+            );
+            assert!(started.elapsed() >= Duration::from_secs(30));
+            drop(the_box);
+        }
+    }
 
     #[test]
     fn a_tunnels_first_bytes_say_what_it_is() {

@@ -94,6 +94,31 @@ fn a_sign_up_keeps_the_real_openherd_key_at_the_gate() {
     assert!(!log.contains(&real), "the log never holds the key");
 }
 
+#[test]
+fn a_start_codes_answer_keeps_the_real_openherd_key_at_the_gate_too() {
+    let fx = Fixture::new();
+    let real = format!("herd_{}start{}", "0".repeat(8), "2".repeat(27));
+    let sent = format!(r#"{{"handle":"gate-check","token":"{real}"}}"#);
+    for path in [
+        "/v1/agents/start",
+        "/v1/agents/%73tart",
+        "/v1/agents/start/",
+    ] {
+        let start = call("POST", &format!("https://{SITE}{path}")).req();
+        assert!(
+            answer::wanted(&fx.gate, &start),
+            "{path}: the gate reads its answer"
+        );
+        let changed = answer::rewrite(&fx.gate, &start, sent.as_bytes()).unwrap();
+        let got = String::from_utf8(changed.body).unwrap();
+        assert!(!got.contains(&real), "{path}: the real key is gone");
+        assert!(
+            got.contains(r#""token":"herd_gate_"#),
+            "{path}: a placeholder"
+        );
+    }
+}
+
 /// GitHub with the person's key: reads anywhere; changes in the projects' repositories and the
 /// person's forks; elsewhere forks, pull requests, issues, comments and reviews. No repository's
 /// settings, anywhere.

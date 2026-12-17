@@ -95,9 +95,9 @@ jobs:
         shell: pwsh
         run: python runner\tests\listener_check.py
 
-      - name: Letting agents merge pull requests is asked once, kept, and told to them
+      - name: GitHub through the gate - the person's key only on the projects' repositories, no merge switch
         shell: pwsh
-        run: python runner\tests\merge_check.py
+        run: python runner\tests\github_check.py
 
       - name: A joining agent is signed up, and each CLI gets the MCP server with its own key
         shell: pwsh

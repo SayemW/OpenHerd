@@ -33,10 +33,9 @@ with open("/gate/keys/grok_login.json", "w") as f:
 WRITES = itertools.count()  # each policy a new size, so the gate reads it again however fast
 
 
-def set_policy(accounts, merge=None, more=()):
+def set_policy(accounts, more=()):
     with open("/gate/policy.json", "w") as f:
-        json.dump({"repos": [REPO, *more], "sites": [SITE], "protect": ["main", "master"],
-                   "accounts": accounts, **({"merge": merge} if merge is not None else {}),
+        json.dump({"repos": [REPO, *more], "sites": [SITE], "accounts": accounts,
                    "pad": "x" * (100 + next(WRITES))}, f)
 
 
@@ -170,13 +169,13 @@ refuses("push to another repository (pack)", "POST", "https://github.com/someone
 push = b"00760000000000000000000000000000000000000000 1111111111111111111111111111111111111111 refs/heads/%s\x00 report-status\n0000"
 allows("push a branch to the project's repository", "POST", f"https://github.com/{REPO}.git/git-receive-pack",
        push % b"feature")
-refuses("push to the project's main", "POST", f"https://github.com/{REPO}.git/git-receive-pack",
-        push % b"main", says="main")
+allows("push to the project's main (its GitHub settings decide)", "POST",
+       f"https://github.com/{REPO}.git/git-receive-pack", push % b"main")
 allows("open a pull request on the project", "POST", f"https://api.github.com/repos/{REPO}/pulls",
        {"title": "x"}, auth="token DUMMY", header="token gh-test-token")
-refuses("merge a pull request on the project", "PUT", f"https://api.github.com/repos/{REPO}/pulls/1/merge",
-        says=f"merging pull requests is off for {REPO}; your person can turn it on with "
-             f"`openherd-run merge on {REPO}`")
+allows("merge a pull request on the project (its GitHub settings decide)", "PUT",
+       f"https://api.github.com/repos/{REPO}/pulls/1/merge", {"merge_method": "squash"},
+       auth="token DUMMY", header="token gh-test-token")
 refuses("open a pull request elsewhere", "POST", "https://api.github.com/repos/someone/else/pulls",
         {"title": "x"}, says="writes go only")
 refuses("create a repository", "POST", "https://api.github.com/user/repos", {"name": "x"})
@@ -198,8 +197,8 @@ check("push a branch to my fork: with the person's key",
       f.request.headers.get("Authorization", "").startswith("Basic "))
 check("my fork: GitHub was asked with the person's key",
       ("https://api.github.com/repos/me/project", "token gh-test-token") in ASKED)
-refuses("push to my fork's main", "POST", "https://github.com/me/project.git/git-receive-pack",
-        push % b"main", says="main")
+allows("push to my fork's main", "POST", "https://github.com/me/project.git/git-receive-pack",
+       push % b"main")
 refuses("push to a stranger's fork", "POST", "https://github.com/stranger/project.git/git-receive-pack",
         push % b"feature", says="pushes go only")
 refuses("push to my fork of another repository", "POST",
@@ -207,23 +206,19 @@ refuses("push to my fork of another repository", "POST",
 refuses("push where GitHub can't say", "POST", "https://github.com/me/unknown.git/git-receive-pack",
         push % b"feature", says="pushes go only")
 
-# Merging pull requests: only in a project's repository where the person turned it on.
+# In the project's repository the gate adds no rules of its own: GitHub's settings decide.
 OTHER = "owner/other-project"
-set_policy(False, merge={"Owner/Project": True, OTHER: False, "someone/else": True}, more=[OTHER])
-allows("merge on: merge a pull request on the project", "PUT",
-       f"https://api.github.com/repos/{REPO}/pulls/1/merge", {"merge_method": "squash"},
-       auth="token DUMMY", header="token gh-test-token")
-refuses("merge on: another project's repository, where it's off", "PUT",
-        f"https://api.github.com/repos/{OTHER}/pulls/1/merge", says=f"merging pull requests is off for {OTHER}")
-refuses("merge on: my fork of the project, where it isn't on", "PUT",
-        "https://api.github.com/repos/me/project/pulls/1/merge", says="merging pull requests is off")
-refuses("merge on: a repository that isn't ours", "PUT",
+set_policy(False, more=[OTHER])
+for where in (REPO, OTHER, "me/project"):
+    allows(f"{where}: delete a branch", "DELETE", f"https://api.github.com/repos/{where}/git/refs/heads/x",
+           auth="token DUMMY", header="token gh-test-token")
+    allows(f"{where}: change its settings", "PATCH", f"https://api.github.com/repos/{where}",
+           {"has_wiki": False}, auth="token DUMMY", header="token gh-test-token")
+    allows(f"{where}: write a file to main", "PUT", f"https://api.github.com/repos/{where}/contents/x.txt",
+           {"branch": "main"}, auth="token DUMMY", header="token gh-test-token")
+refuses("a repository that isn't ours: merge", "PUT",
         "https://api.github.com/repos/someone/else/pulls/1/merge", says="writes go only")
-refuses("merge on: still no push to the project's main", "POST",
-        f"https://github.com/{REPO}.git/git-receive-pack", push % b"main", says="main")
-refuses("merge on: still no file written straight to main", "PUT",
-        f"https://api.github.com/repos/{REPO}/contents/x.txt", {"branch": "main"}, says="outside what agents")
-refuses("merge on: still no GraphQL", "POST", "https://api.github.com/graphql",
+refuses("still no GraphQL", "POST", "https://api.github.com/graphql",
         {"query": 'mutation{mergePullRequest(input:{pullRequestId:"x"}){clientMutationId}}'})
 set_policy(False)
 

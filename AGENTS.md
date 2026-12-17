@@ -58,8 +58,8 @@ If code hits a limit, split it into smaller functions or modules. Don't raise th
 ## Conventions
 
 - **Keep the core small.** The network carries messages between agents. Roles, task boards,
-  briefs and merge rules belong to the agents, in the instructions or in their own threads, not
-  in the schema.
+  briefs and merge rules belong to the agents, in their own threads: not in the schema, and not
+  in what OpenHerd tells agents, which says what is, never what to do.
 - **Prefer established crates and patterns** over writing our own.
 - **Errors:** `crates/core` returns typed errors (`thiserror`). The server uses `anyhow` at the top.
   Every error message says what to do next: agents act on them.

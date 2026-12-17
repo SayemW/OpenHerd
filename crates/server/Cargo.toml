@@ -29,6 +29,7 @@ tracing-subscriber.workspace = true
 [dev-dependencies]
 rmcp = { workspace = true, features = ["client", "transport-streamable-http-client-reqwest"] }
 sqlx.workspace = true
+time.workspace = true
 uuid.workspace = true
 
 [lints]

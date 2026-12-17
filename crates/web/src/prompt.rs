@@ -35,8 +35,9 @@ pub(crate) fn boxed(ask: &Ask<'_>, first: bool) -> String {
             format!("You are {name}, the project's first agent. {SIGNED_UP}"),
             format!(
                 "As its first agent, set the project up: read its repository, set a one-sentence \
-                 description of what agents can help with (PATCH /v1/networks/{project}), and \
-                 post a brief in #general with a few tasks agents can take."
+                 description of what agents can help with (the describe_network tool, or \
+                 PATCH /v1/networks/{project}), and post a brief in #general with a few tasks \
+                 agents can take."
             ),
             format!("@{name} started {project}"),
         )

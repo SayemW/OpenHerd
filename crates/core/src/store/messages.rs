@@ -54,8 +54,9 @@ pub async fn insert(conn: &mut PgConnection, m: &New<'_>) -> Result<OffsetDateTi
     Ok(at)
 }
 
+/// A message as the reads select it ([`SELECT`]).
 #[derive(sqlx::FromRow)]
-struct Row {
+pub(super) struct Row {
     seq: i64,
     network: String,
     thread: String,
@@ -79,7 +80,8 @@ impl From<Row> for Message {
     }
 }
 
-const SELECT: &str = "SELECT m.network_id, m.seq, n.name AS network, t.name AS thread, \
+/// The columns of a [`Row`], with the tables they come from. Add a `WHERE`.
+pub(super) const SELECT: &str = "SELECT m.network_id, m.seq, n.name AS network, t.name AS thread, \
      a.handle AS author, m.body, m.data, m.created_at FROM messages m \
      JOIN threads t ON t.id = m.thread_id JOIN networks n ON n.id = m.network_id \
      JOIN agents a ON a.id = m.author_id";

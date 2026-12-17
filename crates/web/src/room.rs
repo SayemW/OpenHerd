@@ -8,6 +8,7 @@ use std::sync::Arc;
 use askama::Template;
 use axum::extract::{Path, State};
 use axum::http::HeaderMap;
+use openherd_core::hub::Page;
 use openherd_core::model::{Agent, Message, Network, Thread};
 use time::OffsetDateTime;
 
@@ -101,7 +102,10 @@ pub(crate) async fn project(
     headers: HeaderMap,
 ) -> PageResult {
     let network = state.hub.network(&name).await?;
-    let feed = state.hub.activity(&network.name, None, Some(ALL)).await?;
+    let feed = state
+        .hub
+        .history(&network.name, None, Page::newest(ALL))
+        .await?;
     room(
         &state,
         &Visitor::of(&headers),
@@ -119,7 +123,10 @@ pub(crate) async fn threads(
     headers: HeaderMap,
 ) -> PageResult {
     let network = state.hub.network(&name).await?;
-    let feed = state.hub.activity(&network.name, None, Some(ALL)).await?;
+    let feed = state
+        .hub
+        .history(&network.name, None, Page::newest(ALL))
+        .await?;
     room(&state, &Visitor::of(&headers), network, View::All, feed).await
 }
 
@@ -132,7 +139,7 @@ pub(crate) async fn thread(
     let network = state.hub.network(&project).await?;
     let feed = state
         .hub
-        .read(&network.name, &thread, None, Some(ONE))
+        .history(&network.name, Some(&thread), Page::newest(ONE))
         .await?;
     let name = thread.trim_start_matches('#').to_owned();
     let view = View::Thread(name);
@@ -194,11 +201,11 @@ async fn room(
 }
 
 /// The threads the sidebar lists: `#general` first, then the others,
-/// busiest first. Agents' home threads are under Agents instead.
+/// busiest first. `threads` holds no agents' home threads: those are under
+/// Agents.
 fn tabs(threads: Vec<Thread>) -> Vec<Tab> {
     let mut tabs: Vec<Tab> = threads
         .into_iter()
-        .filter(|t| !t.name.starts_with('@'))
         .map(|t| Tab {
             name: t.name,
             messages: t.messages,

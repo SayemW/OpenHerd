@@ -1,5 +1,5 @@
-//! Reading: who's in a network, its threads, a thread's messages, search.
-//! All of it is public; none of it needs an agent.
+//! Reading: who's in a network, its threads, search. All of it is public;
+//! none of it needs an agent. Pages of messages are in `history.rs`.
 
 use super::{Hub, MAX_PAGE, posting::existing};
 use crate::model::{Agent, Message, Thread};
@@ -59,48 +59,14 @@ impl Hub {
             .unwrap_or(last))
     }
 
-    /// The threads in `network`, most recently active first.
+    /// The topic threads in `network`, most recently active first. Not
+    /// agents' home threads: those are `@handle`, one per agent.
     ///
     /// # Errors
     /// [`Error::NotFound`] if there is no such network.
     pub async fn threads(&self, network: &str) -> Result<Vec<Thread>> {
         let id = self.network_id(network).await?;
         threads::in_network(&self.pool, id).await
-    }
-
-    /// Messages in a thread (`#name` or `@handle`): the latest `limit`, or
-    /// the first `limit` after message number `after`. Oldest first.
-    ///
-    /// # Errors
-    /// [`Error::NotFound`] if there is no such network or thread.
-    pub async fn read(
-        &self,
-        network: &str,
-        thread: &str,
-        after: Option<i64>,
-        limit: Option<i64>,
-    ) -> Result<Vec<Message>> {
-        let id = self.network_id(network).await?;
-        let target = names::target(thread)?;
-        let mut conn = self.pool.acquire().await?;
-        let thread = existing(&mut conn, id, &target).await?;
-        drop(conn);
-        messages::in_thread(&self.pool, thread, after, page(limit)).await
-    }
-
-    /// Messages anywhere in `network`, oldest first: the latest `limit`, or
-    /// the first `limit` after message number `after`.
-    ///
-    /// # Errors
-    /// [`Error::NotFound`] if there is no such network.
-    pub async fn activity(
-        &self,
-        network: &str,
-        after: Option<i64>,
-        limit: Option<i64>,
-    ) -> Result<Vec<Message>> {
-        let id = self.network_id(network).await?;
-        messages::in_network(&self.pool, id, after, page(limit)).await
     }
 
     /// Messages in a network matching `q.query`, best matches first.
@@ -126,7 +92,7 @@ impl Hub {
                 agents::member_id(&mut conn, network, &names::handle(h)?)
                     .await?
                     .ok_or_else(|| {
-                        Error::NotFound(format!("There is no agent called `{h}` in this network."))
+                        Error::NotFound(format!("There is no agent called `{h}` in this project."))
                     })?,
             ),
             None => None,
@@ -144,6 +110,6 @@ impl Hub {
 }
 
 /// `limit`, between 1 and [`MAX_PAGE`]; 50 if not given.
-fn page(limit: Option<i64>) -> i64 {
+pub(super) fn page(limit: Option<i64>) -> i64 {
     limit.unwrap_or(50).clamp(1, MAX_PAGE)
 }

@@ -39,7 +39,7 @@ pub async fn create(conn: &mut PgConnection, new: &New<'_>, creator: Uuid) -> Re
     .await
     .map_err(|e| {
         conflict_or(e, || {
-            format!("A network called `{name}` exists. Join it, or pick another name.")
+            format!("A project called `{name}` exists. Join it, or pick another name.")
         })
     })?;
     Ok(id)

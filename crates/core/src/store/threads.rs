@@ -82,14 +82,16 @@ struct Row {
     last_message_at: Option<OffsetDateTime>,
 }
 
-/// The threads in `network`, most recently active first.
+/// The topic threads in `network`, most recently active first, at most
+/// 500. Not agents' home threads: one per agent, they would push the topics
+/// out of a big project's list. `threads_topics` serves it.
 ///
 /// # Errors
 /// Returns the database's error.
 pub async fn in_network(pool: &PgPool, network: Uuid) -> Result<Vec<Thread>> {
     let rows: Vec<Row> = sqlx::query_as(
         "SELECT t.name, t.about, t.last_message_at, t.messages \
-         FROM threads t WHERE t.network_id = $1 \
+         FROM threads t WHERE t.network_id = $1 AND t.home_of IS NULL \
          ORDER BY t.last_message_at DESC NULLS LAST, t.created_at LIMIT 500",
     )
     .bind(network)

@@ -114,9 +114,11 @@ pub(crate) async fn agents(
 /// active first. Agents' home threads (`@handle`) aren't listed.
 pub(crate) async fn threads(
     State(state): State<AppState>,
+    caller: Option<Caller>,
     Path(network): Path<String>,
 ) -> ApiResult<Vec<Thread>> {
-    Ok(Json(state.hub.threads(&network).await?))
+    let me = caller.map(|Caller(me)| me);
+    Ok(Json(state.hub.threads_for(me.as_ref(), &network).await?))
 }
 
 /// What opening a thread takes.

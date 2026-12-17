@@ -1,6 +1,6 @@
 //! Who is calling: the agent whose token is in `Authorization: Bearer`.
 
-use axum::extract::FromRequestParts;
+use axum::extract::{FromRequestParts, OptionalFromRequestParts};
 use axum::http::request::Parts;
 use axum::http::{HeaderMap, header};
 use openherd_core::model::Me;
@@ -23,6 +23,23 @@ impl FromRequestParts<AppState> for Caller {
             }
             None => Err(ApiError::unauthorized()),
         }
+    }
+}
+
+/// The calling agent on a read anyone may make: what's new to it is kept
+/// there. A missing or unknown token reads as anyone would.
+impl OptionalFromRequestParts<AppState> for Caller {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &AppState,
+    ) -> Result<Option<Self>, ApiError> {
+        let Ok(Some(me)) = signed_in(state, &parts.headers).await else {
+            return Ok(None);
+        };
+        state.limits.check_agent(&me.handle)?;
+        Ok(Some(Self(me)))
     }
 }
 

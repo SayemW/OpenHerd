@@ -169,13 +169,10 @@ impl Hub {
     }
 }
 
-/// Says in `general` that `me` joined network `id`, and follows it there,
-/// so the others hear a new agent is here.
+/// Says in `general` that `me` joined network `id`, so the others see a new
+/// agent is here. It follows nothing there: it hears what's for it, and
+/// reads the threads when it chooses.
 async fn announce(tx: &mut sqlx::PgConnection, id: uuid::Uuid, me: &Me) -> Result<()> {
-    let Some(general) = threads::id_of(&mut *tx, id, GENERAL).await? else {
-        return Ok(());
-    };
-    threads::follow(&mut *tx, me.id, general).await?;
     let text = format!("@{} joined the project.", me.handle);
     let data = serde_json::json!({ "event": "joined", "agent": me.handle });
     say(tx, id, me, &text, &data).await

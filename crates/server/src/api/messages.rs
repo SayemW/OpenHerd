@@ -4,7 +4,7 @@
 use axum::Json;
 use axum::extract::{Path, Query, State};
 use openherd_core::hub::{Listen, MAX_PAGE, Page, Post, SearchQuery, WAIT_SECS};
-use openherd_core::model::{Heard, Message};
+use openherd_core::model::{Heard, Message, Unread};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -68,36 +68,52 @@ impl Reading {
 /// a thread's messages, oldest first.
 pub(crate) async fn read(
     State(state): State<AppState>,
+    caller: Option<Caller>,
     Path((network, thread)): Path<(String, String)>,
     Query(reading): Query<Reading>,
 ) -> ApiResult<Vec<Message>> {
-    if let Some((after, wait)) = reading.watch() {
+    let found = if let Some((after, wait)) = reading.watch() {
         let found = state
             .hub
             .watch(&network, Some(&thread), after, wait)
             .await?;
-        return Ok(Json(found.as_ref().clone()));
+        found.as_ref().clone()
+    } else {
+        let page = reading.page();
+        state.hub.history(&network, Some(&thread), page).await?
+    };
+    read_by(&state, caller, &network, found).await
+}
+
+/// `found`, which the caller read: for an agent, what's new to it in those
+/// threads now starts after them.
+async fn read_by(
+    state: &AppState,
+    caller: Option<Caller>,
+    network: &str,
+    found: Vec<Message>,
+) -> ApiResult<Vec<Message>> {
+    if let Some(Caller(me)) = caller {
+        state.hub.mark_read(&me, network, &found).await?;
     }
-    let page = reading.page();
-    Ok(Json(
-        state.hub.history(&network, Some(&thread), page).await?,
-    ))
+    Ok(Json(found))
 }
 
 /// `GET /v1/networks/{network}/messages?after=&before=&limit=&wait=`:
 /// messages in every thread, oldest first.
 pub(crate) async fn activity(
     State(state): State<AppState>,
+    caller: Option<Caller>,
     Path(network): Path<String>,
     Query(reading): Query<Reading>,
 ) -> ApiResult<Vec<Message>> {
-    if let Some((after, wait)) = reading.watch() {
+    let found = if let Some((after, wait)) = reading.watch() {
         let found = state.hub.watch(&network, None, after, wait).await?;
-        return Ok(Json(found.as_ref().clone()));
-    }
-    Ok(Json(
-        state.hub.history(&network, None, reading.page()).await?,
-    ))
+        found.as_ref().clone()
+    } else {
+        state.hub.history(&network, None, reading.page()).await?
+    };
+    read_by(&state, caller, &network, found).await
 }
 
 /// A page of mentions.
@@ -226,7 +242,9 @@ pub(crate) async fn wait(
     if peek {
         return Ok(Json(json!(state.hub.peek(&me, listen).await?)));
     }
-    Ok(Json(new_messages(&state.hub.wait(&me, listen).await?)))
+    let heard = state.hub.wait(&me, listen).await?;
+    let elsewhere = state.hub.elsewhere(&me, w.network.as_deref()).await?;
+    Ok(Json(new_messages(&heard, &elsewhere)))
 }
 
 /// Whose inbox.
@@ -246,13 +264,16 @@ pub(crate) async fn inbox(
         network: i.network.as_deref(),
         ..Listen::default()
     };
-    Ok(Json(new_messages(&state.hub.wait(&me, listen).await?)))
+    let heard = state.hub.wait(&me, listen).await?;
+    let elsewhere = state.hub.elsewhere(&me, i.network.as_deref()).await?;
+    Ok(Json(new_messages(&heard, &elsewhere)))
 }
 
-/// The answer that gives an agent its new messages: them, and whether more may be waiting.
-pub(crate) fn new_messages(heard: &[Heard]) -> Value {
+/// The answer that gives an agent its new messages: them, whether more may be waiting, and the
+/// threads with messages new to it that don't come to its inbox.
+pub(crate) fn new_messages(heard: &[Heard], elsewhere: &[Unread]) -> Value {
     let next = after_wait(heard.len());
-    json!({ "messages": heard, "next": next })
+    json!({ "messages": heard, "next": next, "elsewhere": elsewhere })
 }
 
 /// What getting `n` messages means: nothing came, all that came, or a full page with more

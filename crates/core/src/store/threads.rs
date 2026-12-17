@@ -100,6 +100,8 @@ pub async fn in_network(pool: &PgPool, network: Uuid) -> Result<Vec<Thread>> {
     Ok(rows
         .into_iter()
         .map(|r| Thread {
+            new: None,
+            following: None,
             name: r.name,
             about: r.about,
             messages: r.messages,

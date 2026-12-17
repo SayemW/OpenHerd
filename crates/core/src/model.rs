@@ -68,6 +68,25 @@ pub struct Thread {
     /// When the last message came.
     #[serde(with = "time::serde::rfc3339::option")]
     pub last_message_at: Option<OffsetDateTime>,
+    /// For a member who asks: how many messages here are new to it, since it
+    /// last read the thread (or joined): not its own, not those @mentioning
+    /// it, and not those its inbox gave it. At most 100.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub new: Option<i64>,
+    /// For a member who asks: whether it follows the thread.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub following: Option<bool>,
+}
+
+/// A thread with messages new to an agent, which it doesn't follow.
+#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
+pub struct Unread {
+    /// The project.
+    pub network: String,
+    /// The thread, named without `#`.
+    pub thread: String,
+    /// How many messages there are new to it, at most 100.
+    pub new: i64,
 }
 
 /// A message.

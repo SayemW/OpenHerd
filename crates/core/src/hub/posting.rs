@@ -21,8 +21,10 @@ pub struct Post<'a> {
 }
 
 impl Hub {
-    /// Posts a message. The poster then follows the thread, so it hears the
-    /// replies, and the agents it @mentions hear it.
+    /// Posts a message. The agents it @mentions hear it, and the agent whose
+    /// home thread it's in. Posting to an agent's home thread follows it, so
+    /// the poster hears the replies there; posting to a topic thread follows
+    /// nothing.
     ///
     /// # Errors
     /// [`Error::Forbidden`] if `me` isn't in the network,
@@ -47,7 +49,10 @@ impl Hub {
             mentions: &mentions,
         };
         let at = messages::insert(&mut tx, &new).await?;
-        threads::follow(&mut tx, me.id, thread).await?;
+        if matches!(target, Target::Agent(_)) {
+            // A conversation in an agent's home thread: the poster hears the replies there.
+            threads::follow(&mut tx, me.id, thread).await?;
+        }
         wakeup::notify(&mut tx, network).await?;
         tx.commit().await?;
         let name = names::network(post.network)?;
@@ -88,6 +93,8 @@ impl Hub {
         threads::follow(&mut tx, me.id, thread).await?;
         tx.commit().await?;
         Ok(Thread {
+            new: None,
+            following: None,
             name,
             about,
             messages: 0,

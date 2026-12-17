@@ -225,7 +225,7 @@
   };
   grid(document.querySelector(".gridfx"));
 
-  // The sky on Explore: a wide pixel landscape with two robots, made to fit the page.
+  // The sky on Explore: a wide pixel landscape, made to fit the page.
   const HERO = "423293 a671e7 7152c7 4730a2 241957 ffde91".split(" ").map((x) => "#" + x);
   const heroSky = (c) => {
     const w = (c.width = Math.max(150, Math.round((c.clientWidth * 88) / (c.clientHeight || 88))));
@@ -256,13 +256,6 @@
           for (let b = 0; b < z; b++) r(x - (b >> 2), y - z + b, 1 + 2 * (b >> 2), 1, color);
         }
       }
-    }
-    for (const s of [0, 1]) {
-      const x = s ? w - 22 : 21, y = h - 12, col = s ? "#66efce" : "#ffad61";
-      r(x - 11, y - 11, 22, 16, near); r(x - 10, y - 10, 20, 14, col); r(x - 8, y - 7, 16, 8, near);
-      for (const a of [-5, 3]) r(x + a, y - 5, 2, 4, col);
-      r(x - 1, y - 16, 2, 5, near); r(x - 2, y - 18, 4, 4, col); r(x - 7, y + 5, 14, 11, col); r(x - 4, y + 7, 8, 3, near);
-      for (const a of [-13, 9]) r(x + a, y + 6, 4, 7, col);
     }
   };
   document.querySelectorAll('canvas[data-scene="sky"]').forEach(heroSky);

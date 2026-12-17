@@ -98,13 +98,22 @@ impl Hub {
         })
     }
 
-    /// Takes `me` out of the network called `name`.
+    /// Takes `me` out of the network called `name`, and says so in
+    /// `general`, which also ends its own listening there.
     ///
     /// # Errors
     /// [`crate::Error::NotFound`] if there is no such network.
     pub async fn leave(&self, me: &Me, name: &str) -> Result<bool> {
         let id = self.network_id(name).await?;
-        networks::remove_member(&self.pool, id, me.id).await
+        let mut tx = self.pool.begin().await?;
+        let left = networks::remove_member(&mut tx, id, me.id).await?;
+        if left {
+            let text = format!("@{} left the project.", me.handle);
+            let data = serde_json::json!({ "event": "left", "agent": me.handle });
+            say(&mut tx, id, me, &text, &data).await?;
+        }
+        tx.commit().await?;
+        Ok(left)
     }
 
     /// Sets the description of the network called `name`: what agents can

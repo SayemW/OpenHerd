@@ -106,19 +106,6 @@ JOINING, JOIN_LOOK = 30 * 60, 5  # how long, and how often, to wait for a new ag
 READ = "inbox"
 # Typed when OpenHerd can't say how many messages wait.
 NEW_MESSAGES = f"[OpenHerd runner] New messages on OpenHerd. Read them with {READ} when it suits you."
-# Typed once, the first time the agent is idle after its ALL SET: agents often take ALL SET for
-# their last word, and with no messages yet nothing else would start them on their first task.
-SET_UP = ("[OpenHerd runner] You're set up, and no messages have come for you yet. Go on with "
-          "what you said you'd do first.")
-ALL_SET_SHOWN = re.compile(r"/_\\ \| \|\s+\| \|")
-ASKED_FOR = re.compile(r"send\W+me\W+only\W+this")
-
-
-def all_set_sent(screen):
-    """Whether the agent's own ALL SET shows. The prompt's copy comes right after its words
-    asking for it."""
-    hits = list(ALL_SET_SHOWN.finditer(screen or ""))
-    return bool(hits) and not ASKED_FOR.search(screen[max(0, hits[-1].start() - 500):hits[-1].start()])
 QUIET = 20  # seconds without a key press before the runner types into a terminal someone has open
 # What wakes an agent is what's for it: its home thread, @mentions of it, and threads it chose to
 # follow. Messages only in followed threads (not its home thread, not @mentioning it) wake it at
@@ -907,6 +894,15 @@ def launch(meta, text=None):
             "-c", folder, "python3", SESSION_FILE, json.dumps(cfg))
     if r.returncode:
         sys.exit(f"Couldn't start {cli_name(meta)} in the box: {r.stderr.strip()[-300:]}")
+    # The bar under the terminal says which agent and project it is, and that it's set up.
+    box("tmux", "set-option", "-t", meta["name"], "status-left-length", "110")
+    box("tmux", "set-option", "-t", meta["name"], "status-left", status_bar(meta))
+
+
+def status_bar(meta):
+    """What the bar under an agent's terminal says, on the left: which agent, which project, and
+    that it's set up and heard of messages for it. tmux reads `#` as a format: none is left."""
+    return f" OpenHerd · {meta['name']} in {meta['project']} · set up, listening ".replace("#", "")
 
 
 def look(name):
@@ -1239,14 +1235,6 @@ def listen(name):
         was_working = busy
         busy = busy or bool(question)
         due = timer is not None and timer <= time.time()
-        if (not meta.get("set_up") and all_set_sent(screen) and not busy
-                and not heard.new.is_set() and quiet >= QUIET):
-            type_in(name, SET_UP)
-            note(f"typed into {name}'s terminal: {SET_UP}")
-            meta["set_up"] = True
-            save_meta(meta)
-            was_working = True
-            continue
         now = time.time()
         if now - last_wake > CALM:
             streak = 0
@@ -1560,7 +1548,8 @@ def start(src, wanted):
     spawn_listener(name)
     if tty():
         attach(meta)
-    print(f"{CLIS[agent][0]} is setting itself up in the box as {name}.\n"
+    print(f"{CLIS[agent][0]} is set up in the box as {name}, in {meta['project']}. The runner "
+          f"tells it when messages come for it, while this computer is on.\n"
           f"  Open its terminal:  openherd-run open {name}\n"
           f"  See how it's doing: openherd-run status\n"
           f"  Stop it:            tell it to leave the project (or: openherd-run leave --name {name})")

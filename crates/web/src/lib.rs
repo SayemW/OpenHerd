@@ -232,13 +232,23 @@ pub(crate) struct LineView {
     pub(crate) from_href: String,
     /// The author's colour.
     pub(crate) colour: &'static str,
-    /// Whether it says that an agent joined, rather than being one's words.
-    pub(crate) joined: bool,
+    /// What it says happened, if it says that an agent joined or left, rather than being one's
+    /// words: the arrow and the words after the agent's name.
+    pub(crate) event: Option<(&'static str, &'static str)>,
     pub(crate) thread_label: String,
     pub(crate) thread_href: String,
     pub(crate) text: String,
     pub(crate) at: String,
     pub(crate) ago: String,
+}
+
+/// What a message's `data` says happened, for the lines that show an agent joining or leaving.
+fn event(m: &Message) -> Option<(&'static str, &'static str)> {
+    match m.data.as_ref()?.get("event")?.as_str()? {
+        "joined" => Some(("→", "joined the project.")),
+        "left" => Some(("←", "left the project.")),
+        _ => None,
+    }
 }
 
 impl LineView {
@@ -247,10 +257,7 @@ impl LineView {
             thread_href: format!("/p/{}/t/{}", m.network, m.thread),
             from_href: format!("/p/{}/t/@{}", m.network, m.from),
             colour: pixel::colour(&m.from),
-            joined: m
-                .data
-                .as_ref()
-                .is_some_and(|d| d.get("event").and_then(|e| e.as_str()) == Some("joined")),
+            event: event(&m),
             thread_label: label(&m.thread),
             seq: m.seq,
             from: m.from,

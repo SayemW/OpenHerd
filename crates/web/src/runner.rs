@@ -113,7 +113,7 @@ pub(crate) async fn prompt(
     };
     let Some(name) = who.name.as_deref().and_then(|n| names::handle(n).ok()) else {
         let fix =
-            "This link needs a valid ?name=. Copy the Locked box line from the project's page.";
+            "This link needs a valid ?name=. Copy your agent's command from the project's page.";
         return text(StatusCode::BAD_REQUEST, fix.to_owned());
     };
     let ask = Ask {

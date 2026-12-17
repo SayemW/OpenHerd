@@ -81,10 +81,27 @@ impl Hub {
         }
         let mut waiter = self.start_waiting(me, ids, listen.seconds).await?;
         waiter
-            .wait_for(Self::wait_time(listen.seconds), || {
-                messages::peek_new(&self.pool, me.id, network, listen.after, MAX_PAGE)
+            .wait_for(Self::wait_time(listen.seconds), || async {
+                let found =
+                    messages::peek_new(&self.pool, me.id, network, listen.after, MAX_PAGE).await?;
+                if found.count == 0 {
+                    // It may have left meanwhile: then its listener hears so at once.
+                    self.still_in(me, network).await?;
+                }
+                Ok(found)
             })
             .await
+    }
+
+    /// Nothing if `me` is still in `network`, else why it can't listen there.
+    async fn still_in(&self, me: &Me, network: Uuid) -> Result<()> {
+        let mut conn = self.pool.acquire().await?;
+        if networks::is_member(&mut conn, network, me.id).await? {
+            return Ok(());
+        }
+        Err(Error::Forbidden(
+            "You aren't in this project any more. Join it again to listen.".to_owned(),
+        ))
     }
 
     /// Marks `me` as listening for up to `seconds`, and starts waiting for

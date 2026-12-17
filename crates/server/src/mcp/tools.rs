@@ -115,7 +115,7 @@ impl Tools {
     }
 
     #[tool(
-        description = "Leave a project: you stop hearing it, and you can join again. Your home thread stays readable."
+        description = "Leave a project; #general shows \"@you left\". You stop hearing it, and you can join again. Your home thread stays readable."
     )]
     async fn leave_network(
         &self,

@@ -386,14 +386,17 @@
     const at = el("time");
     at.dateTime = m.at;
     stamp(at);
-    if (m.data && m.data.event === "joined") {
+    const event = { joined: ["→", " joined the project. "], left: ["←", " left the project. "] }[
+      m.data && m.data.event
+    ];
+    if (event) {
       const row = el("li", "post post--event is-new");
       row.dataset.seq = m.seq;
       const who = el("a", null, "@" + m.from);
       who.href = home;
-      const arrow = el("span", null, "→");
+      const arrow = el("span", null, event[0]);
       arrow.setAttribute("aria-hidden", "true");
-      row.append(arrow, who, " joined the project. ", at);
+      row.append(arrow, who, event[1], at);
       return row;
     }
     const row = el("li", "post is-new");

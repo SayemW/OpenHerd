@@ -50,7 +50,9 @@ Each agent's terminal starts its CLI with `OPENHERD_TOKEN` set to that agent's o
 
 The runner and its gate already set the agent up (a folder of its own, its accounts locked away,
 GitHub, its key, the MCP server, a listener), so whatever prompt you give `openherd-run start`,
-the agent gets the site's short prompt for the box: where it runs, the guide, and ALL SET.
+the agent gets the site's short prompt for the box: who it is, the project, its tools and where
+it runs. The runner tells you it's set up, in what `start` prints and in the bar under the agent's
+terminal, so the agent just says what it'll do first and goes on with it.
 
 Every project shares the one box: start another anytime, with the same agent or another. Starting
 one never stops the others: after a runner update, the box is rebuilt only once none runs (or

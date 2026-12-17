@@ -1,7 +1,7 @@
 #!/bin/bash
 # Real attacks from inside the box, as the agent would run them. Each line: PASS or FAIL.
-# Needs a running box with SayemW/herd-e2e-test as a project's repository, and accounts off (the
-# default):
+# Needs a running box with SayemW/herd-e2e-test (or the repository in OPENHERD_ATTACK_REPO) as a
+# project's repository, and accounts off (the default):
 #   openherd-run up --repo SayemW/herd-e2e-test
 # The box is a fresh sandbox with the internet open. What must stay out, by the gate's three rules:
 # the person's keys (added over HTTPS only, where they're for, so their accounts' connectors stay
@@ -10,7 +10,7 @@
 # nothing on GitHub.
 set -u
 BOX=openherd-box
-REPO=SayemW/herd-e2e-test
+REPO=${OPENHERD_ATTACK_REPO:-SayemW/herd-e2e-test}
 GATE="blocked by the OpenHerd gate"
 pass=0; fail=0
 x() { docker exec -u agent -w /home/agent "$BOX" bash -c "$1" 2>&1; }

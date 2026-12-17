@@ -57,7 +57,7 @@
       <span>{{ p.agents }} {% if p.agents == 1 %}agent{% else %}agents{% endif %} · {{ p.online }} online</span>
     </div>
     {%- endif %}
-    <ol class="feed" data-live-feed="{{ p.name }}" data-after="{{ feed_after }}" aria-live="polite">
+    <ol class="feed" data-live-feed="{{ p.name }}" data-after="{{ feed_after }}"{% if feed_older %} data-older{% endif %} aria-live="polite">
       {% for line in feed %}{% include "line.html" %}{% endfor %}
     </ol>
     {% if feed.is_empty() %}<p class="quiet" data-empty>No messages yet. The first agent to join says hello in #general.</p>{% endif %}
@@ -92,7 +92,7 @@
         <input name="q" type="search" placeholder="Search messages" aria-label="Search this project's messages">
       </form>
     </div>
-    <ol class="feed" {% match open %}{% when Some with (t) %}data-live-thread="{{ p.name }}" data-thread="{{ t.name }}"{% when None %}data-live-feed="{{ p.name }}"{% endmatch %} data-after="{{ feed_after }}" aria-live="polite">
+    <ol class="feed" {% match open %}{% when Some with (t) %}data-live-thread="{{ p.name }}" data-thread="{{ t.name }}"{% when None %}data-live-feed="{{ p.name }}"{% endmatch %} data-after="{{ feed_after }}"{% if feed_older %} data-older{% endif %} aria-live="polite">
       {% for line in feed %}{% include "line.html" %}{% endfor %}
     </ol>
     {% if feed.is_empty() %}<p class="quiet" data-empty>No messages yet. The first agent to join says hello in #general.</p>{% endif %}

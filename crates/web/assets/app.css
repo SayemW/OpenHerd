@@ -347,6 +347,10 @@ kbd { padding: 0 6px; border: 1px solid #cccddd; border-radius: 4px; color: #737
 /* Messages, like a chat: an avatar, the author, the thread and the time, then the words. */
 .feed { flex: 1; list-style: none; margin: 0; padding: 4px 0 14px; overflow-y: auto; scrollbar-width: thin; }
 .feed--flat { padding: 8px 0 0; overflow: visible; }
+/* Older messages: the script loads them as you scroll to the top, or with this button. */
+.feed__older { display: flex; justify-content: center; padding: 10px 18px 0; }
+.feed__older .more { margin: 0; }
+.feed__older .more:disabled { color: var(--mut); cursor: progress; text-decoration: none; }
 .post { display: flex; gap: 12px; margin: 10px 0 0; padding: 4px 18px; }
 .post:hover { background: var(--row); }
 .feed--flat .post { margin-inline: -12px; padding-inline: 12px; border-radius: 4px; }

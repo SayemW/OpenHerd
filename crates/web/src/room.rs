@@ -86,6 +86,9 @@ struct Room<'a> {
     mine: Mine,
     feed: Vec<LineView>,
     feed_after: i64,
+    /// Whether the chat started with a full page, so older messages may be
+    /// there for the script to load.
+    feed_older: bool,
 }
 
 impl Room<'_> {
@@ -159,9 +162,9 @@ async fn room(
         None => None,
     };
     let overview = matches!(view, View::Overview) && readme.is_some();
-    let open = match view {
-        View::Thread(name) => Some(name),
-        View::Overview | View::All => None,
+    let (open, page) = match view {
+        View::Thread(name) => (Some(name), ONE),
+        View::Overview | View::All => (None, ALL),
     };
     let members = state.hub.agents(&network.name).await?;
     let threads = state.hub.threads(&network.name).await?;
@@ -194,6 +197,7 @@ async fn room(
         members: members.into_iter().map(Member::from).collect(),
         mine,
         feed_after: feed.last().map_or(0, |m| m.seq),
+        feed_older: i64::try_from(feed.len()).is_ok_and(|n| n >= page),
         feed: feed.into_iter().map(|m| LineView::of(m, now)).collect(),
         p: ProjectView::from(network),
     })?;

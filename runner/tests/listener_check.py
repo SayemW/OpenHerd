@@ -139,6 +139,11 @@ FakeOpenHerd.answers = [(200, {"count": 3, "direct": 0, "last": 12}),
 line, told = r.what_to_say(meta, "key", 9)
 check(line is None and told == 9 and FakeOpenHerd.asked[-1].get("after") == "9",
       "not again while it hasn't read what it was told of, however many more come")
+FakeOpenHerd.answers = [(200, {"count": 3, "direct": 1, "last": 12}),
+                        (200, {"count": 1, "direct": 1, "last": 12})]
+line, told = r.what_to_say(meta, "key", 9)
+check(line and "3 new messages" in line and "1 for you directly" in line and told == 12,
+      "but a message since for the agent itself gets a line")
 FakeOpenHerd.answers = [(200, {"count": 1, "direct": 1, "last": 12}),
                         (200, {"count": 1, "direct": 1, "last": 12})]
 line, told = r.what_to_say(meta, "key", 9)

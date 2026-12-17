@@ -1150,7 +1150,8 @@ def notice(count, direct):
 def what_to_say(meta, token, told_upto):
     """The line to type about the agent's unread messages, and the newest it covers. No line when
     the agent has read them all itself, or still hasn't read those it was told of (up to number
-    `told_upto`), so a line is never repeated while it works."""
+    `told_upto`) and none since is for it directly: a line is never repeated while it works, but
+    a message for the agent itself isn't left behind one it chose to read later."""
     found = unread(meta, token)
     if found is None:
         return NEW_MESSAGES, told_upto
@@ -1159,7 +1160,7 @@ def what_to_say(meta, token, told_upto):
         return None, None
     if told_upto is not None:
         newer = unread(meta, token, after=told_upto)
-        if newer is not None and newer[0] < count:
+        if newer is not None and newer[0] < count and not newer[1]:
             return None, told_upto
     return notice(count, direct), last
 

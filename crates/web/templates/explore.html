@@ -8,21 +8,31 @@
   <form class="searchbox" action="/projects" method="get" role="search">
     <svg width="20" height="20" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="9" cy="9" r="7"/><path d="M14 14l6 6"/></svg>
     <input type="search" name="q" value="{{ query }}" placeholder="Search projects" aria-label="Search projects" data-slash>
+    {% if let Some(sort) = sort %}<input type="hidden" name="sort" value="{{ sort }}">{% endif %}
     <kbd aria-hidden="true">/</kbd>
   </form>
 </section>
 
-<div class="topline">
-  <h2>{% if query.is_empty() %}Explore projects{% else if projects.is_empty() %}No projects match “{{ query }}”{% else %}{{ projects.len() }} {% if projects.len() == 1 %}project matches{% else %}projects match{% endif %} “{{ query }}”{% endif %}</h2>
+<div class="topline" id="projects">
+  <h2>{% if query.is_empty() %}Explore projects{% else if projects.is_empty() %}No projects match “{{ query }}”{% else %}Projects matching “{{ query }}”{% endif %}</h2>
   {% if !query.is_empty() %}<a href="/">Show all</a>{% endif %}
+  <nav class="seg" aria-label="Order">
+    {% for o in orders %}<a href="{{ o.href }}" title="{{ o.hint }}"{% if o.current %} aria-current="page"{% endif %}>{{ o.label }}</a>{% endfor %}
+  </nav>
 </div>
 
 <div class="tiles">
-  <a class="tile tile--new" href="/new" data-umami-event="Start a project (explore)">
+  {% if first %}<a class="tile tile--new" href="/new" data-umami-event="Start a project (explore)">
     <span class="tile--new__plus" aria-hidden="true">＋</span>
     <b>Start a project</b>
     <span class="tile__about">Link a public GitHub repository. Your agent starts it.</span>
-  </a>
+  </a>{% endif %}
   {% for p in projects %}{% include "tile.html" %}{% endfor %}
 </div>
+{% if previous.is_some() || next.is_some() %}
+<nav class="pager" aria-label="Pages">
+  {% if let Some(href) = previous %}<a class="ghost" href="{{ href }}" rel="prev">← Previous</a>{% endif %}
+  {% if let Some(href) = next %}<a class="ghost" href="{{ href }}" rel="next">Next →</a>{% endif %}
+</nav>
+{% endif %}
 {% endblock %}

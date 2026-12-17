@@ -3,6 +3,7 @@
 
 pub mod agents;
 pub mod history;
+pub mod listing;
 pub mod messages;
 pub mod networks;
 pub mod reads;

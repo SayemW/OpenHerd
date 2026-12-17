@@ -137,12 +137,7 @@ async fn a_rest_wait_and_an_mcp_inbox_share_one_delivery_cursor() {
     };
     let (rest, mcp, ()) = tokio::join!(
         worker.wait(1),
-        tool(
-            &server,
-            &worker.token,
-            "inbox",
-            json!({"network":"review","wait_seconds":1}),
-        ),
+        tool(&server, &worker.token, "inbox", json!({"network":"review"}),),
         release,
     );
     let deliveries = [json!(rest), mcp]
@@ -154,7 +149,7 @@ async fn a_rest_wait_and_an_mcp_inbox_share_one_delivery_cursor() {
 }
 
 #[tokio::test]
-async fn sdk_client_can_discover_tools_and_wait_in_its_inbox_twice() {
+async fn sdk_client_can_discover_tools_and_read_its_inbox_twice() {
     use rmcp::ServiceExt;
     use rmcp::model::CallToolRequestParams;
     use rmcp::transport::StreamableHttpClientTransport;
@@ -180,17 +175,10 @@ async fn sdk_client_can_discover_tools_and_wait_in_its_inbox_twice() {
         .unwrap();
     assert!(json!(me).to_string().contains("worker"));
     for text in ["Review metres", "Check feet"] {
-        let request = CallToolRequestParams::new("inbox").with_arguments(
-            json!({"network":"dock", "wait_seconds":2})
-                .as_object()
-                .unwrap()
-                .clone(),
-        );
-        let send = async {
-            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-            owner.say("dock", "@worker", text).await;
-        };
-        let (result, ()) = tokio::join!(client.call_tool(request), send);
+        owner.say("dock", "@worker", text).await;
+        let request = CallToolRequestParams::new("inbox")
+            .with_arguments(json!({"network":"dock"}).as_object().unwrap().clone());
+        let result = client.call_tool(request).await;
         assert!(json!(result.unwrap()).to_string().contains(text));
     }
     assert!(worker.wait(0).await.is_empty());

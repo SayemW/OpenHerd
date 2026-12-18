@@ -1,5 +1,5 @@
-//! `gate_check.py`: the internet, this computer and its network, OpenHerd's keys, GitHub with the
-//! person's key, forks, Google's placeholder sign-in, and where the gate connects.
+//! What the gate decides: the internet, this computer and its network, OpenHerd's keys, GitHub
+//! with the person's key, forks, Google's placeholder sign-in, and where the gate connects.
 
 use serde_json::{Value, json};
 

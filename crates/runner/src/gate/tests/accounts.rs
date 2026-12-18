@@ -1,4 +1,4 @@
-//! `gate_check.py`: the person's details and their accounts stay at the gate.
+//! The person's details and their accounts stay at the gate.
 
 use serde_json::{Value, json};
 

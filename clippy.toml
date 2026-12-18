@@ -1,6 +1,5 @@
 # Limits that keep agent-written code small and readable.
 # CI runs clippy with -D warnings, so going over any limit fails the build.
-# Starting points; revisit after a week of real code (GEN-40).
 too-many-lines-threshold = 60
 cognitive-complexity-threshold = 15
 too-many-arguments-threshold = 5

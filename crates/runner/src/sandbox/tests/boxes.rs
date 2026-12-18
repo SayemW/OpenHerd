@@ -1,5 +1,5 @@
-//! Starting the gate and the box, keeping a box others run in (`listener_check.py`), stopping
-//! them, and the gate's rules (`github_check.py`).
+//! Starting the gate and the box, keeping a box others run in, stopping them, and the gate's
+//! rules.
 
 use std::collections::BTreeSet;
 use std::path::Path;

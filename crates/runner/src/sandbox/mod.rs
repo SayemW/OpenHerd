@@ -5,10 +5,6 @@
 //! The box's image holds this program, for Linux, as `/usr/local/bin/openherd`: the gate
 //! runs from it (`openherd gate`), and so do the box's helpers (`openherd box …`, which
 //! [`InBox`] lists).
-//!
-//! Ported from `runner/openherd-run` (Python): its "box and the gate" section, `launch`,
-//! `mcp_commands`, `folder_token`, `put_token`, `status_bar`, `restart`, `update`,
-//! `doctor`, and the box's own scripts (`SEED`, `SESSION`).
 
 mod disk;
 mod docker;

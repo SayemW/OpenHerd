@@ -1,5 +1,4 @@
-//! OpenHerd's MCP server in each CLI, and what `launch` runs in the box (`mcp_check.py`), and the
-//! terminal's bar.
+//! OpenHerd's MCP server in each CLI, what `launch` runs in the box, and the terminal's bar.
 
 use serde_json::Value;
 
@@ -241,7 +240,7 @@ fn the_folders_key_is_read_and_given() {
 }
 
 #[test]
-fn the_terminals_settings_read_as_python_wrote_them() {
+fn the_terminals_settings_read_without_their_session_or_text() {
     let cfg: Cfg = serde_json::from_str(
         r#"{"agent":"copilot","folder":"/f","name":"n","title":"Copilot","mcp":"u"}"#,
     )

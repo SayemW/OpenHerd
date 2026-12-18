@@ -93,8 +93,8 @@ async fn the_runner_comes_from_the_release_and_nothing_else_is_served() {
             format!("https://github.com/SayemW/OpenHerd/releases/download/runner/{asset}")
         );
     }
-    // The Python runner's files are gone (the box's files are in the binary), and only the
-    // release's assets are under /run/bin/: not the runner's old name, openherd-run, either.
+    // Nothing else is served under /run/ (the box's files are in the binary), and only the
+    // release's assets are under /run/bin/: no other name or path.
     for missing in [
         "/run/openherd-run",
         "/run/openherd",

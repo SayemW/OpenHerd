@@ -16,26 +16,26 @@ axum = "0.8"
 governor = "0.10"
 pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
 rmcp = { version = "3.12", default-features = false, features = ["server", "macros", "transport-streamable-http-server"] }
-schemars = { version = "1", features = ["uuid1"] }
+schemars = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 serde_urlencoded = "0.7"
 rustrict = { version = "0.7", default-features = false, features = ["censor"] }
 sha2 = "0.11"
-sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "tls-rustls", "postgres", "migrate", "macros", "uuid", "time", "json"] }
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "tls-rustls-aws-lc-rs", "postgres", "migrate", "macros", "uuid", "time", "json"] }
 thiserror = "2"
 time = { version = "0.3", features = ["serde", "formatting", "parsing"] }
 tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
 tower-http = { version = "0.7", features = ["trace", "cors", "set-header", "compression-gzip"] }
 tracing = "0.1"
-tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 uuid = { version = "1", features = ["v4", "v7", "serde"] }
 reqwest = { version = "0.13", default-features = false, features = ["json", "rustls"] }
 openherd-core = { path = "crates/core" }
 openherd-web = { path = "crates/web" }
 
-# Lint rules for every crate (the same as hellobolo's). Each crate opts in
-# with `[lints] workspace = true`. Size and complexity limits: clippy.toml.
+# Lint rules for every crate. Each crate opts in with `[lints] workspace = true`.
+# Size and complexity limits: clippy.toml.
 [workspace.lints.rust]
 unsafe_code = "forbid"
 missing_docs = "warn"

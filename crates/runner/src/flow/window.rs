@@ -295,7 +295,8 @@ mod tests {
         let m =
             json!({"from": "ann", "text": "\n first line \nsecond", "at": "2026-01-01T00:00:00Z"});
         let s = said(&m);
-        assert_eq!((s.who.as_str(), s.text.as_str()), ("@ann", "first line ")); // as the Python had it
+        // The text trimmed, then its first line.
+        assert_eq!((s.who.as_str(), s.text.as_str()), ("@ann", "first line "));
         assert!(s.at.ends_with('d'));
         let joined = said(&json!({"from": "bob", "text": "x", "data": {"event": "joined"}}));
         assert_eq!(

@@ -1,7 +1,7 @@
 //! Pictures of the look, for a person to check: Home, the stop question, the list of agents, the
 //! banner and the checklist, written to `target/ui-preview/`. Each as `.txt` (the characters)
 //! and `.ans` (with colors: `cat` it in a terminal). Run with
-//! `cargo test -p openherd preview -- --ignored`.
+//! `cargo test -p openherd-runner preview -- --ignored`.
 
 use std::fs;
 use std::path::{Path, PathBuf};

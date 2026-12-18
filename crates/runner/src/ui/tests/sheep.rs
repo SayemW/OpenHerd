@@ -1,4 +1,4 @@
-//! The sheep: the site's logo, and its grazing, moment by moment as in the Python and the site.
+//! The sheep: the site's logo, and its grazing, moment by moment as on the site.
 
 use crate::ui::sheep::{Graze, Pixels, art, frame, standing, step, still};
 
@@ -35,9 +35,9 @@ fn standing_still_it_is_the_sites_logo() {
 }
 
 #[test]
-fn it_grazes_exactly_as_the_python_did() {
-    // Sixty moments grazing and five still, each picture's letters, summed as the Python
-    // reference was (runner/ui.py, commit a0369db): the same sum means the same pictures.
+fn it_grazes_the_same_pictures_every_time() {
+    // Sixty moments grazing and five still, each picture's letters, summed: the same sum means
+    // the same pictures.
     let mut graze = Graze::default();
     let mut pictures: Vec<Pixels> = (0..60).map(|_| graze.next(true)).collect();
     pictures.extend((0..5).map(|_| graze.next(false)));

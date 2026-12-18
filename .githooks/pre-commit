@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Fast checks before each commit: the lint and limits from AGENTS.md
-# ("Before you push"). Which tests to run is in TESTING.md.
+# ("Before you push"), which also says how to run the tests.
 # Enable once per clone: git config core.hooksPath .githooks
 set -euo pipefail
 

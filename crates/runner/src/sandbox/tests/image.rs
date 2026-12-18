@@ -1,5 +1,5 @@
-//! The box's image: its files, the hash that says which a box was built from
-//! (`windows_check.py`), building it, and this runner's program in a box built before.
+//! The box's image: its files, the hash that says which a box was built from, building it, and
+//! this runner's program in a box built before.
 
 use std::cell::RefCell;
 use std::path::Path;
@@ -36,7 +36,7 @@ fn the_files_are_in_order_and_the_image_holds_this_program() {
     let names: Vec<&str> = FILES.iter().map(|(n, _)| *n).collect();
     let mut sorted = names.clone();
     sorted.sort_unstable();
-    assert_eq!(names, sorted, "hashed in the order Python listed them");
+    assert_eq!(names, sorted, "listed, and hashed, in order of name");
     let dockerfile = file("Dockerfile");
     assert!(dockerfile.contains(&format!("COPY openherd {BOX_BIN}")));
     assert!(

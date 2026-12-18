@@ -1,7 +1,7 @@
 //! JSON as the gate reads it: keys in their order, and, where a request is checked, each key once
 //! (so a service that reads a repeated key another way can't be told one thing while the gate
-//! sees another). Written back as Python's `json.dumps` writes it, so the answers the box gets and
-//! the log read as they did.
+//! sees another). Written back as Python's `json.dumps` writes it: the form of the answers the
+//! box gets and of the log.
 
 use std::collections::HashMap;
 use std::fmt;

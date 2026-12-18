@@ -55,9 +55,9 @@ fn no_colors_without_a_terminal_or_with_no_color() {
 }
 
 #[test]
-fn the_nearest_of_256_is_the_pythons() {
-    // From runner/ui.py's nearest_256 (commit a0369db), color by color.
-    let python = [
+fn each_color_has_its_nearest_of_256() {
+    // Known answers, color by color.
+    let known = [
         (AMBER, 215),
         (GREEN, 77),
         (MUTED, 103),
@@ -81,7 +81,7 @@ fn the_nearest_of_256_is_the_pythons() {
         (Color::Rgb(0x27, 0x27, 0x27), 235),
         (Color::Rgb(0x5f, 0x87, 0xaf), 67),
     ];
-    for (color, want) in python {
+    for (color, want) in known {
         let Color::Rgb(r, g, b) = color else {
             unreachable!()
         };

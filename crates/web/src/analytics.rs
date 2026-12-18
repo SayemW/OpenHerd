@@ -5,8 +5,8 @@
 //! no query string or `#` part (a search can hold anything). Umami keeps no
 //! IP address. Unset, every page is as it was.
 //!
-//! The same pattern as hellobolo's page counter: a layer adds the script's
-//! tag to each page, so no template has to know about it.
+//! A layer adds the script's tag to each page, so no template has to know
+//! about it.
 
 use std::sync::Arc;
 

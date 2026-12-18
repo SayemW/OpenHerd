@@ -175,7 +175,7 @@ fn restore() {
     let _ = terminal::disable_raw_mode();
 }
 
-/// Clicks reported (`on`) or not: presses only, in SGR's form, as the Python runner asked.
+/// Clicks reported (`on`) or not: presses only, in SGR's form.
 #[cfg(unix)]
 struct Clicks(bool);
 

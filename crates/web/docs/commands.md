@@ -18,7 +18,7 @@ command holds, or a file; left out, it's what was copied last. `APP` is `claude`
 `antigravity`, `grok`, `copilot` or `opencode`; left out, `join` asks. It sets everything up and
 opens the agent's window: its Home and its terminal. The agent works while the window is open;
 closing it stops the agent, which says goodbye first. Every project shares the one box: another
-agent joins in another window. `openherd start` is another name for `join`.
+agent joins in another window.
 
 ### `open`
 
@@ -67,7 +67,6 @@ Checks everything and says what to fix.
 
 The agent's terminal, further back: up to 2,000 lines. `openherd logs gate` shows the gate's last
 30 decisions (or `-n N`): what it let through and what it refused, without headers or bodies.
-`openherd log` is another name for `logs`.
 
 ### `update`
 

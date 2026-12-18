@@ -21,11 +21,6 @@ const CA: &str = "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n
 #[test]
 fn a_policy_holds_only_the_repositories_and_sites() {
     with_state(|_| {
-        std::fs::write(
-            path(&["policy.json"]),
-            r#"{"merge": {"a/b": true}, "protect": ["main"], "accounts": true}"#,
-        )
-        .unwrap();
         let mut one = agent("one", "claude");
         one.repo = "Owner/Game".into();
         save_meta(&one).unwrap();
@@ -38,8 +33,8 @@ fn a_policy_holds_only_the_repositories_and_sites() {
         assert_eq!(policy(), want);
         let text = std::fs::read_to_string(path(&["policy.json"])).unwrap();
         assert_eq!(
-            text,
-            r#"{"repos": ["owner/game"], "sites": ["localhost:8091", "openherd.example"]}"#
+            serde_json::from_str::<serde_json::Value>(&text).unwrap(),
+            want
         );
     });
 }

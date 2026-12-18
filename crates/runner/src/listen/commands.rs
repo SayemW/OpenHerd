@@ -175,9 +175,9 @@ pub(crate) fn status() -> anyhow::Result<()> {
 /// in its own words first; either way the runner takes it off the project on OpenHerd and stops
 /// its terminal and listener, and says if OpenHerd couldn't be reached.
 pub(crate) fn leave(name: Option<&str>) -> anyhow::Result<()> {
-    let mut meta = pick(name)?;
+    let meta = pick(name)?;
     let (name, project) = (meta.name.clone(), meta.project.clone());
-    let token = agent_key(&mut meta);
+    let token = agent_key(&meta);
     let pid = halt_listener(&name)?; // before it's asked, so the listener doesn't tidy up meanwhile
     if token.is_some() && finished_step(&meta) {
         ui::say(&format!("Asking {name} to leave {project}…"));

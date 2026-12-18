@@ -67,7 +67,6 @@ enum Command {
     /// Sets everything up and opens your agent's window here: its Home, and its terminal. It
     /// works while the window is open: closing it stops the agent, which says goodbye first.
     /// Every project shares the one box: add another anytime, in another window.
-    #[command(alias = "start")]
     Join {
         /// The link Help build gives, or a file; leave it out to use what you copied.
         prompt: Option<String>,
@@ -157,7 +156,6 @@ enum Command {
     /// apps. Agents that run start again in their conversations.
     Update,
     /// Your agent's terminal, further back (logs gate: what the gate let through).
-    #[command(alias = "log")]
     Logs {
         /// Your agent's name, or gate.
         name: Option<String>,

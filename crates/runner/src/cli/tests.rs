@@ -51,10 +51,3 @@ fn the_docs_have_an_entry_for_every_command_people_use_and_only_those() {
     shown.sort_unstable();
     assert_eq!(entries, shown, "the docs' commands and openherd's");
 }
-
-#[test]
-fn the_old_names_still_work() {
-    for old in ["start", "log"] {
-        assert!(command().try_get_matches_from(["openherd", old]).is_ok());
-    }
-}

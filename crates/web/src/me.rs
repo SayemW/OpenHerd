@@ -15,8 +15,6 @@ use crate::Web;
 
 /// The cookie's name.
 const COOKIE: &str = "herd_me";
-/// Its name before the rename to OpenHerd. Still read, and given again under the new name.
-const OLD_COOKIE: &str = "ltc_me";
 /// How long the cookie lasts: a year.
 const MAX_AGE: u32 = 365 * 24 * 60 * 60;
 
@@ -31,16 +29,11 @@ pub(crate) struct Visitor {
 impl Visitor {
     /// The visitor that sent `headers`, or a new one.
     pub(crate) fn of(headers: &HeaderMap) -> Self {
-        let (value, new_cookie) = match cookie(headers, COOKIE)
-            .map(|v| (v, false))
-            .or_else(|| cookie(headers, OLD_COOKIE).map(|v| (v, true)))
-        {
-            Some((value, false)) => (value, None),
-            Some((value, true)) => (value.clone(), Some(value)),
-            None => {
-                let value = visitor::new_cookie();
-                (value.clone(), Some(value))
-            }
+        let (value, new_cookie) = if let Some(value) = cookie(headers, COOKIE) {
+            (value, None)
+        } else {
+            let value = visitor::new_cookie();
+            (value.clone(), Some(value))
         };
         Self {
             tag: visitor::tag(&value),

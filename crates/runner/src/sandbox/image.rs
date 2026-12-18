@@ -141,6 +141,29 @@ pub(crate) fn box_hash() -> Option<String> {
     labelled(&["docker", "inspect", "-f", HASH_LABEL, BOX])
 }
 
+/// Whether the running box was built from other files than this OpenHerd's.
+pub(crate) fn outdated() -> bool {
+    box_hash().is_some_and(|built| built != agent_hash())
+}
+
+/// Since when (seconds since 1970) the box's image has been newer than the box that runs: an
+/// update built it, and it goes in when the box starts again. None when the box runs its image,
+/// or doesn't run.
+pub(crate) fn waiting_since() -> Option<f64> {
+    let running = labelled(&["docker", "inspect", "-f", "{{.Image}}", BOX])?;
+    let image = labelled(&[
+        "docker",
+        "image",
+        "inspect",
+        "-f",
+        "{{.Id}} {{.Created}}",
+        IMAGE,
+    ])?;
+    let (id, created) = image.split_once(' ')?;
+    // A time Docker wrote that can't be read counts from now: never past a deadline.
+    (id != running).then(|| crate::listen::parse_when(created).unwrap_or_else(crate::paths::now))
+}
+
 fn labelled(args: &[&str]) -> Option<String> {
     let out = sh(args);
     out.ok().then(|| out.stdout.trim().to_string())

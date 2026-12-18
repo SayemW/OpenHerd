@@ -13,7 +13,7 @@ fn a_listener_runs_on_its_own_until_stopped() {
     use std::time::Duration;
 
     use super::super::process::halt_listener as stop_listener_pid;
-    use super::super::process::{spawn_with, start_detached};
+    use super::super::process::{listen_log, spawn_with, start_detached};
     with_state(|dir| {
         let name = "quick-otter-12";
         // A stand-in listener: it says its pid and beats as the real one does, for a minute at
@@ -29,7 +29,7 @@ fn a_listener_runs_on_its_own_until_stopped() {
             alive.to_str().unwrap(),
             pid_file.to_str().unwrap(),
         ];
-        let mut child = start_detached(name, Path::new("sh"), &args).unwrap();
+        let mut child = start_detached(&listen_log(name), Path::new("sh"), &args).unwrap();
         let pid = child.id();
         std::thread::sleep(Duration::from_millis(1500));
         assert!(

@@ -6,8 +6,9 @@
 //! * The agents' apps a week old: the box's apps update only with the box (their own updaters
 //!   are off in it), and most release every few days.
 //!
-//! Each is told once as a desktop notification, and after each of the person's `openherd`
-//! commands while it's so. Only `openherd update` fetches and rebuilds anything.
+//! While OpenHerd updates itself (`auto`), it fetches and rebuilds what's newer on its own, and its
+//! own notification says what it updated. Else each is told once as a desktop notification. Either
+//! way, after each of the person's `openherd` commands while it's so.
 
 use std::fs::{File, TryLockError};
 use std::path::{Path, PathBuf};
@@ -19,8 +20,8 @@ use super::{assets, differ, installed_in, newest_sums, source, sum_for};
 use crate::paths::path;
 use crate::run::{IMAGE, sh};
 
-/// Seconds between looks.
-const DAY: f64 = 24.0 * 60.0 * 60.0;
+/// Seconds between looks, and between the updates OpenHerd begins on its own.
+pub(super) const DAY: f64 = 24.0 * 60.0 * 60.0;
 /// How old the box's apps are, in seconds, when they're told of.
 const WEEK: f64 = 7.0 * DAY;
 /// Where the person reads what changed in OpenHerd's runner.
@@ -36,16 +37,25 @@ pub(crate) enum News {
 }
 
 impl News {
-    /// What the person is told, in a notification and after their commands.
-    pub(crate) fn text(self) -> &'static str {
-        match self {
-            Self::Newer => {
+    /// What the person is told, in a notification and after their commands, while OpenHerd
+    /// updates itself (`auto`) or not.
+    pub(crate) fn text(self, auto: bool) -> &'static str {
+        match (self, auto) {
+            (Self::Newer, false) => {
                 "A newer OpenHerd is out. Run: openherd update (your agents carry on where they \
                  were)"
             }
-            Self::OldApps => {
+            (Self::Newer, true) => {
+                "A newer OpenHerd is out. It goes in once your agents are idle, or now with: \
+                 openherd update (your agents carry on where they were)"
+            }
+            (Self::OldApps, false) => {
                 "Your agents' apps are a week old or more. Run: openherd update for the newest \
                  (your agents carry on where they were)"
+            }
+            (Self::OldApps, true) => {
+                "Your agents' apps are a week old or more. The newest go in once your agents are \
+                 idle, or now with: openherd update (your agents carry on where they were)"
             }
         }
     }
@@ -53,13 +63,13 @@ impl News {
 
 /// What the looks found.
 #[derive(Debug, Default, Serialize, Deserialize, PartialEq)]
-struct Seen {
+pub(super) struct Seen {
     /// When one last looked, in seconds since 1970.
     #[serde(default)]
     checked: f64,
     /// The newest `SHA256SUMS`.
     #[serde(default)]
-    sums: String,
+    pub(super) sums: String,
     /// The newest OpenHerd a notification told of: its sums for this computer and the box.
     #[serde(default)]
     told: String,
@@ -71,15 +81,58 @@ struct Seen {
     /// The box's image a notification told of as old.
     #[serde(default)]
     told_image: String,
+    /// When OpenHerd last began to get its update ready (`auto`): once a day at most.
+    #[serde(default)]
+    pub(super) tried: f64,
+    /// When OpenHerd's own update last failed: it's tried again a day later.
+    #[serde(default)]
+    pub(super) failed: f64,
+    /// When OpenHerd's own update got the new box ready, until it goes in: its deadline counts
+    /// from then.
+    #[serde(default)]
+    pub(super) ready: f64,
 }
 
 /// The file the looks keep what they found in.
-fn seen_file() -> PathBuf {
+pub(super) fn seen_file() -> PathBuf {
     path(&["update.json"])
 }
 
+/// The lock one look or update at a time holds, while it reads and writes what the looks found.
+fn lock() -> Option<File> {
+    std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(path(&["update.lock"]))
+        .ok()
+}
+
+/// The lock, unless another look or update holds it: held until it's dropped. On a file system
+/// without locks, each gets it.
+pub(super) fn hold() -> Option<File> {
+    let lock = lock()?;
+    match lock.try_lock() {
+        Err(TryLockError::WouldBlock) => None,
+        _ => Some(lock),
+    }
+}
+
+/// Whether another look or update holds the lock.
+pub(super) fn held() -> bool {
+    lock().is_some_and(|lock| matches!(lock.try_lock(), Err(TryLockError::WouldBlock)))
+}
+
+/// The lock, once the look or update that holds it is done.
+pub(super) fn wait_for_lock() -> anyhow::Result<File> {
+    let lock = lock()
+        .ok_or_else(|| anyhow::anyhow!("couldn't open {}", path(&["update.lock"]).display()))?;
+    lock.lock()?;
+    Ok(lock)
+}
+
 /// What the looks found, or nothing when there was none.
-fn read(file: &Path) -> Seen {
+pub(super) fn read(file: &Path) -> Seen {
     std::fs::read_to_string(file)
         .ok()
         .and_then(|text| serde_json::from_str(&text).ok())
@@ -87,7 +140,7 @@ fn read(file: &Path) -> Seen {
 }
 
 /// Keeps what a look found, whole: a reader never finds it half written.
-fn write(file: &Path, seen: &Seen) {
+pub(super) fn write(file: &Path, seen: &Seen) {
     let mut part = file.as_os_str().to_owned();
     part.push(format!(".{}", std::process::id()));
     if let Ok(text) = serde_json::to_string(seen)
@@ -176,14 +229,12 @@ fn update_seen(
 }
 
 /// Looks for something newer, if a day has passed since the last look, and tells the person
-/// once of each. One listener looks at a time.
+/// once of each, unless OpenHerd updates itself. One listener looks at a time, and none while
+/// OpenHerd updates.
 pub(crate) fn look_daily() {
-    let Ok(lock) = File::create(path(&["update.lock"])) else {
+    let Some(_lock) = hold() else {
         return;
     };
-    if matches!(lock.try_lock(), Err(TryLockError::WouldBlock)) {
-        return;
-    }
     let file = seen_file();
     let mut seen = read(&file);
     let now = crate::paths::now();
@@ -194,9 +245,20 @@ pub(crate) fn look_daily() {
     let sums = dir
         .as_deref()
         .and_then(|dir| newest_sums(&source(dir), Duration::from_secs(30)).ok());
-    if let Some(news) = update_seen(&mut seen, now, sums, box_image(), dir.as_deref()) {
-        crate::listen::notify("OpenHerd", news.text());
+    if let Some(news) = update_seen(&mut seen, now, sums, box_image(), dir.as_deref())
+        && !super::auto::on()
+    {
+        crate::listen::notify("OpenHerd", news.text(false));
     }
+    write(&file, &seen);
+}
+
+/// Notes the newest `sums`, as an update fetched them: what's newer is reckoned against them, not
+/// against what the last look found, which an install since may have overtaken.
+pub(super) fn saw_sums(sums: &str) {
+    let file = seen_file();
+    let mut seen = read(&file);
+    sums.clone_into(&mut seen.sums);
     write(&file, &seen);
 }
 
@@ -205,6 +267,7 @@ pub(crate) fn box_rebuilt() {
     let file = seen_file();
     let mut seen = read(&file);
     see_image(&mut seen, box_image(), crate::paths::now());
+    seen.ready = 0.0;
     write(&file, &seen);
 }
 
@@ -317,6 +380,9 @@ mod tests {
             image: "sha256:a".into(),
             image_since: 3.0,
             told_image: String::new(),
+            tried: 0.0,
+            failed: 0.0,
+            ready: 0.0,
         };
         write(&file, &seen);
         assert_eq!(read(&file), seen);

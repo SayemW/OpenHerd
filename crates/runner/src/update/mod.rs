@@ -1,6 +1,6 @@
 //! `openherd update`: the newest OpenHerd from where the installer fetched it (its files, checked
-//! against their SHA-256 sums), then the box rebuilt with the newest agent apps. And telling the
-//! person when there's something newer (`newer`).
+//! against their SHA-256 sums), then the box rebuilt with the newest agent apps. Telling the
+//! person when there's something newer (`newer`), and OpenHerd updating itself (`auto`).
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -12,15 +12,19 @@ use crate::paths::base;
 use crate::run::hand_over;
 use crate::{sandbox, ui};
 
+mod auto;
 mod newer;
 
-pub(crate) use newer::{CHANGES, look_daily, news};
+pub(crate) use auto::watch;
+pub(crate) use auto::{on as auto_on, run as auto_update, set as set_auto, status as auto_status};
+pub(crate) use newer::{CHANGES, news};
 
 /// Where OpenHerd's files are when the installer didn't say.
 const SOURCE: &str = "https://openherd.ai/run";
 /// The file, beside the program, in which the installer wrote where it fetched it from.
 const SOURCE_FILE: &str = "source";
-/// Set for the new program this one hands over to, so it doesn't look for a newer one again.
+/// Set for the new program this one hands over to, so it doesn't look for a newer one again: this
+/// one holds the lock for it, and waits for it.
 const UPDATED: &str = "OPENHERD_UPDATED";
 /// The most a program may weigh, as fetched.
 const MOST: u64 = 200 * 1024 * 1024;
@@ -177,6 +181,7 @@ fn newer(dir: &Path, source: &str) -> anyhow::Result<Option<PathBuf>> {
     let (mine, boxed) =
         assets().ok_or_else(|| stop!("OpenHerd has no build for this computer."))?;
     let sums = newest_sums(source, Duration::from_secs(60))?;
+    newer::saw_sums(&sums);
     let program = program_in(dir);
     let (new_here, new_box) = differ(dir, &sums).unwrap_or((true, true));
     if !new_here && !new_box {
@@ -199,9 +204,25 @@ fn newer(dir: &Path, source: &str) -> anyhow::Result<Option<PathBuf>> {
     Ok(Some(program))
 }
 
+/// The lock one update at a time holds, for `openherd update`: at once, or once the update that
+/// holds it is done.
+fn lock_for_update() -> anyhow::Result<std::fs::File> {
+    if let Some(lock) = newer::hold() {
+        return Ok(lock);
+    }
+    ui::say(&format!(
+        "OpenHerd's own update runs now (its log: {}). This one starts once it's done…",
+        crate::paths::path(&["log", "update.log"]).display()
+    ));
+    newer::wait_for_lock()
+}
+
 /// `openherd update`.
 pub(crate) fn update() -> anyhow::Result<i32> {
-    if std::env::var_os(UPDATED).is_none() {
+    let handed_over = std::env::var_os(UPDATED).is_some();
+    // The program that handed over holds the lock for the one it handed over to.
+    let _lock = (!handed_over).then(lock_for_update).transpose()?;
+    if !handed_over {
         if let Some(dir) = installed_in() {
             let step = ui::step("Looking for a newer OpenHerd");
             match newer(&dir, &source(&dir)) {
@@ -266,6 +287,59 @@ mod tests {
         std::fs::write(dir.join("openherd.1.old"), b"older").unwrap();
         clear_old(&dir);
         assert!(!dir.join("openherd.1.old").exists());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A source that serves `sums` as its `SHA256SUMS` and `program` as each program: its address.
+    fn serve(sums: String, program: &'static [u8]) -> String {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let at = format!("http://{}", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            for mut stream in listener.incoming().filter_map(Result::ok) {
+                let mut request = [0u8; 2048];
+                let read = stream.read(&mut request).unwrap_or(0);
+                let request = String::from_utf8_lossy(&request[..read]);
+                let body = if request.contains("SHA256SUMS") {
+                    sums.as_bytes()
+                } else {
+                    program
+                };
+                let head = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: {}\r\n\
+                     Connection: close\r\n\r\n",
+                    body.len()
+                );
+                let _ = stream.write_all(head.as_bytes());
+                let _ = stream.write_all(body);
+            }
+        });
+        at
+    }
+
+    #[test]
+    fn a_newer_openherd_that_doesnt_match_its_sums_isnt_put_in_place() {
+        let dir = std::env::temp_dir().join(format!("openherd-sums-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for name in ["openherd", "openherd-box"] {
+            std::fs::write(dir.join(name), b"old").unwrap();
+        }
+        let (mine, boxed) = assets().unwrap();
+        let good = hex(&Sha256::digest(b"new"));
+        let sums = format!("{good}  {mine}\n{good}  {boxed}\n");
+        let source = serve(sums.clone(), b"tampered");
+        crate::paths::with_state(|_| {
+            let got = newer(&dir, &source).unwrap_err().to_string();
+            assert!(got.contains("didn't match its SHA-256 sum"), "{got}");
+            let seen = newer::read(&newer::seen_file());
+            assert_eq!(
+                seen.sums, sums,
+                "what's newer is reckoned against what it found"
+            );
+        });
+        for name in ["openherd", "openherd-box"] {
+            assert_eq!(std::fs::read(dir.join(name)).unwrap(), b"old", "{name}");
+        }
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

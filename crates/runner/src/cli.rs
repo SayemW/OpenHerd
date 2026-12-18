@@ -7,7 +7,7 @@ use clap::{Parser, Subcommand};
 use crate::agents::{CLIS, pick};
 use crate::fail::stop;
 use crate::paths::path;
-use crate::run::{BOX, GATE, WORK, hand_over, in_box, sh};
+use crate::run::{BOX, GATE, WORK, hand_over, sh};
 use crate::{connect, flow, gate, listen, sandbox, signin, ui};
 
 const ABOUT: &str =
@@ -173,8 +173,16 @@ enum Command {
     /// Get the newest OpenHerd and agent apps.
     ///
     /// Fetches the newest OpenHerd from the site, then rebuilds the box with the newest agent
-    /// apps. Agents that run start again in their conversations.
-    Update,
+    /// apps. Agents that run start again in their conversations. OpenHerd also updates itself,
+    /// once every agent is idle: --auto off turns that off.
+    Update {
+        /// Whether OpenHerd updates itself (on unless turned off); this updates nothing now.
+        #[arg(long, value_name = "on|off", value_parser = ["on", "off"])]
+        auto: Option<String>,
+    },
+    /// OpenHerd's own update, which a listener starts.
+    #[command(hide = true)]
+    AutoUpdate,
     /// Your agent's terminal, further back (logs gate: what the gate let through).
     Logs {
         /// Your agent's name, or gate.
@@ -251,7 +259,7 @@ pub(crate) fn run() -> anyhow::Result<ExitCode> {
     {
         ui::say(&format!(
             "\n{}\nWhat's new: {}",
-            news.text(),
+            news.text(crate::update::auto_on()),
             crate::update::CHANGES
         ));
     }
@@ -264,7 +272,8 @@ impl Command {
     fn persons(&self) -> bool {
         !matches!(
             self,
-            Self::Update
+            Self::Update { .. }
+                | Self::AutoUpdate
                 | Self::Listen { .. }
                 | Self::DetachListener { .. }
                 | Self::Gate(_)
@@ -298,7 +307,8 @@ fn dispatch(command: Command) -> anyhow::Result<ExitCode> {
         Command::Login { which } => signin::login(&which)?,
         Command::Connections => connect::list(),
         Command::Disconnect { name } => connect::disconnect(&name)?,
-        Command::Update => return Ok(code(crate::update::update()?)),
+        Command::Update { auto: Some(auto) } => crate::update::set_auto(auto == "on")?,
+        Command::Update { auto: None } => return Ok(code(crate::update::update()?)),
         other => return inner(other),
     }
     Ok(ExitCode::SUCCESS)
@@ -321,6 +331,7 @@ fn inner(command: Command) -> anyhow::Result<ExitCode> {
             header,
             env,
         })?,
+        Command::AutoUpdate => return Ok(code(crate::update::auto_update()?)),
         Command::Listen { name } => listen::listen(&name)?,
         Command::DetachListener { name } => listen::detach_listener(&name)?,
         Command::Gate(args) => gate::run(&args)?,
@@ -334,37 +345,7 @@ fn inner(command: Command) -> anyhow::Result<ExitCode> {
 /// The commands that are a line or two each.
 fn small(command: Command) -> anyhow::Result<ExitCode> {
     match command {
-        Command::Logs { name, n } if name.as_deref() == Some("gate") => {
-            let log = path(&["log", "requests.jsonl"]);
-            let text = [crate::paths::older(&log), log]
-                .iter()
-                .map(|f| std::fs::read_to_string(f).unwrap_or_default())
-                .collect::<String>();
-            let lines: Vec<&str> = text.lines().collect();
-            for line in &lines[lines.len().saturating_sub(n)..] {
-                println!("{line}");
-            }
-        }
-        Command::Logs { name, .. } => {
-            let meta = pick(name.as_deref())?;
-            let out = in_box(
-                &[
-                    "tmux",
-                    "capture-pane",
-                    "-p",
-                    "-t",
-                    &meta.name,
-                    "-S",
-                    "-2000",
-                ],
-                None,
-            );
-            if out.stdout.is_empty() {
-                println!("{0}'s terminal isn't running: openherd open {0}", meta.name);
-            } else {
-                print!("{}", out.stdout);
-            }
-        }
+        Command::Logs { name, n } => listen::logs(name.as_deref(), n)?,
         Command::Shell => {
             let args = [
                 "docker", "exec", "-it", "-u", "agent", "-w", WORK, BOX, "bash",

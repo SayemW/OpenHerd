@@ -10,7 +10,9 @@ use crate::paths::with_state;
 use crate::run::{IMAGE, said, with_fake};
 use crate::sandbox::BOX_BIN;
 use crate::sandbox::disk::LABEL;
-use crate::sandbox::image::{FILES, agent_hash, build, hash_of, put_session, with_box_binary};
+use crate::sandbox::image::{
+    FILES, agent_hash, build, hash_of, put_session, waiting_since, with_box_binary,
+};
 
 /// One of the box's files.
 fn file(name: &str) -> &'static str {
@@ -184,4 +186,21 @@ fn this_runners_program_goes_into_a_box_built_before_it_as_root() {
             .unwrap();
         assert_eq!(sent, b"\x7fELF\x00\xff");
     });
+}
+
+#[test]
+fn a_new_image_waits_for_the_box_to_start_again_from_when_docker_built_it() {
+    let image = |running: &'static str| {
+        Box::new(move |args: &[&str], _: Option<&str>| match args {
+            ["docker", "inspect", ..] => said(running),
+            ["docker", "image", "inspect", ..] => {
+                said("sha256:new 2026-12-18T21:27:06.651603256Z\n")
+            }
+            _ => failed(""),
+        })
+    };
+    let since = with_fake(image("sha256:old\n"), waiting_since).unwrap();
+    assert!((since - 1_797_629_226.65).abs() < 0.01, "{since}");
+    assert_eq!(with_fake(image("sha256:new\n"), waiting_since), None);
+    assert_eq!(with_fake(Box::new(|_, _| failed("")), waiting_since), None);
 }

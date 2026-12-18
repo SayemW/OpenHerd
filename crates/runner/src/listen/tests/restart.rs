@@ -1,7 +1,10 @@
 //! Reopening agents' apps when the box's connections change: those that are idle at once, the
-//! others by their listener once they are, none mid-step.
+//! others by their listener once they are, none mid-step or with work in the background. And
+//! restarting the box: which agents hear what it cut off.
 
-use super::super::restart::{Reopened, reopen_all, reopen_file};
+use super::super::restart::{
+    Reopened, after_restart, all_idle, before_restart, cut_off, reopen_all, reopen_file,
+};
 use super::{ASKS, BUSY, IDLE, boxed, in_test, meta};
 use crate::agents::{Meta, save_meta};
 use crate::paths::with_state;
@@ -85,6 +88,149 @@ fn an_agent_that_doesnt_start_again_is_said_to() {
         assert!(
             !reopen_file("idle").exists(),
             "it was taken, not left for its listener"
+        );
+    });
+}
+
+/// The box's processes with `bg`'s terminal running `npm run dev` in the background, and `sleep
+/// 280` left running in its folder.
+fn background(name: &str) -> String {
+    format!(
+        "{name} 100\n<<ps>>\n100 50 100 openherd box session\n101 100 100 claude\n\
+         110 101 110 /bin/bash -c eval 'npm run dev'\n111 110 110 npm run dev\n\
+         300 1 300 sleep 280\n<<cwd>>\n300 /home/agent/openherd/{name}\n"
+    )
+}
+
+#[test]
+fn reopening_waits_for_work_in_the_background_and_not_for_what_outlives_it() {
+    with_state(|_| {
+        saved("bg");
+        let the_box = boxed(&[("bg", IDLE)]);
+        the_box.lock().unwrap().procs = background("bg");
+        let done = in_test(&the_box, 0.0, reopen_all);
+        assert_eq!(done.later, ["bg"], "its background shell would stop");
+        assert!(reopen_file("bg").exists(), "its listener reopens it later");
+        let left = "bg 100\n<<ps>>\n100 50 100 openherd box session\n300 1 300 sleep 280\n\
+                    <<cwd>>\n300 /home/agent/openherd/bg\n";
+        the_box.lock().unwrap().procs = left.into();
+        let done = in_test(&the_box, 0.0, reopen_all);
+        assert_eq!(
+            done.now,
+            ["bg"],
+            "what it left running goes on when its app reopens"
+        );
+    });
+}
+
+#[test]
+fn the_note_says_what_the_restart_cut_off() {
+    assert_eq!(cut_off(false, &[]), None, "nothing: no line to wake it for");
+    let mid = cut_off(true, &[]).unwrap();
+    assert!(mid.contains("in the middle of a step") && !mid.contains("Stopped"));
+    let stopped = ["npm run dev".to_string(), "gh run watch 123".to_string()];
+    let bg = cut_off(false, &stopped).unwrap();
+    assert!(bg.ends_with(
+        "restarted this terminal. The conversation is as it was. Stopped with it: npm run dev, \
+         gh run watch 123."
+    ));
+    assert!(
+        cut_off(true, &stopped)
+            .unwrap()
+            .contains("step. The conversation")
+    );
+}
+
+#[test]
+fn only_agents_the_restart_cut_off_hear_of_it() {
+    with_state(|_| {
+        for name in ["bg", "busy", "idle", "off"] {
+            saved(name);
+        }
+        let the_box = boxed(&[("bg", IDLE), ("busy", BUSY), ("idle", IDLE)]);
+        the_box.lock().unwrap().procs = background("bg");
+        let before = in_test(&the_box, 0.0, before_restart);
+        assert!(!before.all_idle());
+        // The box restarted: no terminal runs.
+        the_box.lock().unwrap().screens.clear();
+        in_test(&the_box, 0.0, || after_restart(&before)).unwrap();
+        let first = |name: &str| {
+            let the_box = the_box.lock().unwrap();
+            let started = the_box.ran_with(&["new-session", name]);
+            let cfg: serde_json::Value = serde_json::from_str(started[0].last().unwrap()).unwrap();
+            cfg["text"].as_str().map(str::to_string)
+        };
+        assert_eq!(first("idle"), None, "idle: nothing to wake it for");
+        assert!(first("busy").unwrap().contains("in the middle of a step"));
+        let bg = first("bg").unwrap();
+        assert!(
+            bg.ends_with("Stopped with it: npm run dev, sleep 280."),
+            "{bg}"
+        );
+        let starts = the_box.lock().unwrap().ran_with(&["new-session"]).len();
+        assert_eq!(starts, 3, "one that didn't run stays so");
+    });
+}
+
+#[test]
+fn every_agent_idle_means_nothing_to_cut_off() {
+    with_state(|_| {
+        saved("idle");
+        let the_box = boxed(&[("idle", IDLE)]);
+        assert!(in_test(&the_box, 0.0, all_idle));
+        the_box.lock().unwrap().procs = background("idle");
+        assert!(!in_test(&the_box, 0.0, all_idle), "work in the background");
+        the_box.lock().unwrap().procs.clear();
+        the_box.lock().unwrap().quiet = Some(5);
+        assert!(!in_test(&the_box, 0.0, all_idle), "someone types in it");
+    });
+}
+
+#[test]
+fn agents_that_left_and_their_old_files_are_left_alone() {
+    with_state(|_| {
+        saved("live");
+        saved("gone");
+        let agents = crate::paths::path(&["agents"]);
+        std::fs::create_dir_all(agents.join("left")).unwrap();
+        std::fs::rename(agents.join("gone.json"), agents.join("left/gone.json")).unwrap();
+        for stale in [
+            "hasty-heron-26.window",
+            "witty-saffron-30.lock",
+            "zesty-fox-85.lock",
+        ] {
+            std::fs::write(agents.join(stale), "").unwrap();
+        }
+        let the_box = boxed(&[("live", IDLE), ("gone", IDLE)]);
+        assert!(
+            !crate::listen::any_starting(),
+            "an old lock isn't an agent starting"
+        );
+        let before = in_test(&the_box, 0.0, before_restart);
+        assert!(before.all_idle());
+        the_box.lock().unwrap().screens.clear();
+        in_test(&the_box, 0.0, || after_restart(&before)).unwrap();
+        let the_box = the_box.lock().unwrap();
+        let started = the_box.ran_with(&["new-session"]);
+        assert_eq!(started.len(), 1, "{started:?}");
+        assert!(started[0].iter().any(|w| w == "live"));
+        assert!(agents.join("left/gone.json").exists(), "its record stays");
+    });
+}
+
+#[test]
+fn a_terminal_that_still_runs_isnt_started_twice() {
+    with_state(|_| {
+        saved("idle");
+        let the_box = boxed(&[("idle", IDLE)]);
+        let before = in_test(&the_box, 0.0, before_restart);
+        in_test(&the_box, 0.0, || after_restart(&before)).unwrap();
+        assert!(
+            the_box
+                .lock()
+                .unwrap()
+                .ran_with(&["new-session"])
+                .is_empty()
         );
     });
 }

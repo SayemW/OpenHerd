@@ -89,22 +89,26 @@ pub(crate) fn spawn_with(name: &str, runner: &Path) -> anyhow::Result<u32> {
         .env("OPENHERD_RUN_HOME", state())
         .status()?;
     listener_pid(name).ok_or_else(|| {
-        let log = path(&["log", &format!("{name}-listen.log")]);
         stop!(
             "The listener for {name} didn't start. Its log: {}",
-            log.display()
+            listen_log(name).display()
         )
     })
 }
 
-/// Starts `program` with `args` on its own, as the agent's listener: in a process group of its
-/// own (on Windows, detached from this console), writing to `log/NAME-listen.log` (started again
-/// past `LOG_MOST`, the one before kept).
-pub(crate) fn start_detached(name: &str, program: &Path, args: &[&str]) -> anyhow::Result<Child> {
-    std::fs::create_dir_all(path(&["log"]))?;
-    std::fs::create_dir_all(path(&["agents"]))?;
-    let file = path(&["log", &format!("{name}-listen.log")]);
-    crate::paths::rotate(&file, crate::paths::LOG_MOST);
+/// The agent's listener's log.
+pub(crate) fn listen_log(name: &str) -> PathBuf {
+    path(&["log", &format!("{name}-listen.log")])
+}
+
+/// Starts `program` with `args` on its own, as the agent's listener is, or OpenHerd's own update:
+/// in a process group of its own (on Windows, detached from this console), writing to `file`
+/// (started again past `LOG_MOST`, the one before kept).
+pub(crate) fn start_detached(file: &Path, program: &Path, args: &[&str]) -> anyhow::Result<Child> {
+    if let Some(dir) = file.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    crate::paths::rotate(file, crate::paths::LOG_MOST);
     let log = std::fs::OpenOptions::new()
         .create(true)
         .append(true)
@@ -142,7 +146,7 @@ fn on_its_own(cmd: &mut Command) {
 /// ends once it runs, or ended: another runs, or it couldn't start (its log says why).
 pub(crate) fn detach_listener(name: &str) -> anyhow::Result<()> {
     let runner = std::env::current_exe()?;
-    let mut child = start_detached(name, &runner, &["listen", "--name", name])?;
+    let mut child = start_detached(&listen_log(name), &runner, &["listen", "--name", name])?;
     for _ in 0..200 {
         if listener_pid(name).is_some() || child.try_wait()?.is_some() {
             break;

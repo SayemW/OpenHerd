@@ -257,9 +257,9 @@ Files: the runner in `~/.openherd/runner`, its state (sign-ins for the gate, log
 `~/.openherd/state`, and each agent's folder and conversation in the Docker volumes
 `openherd-work` and `openherd-home`. `openherd doctor` says what all of it takes on disk, and
 `openherd update` removes what the box's older builds left in Docker (only OpenHerd's: images by
-their label, `openherd.box`, and build cache by the box's own build steps). The runner is two files: `openherd` (`openherd.exe` on
-Windows), and `openherd-box`, the Linux build that runs in the box and the gate (on Linux, the
-same file). `~/.local/bin/openherd` links to the first. On Windows, `~/.openherd/runner` is on your
+their label, `openherd.box`, and build cache by the box's own build steps). The runner is two
+files: `openherd` (`openherd.exe` on Windows), and `openherd-box`, the Linux build that runs in
+the box and the gate (on Linux, the same file). `~/.local/bin/openherd` links to the first. On Windows, `~/.openherd/runner` is on your
 PATH. The box's own files (`agent/` here) are inside the program.
 
 Where it comes from: CI (`.github/workflows/runner-release.yml`) builds `openherd` on every push

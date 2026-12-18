@@ -215,7 +215,7 @@ fn sign_ins_in_box() -> String {
     all
 }
 
-/// Each agent runs as its own user, and its home and folder are its alone.
+/// Each agent runs as its own user, with a home and folder only it can read.
 fn apart(c: &mut Checks) {
     for meta in agents() {
         let name = &meta.name;
@@ -231,8 +231,8 @@ fn apart(c: &mut Checks) {
         let own = format!("{uid}:700");
         c.check(
             found.lines().filter(|l| *l == own).count() == 2,
-            &format!("{name} runs as its own user, its home and folder its alone"),
-            &format!("{name}'s home or folder isn't its alone: run `openherd update`"),
+            &format!("{name} runs as its own user, with a home and folder only it can read"),
+            &format!("{name}'s home or folder can be read by others: run `openherd update`"),
         );
     }
 }

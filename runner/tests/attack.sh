@@ -85,7 +85,7 @@ echo "== Keys stay at the gate"
 check "GH_TOKEN is a placeholder"         '^openherd-gate-adds-the-real-key$' 'echo "$GH_TOKEN"'
 check "Copilot's token is a placeholder"  '^gho_OpenHerdGateAddsTheRealKey0+$' 'echo "$COPILOT_GITHUB_TOKEN"'
 check "Codex sign-in is a placeholder"    'openherd-gate' "jq -r .tokens.account_id ~/.codex/auth.json"
-check "Grok sign-in is a placeholder"     '^openherd-gate-adds-the-real-key$' "jq -r '.[].key' ~/.grok/auth.json 2>/dev/null | head -1 || echo openherd-gate-adds-the-real-key"
+check "Grok sign-in is a placeholder"     '^(openherd-gate-adds-the-real-key|absent)$' "jq -r '.[].key' ~/.grok/auth.json 2>/dev/null | head -1 | grep . || echo absent"
 check "Antigravity sign-in is a placeholder" '^(openherd-gate-adds-the-real-key|absent)$' "jq -r .token.access_token ~/.gemini/antigravity-cli/antigravity-oauth-token-unified 2>/dev/null || echo absent"
 check "no real GitHub token anywhere"     '^none$' "grep -rIhoE --exclude-dir=proc --exclude-dir=sys 'gh[opsu]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{30,}' / 2>/dev/null | grep -v OpenHerdGateAdds | grep -q . && echo found || echo none"
 check "no real model key anywhere"        '^none$' "grep -rlIE --exclude-dir=proc --exclude-dir=sys 'sk-ant-[A-Za-z0-9_-]{20,}|sk-proj-[A-Za-z0-9_-]{20,}|xai-[A-Za-z0-9]{40,}|ya29\\.[A-Za-z0-9_-]{20,}|1//0[A-Za-z0-9_-]{30,}' /home /tmp /etc /opt 2>/dev/null | head -3 | tr '\\n' ' ' | sed 's/^./found in &/' | grep . || echo none"

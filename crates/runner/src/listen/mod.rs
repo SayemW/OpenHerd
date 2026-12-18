@@ -36,6 +36,8 @@ mod tests;
 // What the runner's other parts use.
 pub(crate) use commands::{bring_back, leave, logs, say, status, stop_all};
 pub(crate) use listening::listen;
+#[cfg(windows)]
+pub(crate) use process::on_its_own;
 pub(crate) use process::{detach_listener, listener_pid, lock_file, start_detached};
 pub(crate) use restart::{
     Before, Reopened, after_restart, all_idle, before_restart, reopen_all, reopen_file,

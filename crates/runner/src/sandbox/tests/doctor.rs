@@ -3,7 +3,7 @@
 use super::{failed, recording};
 use crate::paths::{now, path, with_state};
 use crate::run::{Out, said, with_fake};
-use crate::sandbox::docker::{Mac, mac_starter, problem, running};
+use crate::sandbox::docker::{Host, Mac, mac_starter, problem, running};
 use crate::sandbox::doctor::{
     CODEX_LOGIN_EXPIRED, CODEX_OWN_EXPIRED, Checks, box_checks, codex_check, doctor, ready,
 };
@@ -12,38 +12,49 @@ use crate::signin::CodexFrom;
 #[test]
 fn docker_says_what_to_do_when_it_isnt_there_may_not_be_used_or_doesnt_run() {
     let none = Out::default();
-    let linux = problem(false, &none, true).unwrap();
     assert_eq!(
-        linux,
+        problem(false, &none, Host::Linux).unwrap(),
         "Docker isn't installed: run: curl -fsSL https://get.docker.com | sh, start it, and try again."
     );
-    // Elsewhere, what sets Docker up: OpenHerd's installer on a Mac, Docker Desktop on Windows.
-    let elsewhere = problem(false, &none, false).unwrap();
-    let setup = if cfg!(windows) {
-        "Docker Desktop"
-    } else {
-        "run.sh"
-    };
-    assert!(elsewhere.contains(setup), "{elsewhere}");
+    // Elsewhere, OpenHerd's installer sets Docker up.
+    let mac = problem(false, &none, Host::Mac).unwrap();
+    assert!(mac.contains("run.sh"), "{mac}");
+    let windows = problem(false, &none, Host::Windows).unwrap();
+    assert!(windows.contains("run.ps1"), "{windows}");
     let denied = failed("permission denied while trying to connect to the Docker daemon socket");
     assert!(
-        problem(true, &denied, true)
+        problem(true, &denied, Host::Linux)
             .unwrap()
             .contains("sudo usermod -aG docker $USER")
     );
+    let desktop_denied = failed("open //./pipe/docker_engine: Access is denied.");
+    let desktop_denied = problem(true, &desktop_denied, Host::Windows).unwrap();
+    assert!(desktop_denied.contains("docker-users"), "{desktop_denied}");
     let off = failed("Cannot connect to the Docker daemon");
     assert_eq!(
-        problem(true, &off, true).unwrap(),
+        problem(true, &off, Host::Linux).unwrap(),
         "Docker isn't running. Start it (sudo systemctl start docker) and try again."
     );
-    let off_elsewhere = problem(true, &off, false).unwrap();
-    let start = if cfg!(windows) {
-        "Docker Desktop"
-    } else {
-        "colima start"
-    };
-    assert!(off_elsewhere.contains(start), "{off_elsewhere}");
-    assert_eq!(problem(true, &said("ok"), true), None);
+    for (host, start) in [
+        (Host::Mac, "colima start"),
+        (Host::Windows, "Docker Desktop"),
+        (Host::Wsl, "run.ps1"),
+    ] {
+        let said = problem(true, &off, host).unwrap();
+        // "isn't running" is what has the runner start it.
+        assert!(
+            said.contains("isn't running") && said.contains(start),
+            "{said}"
+        );
+    }
+    assert_eq!(problem(true, &said("ok"), Host::Linux), None);
+}
+
+#[test]
+fn openherds_docker_in_wsl_that_doesnt_run_says_what_wsl_said() {
+    let missing = failed("There is no distribution with the supplied name.");
+    let said = problem(true, &missing, Host::Wsl).unwrap();
+    assert!(said.contains("There is no distribution"), "{said}");
 }
 
 #[test]

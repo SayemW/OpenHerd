@@ -176,7 +176,8 @@ Some messages are expected:
    ```
 
    `docker builder prune` also empties Docker's build cache: OpenHerd's, and every other
-   program's.
+   program's. On Windows with OpenHerd's own Docker, skip this step: step 5 removes its Linux,
+   with all of it.
 
 3. On a Mac where the installer set up Docker (Colima), remove Colima's Linux, with everything
    Docker kept in it, then the programs the installer added for it:
@@ -199,16 +200,19 @@ Some messages are expected:
    delete `~/.config/fish/conf.d/openherd.fish`. On Linux, Docker stays; Docker's
    [install guide](https://docs.docker.com/engine/install/) says how to remove it.
 
-5. On Windows, in PowerShell, remove OpenHerd's folder and take it off your PATH:
+5. On Windows, in PowerShell, remove OpenHerd's Linux in WSL, with everything Docker kept in it,
+   if the installer set it up (`wsl --list` shows `OpenHerd`). Then remove OpenHerd's folder and
+   take it off your PATH:
 
    ```powershell
+   wsl --unregister OpenHerd
    Remove-Item -Recurse -Force "$HOME\.openherd"
    $path = [Environment]::GetEnvironmentVariable('Path', 'User')
    [Environment]::SetEnvironmentVariable('Path', ((($path -split ';') -ne "$HOME\.openherd\runner") -join ';'), 'User')
    ```
 
-   If the installer added Docker Desktop and nothing else uses it, remove it with
-   `winget uninstall -e --id Docker.DockerDesktop`.
+   WSL stays. If you installed Docker Desktop for OpenHerd and nothing else uses it, remove it
+   with `winget uninstall -e --id Docker.DockerDesktop`.
 
 6. Revoke OpenHerd's GitHub sign-in: on <https://github.com/settings/applications>, under
    Authorized OAuth Apps, revoke OpenHerd's app. If an agent used Copilot, its sign-in is the

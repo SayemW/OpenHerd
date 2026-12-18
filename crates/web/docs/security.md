@@ -160,10 +160,11 @@ for the gate, and root there reaches no more than the agent does.
   projects, so what they read can be written to try one. On Linux, an escape is on your
   computer. On a Mac or Windows, the box and the gate run in the same Linux VM, so an escape is
   beside the gate's keys; with Docker Desktop, also beside your files, which it shares with its
-  VM. The installer's Colima shares only `~/.openherd/state`. That's the risk `sudo` in the box
-  adds. What keeps root inside safe is a VM for each box (a microVM, as Docker Sandboxes and
-  Apple's `container` run), gVisor, or Sysbox and user namespaces; none of them runs on Macs,
-  Windows and Linux alike on Docker Desktop as it comes, so the box uses none yet. Keeping
-  Docker up to date closes the bugs that are known.
+  VM. The installer's Colima and its Linux in WSL share only `~/.openherd/state`, but root in a
+  WSL Linux can mount Windows' drives itself. That's the risk `sudo` in the box adds. What keeps
+  root inside safe is a VM for each box (a microVM, as Docker Sandboxes and Apple's `container`
+  run), gVisor, or Sysbox and user namespaces; none of them runs on Macs, Windows and Linux alike
+  on Docker Desktop as it comes, so the box uses none yet. Keeping Docker up to date closes the
+  bugs that are known.
 - **What you type.** What you type into your agent's terminal is yours: the box can't tell it
   from your agent's own work.

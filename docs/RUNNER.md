@@ -30,6 +30,7 @@ gate run `openherd-box`, its Linux build; on Linux, it's the same file. The box'
 | What tells programs in the box about the gate | `sandbox/env.rs` |
 | Root's capabilities | `sandbox/limits.rs`, `CAPS` |
 | The listener and the window | `listen/`: the pace in `hearing.rs`, the window in `window.rs` |
+| Which Docker the runner talks to: OpenHerd's own in WSL, on Windows | `engine.rs`; Docker's messages and starting it in `sandbox/docker.rs` |
 
 ## Setting up an agent
 
@@ -142,6 +143,30 @@ backslashes, and encoded slashes, dots or backslashes as well as `.` and `..` pa
 (`gate/rules/patterns.rs`). Connection hosts and OpenHerd get no such check. The gate's log is
 `~/.openherd/state/log/requests.jsonl`, and the one before it `requests.jsonl.1`.
 
+## OpenHerd's Docker on Windows
+
+On Windows without Docker Desktop, `install.ps1` sets up a WSL 2 Linux of OpenHerd's own:
+
+1. If WSL isn't installed (no `%ProgramFiles%\WSL\wsl.exe`), it runs
+   `wsl --install --no-distribution` elevated, and stops until Windows restarts.
+2. `wsl --import OpenHerd ~\.openherd\wsl` with Alpine's minirootfs, as WSL 2.
+3. In that Linux, as root: `apk add docker docker-cli-buildx`, then `/etc/wsl.conf` (no
+   automount, no interop, nothing from Windows' PATH, root by default) and
+   `/usr/local/bin/openherd-engine`. Its second line, `# openherd-engine 1`, is its version: the
+   installer writes it all again when that changes.
+
+`openherd-engine STATE`, with the state folder as Windows has it, mounts that folder at
+`/mnt/openherd-state` (`drvfs`, with `metadata`), then runs `dockerd` for as long as Docker runs,
+with its log in `/var/log/openherd-engine.log`. A second one ends at once (`flock`). While it
+runs, WSL keeps that Linux running.
+
+The runner uses that Linux once `~\.openherd\wsl\ext4.vhdx` exists (`engine.rs`). Each `docker …`
+runs as `wsl.exe -d OpenHerd -u root --exec docker …`, with no shell between. An argument that
+starts with the state folder's path, a mount's `HOST:INSIDE` too, gets `/mnt/openherd-state`
+instead. Variables the runner sets for a command it hands the terminal to reach that Linux
+through `WSLENV`. When Docker isn't running, the runner starts `openherd-engine`, detached from
+its terminal, so the box goes on after the window closes.
+
 ## Resources
 
 The runner reads Docker's CPUs and memory with `docker info`, and resizes a running box with
@@ -181,7 +206,7 @@ screens look.
 | Workflow | What it runs |
 |---|---|
 | `ci.yml` | The runner's tests on Linux, with every other test, and its lints on a Mac |
-| `runner-windows.yml` | The tests on Windows Server 2022 and 2025 and Windows 11 on Arm, and the runner's lints on Windows Server 2025; then it installs with `install.ps1` from a copy of the release on that machine and runs `openherd` by name. GitHub's Windows machines run only Windows containers, so the box itself isn't started there. |
+| `runner-windows.yml` | The tests on Windows Server 2022 and 2025 and Windows 11 on Arm, and the runner's lints on Windows Server 2025; then it installs with `install.ps1` from a copy of the release on that machine and runs `openherd` by name. GitHub's Windows machines run only Windows containers and have no WSL 2, so the box itself isn't started there: `runner/tests/windows-check.ps1` does that on a Windows PC. |
 | `install-matrix.yml` | `install.sh`, pasted as people paste it, in each shell there (`runner/tests/install-check.sh`): on Macs with Apple's chip and with Intel's, where it runs the tests too, and in fresh containers of Debian, Ubuntu 20.04 to 26.04, Fedora, Alpine, Arch Linux and Amazon Linux 2023 on Intel/AMD, and of Debian, Ubuntu 24.04, Fedora, Alpine and Amazon Linux 2023 on Arm, with a stand-in for Docker. On Ubuntu with Docker, Intel/AMD and Arm, it goes on to build the box, start the gate, check what the box can reach, and run `openherd doctor`: everything short of a sign-in. On the Macs and on Ubuntu, `runner/tests/window-check.sh` opens openherd's window in a pseudo-terminal with `/dev/tty` as its input, as `curl … \| sh -s -- join` runs it, and checks that it stays open once it has drawn its list. Its Linux with Docker also connects a made-up API with a made-up key and runs `root-check.sh` against the box it builds. |
 
 To attack a real box from inside:

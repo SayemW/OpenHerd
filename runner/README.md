@@ -133,10 +133,27 @@ Python. Chromium goes through the gate like everything else (it reads `HTTPS_PRO
 the gate's certificate from the agent's NSS store (`~/.pki/nssdb`), which the box fills as it
 starts. Programs in the box reach its own `localhost` directly (`NO_PROXY`).
 
+A new box (`openherd update` makes one, and so does `openherd up`) keeps the agents' home,
+`/home/agent`, with their folders and conversations, and nothing else: what agents installed
+elsewhere, with `sudo apt-get` say, goes. `~/box-setup.sh`, which agents may keep for that, runs
+again then, as the agent, before any agent starts, for up to 15 minutes, its output in
+`~/box-setup.log`. The runner says how it went; the box goes on if it fails. Agents are told
+this in their first message.
+
 The box may use every CPU Docker has, and Docker's memory but the gate's 1 GB and 512 MB for
 Docker itself, with up to 4,096 processes: limits, not reservations. The runner reads them from
 `docker info` when it starts the box, and gives a running box its share again (`docker update`)
 whenever an agent starts, with nothing in it restarting.
+
+How much room Docker needs was measured on Colima, with a stand-in for an agent's CLI (250 MB,
+what Codex holds idle) beside a Vite app's install, build and headless Chromium, then a Next.js
+app's install and build. With 1 CPU and 1.5 GB of memory (the box gets 1 GB) all of it ran; with 1
+GB, the Next.js install was killed for memory. It took 1.3 GB of disk: with 2 GB free it ran, with
+1 GB it ran out. Building the box takes about 10 GB. So `openherd join` stops, saying how to give
+Docker more, when Docker has under 2 GB of memory or 2 GB of free disk (memory as Docker's
+settings count it, rounded to the GB). Under 4 CPUs, 8 GB of memory or 20 GB of free disk it
+says so and goes on: with 2 GB, that one job took all of the 1 GB the box had, and each other
+agent, or a browser beside a build, wants more. `openherd doctor` says either.
 
 `openherd port 3000` serves the box's port 3000 at `http://127.0.0.1:3000` on your computer, until
 Ctrl-C (`--local` picks another port here). It listens on 127.0.0.1 only, and the box publishes

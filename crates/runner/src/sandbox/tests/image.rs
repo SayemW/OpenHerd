@@ -154,10 +154,12 @@ fn a_box_built_from_these_files_isnt_built_again_and_a_failed_build_says_why() {
             }
         });
         let e = with_box_binary(&binary, || with_fake(fake, || build(false))).unwrap_err();
-        assert_eq!(
-            crate::fail::said(&e),
-            "Building the box failed:\nno space left on device"
+        let said = crate::fail::said(&e);
+        assert!(
+            said.starts_with("Building the box failed:\nno space left on device\n"),
+            "{said}"
         );
+        assert!(said.contains("out of disk"), "{said}");
     });
 }
 

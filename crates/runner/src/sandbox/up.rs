@@ -55,6 +55,7 @@ pub(crate) fn up(new: Option<&Meta>, fresh: bool) -> anyhow::Result<()> {
         .and_then(Value::as_str)
         .unwrap_or("openherd.ai");
     wait_for_gate(site)?;
+    super::setup::rerun(); // what agents installed beyond their folders, in this new box
     if built {
         prune(); // the box before this one is gone: what its build left can go
     }

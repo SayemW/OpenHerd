@@ -11,6 +11,7 @@ use crate::run::{BOX, GATE, NET, OUT, in_box, sh};
 use crate::{listen, signin, ui};
 
 use super::image::{box_binary, hash_of, image_hash};
+use super::room::Level;
 use super::{docker_problem, policy, running};
 
 /// What the checks found: each line says it, and whether all were good.
@@ -65,6 +66,12 @@ pub(crate) fn doctor() -> i32 {
             &format!("{name} is listening (pid {})", pid.unwrap_or_default()),
             &format!("{name} isn't listening: run `openherd open {name}`"),
         );
+    }
+    if let Some(room) = super::room::room() {
+        match room.level() {
+            Level::Short => c.check(false, "", &room.said()),
+            level => Checks::note(level == Level::Enough, &room.said()),
+        }
     }
     if let Some(line) = super::disk::usage() {
         Checks::note(false, &line);

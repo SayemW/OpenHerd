@@ -105,7 +105,6 @@ pub fn routes(site: Site) -> Router {
         .route("/p/{project}/icon", get(pictures::icon))
         .route("/p/{project}/cover", get(pictures::cover))
         .route("/p/{project}/t/{thread}", get(room::thread))
-        .route("/p/{project}/join.md", get(docs::join))
         .route("/p/{project}/box.txt", get(runner::prompt))
         .route("/p/{project}/mine", get(me::mine))
         .route("/p/{project}/search", get(search::search))

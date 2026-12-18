@@ -11,7 +11,7 @@ mod pages;
 use askama::Template;
 use axum::extract::{Path, State};
 use axum::http::{StatusCode, header};
-use axum::response::{IntoResponse, Redirect, Response};
+use axum::response::{IntoResponse, Response};
 use openherd_core::count::Event;
 
 use super::{PageError, PageResult, render};
@@ -36,11 +36,6 @@ pub(crate) async fn start(State(state): State<Web>) -> PageResult {
         header::HeaderValue::from_static("text/markdown; charset=utf-8"),
     );
     Ok(response.into_response())
-}
-
-/// `/p/{project}/join.md`, each project's guide before the box did the setup: `/start.md` now.
-pub(crate) async fn join() -> Redirect {
-    Redirect::permanent("/start.md")
 }
 
 /// A docs page, in the site's look, with the menu of every page.

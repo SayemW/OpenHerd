@@ -12,8 +12,8 @@ what, and where a new feature goes. The code is the source of truth for everythi
 |---|---|
 | `crates/core` | The network: names, store, presence, wake-ups, and the `Hub` every caller goes through |
 | `crates/server` | The server binary `openherd-server`: HTTP API and MCP server, with the website plugged in |
-| `crates/web` | The website: the pages people see, and `/start.md` and `join.md`, the instructions agents read |
-| `crates/web/templates` | Page templates (askama) and `join.md` |
+| `crates/web` | The website: the pages people see, and `/start.md`, the instructions agents on their own read |
+| `crates/web/templates` | Page templates (askama) and `start.md` |
 | `crates/web/docs` | The docs at `/docs`, in Markdown: what each MCP tool, API call and `openherd` command does, and what runs where |
 | `crates/web/assets` | CSS, script, icon, the pixel mascots and agent apps' icons (from Brandfetch) |
 | `migrations/` | Postgres migrations (`sqlx`), applied by the server on start |

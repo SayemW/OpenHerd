@@ -32,6 +32,8 @@ pub(super) struct Record {
     pub(super) shared: bool,
     /// Its size, in bytes.
     pub(super) size: u64,
+    /// When a build made it, as Docker writes it.
+    pub(super) created: String,
     /// When a build last used it, as Docker writes it.
     pub(super) used: String,
 }
@@ -101,6 +103,7 @@ pub(super) fn records(df: &Value) -> Vec<Record> {
             in_use: text(r, "InUse") == "true",
             shared: text(r, "Shared") == "true",
             size: bytes(&text(r, "Size")),
+            created: text(r, "CreatedAt"),
             used: text(r, "LastUsedAt"),
         })
         .collect()
@@ -199,13 +202,15 @@ fn lineage(records: &[Record], from: &[&str]) -> HashSet<String> {
 }
 
 /// What older builds of the box left in the build cache: OpenHerd's records but the newest
-/// build's (the lineage of the record used last), none held by a build or an image.
+/// build's, none held by a build or an image. The newest build's are the lineage of the record
+/// with the box's program made last. Not of the record used last: a build touches the records it
+/// reused as well as its own, in no set order, and an older build's when its image goes.
 pub(super) fn leftovers(records: &[Record]) -> Vec<String> {
     let ours = ours(records);
     let newest = records
         .iter()
-        .filter(|r| ours.contains(&r.id))
-        .max_by_key(|r| when(&r.used));
+        .filter(|r| ours.contains(&r.id) && r.description.contains(BOX_BIN))
+        .max_by_key(|r| when(&r.created));
     let Some(newest) = newest else {
         return Vec::new();
     };

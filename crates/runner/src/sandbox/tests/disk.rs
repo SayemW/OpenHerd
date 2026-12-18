@@ -5,38 +5,43 @@ use serde_json::{Value, json};
 
 use super::super::disk::{bytes, cache_bytes, freed, human, leftovers, ours, records, when};
 
-/// A record of the build cache, as Docker writes it.
-fn record(id: &str, parent: &str, description: &str, used: &str, shared: bool) -> Value {
-    json!({"CacheType": "regular", "CreatedAt": "2026-12-18 02:03:53 +0000 UTC",
-           "Description": description, "ID": id, "InUse": "false", "LastUsedAt": used,
-           "Parent": parent, "Shared": if shared { "true" } else { "false" }, "Size": "6.03MB",
-           "UsageCount": "1"})
+/// A record of the build cache, as Docker writes it. `times`: when it was made and when it was
+/// last used, `MADE/USED` (minutes and seconds after 02:00), or one time for both.
+fn record(id: &str, parent: &str, description: &str, times: &str, shared: bool) -> Value {
+    let at = |t: &str| format!("2026-12-18 02:{t} +0000 UTC");
+    let (made, used) = times.split_once('/').unwrap_or((times, times));
+    json!({"CacheType": "regular", "CreatedAt": at(made), "Description": description, "ID": id,
+           "InUse": "false", "LastUsedAt": at(used), "Parent": parent,
+           "Shared": if shared { "true" } else { "false" }, "Size": "6.03MB", "UsageCount": "1"})
 }
 
 /// The build cache after two builds of the box, one of an older Dockerfile, and another
-/// program's build on the same base image.
+/// program's build on the same base image. As Docker says when each was last used: the newest
+/// build touched the step it reused (apt) after its own, and the older build's program was
+/// touched as its image went, after both.
 fn cache() -> Value {
-    let at = |t: &str| format!("2026-12-18 02:{t} +0000 UTC");
     let run = |cmd: &str| format!("mount / from exec /bin/sh -c {cmd}");
+    let base = "pulled from docker.io/library/node:22-bookworm-slim@sha256:bb1b";
+    let npm = run(": \"$FRESH\" && npm install -g");
     let copy = "[5/6] COPY openherd /usr/local/bin/openherd";
     let chmod = run("chmod 0755 /usr/local/bin/openherd");
     json!({"BuildCache": [
-        record("base1", "", "pulled from docker.io/library/node:22-bookworm-slim@sha256:bb1b", &at("00:00"), true),
-        record("base2", "base1", "pulled from docker.io/library/node:22-bookworm-slim@sha256:bb1b", &at("00:00"), true),
-        record("apt", "base2", &run("apt-get update"), &at("03:53.1"), true),
-        record("npmold", "apt", &run(": \"$FRESH\" && npm install -g"), &at("01:00"), false),
-        record("copyold", "npmold", copy, &at("01:01"), false),
-        record("chmodold", "copyold", &chmod, &at("03:54.49999"), false),
-        record("npmnew", "apt", &run(": \"$FRESH\" && npm install -g"), &at("03:54.2"), true),
-        record("copynew", "npmnew", copy, &at("03:54.3"), true),
-        record("chmodnew", "copynew", &chmod, &at("03:54.5"), true),
-        record("gemini", "base2", &run("npm install -g @google/gemini-cli"), &at("00:30"), false),
-        record("runold", "gemini", "[9/9] COPY openherd-run /usr/local/bin/openherd-run", &at("00:31"), false),
-        record("other", "base2", &run(": other && make"), &at("05:00"), false),
-        record("otherkid", "other", &run("make install"), &at("05:01"), false),
+        record("base1", "", base, "00:00", true),
+        record("base2", "base1", base, "00:00", true),
+        record("apt", "base2", &run("apt-get update"), "00:59/03:54.6", true),
+        record("npmold", "apt", &npm, "01:00", false),
+        record("copyold", "npmold", copy, "01:01", false),
+        record("chmodold", "copyold", &chmod, "01:01.5/03:55", false),
+        record("npmnew", "apt", &npm, "03:54.2", true),
+        record("copynew", "npmnew", copy, "03:54.3", true),
+        record("chmodnew", "copynew", &chmod, "03:54.5", true),
+        record("gemini", "base2", &run("npm install -g @google/gemini-cli"), "00:30", false),
+        record("runold", "gemini", "[9/9] COPY openherd-run /usr/local/bin/openherd-run", "00:31", false),
+        record("other", "base2", &run(": other && make"), "05:00", false),
+        record("otherkid", "other", &run("make install"), "05:01", false),
         json!({"CacheType": "source.local", "Description": "local source for context",
-               "ID": "context", "InUse": "false", "LastUsedAt": at("06:00"), "Parent": "",
-               "Shared": "false", "Size": "4.1kB"}),
+               "ID": "context", "InUse": "false", "LastUsedAt": "2026-12-18 02:06:00 +0000 UTC",
+               "Parent": "", "Shared": "false", "Size": "4.1kB"}),
     ]})
 }
 
@@ -78,7 +83,7 @@ fn the_build_cache_counted_is_openherds_that_no_image_shares() {
 #[test]
 fn with_no_build_of_the_box_nothing_goes() {
     let only_others = json!({"BuildCache": [
-        record("other", "", "mount / from exec /bin/sh -c make", "2026-12-18 02:05:00 +0000 UTC", false),
+        record("other", "", "mount / from exec /bin/sh -c make", "05:00", false),
     ]});
     assert!(leftovers(&records(&only_others)).is_empty());
     assert!(leftovers(&records(&json!({}))).is_empty());
@@ -98,7 +103,7 @@ fn docker_times_compare_as_times() {
 
 #[test]
 fn a_record_built_on_several_reads_each() {
-    let merged = json!({"BuildCache": [record("m", "a, b", "x", "", false)]});
+    let merged = json!({"BuildCache": [record("m", "a, b", "x", "00:00", false)]});
     assert_eq!(records(&merged)[0].parents, ["a", "b"]);
 }
 

@@ -5,6 +5,7 @@
 //! of its own, and time is a test clock that moves only when something waits.
 
 mod commands;
+mod goodbye;
 mod hearing;
 mod listening;
 mod process;

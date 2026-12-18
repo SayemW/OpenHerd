@@ -10,7 +10,7 @@ use super::super::listening::{Ears, Listener};
 use super::super::terminal::{NEVER, asking, look, tail, working};
 use super::super::window::{claim, window_file};
 use super::stub::{Stub, ok};
-use super::{ASKS, BUSY, IDLE, Shared, boxed, in_test, meta};
+use super::{ASKS, BUSY, IDLE, RAN_OUT, Shared, boxed, in_test, meta};
 use crate::agents::{Meta, left_file, meta_file, save_meta};
 use crate::paths::with_state;
 
@@ -225,6 +225,38 @@ fn a_closed_window_has_the_agent_say_goodbye_and_leave() {
                 .iter()
                 .any(|n| n == "quick-otter-12 has left p; its terminal is stopped")
         );
+    });
+}
+
+/// An agent whose app has run out of usage can't say goodbye: once its window has closed, it's
+/// taken off its project at once, unasked.
+#[test]
+fn a_closed_window_takes_off_an_agent_that_cant_answer() {
+    with_state(|_| {
+        let stub = Stub::start();
+        stub.answer(vec![ok(json!({}))]);
+        let agent = Meta {
+            agent: "opencode".into(),
+            ..meta(&stub.site)
+        };
+        std::fs::create_dir_all(window_file(&agent.name).parent().unwrap()).unwrap();
+        super::super::clock::on(super::super::clock::Fake::at(9000.0), || {
+            claim(&window_file(&agent.name), 8000.0);
+        });
+        let the_box = boxed(&[("quick-otter-12", RAN_OUT)]);
+        let notes = listen_until(&the_box, &agent, 1000, |_| {});
+        assert!(
+            notes.iter().any(|n| n.starts_with(
+                "quick-otter-12 can't answer (OpenCode's usage has run out"
+            )),
+            "{notes:?}"
+        );
+        assert!(the_box.lock().unwrap().typed().is_empty());
+        assert!(
+            stub.paths()
+                .contains(&"POST /v1/projects/p/leave".to_string())
+        );
+        assert!(left_file(&agent.name).exists());
     });
 }
 

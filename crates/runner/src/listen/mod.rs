@@ -14,10 +14,11 @@
 //! * `say`, `status`, `leave` and `stop`.
 //!
 //! Ported from `runner/openherd-run` (Python): `look` … `notify`, the "Listening" and "The agent's
-//! window" sections, and `wait_idle`, `say`, `status`, `leave`, `free`, `stop`.
+//! window" sections, and `wait_idle`, `say`, `status`, `leave`, `free` (now `goodbye::ready`), `stop`.
 
 mod clock;
 mod commands;
+mod goodbye;
 mod hearing;
 mod listening;
 mod process;

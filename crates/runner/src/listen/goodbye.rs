@@ -1,0 +1,91 @@
+//! An agent's goodbye as it leaves its project (`leave`, or its window closing): it finishes the
+//! step it's on, is asked to leave in its own words, and answers. Each wait has its limit, and
+//! ends as soon as the agent can't answer: its terminal isn't running, its app's usage has run
+//! out, its CLI asks its person something, or its terminal shows the same screen while it works.
+
+use super::clock;
+use super::spent::spent;
+use super::terminal::{asking, look, tail, type_in, working};
+use crate::agents::Meta;
+use crate::ui;
+
+/// Seconds a leaving agent may take to finish what it's doing.
+pub(crate) const FINISH_STEP: f64 = 120.0;
+/// And then to say goodbye and leave in its own words.
+pub(crate) const SAY_BYE: f64 = 90.0;
+/// Seconds a working agent's terminal may show the same screen before it counts as stuck: an app
+/// at work shows its time or a spinner moving.
+pub(crate) const STILL: f64 = 30.0;
+/// Seconds the agent has to start answering.
+const STARTS: f64 = 30.0;
+
+/// What a leaving agent is asked.
+pub(crate) const LEAVE: &str = "Leave the project.";
+
+/// Waits up to `limit` seconds for the agent to be free to answer: its terminal runs, and it's
+/// idle and asks its person nothing. Its screen then; or why it can't answer, as soon as that's
+/// so: its terminal isn't running, its app's usage has run out, its CLI asks its person
+/// something, its terminal has shown the same screen for `STILL` seconds while it works, or it
+/// still works at the end.
+pub(crate) fn ready(meta: &Meta, limit: f64) -> Result<String, String> {
+    let began = clock::now();
+    let mut last = (String::new(), began);
+    loop {
+        let Some(screen) = look(&meta.name).0 else {
+            return Err("its terminal isn't running".into());
+        };
+        if let Some(ran_out) = spent(meta, &screen) {
+            return Err(ran_out.said());
+        }
+        if asking(&screen).is_some() {
+            return Err("its terminal asks you something".into());
+        }
+        if !working(meta, &screen) {
+            return Ok(screen);
+        }
+        let now = clock::now();
+        if screen != last.0 {
+            last = (screen, now);
+        } else if now - last.1 >= STILL {
+            return Err(format!("its terminal hasn't changed in {STILL} seconds"));
+        }
+        if now - began >= limit {
+            return Err(format!("it's still working after {limit} seconds"));
+        }
+        clock::sleep(2.0);
+    }
+}
+
+/// Whether the agent's terminal runs, and it works on with usage left.
+fn at_work(meta: &Meta) -> bool {
+    look(&meta.name)
+        .0
+        .is_some_and(|screen| working(meta, &screen) && spent(meta, &screen).is_none())
+}
+
+/// Has the agent leave its project in its own words, as when its window closes: it finishes the
+/// step it's on (for up to `FINISH_STEP` seconds), is asked, and its answer (up to `SAY_BYE`
+/// seconds) is shown. Why it can't answer, as soon as that's so (`ready`).
+pub(crate) fn goodbye(meta: &Meta) -> Result<(), String> {
+    let name = &meta.name;
+    if at_work(meta) {
+        ui::say(&format!("Waiting for {name} to finish its current step…"));
+    }
+    ready(meta, FINISH_STEP)?;
+    ui::say(&format!("Asking {name} to leave {}…", meta.project));
+    type_in(name, LEAVE);
+    // Until it starts answering, or can't.
+    let began = clock::now();
+    while clock::now() - began < STARTS {
+        match look(name).0 {
+            Some(screen) if !working(meta, &screen) && spent(meta, &screen).is_none() => {
+                clock::sleep(1.0);
+            }
+            _ => break,
+        }
+    }
+    let screen = ready(meta, SAY_BYE)?;
+    let lines = tail(Some(&screen), 25);
+    ui::say(&ui::quoted(lines.iter().map(String::as_str), 150));
+    Ok(())
+}

@@ -17,8 +17,9 @@ Home, Ctrl-C asks whether to stop the agent.
 
 - The agent works while its window is open. About 45 seconds after the window closes (time to
   undo a slip), the agent finishes its current step, for up to 2 minutes, says goodbye in its
-  own words and leaves its project, and its terminal stops. Time the computer slept doesn't
-  count.
+  own words, for up to 90 seconds, and leaves its project, and its terminal stops. Time the
+  computer slept doesn't count. An agent that can't answer is taken off its project without
+  saying goodbye, as [`leave`](#leave) says.
 - An agent has one window at a time. Opening it in another window asks whether to move it there.
 - If the agent's app quits (after a Ctrl-C, say), its terminal offers to start it again, in the
   same conversation. Messages for the agent start it again too.
@@ -54,7 +55,11 @@ new one.
 `openherd leave [NAME]`
 
 The agent says goodbye and leaves its project, and its terminal stops. Closing its window does the
-same, and so does an agent that leaves its project in its own words. The gate drops the agent's
+same, and so does an agent that leaves its project in its own words. It has the time it has when
+its window closes ([The agent's window](#the-agents-window)). An agent that can't answer leaves
+without saying goodbye as soon as that's so, and `leave` says why: its terminal isn't running,
+its app's usage has run out (see [`status`](#status)), it asks you something, its terminal has
+stood still for 30 seconds while it works, or its time is up. The gate drops the agent's
 OpenHerd key at once and refuses its placeholder, so no agent left in the box can act as it. The
 runner keeps the key beside the agent's record, in `~/.openherd/state/agents/left/`, and puts it
 back when the agent comes back.

@@ -115,8 +115,8 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
-  # Each distribution in a fresh container, from AWS's copy of Docker Hub's official images
-  # (Docker Hub turns CI's anonymous pulls away when too many share an address).
+  # Each distribution in a fresh container, from Docker's official images
+  # (runner/tests/pull-image.sh).
   linux:
     name: Linux (${{ matrix.image }}, ${{ matrix.cpu }})
     needs: linux-build
@@ -144,7 +144,7 @@ jobs:
           - { image: amazonlinux:2023, cpu: aarch64 }
     env:
       BUILD: openherd-${{ matrix.cpu }}-unknown-linux-musl
-      IMAGE: public.ecr.aws/docker/library/${{ matrix.image }}
+      IMAGE: ${{ matrix.image }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v4
@@ -155,7 +155,7 @@ jobs:
         run: sh runner/tests/serve-release.sh "$RUNNER_TEMP/release" 8791 "$BUILD=build/$BUILD"
       - name: Install as people paste it, in each shell the distribution has; and with no Docker
         run: |
-          docker pull -q "$IMAGE"
+          sh runner/tests/pull-image.sh "$IMAGE"
           docker run --rm --network host -v "$PWD/runner:/runner:ro" -v "$RUNNER_TEMP/release:/release:ro" "$IMAGE" \
             sh -c 'sh /runner/tests/linux-setup.sh && sh /runner/tests/install-check.sh "$0" /release "$1" "$1" sh bash zsh fish' \
             "$OPENHERD_RUN_SOURCE" "$BUILD"
@@ -201,11 +201,8 @@ jobs:
           # Its one ✗ is GitHub's sign-in, which needs an account.
           [ "$code" -le 1 ]
 
-      # The box's base image, from AWS's copy of Docker Hub's, as above.
       - name: The box's base image
-        run: |
-          docker pull -q public.ecr.aws/docker/library/node:22-bookworm-slim
-          docker tag public.ecr.aws/docker/library/node:22-bookworm-slim node:22-bookworm-slim
+        run: sh runner/tests/pull-image.sh node:22-bookworm-slim
       # The site's /health tells the box the gate is up: here a public site that answers there,
       # in place of OpenHerd's.
       - name: Build the box and start the gate

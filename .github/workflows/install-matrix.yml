@@ -249,6 +249,8 @@ jobs:
           site='"project": "ci", "site": "https://registry.npmjs.org", "agent": "opencode"'
           echo "{\"name\": \"ci-leaver\", $site, \"key\": \"$placeholder\"}" > "$state/agents/ci-leaver.json"
           echo "{\"name\": \"ci-stayer\", $site}" > "$state/agents/ci-stayer.json"
+          # The one that stays has a terminal in the box, which keeps the box up once the other leaves.
+          docker exec -u agent openherd-box tmux new-session -d -s ci-stayer 'sleep infinity'
           # What the box gets with the placeholder: the site's answer, or the gate's refusal.
           ask() {
             docker exec -u agent openherd-box curl -s -m 20 -w ' %{http_code}' \

@@ -101,6 +101,8 @@ fn building_writes_the_files_and_the_program_and_labels_the_image() {
         let want = [
             "--label".to_string(),
             format!("openherd.hash={}", hash_of(Some(b"\x7fELF"))),
+            "--label".into(),
+            format!("{LABEL}=1"),
             "-t".into(),
             IMAGE.into(),
             context.to_string_lossy().into_owned(),

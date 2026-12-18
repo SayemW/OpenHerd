@@ -94,7 +94,7 @@ starts again.
 `openherd doctor`
 
 Checks everything and says what to fix, and what OpenHerd takes on disk: the box's image, its
-volumes, its build cache and the logs.
+volumes, the build cache beyond what the image holds, and the logs.
 
 ### `logs`
 

@@ -169,12 +169,13 @@ pub(crate) fn build(fresh: bool) -> anyhow::Result<bool> {
         .map_or(0, |d| d.as_secs());
     let fresh_arg = format!("FRESH={secs}");
     let label = format!("openherd.hash={want}");
+    let ours = format!("{}=1", super::disk::LABEL);
     let dir_arg = dir.to_string_lossy();
     let mut args = vec!["docker", "build", "-q"];
     if fresh {
         args.extend(["--build-arg", &fresh_arg]);
     }
-    args.extend(["--label", &label, "-t", IMAGE, &dir_arg]);
+    args.extend(["--label", &label, "--label", &ours, "-t", IMAGE, &dir_arg]);
     let out = sh(&args);
     // Docker has what it built from: its copy of this program needn't stay here.
     let _ = std::fs::remove_dir_all(&dir);

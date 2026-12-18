@@ -14,7 +14,7 @@ use crate::ui;
 
 use super::BOX_BIN;
 
-/// The label every image of the box carries (the Dockerfile's `LABEL`).
+/// The label every image of the box carries: its build sets it, and so does the Dockerfile.
 pub(super) const LABEL: &str = "openherd.box";
 
 /// A record of Docker's build cache, as `docker system df -v` shows it.
@@ -26,8 +26,10 @@ pub(super) struct Record {
     pub(super) parents: Vec<String>,
     /// What made it: a step of a Dockerfile, or the base image pulled.
     pub(super) description: String,
-    /// Whether a build uses it now, or an image shares it.
-    pub(super) held: bool,
+    /// Whether a build uses it now.
+    pub(super) in_use: bool,
+    /// Whether an image or another record holds the same files: the box's image, for its build.
+    pub(super) shared: bool,
     /// Its size, in bytes.
     pub(super) size: u64,
     /// When a build last used it, as Docker writes it.
@@ -96,7 +98,8 @@ pub(super) fn records(df: &Value) -> Vec<Record> {
                 .map(str::to_string)
                 .collect(),
             description: text(r, "Description"),
-            held: text(r, "InUse") == "true" || text(r, "Shared") == "true",
+            in_use: text(r, "InUse") == "true",
+            shared: text(r, "Shared") == "true",
             size: bytes(&text(r, "Size")),
             used: text(r, "LastUsedAt"),
         })
@@ -209,7 +212,7 @@ pub(super) fn leftovers(records: &[Record]) -> Vec<String> {
     let keep = lineage(records, &[newest.id.as_str()]);
     let mut gone: Vec<String> = records
         .iter()
-        .filter(|r| ours.contains(&r.id) && !keep.contains(&r.id) && !r.held)
+        .filter(|r| ours.contains(&r.id) && !keep.contains(&r.id) && !r.in_use && !r.shared)
         .map(|r| r.id.clone())
         .collect();
     gone.sort();
@@ -291,6 +294,16 @@ fn log_bytes() -> u64 {
         .sum()
 }
 
+/// What OpenHerd's build cache takes beyond the box's image: its records no image shares.
+pub(super) fn cache_bytes(records: &[Record]) -> u64 {
+    let ours = ours(records);
+    records
+        .iter()
+        .filter(|r| ours.contains(&r.id) && !r.shared)
+        .map(|r| r.size)
+        .sum()
+}
+
 /// What OpenHerd takes on disk, in a line: the box's image, its volumes, its build cache and the
 /// logs. None when Docker doesn't say.
 pub(super) fn usage() -> Option<String> {
@@ -303,13 +316,7 @@ pub(super) fn usage() -> Option<String> {
         .filter(|v| [HOME_VOLUME, WORK_VOLUME].contains(&text(v, "Name").as_str()))
         .map(|v| bytes(&text(v, "Size")))
         .sum();
-    let records = records(&df);
-    let ours = ours(&records);
-    let cache: u64 = records
-        .iter()
-        .filter(|r| ours.contains(&r.id))
-        .map(|r| r.size)
-        .sum();
+    let cache = cache_bytes(&records(&df));
     let logs = log_bytes();
     Some(format!(
         "OpenHerd takes {} on disk: the box's image {}, its volumes {}, build cache {}, logs {}",

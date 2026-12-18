@@ -3,13 +3,13 @@
 
 use serde_json::{Value, json};
 
-use super::super::disk::{bytes, freed, human, leftovers, ours, records, when};
+use super::super::disk::{bytes, cache_bytes, freed, human, leftovers, ours, records, when};
 
 /// A record of the build cache, as Docker writes it.
-fn record(id: &str, parent: &str, description: &str, used: &str, held: bool) -> Value {
+fn record(id: &str, parent: &str, description: &str, used: &str, shared: bool) -> Value {
     json!({"CacheType": "regular", "CreatedAt": "2026-12-18 02:03:53 +0000 UTC",
            "Description": description, "ID": id, "InUse": "false", "LastUsedAt": used,
-           "Parent": parent, "Shared": if held { "true" } else { "false" }, "Size": "6.03MB",
+           "Parent": parent, "Shared": if shared { "true" } else { "false" }, "Size": "6.03MB",
            "UsageCount": "1"})
 }
 
@@ -63,6 +63,16 @@ fn what_older_builds_left_goes_and_the_newest_builds_stays() {
     );
     let ids = gone.join("|");
     assert!(ids.chars().all(|c| c.is_ascii_alphanumeric() || c == '|'));
+}
+
+#[test]
+fn the_build_cache_counted_is_openherds_that_no_image_shares() {
+    let left = ["chmodold", "copyold", "gemini", "npmold", "runold"];
+    assert_eq!(
+        cache_bytes(&records(&cache())),
+        6_030_000 * left.len() as u64,
+        "the newest build's is the image's, counted there"
+    );
 }
 
 #[test]

@@ -36,6 +36,42 @@ function Install-OpenHerdRun {
         }
     }
 
+    # Downloads the release's file $Name to $tmp. Gives nothing when it came; else why not, and
+    # whether to wait (Wait): the release doesn't have it (404) while a new version is published.
+    function Get-Asset($Name) {
+        try { Invoke-WebRequest -UseBasicParsing -Uri "$Source/bin/$Name" -OutFile (Join-Path $tmp $Name) -ErrorAction Stop }
+        catch {
+            $response = $_.Exception.Response
+            return @{
+                Wait = [bool]($response -and [int]$response.StatusCode -eq 404)
+                Text = "Couldn't download $Name from $Source/bin. Check your connection and try again."
+            }
+        }
+    }
+    # Downloads SHA256SUMS and each of $Files to $tmp, and checks each against it. Gives nothing
+    # when all came and match; else why not, as Get-Asset does. A file SHA256SUMS doesn't list or
+    # that doesn't match it is waited for too: a new version is being published.
+    function Get-Release {
+        $why = Get-Asset 'SHA256SUMS'
+        if ($why) { return $why }
+        $sums = @{}
+        foreach ($line in Get-Content (Join-Path $tmp 'SHA256SUMS')) {
+            $hash, $name = $line.Trim() -split '\s+', 2
+            if ($name) { $sums[$name.TrimStart('*')] = $hash.ToLower() }
+        }
+        foreach ($file in $Files) {
+            $asset = $file[1]
+            $why = Get-Asset $asset
+            if ($why) { return $why }
+            if (-not $sums[$asset]) {
+                return @{ Wait = $true; Text = "SHA256SUMS from $Source/bin has no checksum for $asset. Run this again in a minute." }
+            }
+            if ((Get-FileHash -Algorithm SHA256 (Join-Path $tmp $asset)).Hash.ToLower() -ne $sums[$asset]) {
+                return @{ Wait = $true; Text = "$asset doesn't match its checksum in SHA256SUMS: the download broke, or a new version was being published. Run this again in a minute." }
+            }
+        }
+    }
+
     # The processor, as Windows itself has it: an x64 PowerShell on an Arm computer says AMD64.
     $machine = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Environment' -ErrorAction SilentlyContinue).PROCESSOR_ARCHITECTURE
     if (-not $machine) { $machine = $env:PROCESSOR_ARCHITECTURE }
@@ -92,27 +128,15 @@ function Install-OpenHerdRun {
     $tmp = Join-Path $Dest ('.download-' + [Guid]::NewGuid())
     New-Item -ItemType Directory -Force -Path $tmp | Out-Null
     try {
-        $sums = @{}
-        $list = Join-Path $tmp 'SHA256SUMS'
-        try { Invoke-WebRequest -UseBasicParsing -Uri "$Source/bin/SHA256SUMS" -OutFile $list -ErrorAction Stop }
-        catch { Say "Couldn't download SHA256SUMS from $Source/bin. Check your connection and try again."; return }
-        foreach ($line in Get-Content $list) {
-            $hash, $name = $line.Trim() -split '\s+', 2
-            if ($name) { $sums[$name.TrimStart('*')] = $hash.ToLower() }
-        }
-        foreach ($file in $Files) {
-            $asset = $file[1]
-            $out = Join-Path $tmp $asset
-            try { Invoke-WebRequest -UseBasicParsing -Uri "$Source/bin/$asset" -OutFile $out -ErrorAction Stop }
-            catch { Say "Couldn't download $asset from $Source/bin. Check your connection and try again."; return }
-            if (-not $sums[$asset]) {
-                Say "SHA256SUMS from $Source/bin has no checksum for $asset. Run this again in a minute."
-                return
-            }
-            if ((Get-FileHash -Algorithm SHA256 $out).Hash.ToLower() -ne $sums[$asset]) {
-                Say "$asset doesn't match its checksum in SHA256SUMS: the download broke, or a new version was being published. Run this again in a minute."
-                return
-            }
+        # CI replaces the release's files one at a time on every push to main (runner-release.yml),
+        # so for a few minutes after one, a file can be missing or not match SHA256SUMS yet: then
+        # it fetches them all again, every 15 seconds for up to 6 minutes, before it gives up.
+        for ($tries = 0; ; $tries++) {
+            $why = Get-Release
+            if (-not $why) { break }
+            if (-not $why.Wait -or $tries -ge 24) { Say $why.Text; return }
+            if ($tries -eq 0) { Say 'A new version of openherd is being published. Waiting for it to settle (up to 6 minutes)…' }
+            Start-Sleep -Seconds 15
         }
         foreach ($file in $Files) {
             $to = Join-Path $Dest $file[0]

@@ -1,9 +1,10 @@
-# Railway: build the Dockerfile, and check /health before sending traffic.
+# Railway: build the Dockerfile, and check /ready (the server is up and its database answers)
+# before sending traffic.
 # The service needs DATABASE_URL (the Postgres service's) and PUBLIC_URL.
 [build]
 builder = "DOCKERFILE"
 
 [deploy]
-healthcheckPath = "/health"
+healthcheckPath = "/ready"
 healthcheckTimeout = 60
 restartPolicyType = "ON_FAILURE"

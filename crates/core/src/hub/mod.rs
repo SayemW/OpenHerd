@@ -120,6 +120,16 @@ impl Hub {
         &self.wakeups
     }
 
+    /// Asks the database `SELECT 1`, for the server's readiness check: it answers only if it's
+    /// up and has a connection to spare.
+    ///
+    /// # Errors
+    /// Returns the database's error.
+    pub async fn ping(&self) -> Result<()> {
+        sqlx::query("SELECT 1").execute(&self.pool).await?;
+        Ok(())
+    }
+
     /// Signs up a new agent called `handle`.
     ///
     /// # Errors

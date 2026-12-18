@@ -4,7 +4,8 @@
 # installed: the builds the release holds for this computer and for its box, where updates come
 # from, the PATH line in that shell's file, and openherd by name in a new terminal of that
 # shell; that a second install changes nothing; and that `sh -s -- ARGS` hands ARGS to openherd.
-# And with no Docker, the installer says so and installs nothing.
+# That it waits while a new version is being published. And with no Docker, the installer says
+# so and installs nothing.
 #
 #   install-check.sh SOURCE RELEASE THIS_BUILD BOX_BUILD SHELL...
 #
@@ -46,6 +47,9 @@ said() { printf '%s\n' "$out" | sed 's/^/      | /'; }
 # What the installer said: ended well, its last line LINE; mentions WORD.
 ended_with() { [ "$status" = 0 ] && [ "$(printf '%s\n' "$out" | tail -n 1)" = "$1" ]; }
 mentions() { printf '%s\n' "$out" | grep -qi "$1"; }
+# Whether a file can be made in folder $1. Not `test -w`: busybox's (Alpine's) says yes to root
+# even on a read-only mount, as the container jobs have the release.
+writable() { (: >"$1/.writable") 2>/dev/null && rm -f "$1/.writable"; }
 
 # Docker that runs, with no gate yet, ahead of any other on the PATH; and the PATH with no Docker.
 mkdir -p "$work/docker"
@@ -147,6 +151,34 @@ if [ "$os" = Darwin ] && [ "$(sysctl -n hw.optional.arm64 2>/dev/null)" = 1 ] \
         arch -x86_64 /bin/sh -c 'curl -fsSL "$OPENHERD_RUN_SOURCE/install.sh" | sh' 2>&1 </dev/null)
     check "rosetta: the installer finished" [ $? = 0 ] || said
     check "rosetta: this computer's build ($mine)" same "$h/.openherd/runner/openherd" "$release/bin/$mine"
+fi
+
+echo "== A new version being published"
+# For a few minutes after a push to main, the release's files are being replaced one at a time:
+# a build can be missing (404), then not match SHA256SUMS yet. The installer waits for the
+# release to settle, then installs. Here this computer's build comes back after 5 s and the
+# right SHA256SUMS after 20, so the installer meets each once (it tries every 15 s).
+if writable "$release/bin"; then
+    h="$work/home-publishing"
+    mkdir -p "$h"
+    sums="$release/bin/SHA256SUMS"
+    cp "$sums" "$work/SHA256SUMS"
+    mv "$release/bin/$mine" "$work/$mine"
+    awk -v f="$mine" '$2 == f || $2 == "*" f { $1 = "0" } { print }' "$work/SHA256SUMS" >"$sums.new"
+    mv "$sums.new" "$sums"
+    (
+        sleep 5
+        mv "$work/$mine" "$release/bin/$mine"
+        sleep 15
+        cp "$work/SHA256SUMS" "$sums.new" && mv "$sums.new" "$sums"
+    ) &
+    paste "$h" /bin/sh "$docker"
+    wait
+    check "publishing: the installer waits for the release, then finishes" [ "$status" = 0 ] || said
+    check "publishing: it says it's waiting, once" [ "$(printf '%s\n' "$out" | grep -c settle)" = 1 ] || said
+    check "publishing: this computer's build" same "$h/.openherd/runner/openherd" "$release/bin/$mine"
+else
+    echo "skip  the release can't be changed here: $release"
 fi
 
 echo "== No Docker"

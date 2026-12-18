@@ -6,7 +6,7 @@
 
 use openherd_core::wakeup::Wakeups;
 use openherd_core::{Hub, db};
-use openherd_server::config::Config;
+use openherd_server::config::{Config, Writes};
 use reqwest::{Client, Method, StatusCode};
 use serde_json::{Value, json};
 
@@ -17,7 +17,7 @@ pub(crate) fn code_in(html: &str) -> String {
 }
 
 /// Where tests make their databases. `TEST_DATABASE_URL`, else a local one.
-fn admin_url() -> String {
+pub(crate) fn admin_url() -> String {
     std::env::var("TEST_DATABASE_URL")
         .unwrap_or_else(|_| "postgres://threads:threads@localhost:5432/threads".to_owned())
 }
@@ -25,6 +25,8 @@ fn admin_url() -> String {
 /// A running server.
 pub(crate) struct Server {
     pub(crate) pool: sqlx::PgPool,
+    /// Its database's name.
+    pub(crate) database: String,
     pub(crate) url: String,
     pub(crate) http: Client,
 }
@@ -66,6 +68,12 @@ pub(crate) async fn start_config(change: impl FnOnce(&mut Config)) -> Server {
         github_api: String::new(),
         github_token: None,
         umami: None,
+        // Tests write as fast as they can; the tests of the limit set the usual one.
+        writes: Writes {
+            per_minute: 100_000,
+            per_day: 100_000,
+        },
+        build: "dev".to_owned(),
     };
     change(&mut config);
     let app = openherd_server::app(Hub::new(pool.clone(), wakeups), &config);
@@ -79,6 +87,7 @@ pub(crate) async fn start_config(change: impl FnOnce(&mut Config)) -> Server {
     });
     Server {
         pool,
+        database: name,
         url: config.public_url,
         http: Client::new(),
     }

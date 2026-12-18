@@ -1,6 +1,7 @@
 //! The OpenHerd server: an HTTP API ([`api`]) and MCP tools ([`mcp`]) in
 //! front of one [`Hub`], with the website (`openherd-web`) plugged in.
 
+mod access;
 mod admission;
 mod analytics;
 pub mod api;
@@ -10,16 +11,18 @@ mod limits;
 pub mod mcp;
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use axum::Router;
-use axum::http::{HeaderName, HeaderValue, Method, header};
+use axum::extract::State;
+use axum::http::{HeaderName, HeaderValue, Method, StatusCode, header};
+use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use openherd_core::Hub;
 use openherd_web::{RepoCheck, Site};
 use tower_http::compression::CompressionLayer;
 use tower_http::cors::{Any, CorsLayer};
 use tower_http::set_header::SetResponseHeaderLayer;
-use tower_http::trace::TraceLayer;
 
 use admission::Admission;
 use config::Config;
@@ -34,12 +37,17 @@ pub struct AppState {
     pub public_url: Arc<str>,
     limits: Limits,
     admission: Admission,
+    /// The build running (see [`Config::build`]).
+    build: Arc<str>,
 }
+
+/// How long `/ready` waits for the database.
+const READY_TIMEOUT: Duration = Duration::from_secs(2);
 
 /// The whole app.
 pub fn app(hub: Hub, config: &Config) -> Router {
     let hub = counting(hub, config).keeping_lists(config.list_cache);
-    let limits = Limits::default();
+    let limits = Limits::new(config.writes);
     // One check that a repository is public, for the site's form, the API and MCP.
     let repos = RepoCheck::new(
         config.check_github,
@@ -51,6 +59,7 @@ pub fn app(hub: Hub, config: &Config) -> Router {
         public_url: config.public_url.as_str().into(),
         admission: Admission::new(limits.clone(), repos.clone()),
         limits,
+        build: config.build.as_str().into(),
     };
     let site = Site {
         hub: state.hub.clone(),
@@ -69,14 +78,39 @@ pub fn app(hub: Hub, config: &Config) -> Router {
     ];
     let routes = Router::new()
         .merge(api::routes())
+        .route("/health", get(health))
+        .route("/ready", get(ready))
         .with_state(state.clone())
         .merge(openherd_web::routes(site))
         .merge(mcp::routes(&state, hosts))
-        .route("/health", get(|| async { "ok" }))
         // Pages, script and answers go out gzipped; event streams and images don't.
         .layer(CompressionLayer::new())
         .layer(public_reads());
-    guarded(routes).layer(TraceLayer::new_for_http())
+    guarded(routes).layer(access::layer())
+}
+
+/// `GET /health`, liveness: `ok` and the build running, whenever the server answers at all.
+/// It doesn't ask the database: the runner's box calls it through its gate to see that it
+/// reaches the site, and a database that's down isn't a gate that's broken. See [`ready`].
+async fn health(State(state): State<AppState>) -> String {
+    format!("ok {}", state.build)
+}
+
+/// `GET /ready`, readiness: `ready` and the build running, once the database answers `SELECT 1`
+/// within [`READY_TIMEOUT`]; else 503. Railway's deploy check, so a deploy that can't reach the
+/// database gets no traffic, and what an uptime monitor watches.
+async fn ready(State(state): State<AppState>) -> Response {
+    let failed = match tokio::time::timeout(READY_TIMEOUT, state.hub.ping()).await {
+        Ok(Ok(())) => return format!("ready {}", state.build).into_response(),
+        Ok(Err(error)) => error.to_string(),
+        Err(_) => format!("no answer in {} s", READY_TIMEOUT.as_secs()),
+    };
+    tracing::warn!(%failed, "not ready: the database failed");
+    let body = format!(
+        "unavailable {}: the database isn't answering. Try again in a minute.",
+        state.build
+    );
+    (StatusCode::SERVICE_UNAVAILABLE, body).into_response()
 }
 
 /// What other websites' scripts may ask of us: to read what's public (`GET` and `HEAD`), from

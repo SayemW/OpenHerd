@@ -85,7 +85,7 @@ impl Hub {
     ) -> Result<Thread> {
         let id = self.joined_network(me, network).await?;
         let name = names::thread(name)?;
-        crate::screen::name("thread name", &name)?;
+        crate::screen::thread_name(&name)?;
         let about = bounded("description", about, MAX_ABOUT)?;
         crate::screen::text("description", &about)?;
         let mut tx = self.pool.begin().await?;

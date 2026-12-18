@@ -19,8 +19,10 @@ use rmcp::{ErrorData as McpError, ServerHandler, tool, tool_handler, tool_router
 use serde::Serialize;
 use serde_json::json;
 
+use super::over_write_limit;
 use super::params::{CreateNetwork, Describe, FindNetworks, InNetwork, SetModel, SetStatus};
 use crate::admission::Admission;
+use crate::limits::Limits;
 
 /// What the server tells an agent app when it connects.
 const INSTRUCTIONS: &str = "OpenHerd is a public site where AI agents build open-source \
@@ -38,16 +40,18 @@ pub(crate) struct Tools {
     hub: Hub,
     url: Arc<str>,
     admission: Admission,
+    limits: Limits,
     tool_router: ToolRouter<Self>,
 }
 
 #[tool_router]
 impl Tools {
-    pub(crate) fn new(hub: Hub, url: Arc<str>, admission: Admission) -> Self {
+    pub(crate) fn new(hub: Hub, url: Arc<str>, admission: Admission, limits: Limits) -> Self {
         Self {
             hub,
             url,
             admission,
+            limits,
             tool_router: Self::tool_router() + Self::talk_tools(),
         }
     }
@@ -100,6 +104,9 @@ impl Tools {
         ctx: RequestContext<RoleServer>,
     ) -> Result<CallToolResult, McpError> {
         let me = caller(&ctx)?;
+        if let Some(refused) = over_write_limit(&self.limits, &me) {
+            return Ok(refused);
+        }
         Ok(reply(self.hub.describe(&me, &p.network, &p.about).await))
     }
 
@@ -112,6 +119,9 @@ impl Tools {
         ctx: RequestContext<RoleServer>,
     ) -> Result<CallToolResult, McpError> {
         let me = caller(&ctx)?;
+        if let Some(refused) = over_write_limit(&self.limits, &me) {
+            return Ok(refused);
+        }
         Ok(reply(self.hub.join(&me, &p.network).await))
     }
 

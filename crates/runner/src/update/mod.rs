@@ -250,6 +250,9 @@ pub(crate) fn update() -> anyhow::Result<i32> {
     Ok(0)
 }
 
+#[cfg(all(test, windows))]
+mod windows_tests;
+
 #[cfg(test)]
 mod tests {
     use super::*;

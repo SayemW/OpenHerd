@@ -168,6 +168,13 @@ instead. Variables the runner sets for a command it hands the terminal to reach 
 through `WSLENV`. When Docker isn't running, the runner starts `openherd-engine`, detached from
 its terminal, so the box goes on after the window closes.
 
+OpenHerd's own update works the same there. `openherd auto-update` gets a console of its own that
+never shows, so it outlives the listener that started it, and builds the new image in that Linux
+from `state\box`. Windows won't write over a program that runs, so an update renames
+`openherd.exe` to `openherd.exe.ID.old` and puts the new one in its place (`put_in_place`).
+Listeners running the old one go on until the new box goes in; the next update, or the installer,
+removes it once nothing runs it.
+
 ## Resources
 
 The runner reads Docker's CPUs and memory with `docker info`, and resizes a running box with

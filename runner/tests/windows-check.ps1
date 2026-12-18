@@ -101,6 +101,27 @@ function Test-OpenHerdOnWindows {
     $running = D inspect -f '{{.State.Running}}' openherd-box 2>&1 | Text
     Check "with WSL's Linux stopped, openherd starts its Docker and the box again, in $([int]$took.TotalSeconds) s" ($running -eq 'true') $running
 
+    Note '--- Updates'
+    $status = & $oh status 2>&1 | Text
+    Check 'OpenHerd updates itself (openherd status says nothing of updates being off)' ($status -notmatch 'updates are off') $status
+    $source = Get-Content (Join-Path $HOME '.openherd\runner\source') -ErrorAction SilentlyContinue | Text
+    $site = if ($env:OPENHERD_SITE) { $env:OPENHERD_SITE } else { 'https://openherd.ai' }
+    $want = if ($env:OPENHERD_RUN_SOURCE) { $env:OPENHERD_RUN_SOURCE } else { "$site/run" }
+    Check "updates come from where it was installed from, $want" ($source -eq $want) $source
+    # The watcher is a thread of each agent's listener: the one that watches holds this lock.
+    $alive = @(Get-ChildItem (Join-Path $HOME '.openherd\state\agents\*.alive') -ErrorAction SilentlyContinue |
+        Where-Object { $_.LastWriteTime -gt (Get-Date).AddSeconds(-20) })
+    if ($alive.Count -gt 0) {
+        $watched = $false
+        try {
+            $lock = [IO.File]::Open((Join-Path $HOME '.openherd\state\update-watch.lock'), 'Open', 'ReadWrite', 'ReadWrite')
+            try { $lock.Lock(0, 1); $lock.Unlock(0, 1) } catch { $watched = $true } finally { $lock.Close() }
+        } catch { }
+        Check "a listener watches for updates ($($alive.Count) listening)" $watched
+    } else {
+        Note '(to know) No agent runs here, so the update watcher, in each agent''s listener, isn''t checked.'
+    }
+
     Note '--- openherd doctor'
     Note (& $oh doctor 2>&1 | Text)
 

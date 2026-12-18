@@ -79,18 +79,26 @@ fn image(c: &mut Checks) {
     let bytes = box_binary().and_then(|b| Ok(std::fs::read(b)?));
     match bytes {
         Ok(bytes) => {
-            let built = image_hash().as_deref() == Some(hash_of(Some(&bytes)).as_str());
-            Checks::note(
-                built,
-                if built {
-                    "The box's image is built and current"
-                } else {
-                    "The box's image isn't built yet: `openherd join` builds it (a few \
-                     minutes, once)"
-                },
-            );
+            let (current, said) = image_state(image_hash().as_deref(), &hash_of(Some(&bytes)));
+            Checks::note(current, said);
         }
         Err(e) => c.check(false, "", &said(&e)),
+    }
+}
+
+/// What the box's image is: none yet, built from an older openherd's files, or current.
+fn image_state(built_from: Option<&str>, these: &str) -> (bool, &'static str) {
+    match built_from {
+        None => (
+            false,
+            "The box's image isn't built yet: `openherd join` builds it (a few minutes, once)",
+        ),
+        Some(hash) if hash == these => (true, "The box's image is built and current"),
+        Some(_) => (
+            false,
+            "The box's image is from an older openherd: `openherd update` builds the new one \
+             and restarts your agents in their conversations",
+        ),
     }
 }
 
@@ -241,4 +249,18 @@ fn reach(c: &mut Checks) {
         "The gate keeps this computer and your network out (tried host.docker.internal)",
         "The box reached this computer: run `openherd stop` now; the gate isn't working",
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::image_state;
+
+    #[test]
+    fn an_image_from_an_older_openherd_is_not_one_that_isnt_built() {
+        let (none, not_built) = image_state(None, "new");
+        let (older, from_older) = image_state(Some("old"), "new");
+        let (current, _) = image_state(Some("new"), "new");
+        assert!(!none && !older && current);
+        assert_ne!(not_built, from_older);
+    }
 }

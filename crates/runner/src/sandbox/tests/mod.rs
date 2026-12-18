@@ -9,6 +9,7 @@ mod doctor;
 mod image;
 mod inside;
 mod launch;
+mod plugs;
 
 use std::cell::RefCell;
 use std::rc::Rc;

@@ -4,6 +4,7 @@
 
 mod accounts;
 mod attacks;
+mod connections;
 mod decide;
 mod github;
 mod graphql;
@@ -73,8 +74,16 @@ pub(super) struct Made {
 }
 
 impl Outside for Made {
-    fn post_form(&self, url: &str, _fields: &[(&str, &str)]) -> Result<Value, String> {
-        self.asked.lock().unwrap().push((url.to_string(), None));
+    fn post_form(&self, url: &str, fields: &[(&str, &str)]) -> Result<Value, String> {
+        let form: Vec<String> = fields.iter().map(|(k, v)| format!("{k}={v}")).collect();
+        let form = Some(form.join("&"));
+        self.asked
+            .lock()
+            .unwrap()
+            .push((url.to_string(), form.clone()));
+        if url == connections::TOKEN_URL {
+            return connections::refreshed(form.as_deref().unwrap_or(""));
+        }
         if url == "https://github.com/login/oauth/access_token" {
             return Ok(
                 json!({"access_token": "gh-test-token-2", "refresh_token": "refresh-2", "expires_in": 28800}),
@@ -312,6 +321,7 @@ impl Call {
             body: self.body.clone(),
             body_changed: false,
             bad_header: false,
+            connection: None,
         }
     }
 }

@@ -27,7 +27,9 @@ use serde_json::Value;
 // What the runner's other parts call.
 pub(crate) use codex::codex_expiry;
 pub(crate) use github::github_login;
-pub(crate) use keys::{box_sign_ins, has_key, real_keys, save_keys, sign_in_message, signed_in};
+pub(crate) use keys::{
+    box_sign_ins, has_key, private_dirs, real_keys, save_keys, sign_in_message, signed_in,
+};
 pub(crate) use login::login;
 
 /// Antigravity's sign-in at the gate: what refreshes it, and the box's copy.

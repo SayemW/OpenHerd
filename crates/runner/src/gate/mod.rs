@@ -12,6 +12,7 @@
 //! what they say.
 
 mod ca;
+mod connections;
 mod fetch;
 mod json;
 mod keys;
@@ -37,6 +38,27 @@ use net::{Net, System};
 use proxy::Ctx;
 use state::{Gate, Outside};
 use tls::Tls;
+
+pub(crate) use rules::person::form;
+
+/// Whose sign-in the gate adds on `host` itself, if it adds one: GitHub's, or a model service's.
+pub(crate) fn keyed(host: &str) -> Option<&'static str> {
+    if rules::models::service(host).is_some() {
+        return rules::models::service(host);
+    }
+    rules::key_host(host).then_some("GitHub")
+}
+
+/// Whether `host` is this computer or its network, which the box never reaches. Blocks: a
+/// lookup.
+pub(crate) fn local(host: &str) -> bool {
+    if cfg!(test) {
+        // Tests look nothing up: a name is local by its shape, an address by its block.
+        let ip = net::bare(host).parse::<std::net::IpAddr>();
+        return net::local_name(host) || ip.is_ok_and(|ip| !net::public(ip));
+    }
+    Net::new(Box::new(System)).local(host)
+}
 
 /// Where the gate listens and what it reads.
 #[derive(Debug, clap::Args)]

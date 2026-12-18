@@ -42,7 +42,7 @@ pub(super) fn key_for(which: &str) -> Option<&'static Key> {
 }
 
 /// Makes the folders only the gate reads, readable by this user only.
-pub(super) fn private_dirs() -> anyhow::Result<()> {
+pub(crate) fn private_dirs() -> anyhow::Result<()> {
     for d in ["secrets", "keys"] {
         let dir = path(&[d]);
         fs::create_dir_all(&dir)?;

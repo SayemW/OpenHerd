@@ -58,6 +58,8 @@ pub(crate) struct Req {
     pub(crate) body_changed: bool,
     /// Whether a header the rules set couldn't be (a key that isn't a header's text).
     pub(crate) bad_header: bool,
+    /// The id of the connection's OAuth sign-in the rules put in, if they put one in.
+    pub(crate) connection: Option<String>,
 }
 
 /// What the gate does with a request.
@@ -171,6 +173,16 @@ impl Req {
         }
     }
 
+    /// Sets a header named at run time, in place of every value it had.
+    pub(crate) fn set_named(&mut self, name: &HeaderName, value: &str) {
+        match HeaderValue::from_str(value) {
+            Ok(value) => {
+                self.headers.insert(name.clone(), value);
+            }
+            Err(_) => self.bad_header = true,
+        }
+    }
+
     /// Removes a header.
     pub(crate) fn remove_header(&mut self, name: &str) {
         self.headers.remove(name);
@@ -227,7 +239,7 @@ fn route(gate: &Gate, p: &Patterns, req: &mut Req) -> Verdict {
     }
     let path = req.path_only().to_string();
     let site = gate.policy.get().sites.contains(&host);
-    if (key_host(&host) || site) && req.scheme != "https" {
+    if (key_host(&host) || site || gate.bound(&host)) && req.scheme != "https" {
         return Verdict::Refuse(format!(
             "{host} only over HTTPS, so your keys go out encrypted"
         ));
@@ -246,7 +258,7 @@ fn route(gate: &Gate, p: &Patterns, req: &mut Req) -> Verdict {
             person::google_placeholder(req, &path).unwrap_or_else(|| allow("internet"))
         }
         h if models::service(h).is_some() => models::call(gate, p, req, &path),
-        _ => allow("internet"),
+        _ => super::connections::call(gate, req),
     }
 }
 

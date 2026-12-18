@@ -8,6 +8,7 @@
 
 mod agents;
 mod cli;
+mod connect;
 mod fail;
 mod flow;
 mod gate;

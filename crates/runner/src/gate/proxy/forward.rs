@@ -62,10 +62,21 @@ pub(crate) async fn handle(
         fresh = Pool::new(target.clone());
         &fresh
     };
-    match pool.send(&ctx, &out, body).await {
+    let sent = pool.send(&ctx, &out, body).await;
+    if let (Ok(response), Some(sign_in)) = (&sent, &rq.connection) {
+        turned_down(&ctx.gate, sign_in, response.status());
+    }
+    match sent {
         Ok(response) if wanted => rewritten(&ctx.gate, rq, response).await,
         Ok(response) => onward(response, body::stream),
         Err(refusal) => refused(&ctx.gate, &rq, &refusal),
+    }
+}
+
+/// A connection's sign-in the service turned down (401): the gate refreshes it.
+fn turned_down(gate: &Gate, sign_in: &str, status: StatusCode) {
+    if status == StatusCode::UNAUTHORIZED {
+        gate.turned_down(sign_in);
     }
 }
 
@@ -104,6 +115,7 @@ fn rules_req(parts: &Parts, target: &Target) -> Req {
         body: Vec::new(),
         body_changed: false,
         bad_header: false,
+        connection: None,
     }
 }
 

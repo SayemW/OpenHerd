@@ -21,7 +21,7 @@ pub(super) fn seed(home: &Path, agent: &str, folder: &str, url: &str) -> anyhow:
 }
 
 /// A JSON file's object, or an empty one.
-fn load(file: &Path) -> Map<String, Value> {
+pub(super) fn load(file: &Path) -> Map<String, Value> {
     match std::fs::read_to_string(file).map(|t| serde_json::from_str::<Value>(&t)) {
         Ok(Ok(Value::Object(map))) => map,
         _ => Map::new(),
@@ -29,7 +29,7 @@ fn load(file: &Path) -> Map<String, Value> {
 }
 
 /// Writes `data` to `file`, laid out (`pretty`) or not.
-fn save(file: &Path, data: Map<String, Value>, pretty: bool) -> anyhow::Result<()> {
+pub(super) fn save(file: &Path, data: Map<String, Value>, pretty: bool) -> anyhow::Result<()> {
     if let Some(dir) = file.parent() {
         std::fs::create_dir_all(dir)?;
     }
@@ -44,7 +44,7 @@ fn save(file: &Path, data: Map<String, Value>, pretty: bool) -> anyhow::Result<(
 }
 
 /// The object at `key`, taken out of `map` (an empty one if it's missing or something else).
-fn take_object(map: &mut Map<String, Value>, key: &str) -> Map<String, Value> {
+pub(super) fn take_object(map: &mut Map<String, Value>, key: &str) -> Map<String, Value> {
     match map.remove(key) {
         Some(Value::Object(inner)) => inner,
         _ => Map::new(),
@@ -85,11 +85,13 @@ fn claude_unattended(home: &Path) -> anyhow::Result<()> {
     save(&file, d, true)
 }
 
+/// Codex's config before the agent changes it: live web search.
+pub(super) const CODEX_DEFAULTS: &str = "web_search = \"live\"\n";
+
 /// Codex: live web search by default, and the folder trusted.
 fn codex(home: &Path, folder: &str) -> anyhow::Result<()> {
     let file = home.join(".codex").join("config.toml");
-    let mut text =
-        std::fs::read_to_string(&file).unwrap_or_else(|_| "web_search = \"live\"\n".into());
+    let mut text = std::fs::read_to_string(&file).unwrap_or_else(|_| CODEX_DEFAULTS.into());
     let head = format!("[projects.\"{folder}\"]");
     if !text.contains(&head) {
         text = format!("{text}\n{head}\ntrust_level = \"trusted\"\n");

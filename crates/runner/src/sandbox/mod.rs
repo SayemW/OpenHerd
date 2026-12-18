@@ -14,6 +14,7 @@ mod docker;
 mod doctor;
 mod image;
 mod launch;
+mod plugs;
 mod policy;
 mod seed;
 mod session;
@@ -27,6 +28,7 @@ pub(crate) use docker::{docker_problem, running, wait_for_docker};
 pub(crate) use doctor::doctor;
 pub(crate) use image::build;
 pub(crate) use launch::{folder_token, launch, put_token};
+pub(crate) use plugs::{Plugged, gate_connects, plug_in};
 pub(crate) use policy::{policy, write_policy};
 pub(crate) use up::{down, ensure_up, up, update};
 
@@ -52,6 +54,13 @@ pub(crate) enum InBox {
         /// what it hears first, and OpenHerd's MCP server.
         cfg: String,
     },
+    /// Writes the person's connections to every agent app's config (`openherd connect`).
+    Connect {
+        /// The connections, as JSON: nothing secret.
+        list: String,
+        /// Only this agent CLI's config.
+        cli: Option<String>,
+    },
 }
 
 /// Runs a helper in the box.
@@ -59,5 +68,6 @@ pub(crate) fn in_box(cmd: &InBox) -> anyhow::Result<()> {
     match cmd {
         InBox::Seed { agent, folder, url } => seed::seed(&crate::paths::home(), agent, folder, url),
         InBox::Session { cfg } => session::run(cfg),
+        InBox::Connect { list, cli } => plugs::connect(&crate::paths::home(), list, cli.as_deref()),
     }
 }

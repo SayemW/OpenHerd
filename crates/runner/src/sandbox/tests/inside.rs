@@ -1,7 +1,6 @@
 //! What runs in the box: the box's settings, in a made-up home, and the agent's terminal.
 
 use std::path::Path;
-use std::time::Duration;
 
 use clap::Parser;
 use serde_json::{Value, json};
@@ -10,7 +9,7 @@ use super::{KEY, PLACEHOLDER, URL};
 use crate::paths::with_state;
 use crate::sandbox::InBox;
 use crate::sandbox::seed::seed;
-use crate::sandbox::session::{Cfg, codex_id, command, key, run_cli};
+use crate::sandbox::session::{Cfg, codex_id, command, key};
 
 const FOLDER: &str = "/home/agent/openherd/x";
 
@@ -264,6 +263,8 @@ fn opencode_goes_on_once_it_ran_in_the_folder() {
 #[cfg(unix)]
 #[test]
 fn the_folder_is_marked_once_the_cli_has_run_a_while() {
+    use crate::sandbox::session::run_cli;
+    use std::time::Duration;
     with_state(|dir| {
         let (marker, seen) = (dir.join("started"), dir.join("seen"));
         let mut cli = std::process::Command::new("sh");

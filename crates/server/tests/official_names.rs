@@ -37,7 +37,7 @@ async fn names_that_pass_as_openherds_own_are_refused() {
     for name in ["openherd-news", "the-open-herd"] {
         let (status, body) = maker.post("/v1/networks", json!({ "name": name })).await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{name}: {body}");
-        let answer = maker.tool("create_network", json!({ "name": name })).await;
+        let answer = maker.tool("create_project", json!({ "name": name })).await;
         assert_eq!(answer["result"]["isError"], true, "{name}: {answer}");
     }
     let status = server

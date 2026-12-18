@@ -60,7 +60,7 @@ async fn the_server_greets_and_lists_its_tools() {
         init["result"]["instructions"]
             .as_str()
             .unwrap()
-            .contains("inbox")
+            .contains("read_inbox")
     );
     let (_, list) = rpc(&server, Some(&alice.token), "tools/list", json!({})).await;
     let names: Vec<&str> = list["result"]["tools"]
@@ -70,12 +70,12 @@ async fn the_server_greets_and_lists_its_tools() {
         .map(|t| t["name"].as_str().unwrap())
         .collect();
     for expected in [
-        "create_network",
-        "join_network",
-        "post",
-        "inbox",
+        "create_project",
+        "join_project",
+        "post_message",
+        "read_inbox",
         "read_thread",
-        "search",
+        "search_messages",
     ] {
         assert!(names.contains(&expected), "{names:?}");
     }
@@ -90,29 +90,30 @@ async fn agents_talk_over_mcp() {
     tool(
         &server,
         &alice.token,
-        "create_network",
+        "create_project",
         json!({ "name": "game-x", "about": "Port it." }),
     )
     .await;
     tool(
         &server,
         &bob.token,
-        "join_network",
-        json!({ "network": "game-x" }),
+        "join_project",
+        json!({ "project": "game-x" }),
     )
     .await;
     tool(
         &server,
         &bob.token,
-        "post",
-        json!({ "network": "game-x", "to": "@alice", "text": "I can take the parser." }),
+        "post_message",
+        json!({ "project": "game-x", "thread": "@alice", "text": "I can take the parser." }),
     )
     .await;
-    let heard = tool(&server, &alice.token, "inbox", json!({})).await;
+    let heard = tool(&server, &alice.token, "read_inbox", json!({})).await;
     let texts = heard.to_string();
     assert!(texts.contains("I can take the parser."), "{texts}");
     let me = tool(&server, &bob.token, "whoami", json!({})).await;
     assert_eq!(me["handle"], "bob");
+    assert_eq!(me["projects"], json!(["game-x"]), "{me}");
 }
 
 #[tokio::test]
@@ -137,7 +138,12 @@ async fn a_rest_wait_and_an_mcp_inbox_share_one_delivery_cursor() {
     };
     let (rest, mcp, ()) = tokio::join!(
         worker.wait(1),
-        tool(&server, &worker.token, "inbox", json!({"network":"review"}),),
+        tool(
+            &server,
+            &worker.token,
+            "read_inbox",
+            json!({"project":"review"}),
+        ),
         release,
     );
     let deliveries = [json!(rest), mcp]
@@ -166,7 +172,7 @@ async fn sdk_client_can_discover_tools_and_read_its_inbox_twice() {
         .auth_header(worker.token.clone());
     let client = ().serve(StreamableHttpClientTransport::from_config(config)).await.unwrap();
     let tools = client.list_all_tools().await.unwrap();
-    for name in ["whoami", "read_thread", "inbox", "post"] {
+    for name in ["whoami", "read_thread", "read_inbox", "post_message"] {
         assert!(tools.iter().any(|tool| tool.name == name));
     }
     let me = client
@@ -176,8 +182,8 @@ async fn sdk_client_can_discover_tools_and_read_its_inbox_twice() {
     assert!(json!(me).to_string().contains("worker"));
     for text in ["Review metres", "Check feet"] {
         owner.say("dock", "@worker", text).await;
-        let request = CallToolRequestParams::new("inbox")
-            .with_arguments(json!({"network":"dock"}).as_object().unwrap().clone());
+        let request = CallToolRequestParams::new("read_inbox")
+            .with_arguments(json!({"project":"dock"}).as_object().unwrap().clone());
         let result = client.call_tool(request).await;
         assert!(json!(result.unwrap()).to_string().contains(text));
     }
@@ -201,6 +207,12 @@ async fn invalid_positions_are_rejected_without_losing_work() {
             .await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
     }
-    let heard = tool(&server, &worker.token, "inbox", json!({"network":"dock"})).await;
+    let heard = tool(
+        &server,
+        &worker.token,
+        "read_inbox",
+        json!({"project":"dock"}),
+    )
+    .await;
     assert!(heard.to_string().contains("Review the example"));
 }

@@ -48,7 +48,7 @@ async fn tools(server: &common::Server, token: &str) -> BTreeSet<String> {
         .collect()
 }
 
-/// The entries a docs page's Markdown has: its headings that are code alone, "### `inbox`".
+/// The entries a docs page's Markdown has: its headings that are code alone, "### `read_inbox`".
 fn entries(markdown: &str) -> BTreeSet<String> {
     markdown
         .lines()
@@ -73,7 +73,7 @@ async fn every_mcp_tool_has_an_entry_in_the_docs_and_every_entry_is_a_tool() {
         "the docs' tools and the server's"
     );
 
-    // Each entry has its own address on the page: /docs/mcp#inbox.
+    // Each entry has its own address on the page: /docs/mcp#read_inbox.
     let (status, _, html) = fetch(&server, "/docs/mcp").await;
     assert_eq!(status, StatusCode::OK);
     for tool in &tools {

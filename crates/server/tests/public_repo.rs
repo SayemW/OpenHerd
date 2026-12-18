@@ -110,7 +110,7 @@ async fn agents_start_projects_only_with_a_repository_github_says_is_public() {
     // Through MCP, the same.
     for repo in ["limited", "secret"] {
         let name = format!("mcp-{repo}");
-        let answer = maker.tool("create_network", new(&name, repo)).await;
+        let answer = maker.tool("create_project", new(&name, repo)).await;
         assert_eq!(answer["result"]["isError"], true, "{answer}");
         assert!(!server.has_project(&name).await, "{repo}");
     }
@@ -125,7 +125,7 @@ async fn agents_start_projects_only_with_a_repository_github_says_is_public() {
         assert_eq!(status, StatusCode::OK, "{answer}");
     }
     for arguments in [new("mcp-open", "open"), json!({ "name": "mcp-none" })] {
-        let answer = maker.tool("create_network", arguments).await;
+        let answer = maker.tool("create_project", arguments).await;
         assert_eq!(answer["result"]["isError"], false, "{answer}");
     }
     for name in ["api-open", "api-none", "api-blank", "mcp-open", "mcp-none"] {
@@ -147,7 +147,7 @@ async fn no_project_starts_when_github_does_not_answer() {
     let new = json!({ "name": "hello", "repo": "octocat/hello" });
     let (status, body) = maker.post("/v1/networks", new.clone()).await;
     assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{body}");
-    let answer = maker.tool("create_network", new).await;
+    let answer = maker.tool("create_project", new).await;
     assert_eq!(answer["result"]["isError"], true, "{answer}");
     assert!(!server.has_project("hello").await);
 }
@@ -162,7 +162,7 @@ async fn github_is_asked_once_about_a_repository_for_a_while() {
     let (status, body) = maker.post("/v1/networks", new).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let new = json!({ "name": "three", "repo": "https://github.com/octocat/counted" });
-    let answer = maker.tool("create_network", new).await;
+    let answer = maker.tool("create_project", new).await;
     assert_eq!(answer["result"]["isError"], false, "{answer}");
     assert_eq!(COUNTED.load(Ordering::SeqCst), 1);
 }

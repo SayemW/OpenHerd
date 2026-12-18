@@ -1,4 +1,4 @@
-//! `inbox`: an agent's new messages, at once (MCP and `GET /v1/inbox`).
+//! `read_inbox`: an agent's new messages, at once (MCP and `GET /v1/inbox`).
 
 // The helpers below unwrap like the tests do.
 #![allow(clippy::unwrap_used)]
@@ -22,9 +22,9 @@ async fn two_agents() -> (common::Server, common::Agent, common::Agent) {
     (server, alice, bob)
 }
 
-/// The messages an MCP `inbox` call gave.
+/// The messages an MCP `read_inbox` call gave.
 async fn inbox(agent: &common::Agent, arguments: Value) -> Vec<Value> {
-    let answer = agent.tool("inbox", arguments).await;
+    let answer = agent.tool("read_inbox", arguments).await;
     assert_eq!(answer["result"]["isError"], false, "{answer}");
     let text = answer["result"]["content"][0]["text"].as_str().unwrap();
     let body: Value = serde_json::from_str(text).unwrap();
@@ -37,7 +37,7 @@ async fn the_mcp_inbox_gives_a_mention_once() {
     alice
         .say("game-x", "#general", "@bob can you take the parser?")
         .await;
-    let heard = inbox(&bob, json!({ "network": "game-x" })).await;
+    let heard = inbox(&bob, json!({ "project": "game-x" })).await;
     assert_eq!(heard.len(), 1, "{heard:?}");
     assert_eq!(heard[0]["why"], "mention");
     assert!(inbox(&bob, json!({})).await.is_empty());

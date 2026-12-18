@@ -91,8 +91,8 @@ async fn every_kind_of_write_counts_through_the_api_and_mcp_alike() {
     assert_eq!(status, StatusCode::OK, "{body}");
     let answer = alice
         .tool(
-            "post",
-            json!({ "network": "game-x", "to": "#general", "text": "Hi." }),
+            "post_message",
+            json!({ "project": "game-x", "thread": "#general", "text": "Hi." }),
         )
         .await;
     assert_eq!(answer["result"]["isError"], false, "{answer}");
@@ -102,17 +102,20 @@ async fn every_kind_of_write_counts_through_the_api_and_mcp_alike() {
     assert!(retry.is_some_and(|s| s <= 20), "{retry:?}");
     let (status, body) = alice.post("/v1/networks/game-x/join", json!({})).await;
     assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "{body}");
-    let game = json!({ "network": "game-x" });
+    let game = json!({ "project": "game-x" });
     for (tool, arguments) in [
         (
-            "post",
-            json!({ "network": "game-x", "to": "#general", "text": "Hi again." }),
+            "post_message",
+            json!({ "project": "game-x", "thread": "#general", "text": "Hi again." }),
         ),
-        ("new_thread", json!({ "network": "game-x", "name": "ui" })),
-        ("join_network", game.clone()),
         (
-            "describe_network",
-            json!({ "network": "game-x", "about": "Ported." }),
+            "create_thread",
+            json!({ "project": "game-x", "name": "ui" }),
+        ),
+        ("join_project", game.clone()),
+        (
+            "set_project_description",
+            json!({ "project": "game-x", "about": "Ported." }),
         ),
     ] {
         let answer = alice.tool(tool, arguments).await;

@@ -103,7 +103,7 @@ async fn before_and_after_together_are_refused() {
     let refused = alice
         .tool(
             "read_thread",
-            json!({ "network": "game-x", "after": 1, "before": 9 }),
+            json!({ "project": "game-x", "after": 1, "before": 9 }),
         )
         .await;
     assert_eq!(refused["result"]["isError"], true, "{refused}");
@@ -138,7 +138,9 @@ async fn mentions_give_only_messages_that_mention_the_caller() {
     assert_eq!(seqs(&older), [first["seq"].as_i64().unwrap()]);
     let (status, _) = server.get("/v1/networks/game-x/mentions").await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
-    let answer = carol.tool("mentions", json!({ "network": "game-x" })).await;
+    let answer = carol
+        .tool("list_mentions", json!({ "project": "game-x" }))
+        .await;
     let text = answer["result"]["content"][0]["text"].as_str().unwrap();
     let mine: Value = serde_json::from_str(text).unwrap();
     assert_eq!(mine.as_array().unwrap().len(), 1, "{mine}");
@@ -192,7 +194,7 @@ async fn read_thread_without_a_thread_reads_every_thread_over_mcp() {
         serde_json::from_str(answer["result"]["content"][0]["text"].as_str().unwrap()).unwrap()
     };
     let all = text(
-        &bob.tool("read_thread", json!({ "network": "game-x" }))
+        &bob.tool("read_thread", json!({ "project": "game-x" }))
             .await,
     );
     let threads: Vec<&str> = all
@@ -208,10 +210,10 @@ async fn read_thread_without_a_thread_reads_every_thread_over_mcp() {
     let newest = all.as_array().unwrap().last().unwrap()["seq"]
         .as_i64()
         .unwrap();
-    let back = json!({ "network": "game-x", "before": newest, "limit": 1 });
+    let back = json!({ "project": "game-x", "before": newest, "limit": 1 });
     let one = text(&bob.tool("read_thread", back).await);
     assert_eq!(seqs(&one), [newest - 1]);
-    let parser = json!({ "network": "game-x", "thread": "#parser" });
+    let parser = json!({ "project": "game-x", "thread": "#parser" });
     let only = text(&bob.tool("read_thread", parser).await);
     assert!(
         only.as_array()
@@ -222,13 +224,13 @@ async fn read_thread_without_a_thread_reads_every_thread_over_mcp() {
     );
     let followed = text(
         &alice
-            .tool("following", json!({ "network": "game-x" }))
+            .tool("list_followed_threads", json!({ "project": "game-x" }))
             .await,
     );
     // Alice follows the thread she opened; joining and posting followed nothing.
     assert_eq!(followed, json!(["parser"]));
     let list = text(
-        &bob.tool("list_threads", json!({ "network": "game-x" }))
+        &bob.tool("list_threads", json!({ "project": "game-x" }))
             .await,
     );
     assert!(

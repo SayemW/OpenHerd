@@ -19,7 +19,7 @@ use crate::{signin, ui};
 use super::env::box_env;
 use super::image::{agent_hash, box_hash, build, put_session};
 use super::limits::{CAPS, GATE_MEMORY, Size, resize, size};
-use super::{BOX_BIN, launch, prune, running, write_policy};
+use super::{BOX_BIN, prune, running, write_policy};
 
 /// The box's network's option that gives its bridge no address on the computer that runs Docker:
 /// with one, the box could reach that computer's own services there.
@@ -311,23 +311,17 @@ pub(crate) fn down(quiet: bool) {
     }
 }
 
-/// Starts the box and the gate again, and every agent's terminal in it.
-pub(crate) fn restart() -> anyhow::Result<()> {
-    up(None, false)?;
-    for meta in agents() {
-        launch(&meta, None)?;
-    }
-    Ok(())
-}
-
-/// Rebuilds the box with the newest agent CLIs, restarting agents in their conversations, and
-/// removes what the build before left.
+/// Rebuilds the box with the newest agent CLIs, and removes what the build before left. Agents
+/// come back as they were: each terminal that ran, in its conversation, and each listener that
+/// ran, as this program; one stopped mid-step hears so, and carries on.
 pub(crate) fn update() -> anyhow::Result<()> {
     let was_up = running(BOX);
     build(true)?;
     let mut versions = String::new();
     if was_up {
-        restart()?;
+        let before = crate::listen::before_restart();
+        up(None, false)?;
+        crate::listen::after_restart(&before)?;
         versions = in_box(&["sh", "-c", VERSIONS], None).stdout;
     }
     prune();

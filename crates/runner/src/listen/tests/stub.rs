@@ -1,6 +1,7 @@
 //! A small fake OpenHerd on this computer (127.0.0.1): it answers each request with the next
 //! answer it was given (a status, and a body or the default one), 403 once they run out, and
-//! keeps each request's query, path and user agent.
+//! keeps each request's query, path and user agent. `GET /v1/me` has answers of its own, 401
+//! (no such key) once they run out, and its queries aren't kept.
 
 use std::collections::{HashMap, VecDeque};
 use std::io::{BufRead, BufReader, Read, Write};
@@ -28,6 +29,7 @@ pub(super) type Query = HashMap<String, String>;
 #[derive(Default)]
 struct Seen {
     answers: VecDeque<Answer>,
+    me: VecDeque<Answer>,
     asked: Vec<Query>,
     agents: Vec<String>,
     paths: Vec<String>,
@@ -60,6 +62,11 @@ impl Stub {
         let mut seen = self.seen.lock().unwrap();
         seen.answers = answers.into();
         seen.asked.clear();
+    }
+
+    /// Answers the next `GET /v1/me` with `answers`.
+    pub(super) fn answer_me(&self, answers: Vec<Answer>) {
+        self.seen.lock().unwrap().me = answers.into();
     }
 
     /// The queries asked since the last `answer`.
@@ -141,13 +148,15 @@ fn serve(stream: TcpStream, seen: &Mutex<Seen>) {
     let _ = reader.read_exact(&mut body);
     let (status, body) = {
         let mut seen = seen.lock().unwrap();
-        seen.asked.push(query(&target));
+        let at = target.split('?').next().unwrap_or("").to_string();
         seen.agents.push(agent);
-        seen.paths.push(format!(
-            "{method} {}",
-            target.split('?').next().unwrap_or("")
-        ));
-        seen.answers.pop_front().unwrap_or((403, None))
+        seen.paths.push(format!("{method} {at}"));
+        if at == "/v1/me" {
+            seen.me.pop_front().unwrap_or((401, None))
+        } else {
+            seen.asked.push(query(&target));
+            seen.answers.pop_front().unwrap_or((403, None))
+        }
     };
     let body = body.unwrap_or_else(|| {
         if status == 200 {

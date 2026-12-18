@@ -1,5 +1,6 @@
 //! `openherd update`: the newest OpenHerd from where the installer fetched it (its files, checked
-//! against their SHA-256 sums), then the box rebuilt with the newest agent apps.
+//! against their SHA-256 sums), then the box rebuilt with the newest agent apps. And telling the
+//! person when there's something newer (`newer`).
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -10,6 +11,10 @@ use crate::fail::stop;
 use crate::paths::base;
 use crate::run::hand_over;
 use crate::{sandbox, ui};
+
+mod newer;
+
+pub(crate) use newer::{CHANGES, look_daily, news};
 
 /// Where OpenHerd's files are when the installer didn't say.
 const SOURCE: &str = "https://openherd.ai/run";
@@ -139,26 +144,41 @@ fn fetch(source: &str, asset: &str, sums: &str) -> anyhow::Result<Vec<u8>> {
     Ok(bytes)
 }
 
+/// This program, in the folder the installer put it in.
+fn program_in(dir: &Path) -> PathBuf {
+    dir.join(if cfg!(windows) {
+        "openherd.exe"
+    } else {
+        "openherd"
+    })
+}
+
+/// The newest `SHA256SUMS`, from `source`.
+fn newest_sums(source: &str, timeout: Duration) -> anyhow::Result<String> {
+    let url = format!("{source}/bin/SHA256SUMS");
+    let got = crate::web::get_text(&url, "text/plain", timeout)
+        .map_err(|e| stop!("Couldn't reach {source} to look for a newer OpenHerd: {e}"))?;
+    Ok(got.1)
+}
+
+/// Which of this program and the box's, in `dir`, differ from the newest (`sums`): this one,
+/// and the box's. None when OpenHerd has no build for this computer.
+fn differ(dir: &Path, sums: &str) -> Option<(bool, bool)> {
+    let (mine, boxed) = assets()?;
+    Some((
+        sum_for(sums, &mine) != Some(sum_of(&program_in(dir))),
+        sum_for(sums, &boxed) != Some(sum_of(&dir.join("openherd-box"))),
+    ))
+}
+
 /// The newest OpenHerd, put in place of this one: the new program's path, or None when this one
 /// is the newest.
 fn newer(dir: &Path, source: &str) -> anyhow::Result<Option<PathBuf>> {
     let (mine, boxed) =
         assets().ok_or_else(|| stop!("OpenHerd has no build for this computer."))?;
-    let sums = crate::web::get_text(
-        &format!("{source}/bin/SHA256SUMS"),
-        "text/plain",
-        Duration::from_secs(60),
-    )
-    .map_err(|e| stop!("Couldn't reach {source} to look for a newer OpenHerd: {e}"))?
-    .1;
-    let program = dir.join(if cfg!(windows) {
-        "openherd.exe"
-    } else {
-        "openherd"
-    });
-    let box_program = dir.join("openherd-box");
-    let new_here = sum_for(&sums, &mine) != Some(sum_of(&program));
-    let new_box = sum_for(&sums, &boxed) != Some(sum_of(&box_program));
+    let sums = newest_sums(source, Duration::from_secs(60))?;
+    let program = program_in(dir);
+    let (new_here, new_box) = differ(dir, &sums).unwrap_or((true, true));
     if !new_here && !new_box {
         return Ok(None);
     }
@@ -205,6 +225,7 @@ pub(crate) fn update() -> anyhow::Result<i32> {
         }
     }
     sandbox::update()?;
+    newer::box_rebuilt();
     Ok(0)
 }
 

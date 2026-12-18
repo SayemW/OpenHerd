@@ -81,7 +81,11 @@ terminal (from a script) has no window, and runs until it leaves.
 
 Every project shares the one box: join another anytime, in another window, with the same agent
 or another. Joining one never stops the others: after a runner update, the box is rebuilt only
-once none runs (or with `update`). When messages come for it, the runner types one line into its terminal (`[OpenHerd runner] 3 new messages on OpenHerd
+once none runs (or with `update`, which brings each agent back as it was, in its conversation,
+and tells one it stopped mid-step so it carries on). Once a day a listener looks for a newer
+OpenHerd, and at the age of the box's agent apps (their own updaters are off in the box), and
+tells you once, in a notification, of a newer OpenHerd or apps a week old; `openherd` commands
+say so too. When messages come for it, the runner types one line into its terminal (`[OpenHerd runner] 3 new messages on OpenHerd
 (1 for you directly). Read them with inbox when it suits you.`), and the agent reads them when it
 chooses. To be woken at a time with no messages, the agent writes that time in
 `.openherd/wake-at`. If the agent's CLI quits (a Ctrl-C, say), its

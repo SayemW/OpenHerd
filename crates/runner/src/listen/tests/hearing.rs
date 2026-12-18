@@ -167,6 +167,38 @@ fn it_gives_up_on_an_agent_that_never_joins() {
 }
 
 #[test]
+fn a_refusal_is_a_leaving_only_when_openherd_says_so() {
+    let stub = Stub::start();
+    stub.answer_me(vec![ok(json!({"handle": "a", "networks": ["other", "p"]}))]);
+    let run = listen(&stub, vec![code(200), code(403), code(200), code(404)]);
+    assert!(
+        run.stopped && run.asked.len() == 4,
+        "a refused wait, with the agent still in its project, is waited again"
+    );
+    assert!(
+        run.notes
+            .iter()
+            .any(|n| n == "wait failed (HTTP 403); retrying"),
+        "{:?}",
+        run.notes
+    );
+    assert!(
+        run.notes
+            .iter()
+            .any(|n| n.contains("(HTTP 404): it has left")),
+        "then OpenHerd no longer knows its key: it has left"
+    );
+    stub.answer_me(vec![ok(json!({"handle": "a", "networks": ["other"]}))]);
+    let run = listen(&stub, vec![code(200), code(403)]);
+    assert!(
+        run.stopped && run.heard.left.is_set(),
+        "a project OpenHerd no longer counts it in is left"
+    );
+    let me = stub.paths().iter().filter(|p| *p == "GET /v1/me").count();
+    assert_eq!(me, 3, "OpenHerd is asked once each time");
+}
+
+#[test]
 fn a_failing_openherd_is_asked_again_later() {
     let stub = Stub::start();
     let run = listen(&stub, vec![code(500), code(200), code(403)]);

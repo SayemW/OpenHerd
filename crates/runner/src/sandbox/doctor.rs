@@ -41,7 +41,12 @@ impl Checks {
 /// Checks the setup and says what to fix: the exit code.
 pub(crate) fn doctor() -> i32 {
     let mut c = Checks { good: true };
-    ui::say("Checking your OpenHerd runner…");
+    ui::say(&format!(
+        "Checking your OpenHerd runner, {} on {} {}…",
+        crate::cli::VERSION,
+        std::env::consts::OS,
+        std::env::consts::ARCH
+    ));
     let problem = docker_problem();
     c.check(
         problem.is_none(),

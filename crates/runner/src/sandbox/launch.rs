@@ -1,5 +1,6 @@
 //! Each agent's terminal in the box: its folder's OpenHerd key (a placeholder), OpenHerd's MCP
-//! server added to its CLI, and its CLI started in tmux, with Home's tabs on the bar.
+//! server added to its CLI, and its CLI started in tmux, with Home's tabs on the bar; or started
+//! again in place of the one that runs, so its CLI reads the box's settings anew.
 
 use crate::agents::{Meta, agents, cli_name};
 use crate::fail::stop;
@@ -141,9 +142,25 @@ fn ready_folder(meta: &Meta, folder: &str) -> String {
 pub(crate) fn launch(meta: &Meta, text: Option<&str>) -> anyhow::Result<()> {
     let folder = format!("{WORK}/{}", meta.name);
     let url = ready_folder(meta, &folder);
+    start(meta, &folder, url, text)
+}
+
+/// Starts the agent's terminal again, in place of the one that runs: readied as `launch` readies
+/// it, and then its CLI goes on with its conversation, with the box's settings as they are now.
+/// The old terminal stops only once the new one is ready to start.
+pub(crate) fn relaunch(meta: &Meta) -> anyhow::Result<()> {
+    let folder = format!("{WORK}/{}", meta.name);
+    let url = ready_folder(meta, &folder);
+    in_box(&["tmux", "kill-session", "-t", &meta.name], None);
+    start(meta, &folder, url, None)
+}
+
+/// Starts the agent's terminal in its readied folder, OpenHerd's MCP server at `url`, hearing
+/// `text`. Its CLI reads the box's settings as they are now, so no reopen waits for it.
+fn start(meta: &Meta, folder: &str, url: String, text: Option<&str>) -> anyhow::Result<()> {
     let cfg = Cfg {
         agent: meta.agent.clone(),
-        folder: folder.clone(),
+        folder: folder.to_string(),
         name: meta.name.clone(),
         title: cli_name(meta).to_string(),
         session: meta.session.clone(),
@@ -151,6 +168,7 @@ pub(crate) fn launch(meta: &Meta, text: Option<&str>) -> anyhow::Result<()> {
         mcp: url,
     };
     let cfg = serde_json::to_string(&cfg)?;
+    let _ = std::fs::remove_file(crate::listen::reopen_file(&meta.name));
     let out = in_box(
         &[
             "tmux",
@@ -164,7 +182,7 @@ pub(crate) fn launch(meta: &Meta, text: Option<&str>) -> anyhow::Result<()> {
             "-y",
             "50",
             "-c",
-            &folder,
+            folder,
             BOX_BIN,
             "box",
             "session",

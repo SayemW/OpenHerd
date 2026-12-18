@@ -7,7 +7,7 @@ use crate::agents::save_meta;
 use crate::paths::with_state;
 use crate::run::{WORK, said, with_fake};
 use crate::sandbox::BOX_BIN;
-use crate::sandbox::launch::{folder_token, launch, mcp_commands, put_token, status_bar};
+use crate::sandbox::launch::{folder_token, launch, mcp_commands, put_token, relaunch, status_bar};
 use crate::sandbox::session::Cfg;
 
 #[test]
@@ -257,4 +257,26 @@ fn the_terminals_settings_read_without_their_session_or_text() {
         .cloned()
         .collect();
     assert_eq!(keys.len(), 7);
+}
+
+/// Reopening an agent's app: its terminal stops only once the new one is readied, which goes on
+/// with its conversation hearing nothing new, and no reopen waits for it after.
+#[test]
+fn a_relaunch_stops_the_old_terminal_once_the_new_one_is_ready() {
+    with_state(|_| {
+        let me = agent("quick-otter-12", "codex");
+        save_meta(&me).unwrap();
+        std::fs::write(crate::listen::reopen_file(&me.name), "").unwrap();
+        let (ran, fake) = recording(|_| said(""));
+        with_fake(fake, || relaunch(&me)).unwrap();
+        let cmds = box_cmds(&ran);
+        let at = |words: &[&str]| cmds.iter().position(|(_, c)| starts(c, words)).unwrap();
+        let seed = at(&[BOX_BIN, "box", "seed"]);
+        let kill = at(&["tmux", "kill-session", "-t", "quick-otter-12"]);
+        let new = at(&["tmux", "-u", "new-session"]);
+        assert!(seed < kill && kill < new, "{cmds:?}");
+        let cfg: Cfg = serde_json::from_str(cmds[new].1.last().unwrap()).unwrap();
+        assert_eq!(cfg.text, None);
+        assert!(!crate::listen::reopen_file(&me.name).exists());
+    });
 }

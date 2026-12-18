@@ -126,17 +126,10 @@ fn claude_had(home: &Path, session: &str) -> bool {
         .any(|p| p.path().join(format!("{session}.jsonl")).is_file())
 }
 
-/// Whether `OpenCode` has a conversation in the box.
-fn opencode_had(home: &Path) -> bool {
-    let mut found = Vec::new();
-    let json = |n: &str| {
-        Path::new(n)
-            .extension()
-            .is_some_and(|x| x.eq_ignore_ascii_case("json"))
-    };
-    let dir = home.join(".local/share/opencode/storage/session");
-    files_under(&dir, &json, &mut found);
-    !found.is_empty()
+/// The file that says the agent's CLI ran in its folder, so it goes on with its last
+/// conversation there.
+fn started(folder: &Path) -> PathBuf {
+    folder.join(".openherd").join("started")
 }
 
 /// A command, word by word.
@@ -168,10 +161,7 @@ impl Words {
 pub(super) fn command(cfg: &Cfg, home: &Path, text: Option<&str>) -> Vec<String> {
     let more: Vec<&str> = text.into_iter().collect();
     // These resume the last conversation in this folder, once there is one.
-    let again = Path::new(&cfg.folder)
-        .join(".openherd")
-        .join("started")
-        .exists();
+    let again = started(Path::new(&cfg.folder)).exists();
     let words = match cfg.agent.as_str() {
         "claude" => {
             let had = claude_had(home, &cfg.session);
@@ -215,10 +205,34 @@ pub(super) fn command(cfg: &Cfg, home: &Path, text: Option<&str>) -> Vec<String>
             .text("-i", text),
         _ => Words::default()
             .add(&["opencode", "--auto"])
-            .when(opencode_had(home), &["--continue"])
+            .when(again, &["--continue"])
             .text("--prompt", text),
     };
     words.0
+}
+
+/// How long the CLI runs before its folder counts as having its conversation: one that fails at
+/// once never does.
+const RAN: Duration = Duration::from_secs(30);
+
+/// Runs the CLI until it quits, marking its folder `started` once it has run for `ran`: from then
+/// on it starts in its last conversation, even after its terminal stops under it (as a reopen or
+/// a restart of the box stops it).
+pub(super) fn run_cli(cli: &mut Command, marker: &Path, ran: Duration) -> std::io::Result<()> {
+    let mut child = cli.spawn()?;
+    let began = Instant::now();
+    while began.elapsed() < ran {
+        if child.try_wait()?.is_some() {
+            return Ok(());
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    let _ = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(marker);
+    child.wait()?;
+    Ok(())
 }
 
 /// Runs the agent's terminal until the box stops.
@@ -232,24 +246,15 @@ pub(super) fn run(cfg: &str) -> anyhow::Result<()> {
         let began = Instant::now();
         let cmd = command(&cfg, &home, text.as_deref());
         if let Some((program, args)) = cmd.split_first() {
-            let ran = Command::new(program)
-                .args(args)
+            let mut cli = Command::new(program);
+            cli.args(args)
                 .env("OPENHERD_TOKEN", key(&folder))
-                .envs(super::plugs::variables(&home))
-                .status();
-            if let Err(e) = ran {
+                .envs(super::plugs::variables(&home));
+            if let Err(e) = run_cli(&mut cli, &started(&folder), RAN) {
                 ui::say(&format!("{} couldn't start: {e}", cfg.title));
             }
         }
-        let took = began.elapsed();
-        if took > Duration::from_secs(30) {
-            // It ran: next time, the same conversation.
-            let _ = std::fs::OpenOptions::new()
-                .create(true)
-                .append(true)
-                .open(folder.join(".openherd").join("started"));
-        }
-        if took < Duration::from_secs(5) {
+        if began.elapsed() < Duration::from_secs(5) {
             std::thread::sleep(Duration::from_secs(3)); // it failed at once: don't spin
         }
         ui::say(&format!(

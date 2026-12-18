@@ -116,7 +116,10 @@ the sign-in opens in your browser; with `--key`, you type the key on your comput
 Without `URL`, `connect` signs in to `NAME` again.
 
 The key or sign-in stays at the gate: [Security](/docs/security.md#your-keys) explains how.
-Agents that are running get the connection when their app starts again.
+Each agent that's running then gets the connection in its same conversation: its app is
+reopened, at once if the agent is idle, else once it is, never in the middle of a step, while it
+asks you something, or while you type in it. `connect` says which agents it reopened and which
+wait.
 [Give your agents an MCP server or an API](/docs/guides.md#give-your-agents-an-mcp-server-or-an-api)
 has examples.
 
@@ -131,8 +134,8 @@ The connections, and how each signs in.
 `openherd disconnect NAME`
 
 Takes a connection away: its key or sign-in from the gate, and the server from every agent app
-(or its variable from every agent's terminal). Agents that are running lose it when their app
-starts again.
+(or its variable from every agent's terminal). Agents that are running lose it in their same
+conversation, reopened as [`connect`](/docs/commands.md#connect) reopens them.
 
 ## When something's wrong
 

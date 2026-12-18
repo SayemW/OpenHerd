@@ -1,6 +1,7 @@
 //! What runs in the box: the box's settings, in a made-up home, and the agent's terminal.
 
 use std::path::Path;
+use std::time::Duration;
 
 use clap::Parser;
 use serde_json::{Value, json};
@@ -9,7 +10,7 @@ use super::{KEY, PLACEHOLDER, URL};
 use crate::paths::with_state;
 use crate::sandbox::InBox;
 use crate::sandbox::seed::seed;
-use crate::sandbox::session::{Cfg, codex_id, command, key};
+use crate::sandbox::session::{Cfg, codex_id, command, key, run_cli};
 
 const FOLDER: &str = "/home/agent/openherd/x";
 
@@ -38,6 +39,27 @@ fn codex_trusts_the_folder_and_its_apps_stay_at_their_default() {
         assert!(!text.contains("apps") && text.contains("trust_level = \"trusted\""));
         assert!(text.starts_with("web_search = \"live\"\n"));
         assert_eq!(text.matches("[projects.").count(), 1);
+    });
+}
+
+/// Antigravity asks "Do you trust the contents of this project?" even with
+/// `--dangerously-skip-permissions`, unless its settings list the folder.
+#[test]
+fn antigravity_trusts_the_folder_and_its_settings_are_kept() {
+    with_state(|home| {
+        let rel = ".gemini/antigravity-cli/settings.json";
+        std::fs::create_dir_all(home.join(".gemini/antigravity-cli")).unwrap();
+        let had = r#"{"model":"Gemini","trustedWorkspaces":["/home/agent/openherd/y"]}"#;
+        std::fs::write(home.join(rel), had).unwrap();
+        seed(home, "antigravity", FOLDER, URL).unwrap();
+        seed(home, "antigravity", FOLDER, URL).unwrap();
+        let d = read(home, rel).unwrap();
+        assert_eq!(d["model"], "Gemini");
+        assert_eq!(
+            d["trustedWorkspaces"],
+            json!(["/home/agent/openherd/y", FOLDER]),
+            "trusted once, beside the others"
+        );
     });
 }
 
@@ -213,15 +235,49 @@ fn the_others_go_on_once_they_ran_in_the_folder() {
         cfg.agent = "opencode".into();
         assert_eq!(
             command(&cfg, dir, Some("hi")),
-            ["opencode", "--auto", "--prompt", "hi"]
+            ["opencode", "--auto", "--continue", "--prompt", "hi"]
         );
-        let stored = dir.join(".local/share/opencode/storage/session/x");
-        std::fs::create_dir_all(&stored).unwrap();
-        std::fs::write(stored.join("ses_1.json"), "{}").unwrap();
+    });
+}
+
+/// `OpenCode` keeps its conversations in one database for the box (`opencode.db`), and
+/// `--continue` goes on with the last one in this folder: it goes on once it ran here, whatever
+/// the database holds.
+#[test]
+fn opencode_goes_on_once_it_ran_in_the_folder() {
+    with_state(|dir| {
+        let cfg = session(dir, "opencode", PLACEHOLDER);
+        let data = dir.join(".local/share/opencode");
+        std::fs::create_dir_all(&data).unwrap();
+        std::fs::write(data.join("opencode.db"), "another agent's").unwrap();
+        assert_eq!(command(&cfg, dir, None), ["opencode", "--auto"]);
+        std::fs::write(Path::new(&cfg.folder).join(".openherd/started"), "").unwrap();
         assert_eq!(
             command(&cfg, dir, None),
             ["opencode", "--auto", "--continue"]
         );
+    });
+}
+
+/// The folder is marked while the CLI still runs, so a terminal stopped under it (a reopen, a
+/// restart of the box) still goes on with its conversation; one that quits at once isn't.
+#[cfg(unix)]
+#[test]
+fn the_folder_is_marked_once_the_cli_has_run_a_while() {
+    with_state(|dir| {
+        let (marker, seen) = (dir.join("started"), dir.join("seen"));
+        let mut cli = std::process::Command::new("sh");
+        cli.args(["-c", r#"sleep 1; test -e "$1" && touch "$2""#, "sh"])
+            .arg(&marker)
+            .arg(&seen);
+        run_cli(&mut cli, &marker, Duration::from_millis(100)).unwrap();
+        assert!(seen.exists(), "marked before it quit");
+        let quick = dir.join("quick");
+        let mut cli = std::process::Command::new("true");
+        run_cli(&mut cli, &quick, Duration::from_secs(10)).unwrap();
+        assert!(!quick.exists(), "it quit at once");
+        let mut none = std::process::Command::new("/no/such/cli");
+        assert!(run_cli(&mut none, &quick, Duration::from_secs(1)).is_err());
     });
 }
 

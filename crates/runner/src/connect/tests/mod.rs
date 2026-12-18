@@ -160,7 +160,7 @@ fn a_key_a_server_takes_without_checking_is_said_to_be_unchecked() {
         let typed = |_: &str| Ok("any-key".to_string());
         let got = made(&w, &net, &typed, &|_| {}).unwrap();
         assert!(got.unchecked);
-        let said = words::connected(&got, &crate::sandbox::Plugged::Done);
+        let said = words::connected(&got);
         assert!(said.contains("exa didn't check the key yet"), "{said}");
         let asked = net.asked.borrow();
         assert_eq!(asked.len(), 2, "once with the key, once without");
@@ -327,4 +327,31 @@ fn connections_are_kept_apart_from_their_secrets_and_forgotten_whole() {
             "{listed}"
         );
     });
+}
+
+/// What `connect` and `disconnect` say of the agents that run: which were reopened, which wait to
+/// be idle, which couldn't be; and when the box didn't take the change, or had it already.
+#[test]
+fn the_agents_that_run_are_said_to_be_reopened_or_to_wait() {
+    use crate::listen::Reopened;
+    use crate::sandbox::Plugged;
+    let r = Reopened {
+        now: vec!["a".into(), "b".into()],
+        later: vec!["c".into()],
+        failed: vec![("d".into(), "no server running".into())],
+    };
+    let said = words::boxed(&Plugged::Done, Some(&r), "gets it");
+    let lines: Vec<&str> = said.lines().collect();
+    assert_eq!(lines.len(), 3, "{said}");
+    assert!(lines[0].ends_with(": a, b.") && lines[1].ends_with(": c."));
+    assert!(lines[2].starts_with("d wasn't reopened (no server running)"));
+    let none = words::boxed(&Plugged::Done, Some(&Reopened::default()), "loses it");
+    assert_eq!(none, "No agent is running: each loses it when it starts.");
+    let had = words::boxed(&Plugged::Done, None, "gets it");
+    assert!(had.contains("had it already"));
+    let down = words::boxed(&Plugged::NoBox, Some(&r), "loses it");
+    assert_eq!(
+        down,
+        "The box isn't running: each agent loses it when it starts."
+    );
 }

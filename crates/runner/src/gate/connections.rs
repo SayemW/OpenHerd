@@ -113,6 +113,7 @@ pub(crate) fn call(gate: &Gate, req: &mut Req) -> Verdict {
             continue;
         };
         req.set_named(&b.header, &value.replace(&b.secret.placeholder, &real));
+        req.swapped.push((real, b.secret.placeholder.clone()));
         return Verdict::Allow(format!("{} connection", b.name));
     }
     Verdict::Allow("internet".into())
@@ -161,19 +162,20 @@ impl Gate {
             return Some(held.access_token);
         }
         let alive = held.expires_at > now();
-        let mut failed = self
-            .failed
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let failed = || {
+            self.failed
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+        };
         // A refresh that failed isn't tried again at once: its service is down or said no.
-        if failed.get(&b.name).is_some_and(|t| *t > now() - RETRY) {
+        if failed().get(&b.name).is_some_and(|t| *t > now() - RETRY) {
             return alive.then_some(held.access_token);
         }
         if let Some(fresh) = self.refresh(b, oauth, &held) {
-            failed.remove(&b.name);
+            failed().remove(&b.name);
             return Some(fresh);
         }
-        failed.insert(b.name.clone(), now());
+        failed().insert(b.name.clone(), now());
         alive.then_some(held.access_token)
     }
 

@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 
 use super::net::{Ask, Reply, Web};
 use super::store::{self, Plug, SignIn};
-use super::{Wanted, made, words};
+use super::{Got, Wanted, made, words};
 use crate::paths::with_state;
 
 mod oauth;
@@ -76,7 +76,7 @@ fn no_key(_: &str) -> anyhow::Result<String> {
 fn a_server_with_no_sign_in_keeps_nothing_secret() {
     with_state(|_| {
         let net = web(|_| open());
-        let (plug, secret) = made(
+        let Got { plug, secret, .. } = made(
             &wanted("deepwiki", "https://mcp.deepwiki.com/mcp"),
             &net,
             &no_key,
@@ -110,7 +110,12 @@ fn a_key_is_checked_with_its_server_and_bound_to_its_host_and_header() {
         let mut w = wanted("exa", "https://mcp.exa.example/mcp");
         w.header = Some("x-api-key".into());
         let typed = |_: &str| Ok("  real-exa-key\n".to_string());
-        let (plug, secret) = made(&w, &net, &typed, &|_| {}).unwrap();
+        let Got {
+            plug,
+            secret,
+            unchecked,
+        } = made(&w, &net, &typed, &|_| {}).unwrap();
+        assert!(!unchecked, "it turned away a request with no key");
         let secret = secret.unwrap();
         let placeholder = plug.placeholder.clone().unwrap();
         assert_eq!(
@@ -146,13 +151,34 @@ fn a_key_is_checked_with_its_server_and_bound_to_its_host_and_header() {
 }
 
 #[test]
+fn a_key_a_server_takes_without_checking_is_said_to_be_unchecked() {
+    with_state(|_| {
+        // Like Exa: it answers initialize with any key, or none.
+        let net = web(|_| open());
+        let mut w = wanted("exa", "https://mcp.exa.example/mcp");
+        w.key = true;
+        let typed = |_: &str| Ok("any-key".to_string());
+        let got = made(&w, &net, &typed, &|_| {}).unwrap();
+        assert!(got.unchecked);
+        let said = words::connected(&got, &crate::sandbox::Plugged::Done, false);
+        assert!(
+            said.contains("mcp.exa.example didn't check the key yet"),
+            "{said}"
+        );
+        let asked = net.asked.borrow();
+        assert_eq!(asked.len(), 2, "once with the key, once without");
+        assert!(sent(&asked[1], "authorization").is_none());
+    });
+}
+
+#[test]
 fn an_apis_key_goes_in_a_variable_as_a_placeholder() {
     with_state(|_| {
         let net = web(|_| panic!("an API's key isn't checked"));
         let mut w = wanted("openai", "https://api.openai.com");
         w.env = Some("OPENAI_API_KEY".into());
         let typed = |_: &str| Ok("sk-test-fake".to_string());
-        let (plug, secret) = made(&w, &net, &typed, &|_| {}).unwrap();
+        let Got { plug, secret, .. } = made(&w, &net, &typed, &|_| {}).unwrap();
         assert!(!plug.mcp() && plug.auth == SignIn::Key);
         assert_eq!(
             plug.header_line().unwrap().1,
@@ -221,7 +247,7 @@ fn signing_in_again_keeps_how_it_signed_in() {
             }
         });
         let typed = |_: &str| Ok("new-key".to_string());
-        let (plug, secret) = made(
+        let Got { plug, secret, .. } = made(
             &Wanted {
                 name: "exa".into(),
                 ..Wanted::default()
@@ -261,11 +287,11 @@ fn connections_are_kept_apart_from_their_secrets_and_forgotten_whole() {
         let mut w = wanted("exa", "https://mcp.exa.example/mcp");
         w.key = true;
         let typed = |_: &str| Ok("real-key-123".to_string());
-        let (plug, secret) = made(&w, &net, &typed, &|_| {}).unwrap();
+        let Got { plug, secret, .. } = made(&w, &net, &typed, &|_| {}).unwrap();
         store::keep(&plug, secret.as_ref()).unwrap();
         std::fs::create_dir_all(dir.join("keys")).unwrap();
         std::fs::write(dir.join("keys").join("connection-exa.json"), "{}").unwrap();
-        let (deep, _) = made(
+        let Got { plug: deep, .. } = made(
             &wanted("deepwiki", "https://mcp.deepwiki.com/mcp"),
             &net,
             &no_key,

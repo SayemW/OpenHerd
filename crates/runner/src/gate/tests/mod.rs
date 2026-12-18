@@ -6,10 +6,12 @@ mod accounts;
 mod attacks;
 mod connections;
 mod decide;
+mod echoes;
 mod github;
 mod graphql;
 mod models;
 mod proxy;
+mod refreshes;
 mod upstreams;
 
 use std::collections::HashMap;
@@ -125,6 +127,15 @@ impl Fixture {
 
     /// The gate, with `net` changed before it starts (the proxy's tests let it reach loopback).
     pub(super) fn with(change: impl FnOnce(&mut Net)) -> Self {
+        Self::reaching(change, |_| None)
+    }
+
+    /// The gate, with `net` changed, and its own requests sent by `outside` (on the net it has):
+    /// None for made-up answers.
+    pub(super) fn reaching(
+        change: impl FnOnce(&mut Net),
+        outside: impl FnOnce(Arc<Net>) -> Option<Box<dyn Outside>>,
+    ) -> Self {
         let dir =
             std::env::temp_dir().join(format!("openherd-gate-check-{}", uuid::Uuid::new_v4()));
         let secrets = dir.join("secrets");
@@ -142,9 +153,11 @@ impl Fixture {
         let names = Names::default();
         let mut net = Net::new(Box::new(names.clone()));
         change(&mut net);
+        let net = Arc::new(net);
         let made = Made::default();
         let asked = made.asked.clone();
-        let gate = Gate::new(&dir, &secrets, Arc::new(net), Box::new(made)).unwrap();
+        let outside = outside(net.clone()).unwrap_or_else(|| Box::new(made));
+        let gate = Gate::new(&dir, &secrets, net, outside).unwrap();
         gate.access.lock().unwrap().insert(
             "antigravity_google.json".into(),
             ("google-test-token".into(), crate::paths::now() + 3600.0),
@@ -322,6 +335,7 @@ impl Call {
             body_changed: false,
             bad_header: false,
             connection: None,
+            swapped: Vec::new(),
         }
     }
 }

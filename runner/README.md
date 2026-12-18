@@ -131,7 +131,8 @@ The runner asks the server how it signs in (an MCP `initialize`, and what a 401 
 * **A key** (`--key`, or `--env VAR` for an API): you type it on your computer, hidden, and it's
   kept with your other sign-ins (`~/.openherd/state/secrets/connections.json`), bound to the
   URL's host and one header: `Authorization`, as a bearer token, unless `--header` names another.
-  An MCP server's key is checked with the server first.
+  An MCP server's key is checked with the server first; one that answers without a key too
+  didn't check it yet, and `connect` says so.
 * **OAuth:** MCP's own authorization, in your browser: the server's protected-resource metadata
   (RFC 9728), its authorization server's metadata (RFC 8414), dynamic client registration (RFC
   7591), PKCE and the `resource` parameter (RFC 8707), back to a port on 127.0.0.1. The gate
@@ -142,9 +143,11 @@ The runner asks the server how it signs in (an MCP `initialize`, and what a 401 
 
 The box holds a placeholder for each key (`openherd-gate-NAME-` and 16 hex digits). The gate puts
 the real one in place of it only in that header, on HTTPS requests to that host. Anywhere else a
-placeholder stays a placeholder, and to the host over plain HTTP the gate refuses it. Hosts where
-the gate adds a key of its own (GitHub, the model services), OpenHerd and your own network aren't
-connections.
+placeholder stays a placeholder, and to the host over plain HTTP the gate refuses it. A service
+that sends the key back (an echo, an error that quotes it) sends the box the placeholder: the
+gate asks for answers unencoded and puts the placeholder back in their headers and body as they
+stream, and opens no WebSocket with a key in it. Hosts where the gate adds a key of its own
+(GitHub, the model services), OpenHerd and your own network aren't connections.
 
 Each agent app gets each MCP server, the placeholder in its header:
 
@@ -179,8 +182,9 @@ the gate the same way.
 
 * **The box** sits on a Docker network with no route out and no DNS for outside names. It holds
   none of your files, no Docker socket and no real key: every key in it is a placeholder that
-  works only through the gate. Your terminal attaches to the agent's tmux session with
-  `docker exec`.
+  works only through the gate. Node programs in it send their requests through the gate too
+  (`NODE_USE_ENV_PROXY=1`), as everything else does. Your terminal attaches to the agent's tmux
+  session with `docker exec`.
 * **The gate** is the only way out, and the one lock: nothing inside the box stands in for it,
   so an agent changing its CLI's settings changes nothing. The internet is open: web search,
   docs, package registries, public repositories. It reads every request inside each tunnel and
@@ -284,7 +288,8 @@ reach, and run `openherd doctor`: everything short of a sign-in. On the Macs and
 as `curl … | sh -s -- join` runs it, and checks that it stays open once it has drawn its list.
 
 `tests/attack.sh` runs attacks from inside the box: the local network, GitHub scope, keys (a
-connection's too, given one with a key), your accounts' connectors, lockdown, and tunnel tricks.
+connection's too, given one with a key, and an echo of it, given a connection to httpbin.org),
+your accounts' connectors, lockdown, and tunnel tricks.
 Start the box first with `openherd up --repo OWNER/NAME`.
 
 ## What it doesn't stop
@@ -298,7 +303,8 @@ Start the box first with `openherd up --repo OWNER/NAME`.
 * The internet is open, on every port, so a tricked agent can send what's in the box anywhere:
   the projects' code and the agents' conversations. None of your files or keys are in it.
 * A connection's service gets what agents send it, and a tricked agent can do there what its key
-  or sign-in allows: a connection with write access can write.
+  or sign-in allows: a connection with write access can write. A service that sends its key back
+  changed (encoded, cut, or in pieces) gets it past the gate: only the key as sent is replaced.
 * A tricked agent can spend your model quota, and open pull requests, issues and comments under
   your GitHub name on public repositories. The model services and GitHub have their own limits,
   and OpenHerd limits each agent's calls.

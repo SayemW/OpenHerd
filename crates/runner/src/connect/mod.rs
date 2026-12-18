@@ -45,6 +45,16 @@ pub(crate) struct Wanted {
     pub(crate) env: Option<String>,
 }
 
+/// A connection `connect` made: what the box gets, and the secret the gate keeps.
+#[derive(Debug)]
+pub(super) struct Got {
+    pub(super) plug: Plug,
+    pub(super) secret: Option<Secret>,
+    /// Whether its service hasn't checked the key: an API's (OpenHerd doesn't send it), or one
+    /// an MCP server took that answers without a key too.
+    pub(super) unchecked: bool,
+}
+
 /// A connection's name, address and host.
 struct Target {
     name: String,
@@ -59,7 +69,7 @@ type KeyAsk<'a> = &'a dyn Fn(&str) -> anyhow::Result<String>;
 /// Connects: works out how the connection signs in, signs in, keeps the secret for the gate and
 /// gives every agent app in the box the connection.
 pub(crate) fn connect(wanted: &Wanted) -> anyhow::Result<()> {
-    let (plug, secret) = ui::hold(|| {
+    let got = ui::hold(|| {
         made(
             wanted,
             &Internet,
@@ -68,10 +78,10 @@ pub(crate) fn connect(wanted: &Wanted) -> anyhow::Result<()> {
         )
     })?;
     crate::signin::private_dirs()?;
-    store::keep(&plug, secret.as_ref())?;
+    store::keep(&got.plug, got.secret.as_ref())?;
     let in_box = to_box(None);
-    let old_gate = secret.is_some() && !crate::sandbox::gate_connects();
-    ui::say(&words::connected(&plug, secret.as_ref(), &in_box, old_gate));
+    let old_gate = got.secret.is_some() && !crate::sandbox::gate_connects();
+    ui::say(&words::connected(&got, &in_box, old_gate));
     Ok(())
 }
 
@@ -104,7 +114,7 @@ fn made(
     web: &dyn Web,
     key: KeyAsk<'_>,
     open: &dyn Fn(&str),
-) -> anyhow::Result<(Plug, Option<Secret>)> {
+) -> anyhow::Result<Got> {
     let name = checks::name(&wanted.name)?;
     let had = store::plugs().remove(&name);
     let Some(url) = wanted
@@ -133,8 +143,16 @@ fn made(
     }
     let answer = probe(web, &target.url, None).map_err(|e| unreached(&target, &e))?;
     match answer {
-        Answer::Open => Ok((plain(&target), None)),
-        Answer::Closed(said) => with_oauth(&target, &said, web, open),
+        Answer::Open => Ok(Got {
+            plug: plain(&target),
+            secret: None,
+            unchecked: false,
+        }),
+        Answer::Closed(said) => with_oauth(&target, &said, web, open).map(|(plug, secret)| Got {
+            plug,
+            secret,
+            unchecked: false,
+        }),
         Answer::Other(status, kind) => Err(not_mcp(&target, status, &kind)),
     }
 }
@@ -186,7 +204,7 @@ fn with_key(
     env: Option<&str>,
     web: &dyn Web,
     key: KeyAsk<'_>,
-) -> anyhow::Result<(Plug, Option<Secret>)> {
+) -> anyhow::Result<Got> {
     let header = checks::header(header)?;
     let env = env.map(checks::env).transpose()?;
     let typed = key(&format!("{}'s key (it isn't shown): ", t.name))?;
@@ -207,6 +225,8 @@ fn with_key(
         placeholder: Some(placeholder.clone()),
         ..plain(t)
     };
+    // An API's key isn't sent until an agent sends it.
+    let mut unchecked = true;
     if let Some((name, value)) = plug.header_line().filter(|_| plug.mcp()) {
         let real = value.replace(&placeholder, &typed);
         let answer = probe(web, &t.url, Some((&name, &real))).map_err(|e| unreached(t, &e))?;
@@ -223,9 +243,16 @@ fn with_key(
             }
             Answer::Other(status, kind) => return Err(not_mcp(t, status, &kind)),
         }
+        // It took the key: whether it checked it shows in what it says to none.
+        let bare = probe(web, &t.url, None);
+        unchecked = !matches!(bare, Ok(Answer::Closed(_)));
     }
     let secret = secret(t, &plug, Some(typed), None);
-    Ok((plug, Some(secret)))
+    Ok(Got {
+        plug,
+        secret: Some(secret),
+        unchecked,
+    })
 }
 
 /// A connection that signs in with MCP's OAuth, in the person's browser.

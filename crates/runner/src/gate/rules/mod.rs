@@ -61,6 +61,9 @@ pub(crate) struct Req {
     pub(crate) bad_header: bool,
     /// The id of the connection's OAuth sign-in the rules put in, if they put one in.
     pub(crate) connection: Option<String>,
+    /// Each real secret of a connection's the rules put in, and its placeholder: the answer
+    /// gets the placeholder back wherever the service sends the secret.
+    pub(crate) swapped: Vec<(String, String)>,
 }
 
 /// What the gate does with a request.

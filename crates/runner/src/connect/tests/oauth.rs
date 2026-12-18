@@ -97,7 +97,7 @@ fn browser(link: &str) {
 fn an_oauth_server_signs_in_in_the_browser_and_the_gate_gets_the_tokens() {
     with_state(|_| {
         let net = web(oauth_service);
-        let (plug, secret) = made(
+        let super::super::Got { plug, secret, .. } = made(
             &wanted("linear", "https://mcp.linear.example/mcp"),
             &net,
             &no_key,

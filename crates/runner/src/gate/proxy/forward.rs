@@ -11,7 +11,7 @@ use hyper::body::Incoming;
 use super::body::{self, Body, LIMIT};
 use super::headers::{hop_free, websocket};
 use super::upstream::{Outgoing, Pool};
-use super::{Ctx, Scope, Target, blocked, plain, ws};
+use super::{Ctx, Scope, Target, blocked, plain, scrub, ws};
 use crate::gate::net::{LOCAL, Refusal, bare};
 use crate::gate::rules::{self, Req, Verdict, answer};
 use crate::gate::state::{Gate, Line};
@@ -41,23 +41,23 @@ pub(crate) async fn handle(
         Err(response) => return response,
     };
     let before = ctx.gate.signs_in(&rq.host).then(|| rq.clone());
-    let Some((verdict, rq, wanted)) = decide(&ctx.gate, rq).await else {
+    let Some((verdict, mut rq, wanted)) = decide(&ctx.gate, rq).await else {
         return plain(
             StatusCode::INTERNAL_SERVER_ERROR,
             "the gate's check stopped",
         );
     };
-    match verdict {
-        Verdict::Refuse(why) => return blocked(&why),
-        Verdict::Answer(json, _) => return super::answer(StatusCode::OK, "application/json", json),
-        Verdict::Allow(_) => {}
+    if let Some(answer) = stopped(verdict, &rq, upgrade.is_some()) {
+        return answer;
     }
     let again = before.zip(taken.read()).map(|(before, raw)| Again {
         method: parts.method.clone(),
         before,
         raw,
     });
-    let (out, body) = outgoing(&parts.method, &rq, taken, wanted, upgrade.is_some());
+    // A connection's answers come plain, for the gate to put its placeholders back in.
+    let plain_answer = wanted || !rq.swapped.is_empty();
+    let (out, body) = outgoing(&parts.method, &rq, taken, plain_answer, upgrade.is_some());
     if let Some(on_client) = upgrade {
         return ws::open_socket(ctx, &target, &out, body, on_client).await;
     }
@@ -69,10 +69,26 @@ pub(crate) async fn handle(
         &fresh
     };
     let sent = pool.send(&ctx, &out, body).await;
-    match signed_again(&ctx, pool, &rq, again, sent).await {
+    match signed_again(&ctx, pool, &mut rq, again, sent).await {
         Ok(response) if wanted => rewritten(&ctx.gate, rq, response).await,
+        Ok(response) if !rq.swapped.is_empty() => scrub::answer(response, &rq.swapped).await,
         Ok(response) => onward(response, body::stream),
         Err(refusal) => refused(&ctx.gate, &rq, &refusal),
+    }
+}
+
+/// The gate's own answer in place of sending the request on: its refusal, an answer of its own,
+/// or a WebSocket that would carry a connection's secret (the gate doesn't put placeholders back
+/// in a socket's messages).
+fn stopped(verdict: Verdict, rq: &Req, upgrade: bool) -> Option<Response<Body>> {
+    match verdict {
+        Verdict::Refuse(why) => Some(blocked(&why)),
+        Verdict::Answer(json, _) => Some(super::answer(StatusCode::OK, "application/json", json)),
+        Verdict::Allow(_) if upgrade && !rq.swapped.is_empty() => Some(blocked(
+            "the gate opens no WebSocket with a connection's key in it: it couldn't keep the key \
+             out of what the service sends back",
+        )),
+        Verdict::Allow(_) => None,
     }
 }
 
@@ -90,7 +106,7 @@ struct Again {
 async fn signed_again(
     ctx: &Arc<Ctx>,
     pool: &Pool,
-    rq: &Req,
+    rq: &mut Req,
     again: Option<Again>,
     sent: Result<Response<Incoming>, Refusal>,
 ) -> Result<Response<Incoming>, Refusal> {
@@ -110,7 +126,9 @@ async fn signed_again(
     if fresh.headers == rq.headers {
         return sent;
     }
-    let (out, body) = outgoing(&again.method, &fresh, Taken::Read(again.raw), false, false);
+    let (out, body) = outgoing(&again.method, &fresh, Taken::Read(again.raw), true, false);
+    // The answer gets placeholders back for the new sign-in too.
+    rq.swapped.extend(fresh.swapped);
     pool.send(ctx, &out, body).await
 }
 
@@ -150,6 +168,7 @@ fn rules_req(parts: &Parts, target: &Target) -> Req {
         body_changed: false,
         bad_header: false,
         connection: None,
+        swapped: Vec::new(),
     }
 }
 

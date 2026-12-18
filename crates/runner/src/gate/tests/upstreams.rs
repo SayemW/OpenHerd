@@ -207,12 +207,26 @@ async fn answer(log: Log, mut req: Request<Incoming>) -> Result<Response<Full<By
             *no.status_mut() = StatusCode::UNAUTHORIZED;
             no
         }
+        // An echo in gzip, whatever the request asked for.
+        "/gzip-echo" => gzipped(&said(&parts, &path, &body)),
         _ => echo(&parts, &path, &body),
     })
 }
 
-/// What a request said: its method, path, host, Authorization and body.
+/// What a request said, said back; at `/echo-header` its Authorization in a header (`x-echo`)
+/// too.
 fn echo(parts: &http::request::Parts, path: &str, body: &[u8]) -> Response<Full<Bytes>> {
+    let said = said(parts, path, body).to_string();
+    let mut back = Response::new(Full::new(Bytes::from(said)));
+    let auth = parts.headers.get("authorization");
+    if let Some(auth) = auth.filter(|_| path == "/echo-header") {
+        back.headers_mut().insert("x-echo", auth.clone());
+    }
+    back
+}
+
+/// What a request said: its method, path, host, Authorization and body.
+fn said(parts: &http::request::Parts, path: &str, body: &[u8]) -> serde_json::Value {
     let header = |name: &str| {
         parts
             .headers
@@ -227,7 +241,7 @@ fn echo(parts: &http::request::Parts, path: &str, body: &[u8]) -> Response<Full<
         "authorization": header("authorization"),
         "body": String::from_utf8_lossy(body),
     });
-    Response::new(Full::new(Bytes::from(said.to_string())))
+    said
 }
 
 /// An answer in gzip, whatever the request asked for.

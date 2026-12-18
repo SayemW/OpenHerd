@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 
+use super::Got;
 use super::store::{Plug, Secret, SignIn};
 use crate::sandbox::Plugged;
 
@@ -35,12 +36,8 @@ fn kept(plug: &Plug, secret: Option<&Secret>) -> String {
 }
 
 /// What `connect` says once it's connected.
-pub(super) fn connected(
-    plug: &Plug,
-    secret: Option<&Secret>,
-    in_box: &Plugged,
-    old_gate: bool,
-) -> String {
+pub(super) fn connected(got: &Got, in_box: &Plugged, old_gate: bool) -> String {
+    let (plug, secret) = (&got.plug, got.secret.as_ref());
     let what = match (&plug.env, plug.auth) {
         (Some(var), _) => format!(
             "{} is connected: in every agent's terminal, ${var} holds a placeholder for its key.",
@@ -56,7 +53,18 @@ pub(super) fn connected(
             plug.name, plug.url
         ),
     };
-    let mut said = format!("{what}\n{}{}", kept(plug, secret), boxed(in_box));
+    let unchecked = match (secret.filter(|_| got.unchecked), plug.mcp()) {
+        (None, _) => String::new(),
+        (Some(secret), true) => format!(
+            "{} didn't check the key yet: it answers without one too.\n",
+            secret.host
+        ),
+        (Some(secret), false) => format!(
+            "{} didn't check the key yet: the gate sends it on agents' requests only.\n",
+            secret.host
+        ),
+    };
+    let mut said = format!("{what}\n{unchecked}{}{}", kept(plug, secret), boxed(in_box));
     if old_gate {
         said.push_str(
             "\nThe gate here runs an older openherd, which adds no connection's key: \

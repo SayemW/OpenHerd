@@ -99,7 +99,10 @@ pub(super) fn discover(web: &dyn Web, url: &str, said: &Challenge) -> anyhow::Re
         resource,
         scope,
     };
-    for endpoint in [&server.authorize, &server.token] {
+    for endpoint in [&server.authorize, &server.token]
+        .into_iter()
+        .chain(server.register.as_ref())
+    {
         if !endpoint.starts_with("https://") {
             return Err(stop!(
                 "{url}'s sign-in is at {endpoint}, not over HTTPS, so OpenHerd won't sign in there."

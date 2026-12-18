@@ -19,7 +19,7 @@ const SEARCH: (&str, &str) = ("openherd-gate-search-0123456789abcdef", "real-sea
 /// The model API's placeholder, and its real key.
 const LLM: (&str, &str) = ("openherd-gate-llm-fedcba9876543210", "sk-real-llm-key-2");
 /// The OAuth connection's placeholder.
-const LINEAR: &str = "openherd-gate-linear-00112233445566aa";
+pub(super) const LINEAR: &str = "openherd-gate-linear-00112233445566aa";
 
 /// The made-up token endpoint: fresh tokens for a refresh token it knows, none for a revoked one.
 pub(super) fn refreshed(form: &str) -> Result<Value, String> {
@@ -39,7 +39,7 @@ pub(super) fn refreshed(form: &str) -> Result<Value, String> {
 }
 
 /// Writes the connections' secrets where the gate reads them, and waits until it has them.
-fn connect(fx: &Fixture, secrets: &Value) {
+pub(super) fn connect(fx: &Fixture, secrets: &Value) {
     let file = fx.dir.join("secrets").join("connections.json");
     std::fs::write(&file, secrets.to_string()).unwrap();
     let want = Bindings::from_json(secrets).unwrap();
@@ -59,7 +59,7 @@ fn keyed(host: &str, header: &str, (placeholder, key): (&str, &str)) -> Value {
 }
 
 /// A request to `url` with these headers, decided: the verdict, and the request as it goes on.
-fn send(
+pub(super) fn send(
     fx: &Fixture,
     method: &str,
     url: &str,
@@ -230,7 +230,7 @@ fn only_whole_secrets_are_bound() {
 }
 
 /// The OAuth connection, signed in as `id`, with these tokens.
-fn linear(id: &str, refresh: &str, expires_at: f64) -> Value {
+pub(super) fn linear(id: &str, refresh: &str, expires_at: f64) -> Value {
     json!({"linear": {"id": id, "host": "mcp.linear.example", "header": "Authorization",
         "placeholder": LINEAR, "oauth": {"token_url": TOKEN_URL, "client_id": "client-1",
         "resource": "https://mcp.linear.example/mcp", "access_token": "access-1",
@@ -345,8 +345,9 @@ async fn a_sign_in_turned_down_is_refreshed_and_the_request_sent_again() {
     req.headers_mut().insert("authorization", bearer.clone());
     let (status, body) = rig.https("svc.example", req).await;
     assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&body));
+    // The service got the new sign-in; what it said back has the placeholder in its place.
     let echo: Value = serde_json::from_slice(&body).unwrap();
-    assert_eq!(echo["authorization"], "Bearer access-2");
+    assert_eq!(echo["authorization"], format!("Bearer {LINEAR}"));
     assert_eq!(echo["body"], r#"{"jsonrpc":"2.0","id":1}"#);
     let seen = rig.up.seen.lock().unwrap().clone();
     let auths: Vec<_> = seen

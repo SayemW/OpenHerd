@@ -159,7 +159,7 @@ fn codex_resumes_its_last_conversation_in_the_folder() {
     with_state(|dir| {
         let cfg = session(dir, "codex", PLACEHOLDER);
         let bypass = "--dangerously-bypass-approvals-and-sandbox";
-        assert_eq!(command(&cfg, dir, None), ["codex", bypass]);
+        assert_eq!(command(&cfg, dir, None), ["codex", bypass, "--no-daemon"]);
         let day = dir.join(".codex/sessions/2026/12/17");
         std::fs::create_dir_all(&day).unwrap();
         // As JSON, so a Windows path's backslashes are written right.
@@ -170,8 +170,26 @@ fn codex_resumes_its_last_conversation_in_the_folder() {
         assert_eq!(codex_id(dir, &cfg.folder), "abc");
         assert_eq!(
             command(&cfg, dir, Some("hi")),
-            ["codex", "resume", bypass, "abc", "hi"]
+            ["codex", "resume", bypass, "--no-daemon", "abc", "hi"]
         );
+    });
+}
+
+/// Every Codex runs its tools in its own terminal, with its own key: Codex's shared background
+/// server would run them all with the key of the Codex that started it.
+#[test]
+fn every_codex_runs_without_the_shared_server() {
+    with_state(|dir| {
+        let cfg = session(dir, "codex", PLACEHOLDER);
+        let fresh = command(&cfg, dir, None);
+        let day = dir.join(".codex/sessions/2026/12/18");
+        std::fs::create_dir_all(&day).unwrap();
+        let head = json!({"payload": {"id": "abc", "cwd": cfg.folder}});
+        std::fs::write(day.join("rollout-1.jsonl"), format!("{head}\n")).unwrap();
+        let resumed = command(&cfg, dir, Some("hi"));
+        for cmd in [fresh, resumed] {
+            assert!(cmd.contains(&"--no-daemon".to_string()), "{cmd:?}");
+        }
     });
 }
 

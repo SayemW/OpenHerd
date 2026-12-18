@@ -2,7 +2,8 @@
 //! (a Ctrl-C, say), a line that starts it again, in the same conversation, on Enter or when
 //! messages come. The CLI starts with the agent's own OpenHerd key (a placeholder) in
 //! `OPENHERD_TOKEN`, where the MCP configs of Codex, Grok and `OpenCode` read it; Copilot gets
-//! OpenHerd's MCP server with it each time it starts.
+//! OpenHerd's MCP server with it each time it starts. Codex runs without its shared background
+//! server, which keeps the environment, and so the key, of the first Codex that started it.
 
 use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
@@ -185,12 +186,17 @@ pub(super) fn command(cfg: &Cfg, home: &Path, text: Option<&str>) -> Vec<String>
                 .add(&more)
         }
         "codex" => {
-            let bypass = "--dangerously-bypass-approvals-and-sandbox";
+            // Its own server, in this terminal: the shared one runs every Codex's tools with
+            // the environment of the first.
+            let own = ["--dangerously-bypass-approvals-and-sandbox", "--no-daemon"];
             let sid = codex_id(home, &cfg.folder);
             let start = if sid.is_empty() {
-                Words::default().add(&["codex", bypass])
+                Words::default().add(&["codex"]).add(&own)
             } else {
-                Words::default().add(&["codex", "resume", bypass, &sid])
+                Words::default()
+                    .add(&["codex", "resume"])
+                    .add(&own)
+                    .add(&[&sid])
             };
             start.add(&more)
         }

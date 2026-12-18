@@ -202,7 +202,7 @@ jobs:
           [ "$code" -le 1 ]
 
       - name: The box's base image
-        run: sh runner/tests/pull-image.sh node:22-bookworm-slim
+        run: sh runner/tests/pull-image.sh "$(sed -n 's/^FROM //p' runner/agent/Dockerfile)"
       # The site's /health tells the box the gate is up: here a public site that answers there,
       # in place of OpenHerd's.
       - name: Build the box and start the gate

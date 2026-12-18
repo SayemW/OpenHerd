@@ -21,7 +21,7 @@ fn record(id: &str, parent: &str, description: &str, times: &str, shared: bool) 
 /// touched as its image went, after both.
 fn cache() -> Value {
     let run = |cmd: &str| format!("mount / from exec /bin/sh -c {cmd}");
-    let base = "pulled from docker.io/library/node:22-bookworm-slim@sha256:bb1b";
+    let base = "pulled from docker.io/library/node:24-bookworm-slim@sha256:bb1b";
     let npm = run(": \"$FRESH\" && npm install -g");
     let copy = "[5/6] COPY openherd /usr/local/bin/openherd";
     let chmod = run("chmod 0755 /usr/local/bin/openherd");

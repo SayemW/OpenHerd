@@ -12,6 +12,7 @@ mod inside;
 mod launch;
 mod plugs;
 mod tidy;
+mod tools;
 
 use std::cell::RefCell;
 use std::rc::Rc;

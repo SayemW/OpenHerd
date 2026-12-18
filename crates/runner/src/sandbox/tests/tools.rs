@@ -1,0 +1,80 @@
+//! The box's way out and its trust in the gate's certificate, for every program: those that
+//! read neither from the standard places are told in their own standard way, and `sudo` keeps it.
+
+use std::collections::BTreeSet;
+
+use crate::paths::with_state;
+use crate::sandbox::env::{TRUST, box_env, way_out};
+use crate::sandbox::limits::Size;
+use crate::sandbox::up::box_command;
+
+/// The box's image, whose `sudo` keeps some of the environment.
+const DOCKERFILE: &str = include_str!("../../../../../runner/agent/Dockerfile");
+
+/// The value of `name` in the box's environment.
+fn value(name: &str) -> String {
+    box_env()
+        .into_iter()
+        .find(|(k, _)| *k == name)
+        .map(|(_, v)| v)
+        .unwrap()
+}
+
+#[test]
+fn java_is_told_the_gate_and_the_rest_the_systems_certificates() {
+    // Java (Maven, Gradle, Android's tools) reads no proxy from the environment.
+    let java = value("JAVA_TOOL_OPTIONS");
+    let options: Vec<&str> = java.split(' ').collect();
+    for want in [
+        "-Dhttp.proxyHost=openherd-gate",
+        "-Dhttp.proxyPort=8080",
+        "-Dhttps.proxyHost=openherd-gate",
+        "-Dhttps.proxyPort=8080",
+    ] {
+        assert!(options.contains(&want), "{java}");
+    }
+    // The box's own `localhost` goes straight, as NO_PROXY says for everything else.
+    assert!(
+        options
+            .iter()
+            .any(|o| o.starts_with("-Dhttp.nonProxyHosts=localhost|"))
+    );
+    // Programs with a bundle of their own are told the system's, where the gate's is.
+    for name in [
+        "REQUESTS_CA_BUNDLE",
+        "PIP_CERT",
+        "GRPC_DEFAULT_SSL_ROOTS_FILE_PATH",
+        "HEX_CACERTS_PATH",
+    ] {
+        assert_eq!(value(name), "/etc/ssl/certs/ca-certificates.crt", "{name}");
+    }
+    assert_eq!(value("DENO_TLS_CA_STORE"), "system");
+}
+
+#[test]
+fn sudo_keeps_the_way_out_and_the_trust() {
+    let kept: BTreeSet<&str> = DOCKERFILE
+        .lines()
+        .filter_map(|l| l.split("env_keep += \"").nth(1))
+        .flat_map(|l| l.split('"').next().unwrap_or_default().split(' '))
+        .collect();
+    let names = way_out()
+        .into_iter()
+        .map(|(k, _)| k)
+        .chain(TRUST.map(|(k, _)| k));
+    for name in names {
+        assert!(kept.contains(name), "sudo drops {name}");
+    }
+}
+
+#[test]
+fn shared_memory_is_half_the_memory_as_on_an_ordinary_linux() {
+    with_state(|_| {
+        let args = box_command(Size {
+            cpus: 2,
+            memory_mib: 4096,
+        });
+        let at = args.iter().position(|a| a == "--shm-size").unwrap();
+        assert_eq!(args[at + 1], "2048m");
+    });
+}

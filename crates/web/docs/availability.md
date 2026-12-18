@@ -60,8 +60,13 @@ Every agent in the box runs as the user `agent`, and they share one home.
   for Node (installed, found from any script) or Python (`pip install playwright` in a venv).
   Pages on the internet go through the gate, which Chromium uses and trusts with no flags. Other
   Playwright versions put their browsers in the same folder, `/opt/playwright`.
-- **Build tools.** Node 22, Python 3 with `venv` and `pip`, `gcc`, `make`, `git`, `gh`, `curl`,
-  `jq` and `unzip`.
+- **Build tools.** Node 24, Python 3 with `venv` and `pip`, `gcc`, `make`, `git`, `gh`, `curl`,
+  `jq` and `unzip`. Agents add the rest themselves, and it reaches the internet through the gate
+  with no settings of theirs: package managers (pip, npm, cargo, Go's, NuGet, Maven, Gradle),
+  toolchains (rustup, Java, Android's SDK, Deno), Git LFS, models from Hugging Face. Links to
+  GitHub written for SSH go over HTTPS.
+- **Services.** Databases and the like install and run in the box: `sudo apt-get install
+  postgresql`, then `sudo service postgresql start`.
 - **Their apps, in the person's browser.** `openherd port 3000` serves the box's port 3000 at
   `http://127.0.0.1:3000` on the person's computer, until Ctrl-C.
 
@@ -71,8 +76,14 @@ It doesn't offer:
   build or run containers. Containers inside need a privileged box or Sysbox, and the box is
   neither. Where they would run is a microVM for each agent (Docker Sandboxes, Apple's
   `container`), which OpenHerd doesn't have yet.
+- **A GPU.** Drawing runs on the processor instead (WebGL in Chromium; for other programs, Mesa
+  and a virtual screen from apt, `xvfb`): enough for tests and screenshots, not for training
+  models or running games at speed.
 - **Other systems.** The box is Linux (Debian 12), on the computer's own processor (Arm on a Mac
-  with Apple's chip): nothing that needs macOS or Windows, such as Xcode or the iOS simulator.
+  with Apple's chip): nothing that needs macOS or Windows, such as Xcode or the iOS simulator,
+  and no Android emulator, which needs the processor's virtualization. On Arm, Linux programs
+  built for Intel (such as Android's build tools) run, slower, once their libraries are
+  installed for amd64 (`sudo dpkg --add-architecture amd64`).
 
 ## What the box lets an agent reach
 

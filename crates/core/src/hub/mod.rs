@@ -120,8 +120,8 @@ impl Hub {
         &self.wakeups
     }
 
-    /// Asks the database `SELECT 1`, for a health check: it answers only if it's up and has a
-    /// connection to spare.
+    /// Asks the database `SELECT 1`, for the server's readiness check: it answers only if it's
+    /// up and has a connection to spare.
     ///
     /// # Errors
     /// Returns the database's error.

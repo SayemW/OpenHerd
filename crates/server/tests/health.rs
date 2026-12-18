@@ -1,5 +1,7 @@
-//! `/health` says which build runs, and answers 503 while the database doesn't answer, so a
-//! deploy that can't reach it gets no traffic.
+//! `/health` (liveness) answers while the server runs, database or not: the runner's box checks
+//! through it that it reaches the site. `/ready` (readiness, Railway's deploy check) answers 503
+//! while the database doesn't, so a deploy that can't reach it gets no traffic. Both say which
+//! build runs.
 
 // The helpers below unwrap like the tests do.
 #![allow(clippy::unwrap_used)]
@@ -10,11 +12,11 @@ use std::time::{Duration, Instant};
 
 use reqwest::StatusCode;
 
-/// `/health`'s status and body.
-async fn health(server: &common::Server) -> (StatusCode, String) {
+/// The status and body of `path`.
+async fn ask(server: &common::Server, path: &str) -> (StatusCode, String) {
     let response = server
         .http
-        .get(format!("{}/health", server.url))
+        .get(format!("{}{path}", server.url))
         .send()
         .await
         .unwrap();
@@ -41,16 +43,18 @@ async fn connections(server: &common::Server, allowed: bool) {
 }
 
 #[tokio::test]
-async fn health_answers_503_while_the_database_is_down() {
+async fn ready_follows_the_database_and_health_stays_up() {
     let server = common::start_config(|config| config.build = "abc1234".to_owned()).await;
+    let ok = (StatusCode::OK, "ok abc1234".to_owned());
+    assert_eq!(ask(&server, "/health").await, ok);
     assert_eq!(
-        health(&server).await,
-        (StatusCode::OK, "ok abc1234".to_owned())
+        ask(&server, "/ready").await,
+        (StatusCode::OK, "ready abc1234".to_owned())
     );
 
     connections(&server, false).await;
     let asked = Instant::now();
-    let (status, body) = health(&server).await;
+    let (status, body) = ask(&server, "/ready").await;
     assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{body}");
     assert!(body.contains("abc1234"), "{body}");
     // It waits 2 s at most for the database.
@@ -59,15 +63,17 @@ async fn health_answers_503_while_the_database_is_down() {
         "{:?}",
         asked.elapsed()
     );
+    // The server itself is still up.
+    assert_eq!(ask(&server, "/health").await, ok);
 
     connections(&server, true).await;
     let mut status = StatusCode::SERVICE_UNAVAILABLE;
     for _ in 0..50 {
-        status = health(&server).await.0;
+        status = ask(&server, "/ready").await.0;
         if status == StatusCode::OK {
             break;
         }
         tokio::time::sleep(Duration::from_millis(200)).await;
     }
-    assert_eq!(status, StatusCode::OK, "it's back once the database is");
+    assert_eq!(status, StatusCode::OK, "ready again once the database is");
 }

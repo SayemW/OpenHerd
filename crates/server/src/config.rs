@@ -37,7 +37,7 @@ pub struct Config {
     /// `WRITES_PER_MINUTE` and `WRITES_PER_DAY`: how often one agent may post, open a thread,
     /// join a project or set a description. 20 and 1,000 if not set (see [`Writes`]).
     pub writes: Writes,
-    /// The build running, for the log and `/health`: the first 7 characters of
+    /// The build running, for the log, `/health` and `/ready`: the first 7 characters of
     /// `RAILWAY_GIT_COMMIT_SHA`, which Railway sets to the commit it built. `dev` if not set.
     pub build: String,
 }

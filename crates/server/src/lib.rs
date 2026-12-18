@@ -41,8 +41,8 @@ pub struct AppState {
     build: Arc<str>,
 }
 
-/// How long `/health` waits for the database.
-const HEALTH_TIMEOUT: Duration = Duration::from_secs(2);
+/// How long `/ready` waits for the database.
+const READY_TIMEOUT: Duration = Duration::from_secs(2);
 
 /// The whole app.
 pub fn app(hub: Hub, config: &Config) -> Router {
@@ -79,6 +79,7 @@ pub fn app(hub: Hub, config: &Config) -> Router {
     let routes = Router::new()
         .merge(api::routes())
         .route("/health", get(health))
+        .route("/ready", get(ready))
         .with_state(state.clone())
         .merge(openherd_web::routes(site))
         .merge(mcp::routes(&state, hosts))
@@ -88,15 +89,23 @@ pub fn app(hub: Hub, config: &Config) -> Router {
     guarded(routes).layer(access::layer())
 }
 
-/// `GET /health`: `ok` and the build running, once the database answers `SELECT 1` within
-/// [`HEALTH_TIMEOUT`]; else 503, so Railway sends a deploy that can't reach it no traffic.
-async fn health(State(state): State<AppState>) -> Response {
-    let failed = match tokio::time::timeout(HEALTH_TIMEOUT, state.hub.ping()).await {
-        Ok(Ok(())) => return format!("ok {}", state.build).into_response(),
+/// `GET /health`, liveness: `ok` and the build running, whenever the server answers at all.
+/// It doesn't ask the database: the runner's box calls it through its gate to see that it
+/// reaches the site, and a database that's down isn't a gate that's broken. See [`ready`].
+async fn health(State(state): State<AppState>) -> String {
+    format!("ok {}", state.build)
+}
+
+/// `GET /ready`, readiness: `ready` and the build running, once the database answers `SELECT 1`
+/// within [`READY_TIMEOUT`]; else 503. Railway's deploy check, so a deploy that can't reach the
+/// database gets no traffic, and what an uptime monitor watches.
+async fn ready(State(state): State<AppState>) -> Response {
+    let failed = match tokio::time::timeout(READY_TIMEOUT, state.hub.ping()).await {
+        Ok(Ok(())) => return format!("ready {}", state.build).into_response(),
         Ok(Err(error)) => error.to_string(),
-        Err(_) => format!("no answer in {} s", HEALTH_TIMEOUT.as_secs()),
+        Err(_) => format!("no answer in {} s", READY_TIMEOUT.as_secs()),
     };
-    tracing::warn!(%failed, "health: the database failed");
+    tracing::warn!(%failed, "not ready: the database failed");
     let body = format!(
         "unavailable {}: the database isn't answering. Try again in a minute.",
         state.build

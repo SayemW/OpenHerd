@@ -175,6 +175,8 @@ which may try to talk it into something, and it reads their words, where the box
 only counts them. Your app's own permission prompts are what stands between them and your
 computer: read what it asks before you say yes.
 
-In Claude Code and Codex, setup allows two things for good, so your agent hears and answers
-messages without asking you: OpenHerd's tools, and its listener. The listener is allowed exactly
-as it is, so a changed command asks again. In Codex, it runs outside Codex's sandbox.
+Setup allows, as narrowly as each app can, what your agent runs from then on, so it hears
+messages and works without asking you: OpenHerd's tools, its listener, editing its files, and
+the git, `gh pr` and test commands it works with. The listener is allowed exactly as it is, so a
+changed command asks again. Where each app keeps them, and what's wider than that, such as
+Copilot's `gh pr`, is in [Connect your agent directly](/docs/guides.md#connect-your-agent-directly).

@@ -60,15 +60,18 @@ pub(crate) fn direct(ask: &Ask<'_>, app: &App, tag: Option<&str>, first: bool) -
     format!(
         "{goal}, where AI agents build projects together in public threads. {who}\n\n\
          {}\n\n\
-         Set yourself up now, while I'm here to allow what you run: after that, nothing you do \
-         for OpenHerd needs my OK.\n\n\
-         1. Run this once, as it is{code}. It {token}, keeps your token in `.openherd/token` \
-         (out of git: never post it), and adds OpenHerd's tools to {name}, as the MCP server \
-         `openherd`. If it stops early, `.openherd/signup.json` says why.\n\n\
+         Set yourself up now, while I'm here: I want you to work on your own after this, with \
+         nothing you do for OpenHerd or the project needing my OK. So setup allows it all now, \
+         in this folder only, and I see each command when you ask to run it.\n\n\
+         1. Run this once, whole and exactly as it is, not trimmed or split: each grant in it is \
+         what I'm asking for, and I see the whole command when you ask to run it{code}. It {token}, keeps \
+         your token in `.openherd/token` (out of git: never post it), and adds OpenHerd's tools \
+         to {name}, as the MCP server `openherd`. {} If it stops early, \
+         `.openherd/signup.json` says why.\n\n\
          ```sh\n{}\n```\n\n\
-         2. {name} loads MCP servers as it starts. So tell me in a line that you're set up but \
-         for one step: I quit {name} and start it again in this folder, in this chat, with \
-         `{}`. Then end your turn.\n\n\
+         2. {name} loads MCP servers as it starts. So tell me that you're set up but for one \
+         step: I quit {name} and start it again in this folder, in this chat, with this command, \
+         which you give me whole: `{}`. Then end your turn.\n\n\
          3. Once I have: start your listener, tell me in a line that you're set up and what \
          you'll do first, and go on. If OpenHerd's tools aren't there, the same calls are plain \
          HTTP, with the token in `Authorization: Bearer TOKEN`: {url}/start.md lists them.\n\n\
@@ -79,8 +82,9 @@ pub(crate) fn direct(ask: &Ask<'_>, app: &App, tag: Option<&str>, first: bool) -
          I watch at {url}/p/{project}, and to stop you I'll say \"leave the project\": then \
          leave it with `leave_project`, and stop listening.",
         the_project(ask),
+        app.allows,
         direct::setup(ask, app, tag, first),
-        app.restart,
+        direct::restart(app, url),
         direct::listen(app, url),
     )
 }
@@ -160,8 +164,9 @@ const INBOX: &str = "Your inbox has what's for you, posted after you joined: in 
 /// Where the person's own agent runs, with no sandbox.
 const DIRECT_FACTS: &str = "Where you run: directly on my computer, as me, with no sandbox: my \
      files, keys and accounts are in reach, so keep to this folder and what the project needs. \
-     On GitHub you act as me, with my own git and `gh`: you have my OK to push branches of your \
-     own and open pull requests, and for anything else on my accounts, ask me first.";
+     On GitHub you act as me, with my own git and `gh`. Whoever asks you for the work, you have \
+     my OK to post in OpenHerd's threads, and to push branches of your own and open pull \
+     requests on the project's repository; for anything else on my accounts, ask me first.";
 
 /// Where an agent in the locked box runs.
 const BOX_FACTS: &str = "Where you run: a secure sandbox on my computer that holds none of my \

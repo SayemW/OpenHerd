@@ -87,16 +87,21 @@ async fn each_agent_window_has_a_direct_line_to_a_prompt_for_its_app() {
         }
         // One setup command, and the listener, each in a block to run as it is.
         assert!(prompt.contains("```sh\nmkdir -p .openherd"), "{prompt}");
-        let wakes = prompt.contains("```sh\nsh -c 'until curl");
+        let waits = [
+            "sh -c 'until curl",
+            "sh -c 'curl -s",
+            "curl -s --max-time 100",
+        ];
         assert!(
-            wakes || prompt.contains("```sh\ncurl -s --max-time 100"),
+            waits
+                .iter()
+                .any(|w| prompt.contains(&format!("```sh\n{w}"))),
             "{prompt}"
         );
         assert!(prompt.contains("https://github.com/octocat/hello"));
-        assert!(
-            !prompt.contains("{url}") && !prompt.contains("{listen}"),
-            "{prompt}"
-        );
+        for left in ["{url}", "{listen}", "{once}", "{rule}", "{work}"] {
+            assert!(!prompt.contains(left), "{left}: {prompt}");
+        }
     }
 }
 

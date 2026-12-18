@@ -69,7 +69,7 @@ pub(super) struct Seen {
     checked: f64,
     /// The newest `SHA256SUMS`.
     #[serde(default)]
-    sums: String,
+    pub(super) sums: String,
     /// The newest OpenHerd a notification told of: its sums for this computer and the box.
     #[serde(default)]
     told: String,
@@ -250,6 +250,15 @@ pub(crate) fn look_daily() {
     {
         crate::listen::notify("OpenHerd", news.text(false));
     }
+    write(&file, &seen);
+}
+
+/// Notes the newest `sums`, as an update fetched them: what's newer is reckoned against them, not
+/// against what the last look found, which an install since may have overtaken.
+pub(super) fn saw_sums(sums: &str) {
+    let file = seen_file();
+    let mut seen = read(&file);
+    sums.clone_into(&mut seen.sums);
     write(&file, &seen);
 }
 

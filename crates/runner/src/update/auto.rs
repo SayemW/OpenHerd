@@ -240,7 +240,7 @@ pub(crate) fn run() -> anyhow::Result<i32> {
             seen.tried = facts.now;
             write(&file, &seen);
             let got = ready();
-            if got.is_ok() {
+            if matches!(got, Ok(true)) {
                 let mut seen = read(&file);
                 seen.ready = now();
                 write(&file, &seen);
@@ -265,8 +265,9 @@ pub(crate) fn run() -> anyhow::Result<i32> {
 
 /// Gets the update ready while the agents work on in the old box: the newest OpenHerd, fetched
 /// and checked against its sums (one that doesn't match isn't put in place), then the new box,
-/// built by the new OpenHerd if there's one.
-fn ready() -> anyhow::Result<()> {
+/// built by the new OpenHerd if there's one. Whether there was anything to get ready: what the
+/// last look found may be older than what's installed.
+fn ready() -> anyhow::Result<bool> {
     if let Some(dir) = installed_in()
         && let Some(program) = super::newer(&dir, &source(&dir))?
     {
@@ -277,11 +278,14 @@ fn ready() -> anyhow::Result<()> {
                 "The new OpenHerd couldn't build the box (exit code {code})."
             ));
         }
-    } else {
+    } else if news().is_some() || sandbox::outdated() {
         sandbox::build(true)?;
+    } else {
+        ui::say("Nothing is newer than what's installed.");
+        return Ok(false);
     }
     ui::say("The update is ready: it goes in once every agent is idle.");
-    Ok(())
+    Ok(true)
 }
 
 /// Puts the new box in, if every agent is idle or its deadline passed (by when it was `ready`, if

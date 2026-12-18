@@ -181,6 +181,7 @@ fn newer(dir: &Path, source: &str) -> anyhow::Result<Option<PathBuf>> {
     let (mine, boxed) =
         assets().ok_or_else(|| stop!("OpenHerd has no build for this computer."))?;
     let sums = newest_sums(source, Duration::from_secs(60))?;
+    newer::saw_sums(&sums);
     let program = program_in(dir);
     let (new_here, new_box) = differ(dir, &sums).unwrap_or((true, true));
     if !new_here && !new_box {
@@ -325,9 +326,17 @@ mod tests {
         }
         let (mine, boxed) = assets().unwrap();
         let good = hex(&Sha256::digest(b"new"));
-        let source = serve(format!("{good}  {mine}\n{good}  {boxed}\n"), b"tampered");
-        let got = newer(&dir, &source).unwrap_err().to_string();
-        assert!(got.contains("didn't match its SHA-256 sum"), "{got}");
+        let sums = format!("{good}  {mine}\n{good}  {boxed}\n");
+        let source = serve(sums.clone(), b"tampered");
+        crate::paths::with_state(|_| {
+            let got = newer(&dir, &source).unwrap_err().to_string();
+            assert!(got.contains("didn't match its SHA-256 sum"), "{got}");
+            let seen = newer::read(&newer::seen_file());
+            assert_eq!(
+                seen.sums, sums,
+                "what's newer is reckoned against what it found"
+            );
+        });
         for name in ["openherd", "openherd-box"] {
             assert_eq!(std::fs::read(dir.join(name)).unwrap(), b"old", "{name}");
         }

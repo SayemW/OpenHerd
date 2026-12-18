@@ -24,6 +24,11 @@ in the repository:
 | Wait for CI | On: a push to `main` deploys only once its GitHub Actions workflows pass |
 | Watch paths | The list below |
 
+Wait for CI skips the deploy when a workflow on the commit fails, and a job GitHub finds no machine
+for fails its workflow. GitHub is often short of Macs, so CI's Mac jobs run on pull requests only.
+A push that changes the runner still builds its release on a Mac (`runner-release.yml`). If that
+build gets none, re-run it, then deploy the commit from Railway.
+
 Railway builds only when a push changes a watch path, so a push to the runner or CI alone doesn't
 restart the server and drop every open wait. The paths are what the server's image is built from:
 its crates (with the site's templates, docs and assets), the migrations, the installers

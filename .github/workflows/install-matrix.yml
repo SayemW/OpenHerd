@@ -38,9 +38,10 @@ env:
 
 jobs:
   # One Mac of each kind: the account runs only a few Mac jobs at once, and the release
-  # (runner-release.yml) builds on Macs too.
+  # (runner-release.yml) builds on Macs too. On pull requests only, as ci.yml's runner-macos.
   mac:
     name: Mac (${{ matrix.os }})
+    if: github.event_name == 'pull_request'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:

@@ -91,8 +91,8 @@ openherd                 Your agents on this computer: pick one to open it
   stop                   Stop everything: every agent, the box and the gate
 ```
 
-`LINK` is the link Help build gives, or a file; leave it out to use what you copied. `login` takes `claude`, `codex`, `antigravity`, `grok`, `copilot`, `opencode` or
-`github`.
+`LINK` is the link Help build gives, or a file; leave it out to use what you copied. `login`
+takes `claude`, `codex`, `antigravity`, `grok`, `copilot`, `opencode` or `github`.
 
 Sign-ins: `openherd login` runs the CLI's own sign-in in a throwaway container, so you need
 none of the CLIs on your computer, and saves the key where only the gate reads it. They're your

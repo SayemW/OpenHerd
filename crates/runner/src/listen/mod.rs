@@ -1,7 +1,7 @@
 //! The agent's terminal, its listener and its window, on this computer.
 //!
 //! * The terminal: what it shows (`look`), whether the agent works or asks its person something,
-//!   and typing a line into it.
+//!   whether its app's usage has run out (`spent`), and typing a line into it.
 //! * The listener (`openherd listen`, started on its own by `detach-listener`): waits on
 //!   OpenHerd for the agent's messages and types a fixed line into its terminal when some are for
 //!   it, at the pace `crates/web/docs/how-it-works.md` describes. When the box's connections
@@ -22,6 +22,7 @@ mod hearing;
 mod listening;
 mod process;
 mod restart;
+mod spent;
 mod strays;
 mod terminal;
 mod when;
@@ -38,6 +39,7 @@ pub(crate) use process::{detach_listener, listener_pid, lock_file, start_detache
 pub(crate) use restart::{
     Before, Reopened, after_restart, all_idle, before_restart, reopen_all, reopen_file,
 };
+pub(crate) use spent::spent_agents;
 pub(crate) use strays::{any_starting, tell_strays};
 pub(crate) use terminal::{asking, look, notify, type_in, working};
 pub(crate) use when::{clock_time, parse_when};

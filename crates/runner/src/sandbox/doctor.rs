@@ -118,7 +118,8 @@ fn image_state(built_from: Option<&str>, these: &str) -> (bool, &'static str) {
     }
 }
 
-/// The person's sign-ins: GitHub's, each CLI's, and how long Codex's lasts.
+/// The person's sign-ins: GitHub's, each CLI's (and whether its usage has run out, as an agent's
+/// terminal shows), and how long Codex's lasts.
 fn sign_ins(c: &mut Checks) {
     let github = signin::github_login();
     let me = github
@@ -134,6 +135,7 @@ fn sign_ins(c: &mut Checks) {
         "GitHub isn't signed in: run `openherd login github`. Without it, your agent can't \
          push branches or open pull requests",
     );
+    let spent = listen::spent_agents();
     for cli in &CLIS {
         let ok = signin::signed_in(cli.id);
         let extra = if cli.id == "opencode" && !signin::has_key("opencode") {
@@ -141,15 +143,32 @@ fn sign_ins(c: &mut Checks) {
         } else {
             ""
         };
-        let state = if ok {
-            format!("ready{extra}")
+        let ran_out = spent
+            .iter()
+            .find(|(meta, _)| meta.agent == cli.id)
+            .map(|(meta, s)| (meta.name.as_str(), s.when()));
+        let (good, state) = if ok {
+            ready(extra, ran_out)
         } else {
-            signin::sign_in_message(cli.id)
+            (false, signin::sign_in_message(cli.id))
         };
-        Checks::note(ok, &format!("{}: {state}", cli.name));
+        Checks::note(good, &format!("{}: {state}", cli.name));
     }
     if let Some((exp, from)) = signin::codex_expiry() {
         codex_check(c, exp, from);
+    }
+}
+
+/// What doctor says of an app the person is signed in to (`extra` after it): ready, unless an
+/// agent's terminal shows its usage has run out (`ran_out`: the agent, and when the app says it
+/// comes back). Whether it's ready, and the words.
+pub(super) fn ready(extra: &str, ran_out: Option<(&str, String)>) -> (bool, String) {
+    match ran_out {
+        Some((agent, when)) => (
+            false,
+            format!("signed in{extra}, but {agent}'s terminal shows its usage has run out{when}"),
+        ),
+        None => (true, format!("ready{extra}")),
     }
 }
 

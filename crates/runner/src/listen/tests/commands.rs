@@ -6,7 +6,7 @@ use serde_json::json;
 
 use super::super::commands::{agent_status, free, leave, say, stop_all, wait_idle};
 use super::stub::{Stub, ok};
-use super::{ASKS, BUSY, IDLE, boxed, in_test, meta};
+use super::{ASKS, BUSY, IDLE, RAN_OUT, boxed, in_test, meta};
 use crate::agents::{Meta, agent_key, left_file, meta_file, save_meta};
 use crate::fail::said;
 use crate::leaving::leave_project;
@@ -205,5 +205,37 @@ fn status_says_what_each_agent_does() {
         let said = in_test(&the_box, 0.0, || agent_status(&agent, false));
         assert!(said.contains("terminal: not running"));
         in_test(&the_box, 0.0, super::super::status).unwrap();
+    });
+}
+
+/// An agent whose app's usage has run out sits idle: `status` says so, and which app, and when
+/// the app says it comes back.
+#[test]
+fn status_says_an_agents_app_has_run_out_of_usage() {
+    with_state(|_| {
+        let agent = Meta {
+            agent: "opencode".into(),
+            ..meta("x")
+        };
+        let the_box = boxed(&[("quick-otter-12", RAN_OUT)]);
+        let said = in_test(&the_box, 0.0, || agent_status(&agent, true));
+        assert!(
+            said.contains("  terminal: out of usage   window: none   listening: no\n"),
+            "{said}"
+        );
+        assert!(
+            said.contains("\n  OpenCode's usage has run out: \"retrying in 1h 12m\"\n"),
+            "{said}"
+        );
+        save_meta(&agent).unwrap();
+        let spent = in_test(&the_box, 0.0, crate::listen::spent_agents);
+        assert_eq!(spent.len(), 1, "doctor hears of it too");
+        assert_eq!(spent[0].0.name, "quick-otter-12");
+        let claude = meta("x");
+        let said = in_test(&the_box, 0.0, || agent_status(&claude, true));
+        assert!(
+            said.contains("terminal: waiting"),
+            "another app's words: {said}"
+        );
     });
 }

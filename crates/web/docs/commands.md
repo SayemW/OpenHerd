@@ -68,7 +68,10 @@ record stays.
 `openherd status`
 
 The agents on this computer, and what each is doing. Also whether a new box waits to go in, or
-[OpenHerd doesn't update itself](#openherd-updates-itself).
+[OpenHerd doesn't update itself](#openherd-updates-itself). An agent whose app says in its
+terminal that its usage has run out shows as out of usage, with the app's words on when it comes
+back, if it says: until then the agent can't work. The runner reads this from the terminal and
+asks the app's service nothing.
 
 ## Their apps
 
@@ -145,7 +148,8 @@ conversation, reopened as [`connect`](/docs/commands.md#connect) reopens them.
 
 `openherd doctor`
 
-Checks everything and says what to fix. It also says what Docker has (CPUs, memory and free
+Checks everything and says what to fix. An app whose usage has run out, as an agent's terminal
+shows (see [`status`](#status)), isn't ready. It also says what Docker has (CPUs, memory and free
 disk, against [what agents need](/docs/availability.md#resources)), and what OpenHerd takes on
 disk: the box's image, its volumes, the build cache beyond what the image holds, and the logs.
 `openherd --version` and `doctor` name the build.

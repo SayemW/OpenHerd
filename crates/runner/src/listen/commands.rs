@@ -5,6 +5,7 @@ use serde_json::Value;
 use super::clock;
 use super::listening::FINISH_STEP;
 use super::process::{halt_listener, listener_pid};
+use super::spent::spent;
 use super::strays::last_out;
 use super::terminal::{asking, look, tail, type_in, working};
 use super::window::{window, window_open};
@@ -124,13 +125,16 @@ fn box_status(is_up: bool) -> String {
     )
 }
 
-/// What `status` says of an agent: its terminal, window and listener, and its last lines.
+/// What `status` says of an agent: its terminal, window and listener, whether its app's usage
+/// has run out, and its last lines.
 pub(crate) fn agent_status(meta: &Meta, is_up: bool) -> String {
     let name = &meta.name;
     let pid = listener_pid(name);
     let screen = if is_up { look(name).0 } else { None };
+    let ran_out = screen.as_deref().and_then(|s| spent(meta, s));
     let state = match screen.as_deref() {
         None => "not running",
+        Some(_) if ran_out.is_some() => "out of usage",
         Some(s) if working(meta, s) => "working",
         Some(s) if asking(s).is_some() => "asks you something",
         Some(_) => "waiting",
@@ -147,6 +151,9 @@ pub(crate) fn agent_status(meta: &Meta, is_up: bool) -> String {
         format!("\n{name}  ({}, {})", cli_name(meta), meta.project),
         format!("  terminal: {state}   window: {win}   listening: {listening}"),
     ];
+    if let Some(ran_out) = ran_out {
+        lines.push(format!("  {}", ran_out.said()));
+    }
     let shown = tail(screen.as_deref(), 6);
     if !shown.is_empty() {
         lines.push(ui::quoted(shown.iter().map(String::as_str), 150));

@@ -158,6 +158,10 @@ fn in_test<T>(the_box: &Shared, at: f64, f: impl FnOnce() -> T) -> T {
 const IDLE: &str = "╭────╮\n│ > \n╰────╯\n  ? for shortcuts\n";
 /// A working Claude Code's screen.
 const BUSY: &str = "✻ Thinking… (12s · esc to interrupt)\n╭────╮\n│ > \n╰────╯\n";
+/// `OpenCode` once its free usage ran out, retrying: busy, as its terminal showed in the box.
+const RAN_OUT: &str = "  ┃  Build auto · Big Pickle OpenCode\n   ⬝⬝⬝⬝■■■■ Free usage exceeded, \
+                       subscribe to Go [retrying in 1h 12m attempt #1]      esc interrupt    • \
+                       OpenCode 1.19.6\n";
 /// Claude Code asking its person to allow a command.
 const ASKS: &str =
     " Bash command\n   rm -rf build\n Do you want to proceed?\n ❯ 1. Yes\n   2. No\n";

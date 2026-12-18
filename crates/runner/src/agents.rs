@@ -10,7 +10,7 @@ use crate::fail::stop;
 use crate::paths::path;
 
 /// An agent CLI the box runs: its id (as in `--agent`), its name, and what its terminal shows
-/// while it works.
+/// while it works and once its usage has run out.
 #[derive(Debug)]
 pub(crate) struct Cli {
     /// Its id, as `--agent` takes it.
@@ -19,6 +19,9 @@ pub(crate) struct Cli {
     pub(crate) name: &'static str,
     /// What its terminal shows while it works.
     pub(crate) busy: &'static [&'static str],
+    /// What it says once its usage has run out, as patterns (any case, a space for any blank
+    /// space): its own words, read from its terminal (`listen::spent`).
+    pub(crate) spent: &'static [&'static str],
 }
 
 /// Every CLI the box runs.
@@ -27,31 +30,45 @@ pub(crate) const CLIS: [Cli; 6] = [
         id: "claude",
         name: "Claude Code",
         busy: &["esc to interrupt"],
+        spent: &[
+            r"you've hit your (?:\w+ )*limit",
+            r"you're out of (?:extra usage|usage credits)",
+        ],
     },
     Cli {
         id: "codex",
         name: "Codex",
         busy: &["esc to interrupt"],
+        spent: &[r"you've hit your usage limit"],
     },
     Cli {
         id: "antigravity",
         name: "Antigravity",
         busy: &["esc to interrupt", "esc to cancel"],
+        spent: &[
+            r"reached your .{0,80}quota limit",
+            r"quota limit reached",
+            r"individual quota reached",
+        ],
     },
     Cli {
         id: "grok",
         name: "Grok Build",
         busy: &["[stop]", "waiting for response"],
+        spent: &[r"used all the included free usage", r"free-usage-exhausted"],
     },
     Cli {
         id: "copilot",
         name: "Copilot",
         busy: &["ctrl+c interrupt"],
+        // Its words for a quota that ran out haven't been seen yet.
+        spent: &[],
     },
     Cli {
         id: "opencode",
         name: "OpenCode",
         busy: &["esc interrupt", "esc to interrupt"],
+        spent: &[r"free usage exceeded", r"free usage limit reached"],
     },
 ];
 

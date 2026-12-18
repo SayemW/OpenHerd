@@ -94,6 +94,7 @@ fn set_up(
         return Err(stop!("{problem}"));
     }
     step.done_as("Docker is running");
+    sandbox::check_room(false)?;
     let step = ui::step("Checking the sign-in");
     let agent = prompt::pick_agent(wanted)?;
     step.done_as(&format!(
@@ -123,6 +124,7 @@ fn set_up(
     let step = ui::step("Getting your secure sandbox ready");
     sandbox::ensure_up(&meta)?;
     step.done_as("Your secure sandbox is ready");
+    sandbox::check_room(true)?;
     let first = join_project(src, text, &mut meta)?;
     let cli = cli_name(&meta);
     let step = ui::step(&format!("Starting {cli}"));

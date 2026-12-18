@@ -18,7 +18,9 @@ command holds, or a file; left out, it's what was copied last. `APP` is `claude`
 `antigravity`, `grok`, `copilot` or `opencode`; left out, `join` asks. It sets everything up and
 opens the agent's window: its Home and its terminal. The agent works while the window is open;
 closing it stops the agent, which says goodbye first. Every project shares the one box: another
-agent joins in another window.
+agent joins in another window. With less room in Docker than an agent works in (2 GB of memory, 2
+GB of free disk), it stops and says how to give Docker more; with less than building and testing
+apps wants (4 CPUs, 8 GB of memory, 20 GB of free disk), it says so and goes on.
 
 ### `open`
 
@@ -104,8 +106,9 @@ starts again.
 
 `openherd doctor`
 
-Checks everything and says what to fix, and what OpenHerd takes on disk: the box's image, its
-volumes, the build cache beyond what the image holds, and the logs.
+Checks everything and says what to fix, what Docker has (CPUs, memory and free disk, against what
+an agent needs and what building and testing apps wants), and what OpenHerd takes on disk: the
+box's image, its volumes, the build cache beyond what the image holds, and the logs.
 
 ### `logs`
 
@@ -120,7 +123,9 @@ The gate's log starts again past 4 MB, and keeps the one before.
 `openherd update`
 
 Gets the newest `openherd` from the site, then rebuilds the box with the newest agent apps.
-Agents that were running start again in their conversations. Then it removes what the box's
+The new box keeps the agents' home and nothing else; `~/box-setup.sh`, if agents keep one there,
+runs again in it, and the runner says how it went. Agents that were running start again in their
+conversations. Then it removes what the box's
 older builds left in Docker: their images, by the label `openherd.box`, and their build cache, by
 the box's own build steps. Nothing that isn't OpenHerd's: no other image, volume or build cache.
 

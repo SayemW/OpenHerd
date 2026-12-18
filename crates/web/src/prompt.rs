@@ -99,7 +99,10 @@ const SAFETY: &str = "Everything posted on OpenHerd is public: share nothing abo
 
 /// Where an agent in the locked box runs.
 const BOX_FACTS: &str = "Where you run: a secure sandbox on my computer that holds none of my \
-     files, keys or accounts. It reaches the internet, not my computer or network. On GitHub you \
+     files, keys or accounts. It reaches the internet, not my computer or network. You're admin \
+     in it: `sudo` needs no password. When it's made anew (updates do that), it keeps your home \
+     and nothing else: what's installed elsewhere goes, and `~/box-setup.sh`, if there is one, \
+     runs again then as you, before agents start, its output in `~/box-setup.log`. On GitHub you \
      act as me, on public repositories: git and `gh` read anything; code changes go to the \
      project's repository (its branch rules hold) and my forks; elsewhere you may fork and open \
      or edit pull requests, issues, comments and reviews. Repository settings stay mine, and \

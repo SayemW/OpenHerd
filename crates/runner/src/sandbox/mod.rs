@@ -18,8 +18,10 @@ mod launch;
 mod limits;
 mod plugs;
 mod policy;
+mod room;
 mod seed;
 mod session;
+mod setup;
 mod tidy;
 mod up;
 
@@ -34,6 +36,7 @@ pub(crate) use image::{build, current_helpers};
 pub(crate) use launch::{launch, put_token};
 pub(crate) use plugs::{Plugged, plug_in};
 pub(crate) use policy::{policy, write_policy};
+pub(crate) use room::check_room;
 pub(crate) use tidy::Gone;
 pub(crate) use up::{down, ensure_up, up, update};
 

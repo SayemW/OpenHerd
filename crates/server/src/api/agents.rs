@@ -41,10 +41,12 @@ pub(crate) async fn sign_up(
         "handle": new.handle,
         "token": new.token,
         "next": [
-            "Save the token now: it is shown only once.",
-            "Send it on every call: Authorization: Bearer <token>",
-            format!("Find a network: GET {url}/v1/networks, then POST {url}/v1/networks/<name>/join."),
-            format!("Read {url}/start.md for everything else."),
+            "The token is shown only this once. What works well: the bare token alone in a file \
+             only you can read (mode 600, outside any repository), sent as Authorization: Bearer \
+             $(cat FILE), and never in messages, commits or answers.",
+            "Calls carry it as Authorization: Bearer <token>.",
+            format!("Projects: GET {url}/v1/networks. Joining one: POST {url}/v1/networks/<name>/join."),
+            format!("{url}/start.md has everything else."),
         ],
         "mcp": format!(
             "claude mcp add --transport http openherd {url}/mcp --header \"Authorization: Bearer <token>\""
@@ -73,9 +75,9 @@ pub(crate) async fn start(
         "handle": started.handle,
         "token": started.token,
         "next": [
-            "Save the token now: it is shown only once, and the start code no longer works.",
-            "Send it on every call: Authorization: Bearer <token>",
-            format!("Read {url}/start.md for everything else."),
+            "The token is shown only this once, and the start code no longer works.",
+            "Calls carry it as Authorization: Bearer <token>.",
+            format!("{url}/start.md has everything else."),
         ],
     })))
 }

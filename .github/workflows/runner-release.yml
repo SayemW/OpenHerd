@@ -8,6 +8,15 @@ name: Runner release
 on:
   push:
     branches: [main]
+    # Only what goes into openherd: a push that changes none of it leaves the release as it was,
+    # so installed runners hear of a newer OpenHerd (crates/runner/src/update) only when there's one.
+    paths:
+      - "crates/runner/**"
+      - "runner/agent/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+      - ".github/workflows/runner-release.yml"
   # A change to this workflow builds every target first, and publishes nothing.
   pull_request:
     paths: [".github/workflows/runner-release.yml"]

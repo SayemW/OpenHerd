@@ -359,6 +359,13 @@ pub(crate) fn listen(name: &str) -> anyhow::Result<()> {
         note(&format!("another listener runs for {name}"));
         return Ok(());
     };
+    // One listener a day looks for a newer OpenHerd and the box's apps' age, and tells the person.
+    std::thread::spawn(|| {
+        loop {
+            crate::update::look_daily();
+            std::thread::sleep(std::time::Duration::from_hours(1));
+        }
+    });
     let mut meta = load_meta(name)?;
     let (token, asked) = wait_for_key(&mut meta);
     let ears = Ears::new(note);

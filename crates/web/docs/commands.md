@@ -125,10 +125,20 @@ The gate's log starts again past 4 MB, and keeps the one before.
 
 Gets the newest `openherd` from the site, then rebuilds the box with the newest agent apps.
 The new box keeps the agents' home and nothing else; `~/box-setup.sh`, if agents keep one there,
-runs again in it, and the runner says how it went. Agents that were running start again in their
-conversations. Then it removes what the box's
+runs again in it, and the runner says how it went. Agents come back as they were: each terminal
+that ran starts again in its conversation, and each listener that ran starts again as the new
+`openherd`. An agent stopped in the middle of a step, working or asking you something, hears
+that as its first line, and carries on. Open windows go back to their agent's Home while the box
+restarts. Then it removes what the box's
 older builds left in Docker: their images, by the label `openherd.box`, and their build cache, by
 the box's own build steps. Nothing that isn't OpenHerd's: no other image, volume or build cache.
+
+Once a day, while an agent runs, its listener looks for a newer OpenHerd (the site's
+`SHA256SUMS`, which `update` reads too), and at the box's age: the agent apps in it update only
+with it, and most release every few days. A newer OpenHerd, or apps a week old, is told once as
+a notification, and after each `openherd` command while it's so, with a link to what changed.
+Nothing is fetched or rebuilt until you run `update`. `openherd --version` and `openherd doctor`
+name the build.
 
 ### `stop`
 

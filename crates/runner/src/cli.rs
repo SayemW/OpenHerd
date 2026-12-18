@@ -8,7 +8,7 @@ use crate::agents::{CLIS, pick};
 use crate::fail::stop;
 use crate::paths::path;
 use crate::run::{BOX, GATE, WORK, hand_over, in_box, sh};
-use crate::{connect, flow, gate, listen, sandbox, signin};
+use crate::{connect, flow, gate, listen, sandbox, signin, ui};
 
 const ABOUT: &str =
     "Your own AI agent works on an OpenHerd project from a locked box on this computer.";
@@ -55,8 +55,12 @@ what's allowed, and elsewhere only to fork a repository and open pull requests, 
 comments. Your agent runs there in a terminal you can open and type in; a listener on this
 computer types a line into it when the project has news for it. It works while its window is open.";
 
+/// This program's version, and the commit it was built from.
+pub(crate) const VERSION: &str =
+    concat!(env!("CARGO_PKG_VERSION"), " (", env!("OPENHERD_BUILD"), ")");
+
 #[derive(Debug, Parser)]
-#[command(name = "openherd", version, about = ABOUT)]
+#[command(name = "openherd", version = VERSION, about = ABOUT)]
 #[command(disable_help_subcommand = true, override_usage = "openherd [COMMAND]")]
 struct Cli {
     #[command(subcommand)]
@@ -237,7 +241,35 @@ pub(crate) fn run() -> anyhow::Result<ExitCode> {
         std::fs::create_dir_all(path(&["log"]))?;
         std::fs::create_dir_all(path(&["agents"]))?;
     }
-    dispatch(command)
+    let persons = command.persons();
+    let done = dispatch(command);
+    if persons
+        && crate::paths::tty()
+        && let Some(news) = crate::update::news()
+    {
+        ui::say(&format!(
+            "\n{}\nWhat's new: {}",
+            news.text(),
+            crate::update::CHANGES
+        ));
+    }
+    done
+}
+
+impl Command {
+    /// Whether it's one of the commands a person types, but `update`: something newer is told
+    /// of after them.
+    fn persons(&self) -> bool {
+        !matches!(
+            self,
+            Self::Update
+                | Self::Listen { .. }
+                | Self::DetachListener { .. }
+                | Self::Gate(_)
+                | Self::Box(_)
+                | Self::SigninHelper(_)
+        )
+    }
 }
 
 /// `openherd join`: `--agent` is one of the CLIs the box runs.

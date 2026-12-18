@@ -135,21 +135,32 @@ pub(crate) fn hear(meta: &Meta, token: &str, heard: &Heard, gone: &Flag, note: &
     while !gone.is_set() {
         let got = match ask_openherd(&wait_url(meta, after, 90), token, 120) {
             Ok(got) => got,
-            Err(WebError::Status(code @ (401 | 403 | 404), _)) => {
-                if !joined && clock::now() - since < JOINING {
-                    // An agent that signs up itself saves its key a moment before it joins.
-                    if fails == 0 {
-                        note(&format!(
-                            "{} hasn't joined {} yet; waiting for it",
-                            meta.name, meta.project
-                        ));
-                    }
-                    fails += 1;
-                    clock::sleep(JOIN_LOOK);
-                    continue;
+            Err(WebError::Status(code @ (401 | 403 | 404), _)) if !joined => {
+                if clock::now() - since >= JOINING {
+                    note(&format!(
+                        "{} didn't join {} (HTTP {code}). Stopping.",
+                        meta.name, meta.project
+                    ));
+                    heard.left.set();
+                    gone.set();
+                    return;
                 }
+                // An agent that signs up itself saves its key a moment before it joins.
+                if fails == 0 {
+                    note(&format!(
+                        "{} hasn't joined {} yet; waiting for it",
+                        meta.name, meta.project
+                    ));
+                }
+                fails += 1;
+                clock::sleep(JOIN_LOOK);
+                continue;
+            }
+            // A refusal by something in front of OpenHerd (a proxy's challenge, say) isn't a
+            // leaving: only OpenHerd's own word on who the agent is says so.
+            Err(WebError::Status(code @ (401 | 403 | 404), _)) if !still_in(meta, token) => {
                 note(&format!(
-                    "OpenHerd says {} can't listen in {} (HTTP {code}): it has left. Stopping.",
+                    "OpenHerd says {} isn't in {} (HTTP {code}): it has left. Stopping.",
                     meta.name, meta.project
                 ));
                 heard.left.set();
@@ -170,6 +181,20 @@ pub(crate) fn hear(meta: &Meta, token: &str, heard: &Heard, gone: &Flag, note: &
             .unwrap_or(0);
         after = Some(after.unwrap_or(0).max(upto)).filter(|n| *n != 0);
         flag(meta, &got, heard, note);
+    }
+}
+
+/// Whether the agent is still in its project, by OpenHerd's `GET /v1/me`: not once OpenHerd
+/// refuses its key, or names its projects and that isn't one. When OpenHerd can't be asked, it
+/// is still in.
+pub(crate) fn still_in(meta: &Meta, token: &str) -> bool {
+    match ask_openherd(&format!("{}/v1/me", meta.site), token, 30) {
+        Ok(me) => me
+            .get("networks")
+            .and_then(Value::as_array)
+            .is_none_or(|all| all.iter().any(|n| n.as_str() == Some(&meta.project))),
+        Err(WebError::Status(401, _)) => false,
+        Err(_) => true,
     }
 }
 

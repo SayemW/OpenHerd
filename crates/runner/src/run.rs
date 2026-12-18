@@ -172,9 +172,14 @@ pub(crate) fn user_args(name: &str, uid: Option<u32>) -> Vec<String> {
 /// `docker exec`, `more` of its options (`-it`, say), and who runs the command for the agent
 /// called `name` (its record says), up to the box's name.
 pub(crate) fn exec_for(name: &str, more: &[&str]) -> Vec<String> {
+    exec_as(name, crate::agents::uid_of(name), more)
+}
+
+/// The same, with the agent's user given (`uid`), not read from its record.
+pub(crate) fn exec_as(name: &str, uid: Option<u32>, more: &[&str]) -> Vec<String> {
     let mut all = vec!["docker".to_string(), "exec".into()];
     all.extend(more.iter().map(|m| (*m).to_string()));
-    all.extend(user_args(name, crate::agents::uid_of(name)));
+    all.extend(user_args(name, uid));
     all.push(BOX.into());
     all
 }
@@ -204,11 +209,16 @@ pub(crate) fn as_agent(name: &str, args: &[&str], cwd: Option<&str>) -> Out {
     as_agent_input(name, args, cwd, None)
 }
 
-/// Writes `text` to a file in the home of the agent called `name` in the box (`rel` from there),
-/// readable by the agent only.
-pub(crate) fn put(name: &str, rel: &str, text: &str) -> anyhow::Result<()> {
+/// Writes `text` to a file in the home of the agent called `name` (its user `uid`) in the box
+/// (`rel` from there), readable by the agent only.
+pub(crate) fn put(name: &str, uid: Option<u32>, rel: &str, text: &str) -> anyhow::Result<()> {
     let script = r#"mkdir -p "$(dirname "$HOME/$1")" && cat > "$HOME/$1" && chmod 600 "$HOME/$1""#;
-    let out = as_agent_input(name, &["sh", "-c", script, "sh", rel], None, Some(text));
+    let mut all = exec_as(name, uid, &["-i"]);
+    all.extend(["sh", "-c", script, "sh", rel].map(String::from));
+    let out = sh_input(
+        &all.iter().map(String::as_str).collect::<Vec<_>>(),
+        Some(text),
+    );
     if out.ok() {
         Ok(())
     } else {

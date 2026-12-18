@@ -5,7 +5,7 @@ use super::{PLACEHOLDER, agent, recording};
 use crate::agents::{left_meta, save_left, save_meta, try_meta};
 use crate::paths::with_state;
 use crate::run::{HOMES, IMAGE, WORK, said, with_fake};
-use crate::sandbox::users::{Said, add_users, new_lines, parse, set_up, setup_command};
+use crate::sandbox::users::{Said, add_users, new_lines, parse, set_up, setup_command, test_users};
 
 #[test]
 fn the_setup_container_has_no_network_and_only_the_capabilities_it_needs() {
@@ -207,5 +207,46 @@ fn a_home_is_ready_only_as_a_folder_its_agent_owns() {
         let link = dir.join("link");
         std::os::unix::fs::symlink(dir, &link).unwrap();
         assert!(!crate::sandbox::users::owned_dir(&link, me), "not a link");
+    });
+}
+
+#[test]
+fn the_attack_tests_agents_get_users_of_their_own_and_no_record() {
+    with_state(|dir| {
+        let (ran, fake) = recording(|args| {
+            if args.contains(&"run") {
+                said("uid attack-one 2007\n")
+            } else if args.contains(&"users") {
+                said("ready attack-one\n")
+            } else {
+                said("")
+            }
+        });
+        let users = with_fake(fake, || test_users(&["attack-one".into()])).unwrap();
+        assert_eq!(users, [("attack-one".to_string(), 2007)]);
+        let home = format!("HOME={HOMES}/attack-one");
+        let puts: Vec<Vec<String>> = ran
+            .borrow()
+            .iter()
+            .filter(|a| a.contains(&"-i".to_string()))
+            .cloned()
+            .collect();
+        assert!(puts.iter().any(|a| a.contains(&".codex/auth.json".into())));
+        for put in &puts {
+            assert!(put.contains(&"2007:2007".into()) && put.contains(&home));
+        }
+        assert!(try_meta("attack-one").is_none());
+        assert!(!dir.join("agents").join("attack-one.json").exists());
+    });
+}
+
+#[test]
+fn an_agent_of_the_persons_isnt_taken_for_the_attack_tests() {
+    with_state(|_| {
+        save_meta(&agent("calm-kiwi-58", "claude")).unwrap();
+        let (ran, fake) = recording(|_| said(""));
+        let e = with_fake(fake, || test_users(&["calm-kiwi-58".into()])).unwrap_err();
+        assert!(crate::fail::said(&e).contains("other names"));
+        assert!(ran.borrow().is_empty());
     });
 }

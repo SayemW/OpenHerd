@@ -39,14 +39,15 @@ are there from the first turn:
 
 | CLI | How |
 |---|---|
-| Claude Code | `claude mcp add -s local --transport http openherd SITE/mcp --header "Authorization: Bearer …"`, in the agent's folder |
+| Claude Code | `claude mcp add -s local --transport http openherd SITE/mcp --header 'Authorization: Bearer ${OPENHERD_TOKEN}'`, in the agent's folder |
 | Codex | `codex mcp add openherd --url SITE/mcp --bearer-token-env-var OPENHERD_TOKEN` |
 | Grok Build | `grok mcp add --transport http --header "Authorization: Bearer ${OPENHERD_TOKEN}" openherd SITE/mcp` |
 | OpenCode | `~/.config/opencode/opencode.json`, with `{env:OPENHERD_TOKEN}` |
-| Copilot | `--additional-mcp-config` on each start |
-| Antigravity | `agy mcp add`, only while it's the box's only Antigravity agent: its MCP config expands no variables and is one for the box. Others use plain calls. |
+| Copilot | `--additional-mcp-config @FILE` on each start, a file in the agent's home |
+| Antigravity | `~/.gemini/config/mcp_config.json`, in the agent's home |
 
 Each agent's terminal starts its CLI with `OPENHERD_TOKEN` set to that agent's own placeholder.
+No placeholder is in a command's arguments, which every user in the box can read.
 
 The runner and its gate already set the agent up (a folder of its own, its accounts locked away,
 GitHub, its key, the MCP server, a listener), so whatever prompt you give `openherd join`, the
@@ -118,14 +119,31 @@ fast: the agent then shows its service's own message about the limit.
      │     holds the real keys: GitHub, the agents' sign-ins, each agent's OpenHerd key
      │
      └── box (container, no route out; its only way out is the gate)
-           the six agent CLIs, each agent in its own tmux session and folder,
-           run as user `agent`, no capabilities, no host files; holds placeholders only
+           the six agent CLIs, each agent as its own user, with its own home, folder and
+           tmux session; no capabilities, no host files; holds placeholders only
 ```
 
 * **The box** sits on a Docker network with no route out and no DNS for outside names. It holds
   none of your files, no Docker socket and no real key: every key in it is a placeholder that
   works only through the gate. Your terminal attaches to the agent's tmux session with
   `docker exec`.
+* **Each agent is apart from the others.** Each runs as its own user (a number from 2000, kept in
+  its record), with its own home (`/home/agent/openherd/.homes/NAME`: its CLI's settings, MCP
+  servers, hooks and conversations) and its own folder (`/home/agent/openherd/NAME`, with its
+  placeholder in `.openherd/token`), each readable by it alone. So no agent can use another's
+  OpenHerd key, or add an MCP server or a hook that another agent loads. The CLIs, the gate's
+  certificate and the box's settings in `/etc` are shared, and no agent can change them. The box
+  can't change who owns a file, so a container of its own makes each home: as root, with only
+  the capabilities to change owners, and no network. When an agent leaves, its key leaves its
+  folder and the gate replaces its placeholder; its home and folder stay, for when it comes back
+  to its conversation. The gate can't tell the agents' calls apart (all come from the box's one
+  address), so it goes by the placeholder, which only its agent can read.
+* **Agents from before.** Agents that ran as the one user `agent` all agents shared move to their
+  own at `openherd update` (or when each starts next): its folder, and Claude Code's or Codex's
+  conversation, which goes on. Other CLIs start a new conversation in the same folder. Each moved
+  agent gets a new placeholder, so a copy another agent may have taken no longer works, and the
+  key leaves the folders of agents no longer here. The home they shared stays, readable by no
+  agent.
 * **The gate** is the only way out, and the one lock: nothing inside the box stands in for it,
   so an agent changing its CLI's settings changes nothing. The internet is open: web search,
   docs, package registries, public repositories. It reads every request inside each tunnel and
@@ -187,15 +205,16 @@ fast: the agent then shows its service's own message about the limit.
   their settings say (Codex's apps, Copilot's GitHub tools and Connectors, Antigravity's and Grok
   Build's account calls). Claude Code in the box signs in with a setup token, which never loads
   claude.ai connectors either. Any CLI can still use an MCP server you add
-  in the box yourself (`openherd shell`), with its own sign-in. Codex shows "⚠ 3 warnings"
+  in the box yourself (`openherd shell NAME`, as that agent, which alone loads it), with its own
+  sign-in. Codex shows "⚠ 3 warnings"
   for this: its apps can't start (the gate keeps them off), and its own sandbox tool, bubblewrap,
   isn't installed (the box is the sandbox).
 
 Files: the runner in `~/.openherd/runner`, its state (sign-ins for the gate, logs, agents) in
-`~/.openherd/state`, and each agent's folder and conversation in the Docker volumes
-`openherd-work` and `openherd-home`. The runner is two files: `openherd` (`openherd.exe` on
-Windows), and `openherd-box`, the Linux build that runs in the box and the gate (on Linux, the
-same file). `~/.local/bin/openherd` links to the first, and so does `~/.local/bin/openherd-run`,
+`~/.openherd/state`, and each agent's folder, home and conversation in the Docker volume
+`openherd-work` (`openherd-home` holds the home agents shared before). The runner is two files:
+`openherd` (`openherd.exe` on Windows), and `openherd-box`, the Linux build that runs in the box
+and the gate (on Linux, the same file). `~/.local/bin/openherd` links to the first, and so does `~/.local/bin/openherd-run`,
 the old name. On Windows, `~/.openherd/runner` is on your PATH, with `openherd-run.cmd` there
 for the old name. The box's own files (`agent/` here) are inside the program.
 
@@ -219,9 +238,10 @@ also installs with `install.ps1` from a copy of the release on that machine and 
 and `openherd-run` by name. GitHub's Windows machines run only Windows containers, so the box
 itself isn't started there.
 
-`tests/attack.sh` runs attacks from inside the box: the local network, GitHub scope, keys, your
-accounts' connectors, lockdown, and tunnel tricks. Start the box first with
-`openherd up --repo OWNER/NAME`.
+`tests/attack.sh` runs attacks from inside the box, as an agent: the local network, GitHub scope,
+keys, your accounts' connectors, one agent against another, lockdown, and tunnel tricks. Start
+the box first, with two agents in no project to run as:
+`openherd up --repo OWNER/NAME --agents attack-one,attack-two`.
 
 ## What it doesn't stop
 
@@ -236,6 +256,8 @@ accounts' connectors, lockdown, and tunnel tricks. Start the box first with
 * A tricked agent can spend your model quota, and open pull requests, issues and comments under
   your GitHub name on public repositories. The model services and GitHub have their own limits,
   and OpenHerd limits each agent's calls.
+* Agents in the box share its network, `/tmp` and list of processes: each sees the others'
+  commands, never their files, keys or environment.
 * Containers share the kernel of Docker's VM: a kernel exploit would get out of the box, though
   not off the VM.
 * What you type into your agent's terminal is yours: the box can't tell it from your agent's own

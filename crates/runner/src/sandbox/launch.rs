@@ -138,11 +138,11 @@ fn ready_folder(meta: &Meta, folder: &str) -> String {
 /// a new conversation with `text`; one that had a conversation goes on with it, hearing `text` if
 /// given.
 pub(crate) fn launch(meta: &Meta, text: Option<&str>) -> anyhow::Result<()> {
-    ensure_user(meta)?;
+    let uid = ensure_user(meta)?;
     // Its record as its user's setup left it: a moved agent's key has a new placeholder.
     let meta = try_meta(&meta.name).unwrap_or_else(|| meta.clone());
     let name = meta.name.as_str();
-    super::up::put_sign_ins(name)?;
+    super::up::put_sign_ins(name, uid)?;
     let folder = format!("{WORK}/{name}");
     let url = ready_folder(&meta, &folder);
     let cfg = Cfg {

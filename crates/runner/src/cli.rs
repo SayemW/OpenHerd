@@ -136,13 +136,16 @@ enum Command {
     },
     #[command(hide = true)]
     RestartGate,
-    /// The box and the gate, with no agent (for the attack tests).
+    /// The box and the gate, with none of your agents running (for the attack tests).
     #[command(hide = true)]
     Up {
         #[arg(long, default_value = "")]
         repo: String,
         #[arg(long, default_value = "https://openherd.ai")]
         site: String,
+        /// Agents in no project, each given its own user in the box (the tests run as them).
+        #[arg(long, value_delimiter = ',')]
+        agents: Vec<String>,
     },
     #[command(hide = true)]
     Listen {
@@ -279,7 +282,7 @@ fn small(command: Command) -> anyhow::Result<ExitCode> {
             sh(&["docker", "restart", GATE]);
             println!("The gate restarted with its rules read again.");
         }
-        Command::Up { repo, site } => {
+        Command::Up { repo, site, agents } => {
             let meta = crate::agents::Meta {
                 site,
                 repo,
@@ -287,6 +290,9 @@ fn small(command: Command) -> anyhow::Result<ExitCode> {
             };
             sandbox::up(Some(&meta), false)?;
             println!("The box and the gate are up.");
+            for (name, uid) in sandbox::test_users(&agents)? {
+                println!("{name} runs as user {uid}.");
+            }
         }
         _ => return Err(stop!("Run openherd --help to see what it does.")),
     }

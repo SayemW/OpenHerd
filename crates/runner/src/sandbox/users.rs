@@ -217,6 +217,28 @@ pub(super) fn set_up_all() -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Gives each of `names`, agents in no project (the attack tests run as them), its own user in
+/// the box, with the sign-ins' placeholders in its home: each name, and its user.
+pub(crate) fn test_users(names: &[String]) -> anyhow::Result<Vec<(String, u32)>> {
+    let mut users = Vec::new();
+    for name in names {
+        if try_meta(name).is_some() || left_meta(name).is_some() {
+            return Err(stop!(
+                "{name} is one of your agents: give the tests' agents other names."
+            ));
+        }
+        let meta = Meta {
+            name: name.clone(),
+            agent: "claude".into(),
+            ..Meta::default()
+        };
+        let uid = ensure_user(&meta)?;
+        super::up::put_sign_ins(name, uid)?;
+        users.push((name.clone(), uid));
+    }
+    Ok(users)
+}
+
 /// `openherd box users`, as root in the box: each agent's user (`NAME=UID`) in `/etc/passwd` and
 /// `/etc/group`, and which agents have their home and folder as their own (`ready NAME`).
 pub(super) fn users(entries: &[String]) -> anyhow::Result<()> {

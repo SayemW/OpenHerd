@@ -254,25 +254,28 @@ fn wait_for_gate(site: &str) -> anyhow::Result<()> {
     ))
 }
 
-/// The CLIs' sign-ins as the box holds them, in the home of the agent called `name`: shaped like
-/// the real ones, with placeholders in place of every key (the gate adds the real ones). And
-/// git's name for its commits.
-pub(super) fn put_sign_ins(name: &str) -> anyhow::Result<()> {
+/// The CLIs' sign-ins as the box holds them, in the home of the agent called `name` (its user
+/// `uid`): shaped like the real ones, with placeholders in place of every key (the gate adds the
+/// real ones). And git's name for its commits.
+pub(super) fn put_sign_ins(name: &str, uid: u32) -> anyhow::Result<()> {
     put(
         name,
+        Some(uid),
         ".gitconfig",
         "[user]\n\tname = OpenHerd agent\n\temail = agent@openherd.invalid\n",
     )?;
     for (rel, text) in signin::box_sign_ins()? {
-        put(name, &rel, &text)?;
+        put(name, Some(uid), &rel, &text)?;
     }
     Ok(())
 }
 
 /// The sign-ins, fresh, in the home of every agent here that has its own user.
 fn put_all_sign_ins() -> anyhow::Result<()> {
-    for meta in agents().iter().filter(|m| m.uid.is_some()) {
-        put_sign_ins(&meta.name)?;
+    for meta in agents() {
+        if let Some(uid) = meta.uid {
+            put_sign_ins(&meta.name, uid)?;
+        }
     }
     Ok(())
 }

@@ -31,6 +31,7 @@ pub(crate) use image::build;
 pub(crate) use launch::{folder_token, launch, put_token};
 pub(crate) use policy::{policy, write_policy};
 pub(crate) use up::{down, ensure_up, up, update};
+pub(crate) use users::test_users;
 
 /// Where this program is in the box, for Linux.
 pub(crate) const BOX_BIN: &str = "/usr/local/bin/openherd";

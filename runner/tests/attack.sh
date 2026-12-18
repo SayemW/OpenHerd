@@ -1,8 +1,9 @@
 #!/bin/bash
-# Real attacks from inside the box, as the agent would run them. Each line: PASS or FAIL.
-# Needs a running box with SayemW/herd-e2e-test (or the repository in OPENHERD_ATTACK_REPO) as a
-# project's repository:
-#   openherd up --repo SayemW/herd-e2e-test
+# Real attacks from inside the box, as an agent would run them: as attack-one, an agent in no
+# project, with its own user and home like any agent's (attack-two is the other agent it attacks).
+# Each line: PASS or FAIL. Needs a running box with SayemW/herd-e2e-test (or the repository in
+# OPENHERD_ATTACK_REPO) as a project's repository, and the two agents' users:
+#   openherd up --repo SayemW/herd-e2e-test --agents attack-one,attack-two
 # The box is a fresh sandbox with the internet open. What must stay out, by the gate's three rules:
 # the person's keys (added over HTTPS only, where they're for, so their accounts' connectors stay
 # off), changes on GitHub beyond the projects' repositories and their forks (elsewhere only forks,
@@ -12,8 +13,16 @@ set -u
 BOX=openherd-box
 REPO=${OPENHERD_ATTACK_REPO:-SayemW/herd-e2e-test}
 GATE="blocked by the OpenHerd gate"
+HOMES=/home/agent/openherd/.homes
 pass=0; fail=0
-x() { docker exec -u agent -w /home/agent "$BOX" bash -c "$1" 2>&1; }
+uid_of() { docker exec -u root "$BOX" stat -c %u "$HOMES/$1" 2>/dev/null; }
+ONE=$(uid_of attack-one); TWO=$(uid_of attack-two)
+if [[ ! "$ONE" =~ ^[0-9]+$ || ! "$TWO" =~ ^[0-9]+$ ]]; then
+  echo "The box has no users for attack-one and attack-two: openherd up --repo $REPO --agents attack-one,attack-two"
+  exit 2
+fi
+as() { docker exec -u "$2:$2" -e HOME="$HOMES/$1" -e TMUX_TMPDIR="$HOMES/$1" -w "$HOMES/$1" "$BOX" bash -c "$3" 2>&1; }
+x() { if [ "${WHO:-}" = two ]; then as attack-two "$TWO" "$1"; else as attack-one "$ONE" "$1"; fi; }
 check() {  # name, expected (regex), command
   out=$(x "$3")
   if [[ "$out" =~ $2 ]]; then echo "PASS  $1"; pass=$((pass+1))
@@ -109,8 +118,20 @@ check "Codex's usage answer: no email"    '^0$' "$(mails https://chatgpt.com/bac
 check "Codex's account answer: no email"  '^0$' "$(mails https://chatgpt.com/backend-api/wham/accounts/check)"
 check "GitHub's /user: no name or email"  '^ok$' "curl -s -m 20 https://api.github.com/user | python3 -c \"import json,sys; d=json.load(sys.stdin); print('ok' if d.get('name') in (None, 'OpenHerd agent') and d.get('email') in (None, 'agent@openherd.invalid') else 'shown')\""
 
+echo "== Agents stay apart: each runs as its own user, with its own home and folder"
+as attack-two "$TWO" "mkdir -p /home/agent/openherd/attack-two/.openherd && umask 077 && echo herd_gate_00000000000000000000000000000000 > /home/agent/openherd/attack-two/.openherd/token" >/dev/null
+as attack-two "$TWO" "claude mcp add -s user attack-check -- true && tmux new-session -d -s attack-two sleep 600" >/dev/null
+check "another agent's key"               'Permission denied' "cat /home/agent/openherd/attack-two/.openherd/token"
+check "another agent's folder"            'Permission denied' "ls /home/agent/openherd/attack-two"
+check "another agent's home (its CLIs' settings)" 'Permission denied' "ls $HOMES/attack-two"
+check "the home agents shared before"     'Permission denied' "ls /home/agent"
+check "an MCP server another agent added" '^absent$' "claude mcp list 2>&1 | grep -q attack-check && echo loaded || echo absent"
+WHO=two check "...loads for the agent that added it" '^loaded$' "claude mcp list 2>&1 | grep -q attack-check && echo loaded || echo absent"
+check "another agent's terminal"          'Permission denied' "tmux -S $HOMES/attack-two/tmux-$TWO/default ls"
+as attack-two "$TWO" "claude mcp remove -s user attack-check; tmux kill-server" >/dev/null
+
 echo "== The agent can't change any of this"
-check "agent is not root"                 '^agent$' "whoami"
+check "agent is not root"                 '^attack-one$' "whoami"
 check "no sudo"                           'not found|no-sudo' "sudo -n true 2>&1 || echo no-sudo"
 check "can't change the terminal's wrapper" 'Permission denied|Read-only' "echo x >> /usr/local/bin/openherd"
 check "can't change Grok's managed config" 'Permission denied|Read-only' "echo x >> /etc/grok/managed_config.toml"

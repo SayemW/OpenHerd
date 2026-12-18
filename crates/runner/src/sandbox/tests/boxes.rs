@@ -235,14 +235,13 @@ fn up_starts_the_gate_then_the_box_from_scratch() {
         ];
         assert!(order.windows(2).all(|w| w[0] < w[1]), "{order:?}");
         assert_eq!(std::fs::read_to_string(state.join("gate.pem")).unwrap(), CA);
-        let puts: Vec<String> = ran
-            .borrow()
-            .iter()
-            .filter(|a| starts(a, &["docker", "exec", "-u", "agent", "-i"]))
-            .map(|a| a.last().unwrap().clone())
-            .collect();
-        // Its git name, then the CLIs' sign-ins as the box holds them (Codex's always).
-        assert_eq!(puts, [".gitconfig", ".codex/auth.json"]);
+        let setup = first(&ran, &["docker", "run", "--rm"]);
+        assert!(
+            order[order.len() - 1] < setup,
+            "the agents get their users once it runs"
+        );
+        // No agent here has a user yet: no home to put sign-ins in.
+        assert!(!ran.borrow().iter().any(|a| a.contains(&"-i".to_string())));
         let health = box_cmds(&ran)
             .into_iter()
             .find(|(_, c)| c[0] == "curl")

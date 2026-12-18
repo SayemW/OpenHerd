@@ -7,7 +7,7 @@ use super::terminal::look;
 use super::window::{window, window_open};
 use crate::agents::{Meta, agents};
 use crate::paths::path;
-use crate::run::{BOX, in_box};
+use crate::run::{BOX, as_agent};
 use crate::sandbox::{down, running};
 
 /// How long a mark that an agent is being started keeps the box up.
@@ -53,7 +53,7 @@ pub(crate) fn strays() -> Vec<Meta> {
             continue;
         }
         if running(BOX) && look(name).0.is_some() {
-            in_box(&["tmux", "kill-session", "-t", name], None);
+            as_agent(name, &["tmux", "kill-session", "-t", name], None);
         }
         found.push(meta);
     }

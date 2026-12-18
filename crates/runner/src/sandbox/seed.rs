@@ -1,7 +1,8 @@
 //! The first-run screens each CLI would show, answered once for the agent's folder, and the box's
 //! defaults (written only where the agent has no config yet: after that it's the agent's own).
 //! `OpenCode` gets OpenHerd's MCP server (at `url`, when the agent has a key), with the key from
-//! `OPENHERD_TOKEN`, which the agent's terminal sets to its own (`session`).
+//! `OPENHERD_TOKEN`, which the agent's terminal sets to its own (`session`). Antigravity, which
+//! expands no variables, gets it with the agent's placeholder, in a file of the agent's own.
 //!
 //! None of it is about connectors: the gate is the one lock on those.
 
@@ -16,6 +17,7 @@ pub(super) fn seed(home: &Path, agent: &str, folder: &str, url: &str) -> anyhow:
         "codex" => codex(home, folder),
         "copilot" => copilot(home, folder),
         "opencode" if !url.is_empty() => opencode(home, url),
+        "antigravity" => antigravity(home, folder, url),
         _ => Ok(()),
     }
 }
@@ -128,4 +130,26 @@ fn opencode(home: &Path, url: &str) -> anyhow::Result<()> {
     );
     d.insert("mcp".into(), Value::Object(mcp));
     save(&file, d, true)
+}
+
+/// Antigravity: OpenHerd's MCP server with the agent's placeholder (read from its folder), or
+/// none while it has no key.
+fn antigravity(home: &Path, folder: &str, url: &str) -> anyhow::Result<()> {
+    let file = home.join(".gemini").join("config").join("mcp_config.json");
+    let token = super::session::key(Path::new(folder));
+    let mut d = load(&file);
+    let mut servers = take_object(&mut d, "mcpServers");
+    if url.is_empty() || token.is_empty() {
+        if servers.remove("openherd").is_none() {
+            return Ok(());
+        }
+    } else {
+        servers.insert(
+            "openherd".into(),
+            json!({"serverUrl": url, "disabled": false,
+                   "headers": {"Authorization": format!("Bearer {token}")}}),
+        );
+    }
+    d.insert("mcpServers".into(), Value::Object(servers));
+    crate::paths::write_private(&file, &serde_json::to_string_pretty(&Value::Object(d))?)
 }

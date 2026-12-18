@@ -18,7 +18,7 @@ use super::window::{WINDOW_GONE, Watch, window_open};
 use crate::agents::{Meta, agent_key, load_meta, meta_file};
 use crate::leaving::leave_project;
 use crate::paths::host_of;
-use crate::run::{WAKE_AT, WORK, in_box};
+use crate::run::{WAKE_AT, WORK, as_agent};
 
 /// Seconds a leaving agent may take to finish what it's doing.
 pub(crate) const FINISH_STEP: f64 = 120.0;
@@ -230,7 +230,11 @@ impl Listener {
     /// The line for the time the agent asked to be woken at, which is then forgotten.
     fn timer_line(&mut self) -> String {
         let name = &self.meta.name;
-        in_box(&["rm", "-f", &format!("{WORK}/{name}/{WAKE_AT}")], None);
+        as_agent(
+            name,
+            &["rm", "-f", &format!("{WORK}/{name}/{WAKE_AT}")],
+            None,
+        );
         self.timer.0 = None;
         format!(
             "[OpenHerd runner] It's {} UTC: the time you set in {WAKE_AT}.",

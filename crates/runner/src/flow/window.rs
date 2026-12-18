@@ -10,7 +10,7 @@ use serde_json::Value;
 use crate::agents::{Meta, agents, cli_name, meta_file};
 use crate::listen;
 use crate::paths::{host_of, now, tty};
-use crate::run::{BOX, hand_over};
+use crate::run::{exec_for, hand_over};
 use crate::ui::{self, Now, Other, Picked, Said, State};
 use crate::web::{get_json, quote};
 
@@ -80,10 +80,9 @@ fn home_until_done(meta: &Meta, since: f64) -> anyhow::Result<Picked> {
 fn watch(meta: &Meta) -> anyhow::Result<()> {
     let term = std::env::var("TERM").unwrap_or_else(|_| "xterm-256color".into());
     let term = format!("TERM={term}");
-    let args = [
-        "docker", "exec", "-it", "-u", "agent", "-e", &term, BOX, "tmux", "-u", "attach", "-d",
-        "-t", &meta.name,
-    ];
+    let mut args = exec_for(&meta.name, &["-it", "-e", &term]);
+    args.extend(["tmux", "-u", "attach", "-d", "-t", &meta.name].map(String::from));
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
     hand_over(&args, &[("DOCKER_CLI_HINTS", "false")]).map(|_| ())
 }
 

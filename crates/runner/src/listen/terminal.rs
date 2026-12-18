@@ -7,7 +7,7 @@ use regex::Regex;
 
 use super::clock;
 use crate::agents::{Meta, cli};
-use crate::run::in_box;
+use crate::run::as_agent;
 
 /// How long a terminal no one typed into, or one that isn't running, has been quiet.
 pub(crate) const NEVER: f64 = 1e9;
@@ -20,7 +20,7 @@ const LOOK: &str = "date +%s; tmux list-clients -t \"$1\" -F \"#{client_activity
 /// The agent's terminal as it shows now (None when it isn't running), and how many seconds since
 /// someone pressed a key in it (`NEVER` when no window shows it).
 pub(crate) fn look(name: &str) -> (Option<String>, f64) {
-    let out = in_box(&["sh", "-c", LOOK, "sh", name], None).stdout;
+    let out = as_agent(name, &["sh", "-c", LOOK, "sh", name], None).stdout;
     let Some((head, screen)) = out.split_once("<<screen>>\n") else {
         return (None, NEVER);
     };
@@ -82,9 +82,9 @@ pub(crate) fn asking(screen: &str) -> Option<String> {
 
 /// Types `text` into the agent's terminal, and Enter.
 pub(crate) fn type_in(name: &str, text: &str) {
-    in_box(&["tmux", "send-keys", "-t", name, "-l", text], None);
+    as_agent(name, &["tmux", "send-keys", "-t", name, "-l", text], None);
     clock::sleep(0.5);
-    in_box(&["tmux", "send-keys", "-t", name, "Enter"], None);
+    as_agent(name, &["tmux", "send-keys", "-t", name, "Enter"], None);
 }
 
 /// The last `n` lines of `screen` that hold something, without their trailing spaces.

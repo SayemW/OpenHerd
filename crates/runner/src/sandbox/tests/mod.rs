@@ -9,6 +9,7 @@ mod doctor;
 mod image;
 mod inside;
 mod launch;
+mod users;
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -47,18 +48,35 @@ fn failed(stderr: &str) -> Out {
     }
 }
 
-/// A command run in the box as the agent: its folder (`-w`), if given, and its words.
+/// A command run in the box: its folder (`-w`), if given, and its words.
 type BoxCmd = (Option<String>, Vec<String>);
 
-/// What a command run in the box as the agent was: its folder (`-w`), if given, and its words.
-fn in_box_cmd(args: &[String]) -> Option<BoxCmd> {
-    let rest = args.strip_prefix(&["docker", "exec", "-u", "agent"].map(String::from))?;
-    let (cwd, rest) = match rest {
-        [w, dir, rest @ ..] if w == "-w" => (Some(dir.clone()), rest),
-        _ => (None, rest),
+/// What a command run in the box was: who ran it (`-u`), its folder (`-w`), if given, and its
+/// words.
+fn in_box_parts(args: &[String]) -> Option<(String, Option<String>, Vec<String>)> {
+    let rest = args.strip_prefix(&["docker", "exec"].map(String::from))?;
+    let at = rest.iter().position(|a| a == BOX)?;
+    let (opts, words) = (&rest[..at], &rest[at + 1..]);
+    let value = |flag: &str| {
+        let i = opts.iter().position(|o| o == flag)?;
+        opts.get(i + 1).cloned()
     };
-    let rest = rest.strip_prefix(&[BOX.to_string()])?;
-    Some((cwd, rest.to_vec()))
+    Some((value("-u")?, value("-w"), words.to_vec()))
+}
+
+/// What a command run in the box was: its folder (`-w`), if given, and its words.
+fn in_box_cmd(args: &[String]) -> Option<BoxCmd> {
+    let (_, cwd, words) = in_box_parts(args)?;
+    Some((cwd, words))
+}
+
+/// Who each command run in the box ran as, in order.
+fn box_users(ran: &Ran) -> Vec<String> {
+    ran.borrow()
+        .iter()
+        .filter_map(|a| in_box_parts(a))
+        .map(|(user, _, _)| user)
+        .collect()
 }
 
 /// The commands run in the box, in order, with their folders.

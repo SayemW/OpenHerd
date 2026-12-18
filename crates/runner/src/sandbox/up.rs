@@ -15,6 +15,7 @@ use crate::run::{BOX, COPILOT_DUMMY, DUMMY, GATE, IMAGE, NET, OUT, in_box, put, 
 use crate::{signin, ui};
 
 use super::image::{agent_hash, box_hash, build, put_session};
+use super::users::VOLUMES;
 use super::{BOX_BIN, launch, running, write_policy};
 
 /// Where the gate puts its certificate, which the box trusts, in its folder `ca/`.
@@ -36,11 +37,8 @@ pub(crate) fn up(new: Option<&Meta>, fresh: bool) -> anyhow::Result<()> {
     down(true);
     start_gate()?;
     start_box()?;
-    put(
-        ".gitconfig",
-        "[user]\n\tname = OpenHerd agent\n\temail = agent@openherd.invalid\n",
-    )?;
-    put_sign_ins()?;
+    super::users::set_up_all()?;
+    put_all_sign_ins()?;
     let site = pol["sites"]
         .get(0)
         .and_then(Value::as_str)
@@ -174,8 +172,8 @@ fn box_env() -> Vec<(&'static str, String)> {
     env
 }
 
-/// How Docker runs the box: no capabilities but changing to its user, limits, and the volumes
-/// that keep the agents' home and folders.
+/// How Docker runs the box: no capabilities but changing to its users, limits, and the volumes
+/// that keep the agents' homes and folders.
 pub(super) fn box_command() -> Vec<String> {
     let mut args: Vec<String> = [
         "docker",
@@ -205,13 +203,12 @@ pub(super) fn box_command() -> Vec<String> {
     ]
     .map(String::from)
     .to_vec();
-    let mounts = [
+    args.extend([
+        "-v".into(),
         mount(&path(&["gate.pem"]), "/gate-ca/gate.pem:ro"),
-        "openherd-home:/home/agent".into(),
-        "openherd-work:/home/agent/openherd".into(),
-    ];
-    for m in mounts {
-        args.extend(["-v".into(), m]);
+    ]);
+    for (volume, at) in VOLUMES {
+        args.extend(["-v".into(), format!("{volume}:{at}")]);
     }
     for (k, v) in box_env() {
         args.extend(["-e".into(), format!("{k}={v}")]);
@@ -257,11 +254,25 @@ fn wait_for_gate(site: &str) -> anyhow::Result<()> {
     ))
 }
 
-/// The CLIs' sign-ins as the box holds them: shaped like the real ones, with placeholders in
-/// place of every key (the gate adds the real ones).
-fn put_sign_ins() -> anyhow::Result<()> {
+/// The CLIs' sign-ins as the box holds them, in the home of the agent called `name`: shaped like
+/// the real ones, with placeholders in place of every key (the gate adds the real ones). And
+/// git's name for its commits.
+pub(super) fn put_sign_ins(name: &str) -> anyhow::Result<()> {
+    put(
+        name,
+        ".gitconfig",
+        "[user]\n\tname = OpenHerd agent\n\temail = agent@openherd.invalid\n",
+    )?;
     for (rel, text) in signin::box_sign_ins()? {
-        put(&rel, &text)?;
+        put(name, &rel, &text)?;
+    }
+    Ok(())
+}
+
+/// The sign-ins, fresh, in the home of every agent here that has its own user.
+fn put_all_sign_ins() -> anyhow::Result<()> {
+    for meta in agents().iter().filter(|m| m.uid.is_some()) {
+        put_sign_ins(&meta.name)?;
     }
     Ok(())
 }
@@ -290,7 +301,7 @@ pub(crate) fn ensure_up(meta: &Meta) -> anyhow::Result<()> {
     }
     write_policy(Some(meta))?;
     signin::save_keys(Some(meta))?; // fresh sign-ins; the gate reads them on each request
-    put_sign_ins()?;
+    put_all_sign_ins()?;
     if outdated {
         put_session()?; // this runner's, which is newer than the box
     }

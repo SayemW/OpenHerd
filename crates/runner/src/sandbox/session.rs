@@ -1,8 +1,8 @@
 //! The agent's terminal, in the box (`openherd box session`): its CLI, and when the CLI quits
 //! (a Ctrl-C, say), a line that starts it again, in the same conversation, on Enter or when
 //! messages come. The CLI starts with the agent's own OpenHerd key (a placeholder) in
-//! `OPENHERD_TOKEN`, where the MCP configs of Codex, Grok and `OpenCode` read it; Copilot gets
-//! OpenHerd's MCP server with it each time it starts.
+//! `OPENHERD_TOKEN`, where the MCP configs of Claude Code, Codex, Grok and `OpenCode` read it;
+//! Copilot gets OpenHerd's MCP server with it each time it starts, from a file in the agent's home.
 
 use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
@@ -48,8 +48,12 @@ pub(super) fn key(folder: &Path) -> String {
     }
 }
 
-/// Copilot's flags that add OpenHerd's MCP server, with the agent's placeholder.
-fn copilot_mcp(cfg: &Cfg) -> Vec<String> {
+/// Where Copilot's server is written, in the agent's home.
+pub(super) const COPILOT_MCP: &str = ".copilot/openherd-mcp.json";
+
+/// Copilot's flags that add OpenHerd's MCP server, with the agent's placeholder: in a file in the
+/// agent's own home (`home`), since a command's words are open to every user in the box.
+fn copilot_mcp(cfg: &Cfg, home: &Path) -> Vec<String> {
     let token = key(Path::new(&cfg.folder));
     if cfg.mcp.is_empty() || token.is_empty() {
         return Vec::new();
@@ -57,7 +61,14 @@ fn copilot_mcp(cfg: &Cfg) -> Vec<String> {
     let server = json!({"type": "http", "url": cfg.mcp, "tools": ["*"],
                         "headers": {"Authorization": format!("Bearer {token}")}});
     let config = json!({"mcpServers": {"openherd": server}});
-    vec!["--additional-mcp-config".into(), config.to_string()]
+    let file = home.join(COPILOT_MCP);
+    if crate::paths::write_private(&file, &config.to_string()).is_err() {
+        return Vec::new();
+    }
+    vec![
+        "--additional-mcp-config".into(),
+        format!("@{}", file.display()),
+    ]
 }
 
 /// The files under `dir`, at any depth, whose names `keep` takes (hidden ones aside, as a glob
@@ -204,7 +215,7 @@ pub(super) fn command(cfg: &Cfg, home: &Path, text: Option<&str>) -> Vec<String>
             .add(&more),
         "copilot" => Words::default()
             .add(&["copilot", "--allow-all", "--no-auto-update"])
-            .add(&copilot_mcp(cfg))
+            .add(&copilot_mcp(cfg, home))
             .when(again, &["--continue"])
             .text("-i", text),
         _ => Words::default()

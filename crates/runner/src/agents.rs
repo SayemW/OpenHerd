@@ -86,6 +86,9 @@ pub(crate) struct Meta {
     /// Its OpenHerd key's placeholder (`herd_gate_…`): the real key is kept with the gate.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) key: Option<String>,
+    /// Its own user in the box, a number (see `sandbox::users`); None until it has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) uid: Option<u32>,
     /// Anything else its record holds.
     #[serde(flatten)]
     pub(crate) more: Map<String, Value>,
@@ -128,12 +131,47 @@ pub(crate) fn left_meta(name: &str) -> Option<Meta> {
 
 /// Saves the agent's record.
 pub(crate) fn save_meta(meta: &Meta) -> anyhow::Result<()> {
-    let file = meta_file(&meta.name);
+    write(&meta_file(&meta.name), meta)
+}
+
+/// Saves the record of an agent that left its project.
+pub(crate) fn save_left(meta: &Meta) -> anyhow::Result<()> {
+    write(&left_file(&meta.name), meta)
+}
+
+fn write(file: &PathBuf, meta: &Meta) -> anyhow::Result<()> {
     if let Some(dir) = file.parent() {
         std::fs::create_dir_all(dir)?;
     }
     std::fs::write(file, serde_json::to_string_pretty(meta)?)?;
     Ok(())
+}
+
+/// The agent's own user in the box, as its record says (or its record under left), if it has one.
+pub(crate) fn uid_of(name: &str) -> Option<u32> {
+    try_meta(name).or_else(|| left_meta(name))?.uid
+}
+
+/// Whether `text` is a placeholder the gate gave out for a key: `herd_gate_` and 32 hex digits.
+pub(crate) fn is_placeholder(text: &str) -> bool {
+    text.strip_prefix("herd_gate_").is_some_and(|hex| {
+        hex.len() == 32 && hex.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+    })
+}
+
+/// Gives the agent's key a new placeholder at the gate, so a copy of the old one, made by anything
+/// that could read it, no longer works. The record keeps the new one; its folder gets it at the
+/// next launch. Whether it changed (an agent with no key kept at the gate has none to change).
+pub(crate) fn rotate_key(meta: &mut Meta) -> bool {
+    let Some(old) = meta.key.clone().filter(|k| is_placeholder(k)) else {
+        return false;
+    };
+    let new = format!("herd_gate_{}", uuid::Uuid::new_v4().simple());
+    if std::fs::rename(path(&["keys", &old]), path(&["keys", &new])).is_err() {
+        return false;
+    }
+    meta.key = Some(new);
+    true
 }
 
 /// Every agent here that's in its project, by name.
@@ -181,10 +219,13 @@ pub(crate) fn agent_key(meta: &mut Meta) -> Option<String> {
         .key
         .clone()
         .unwrap_or_else(|| crate::sandbox::folder_token(meta));
-    if token.starts_with("herd_gate_") && meta.key.is_none() && meta_file(&meta.name).exists() {
+    if token.starts_with("herd_gate_") && meta.key.is_none() {
         meta.key = Some(token.clone());
-        // Kept for next time; this time works without it.
-        let _ = save_meta(meta);
+        // Kept for next time, in the record as it's saved now; this time works without it.
+        if let Some(mut kept) = try_meta(&meta.name) {
+            kept.key = Some(token.clone());
+            let _ = save_meta(&kept);
+        }
     }
     if token.starts_with("herd_gate_") {
         let file = std::path::Path::new(&token)
@@ -213,6 +254,45 @@ mod tests {
         );
         let again: Meta = serde_json::from_str(&serde_json::to_string(&meta).unwrap()).unwrap();
         assert_eq!(again, meta);
+    }
+
+    #[test]
+    fn a_new_placeholder_stands_for_the_same_key_and_the_old_one_for_none() {
+        crate::paths::with_state(|dir| {
+            let old = "herd_gate_0123456789abcdef0123456789abcdef";
+            std::fs::create_dir_all(dir.join("keys")).unwrap();
+            std::fs::write(dir.join("keys").join(old), "herd_real").unwrap();
+            let mut meta = Meta {
+                name: "calm-kiwi-58".into(),
+                key: Some(old.into()),
+                ..Meta::default()
+            };
+            assert!(rotate_key(&mut meta));
+            let new = meta.key.clone().unwrap();
+            assert!(is_placeholder(&new) && new != old);
+            assert!(!dir.join("keys").join(old).exists());
+            let kept = std::fs::read_to_string(dir.join("keys").join(&new)).unwrap();
+            assert_eq!(kept, "herd_real");
+            meta.key = Some("../secrets/x".into());
+            assert!(!rotate_key(&mut meta), "only a placeholder names a file");
+        });
+    }
+
+    #[test]
+    fn an_agents_user_is_in_its_record_or_its_record_under_left() {
+        crate::paths::with_state(|_| {
+            let mut meta = Meta {
+                name: "calm-kiwi-58".into(),
+                ..Meta::default()
+            };
+            assert_eq!(uid_of("calm-kiwi-58"), None);
+            meta.uid = Some(2002);
+            save_left(&meta).unwrap();
+            assert_eq!(uid_of("calm-kiwi-58"), Some(2002));
+            meta.uid = Some(2004);
+            save_meta(&meta).unwrap();
+            assert_eq!(uid_of("calm-kiwi-58"), Some(2004));
+        });
     }
 
     #[test]

@@ -7,7 +7,7 @@ use clap::{Parser, Subcommand};
 use crate::agents::{CLIS, pick};
 use crate::fail::stop;
 use crate::paths::path;
-use crate::run::{BOX, GATE, WORK, hand_over, in_box, sh};
+use crate::run::{GATE, WORK, as_agent, exec_for, hand_over, sh};
 use crate::{flow, gate, listen, sandbox, signin};
 
 const ABOUT: &str =
@@ -128,9 +128,12 @@ enum Command {
         #[arg(short = 'n', default_value_t = 30)]
         n: usize,
     },
-    /// A shell in the box, as the agent.
+    /// A shell in the box, as the agent, in its folder.
     #[command(hide = true)]
-    Shell,
+    Shell {
+        /// Your agent's name.
+        name: Option<String>,
+    },
     #[command(hide = true)]
     RestartGate,
     /// The box and the gate, with no agent (for the attack tests).
@@ -245,7 +248,8 @@ fn small(command: Command) -> anyhow::Result<ExitCode> {
         }
         Command::Logs { name, .. } => {
             let meta = pick(name.as_deref())?;
-            let out = in_box(
+            let out = as_agent(
+                &meta.name,
                 &[
                     "tmux",
                     "capture-pane",
@@ -263,10 +267,12 @@ fn small(command: Command) -> anyhow::Result<ExitCode> {
                 print!("{}", out.stdout);
             }
         }
-        Command::Shell => {
-            let args = [
-                "docker", "exec", "-it", "-u", "agent", "-w", WORK, BOX, "bash",
-            ];
+        Command::Shell { name } => {
+            let meta = pick(name.as_deref())?;
+            let folder = format!("{WORK}/{}", meta.name);
+            let mut args = exec_for(&meta.name, &["-it", "-w", &folder]);
+            args.push("bash".into());
+            let args: Vec<&str> = args.iter().map(String::as_str).collect();
             return Ok(code(hand_over(&args, &[])?));
         }
         Command::RestartGate => {

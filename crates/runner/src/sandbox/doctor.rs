@@ -7,7 +7,7 @@ use serde_json::Value;
 use crate::agents::{CLIS, agents};
 use crate::fail::said;
 use crate::paths::now;
-use crate::run::{BOX, GATE, NET, OUT, in_box, sh};
+use crate::run::{BOX, GATE, NET, OUT, WORK, as_agent, home_of, in_box, sh};
 use crate::{listen, signin, ui};
 
 use super::image::{box_binary, hash_of, image_hash};
@@ -187,25 +187,54 @@ pub(super) fn box_checks(c: &mut Checks) {
          again",
     );
     let env = sh(&["docker", "inspect", "-f", "{{json .Config.Env}}", BOX]).stdout;
-    let home = in_box(
-        &[
-            "sh",
-            "-c",
-            "cat ~/.codex/auth.json ~/.claude.json ~/.grok/auth.json ~/.copilot/config.json \
-             ~/.gemini/antigravity-cli/antigravity-oauth-token* 2>/dev/null",
-        ],
-        None,
-    )
-    .stdout;
+    let homes = sign_ins_in_box();
     let leaked = signin::real_keys()
         .iter()
-        .any(|k| env.contains(k.as_str()) || home.contains(k.as_str()));
+        .any(|k| env.contains(k.as_str()) || homes.contains(k.as_str()));
     c.check(
         !leaked,
         "No real key in the box",
         "A real key is in the box: run `openherd stop` now",
     );
+    apart(c);
     reach(c);
+}
+
+/// What the CLIs' sign-ins in the box hold: in the home agents shared, and in each agent's own.
+fn sign_ins_in_box() -> String {
+    let cat = [
+        "sh",
+        "-c",
+        "cat ~/.codex/auth.json ~/.claude.json ~/.grok/auth.json ~/.copilot/config.json \
+         ~/.gemini/antigravity-cli/antigravity-oauth-token* 2>/dev/null",
+    ];
+    let mut all = in_box(&cat, None).stdout;
+    for meta in agents().iter().filter(|m| m.uid.is_some()) {
+        all.push_str(&as_agent(&meta.name, &cat, None).stdout);
+    }
+    all
+}
+
+/// Each agent runs as its own user, and its home and folder are its alone.
+fn apart(c: &mut Checks) {
+    for meta in agents() {
+        let name = &meta.name;
+        let Some(uid) = meta.uid else {
+            Checks::note(
+                false,
+                &format!("{name} has no user of its own yet: it gets one when it starts"),
+            );
+            continue;
+        };
+        let (home, folder) = (home_of(name), format!("{WORK}/{name}"));
+        let found = as_agent(name, &["stat", "-c", "%u:%a", &home, &folder], None).stdout;
+        let own = format!("{uid}:700");
+        c.check(
+            found.lines().filter(|l| *l == own).count() == 2,
+            &format!("{name} runs as its own user, its home and folder its alone"),
+            &format!("{name}'s home or folder isn't its alone: run `openherd update`"),
+        );
+    }
 }
 
 /// What the gate lets the box reach.

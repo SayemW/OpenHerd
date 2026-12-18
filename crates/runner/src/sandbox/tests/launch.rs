@@ -1,34 +1,35 @@
-//! OpenHerd's MCP server in each CLI, and what `launch` runs in the box (`mcp_check.py`), and the
-//! terminal's bar.
+//! OpenHerd's MCP server in each CLI, and what `launch` runs in the box (`mcp_check.py`), as the
+//! agent's own user, and the terminal's bar.
+
+use std::cell::RefCell;
+use std::rc::Rc;
 
 use serde_json::Value;
 
-use super::{BoxCmd, KEY, PLACEHOLDER, URL, agent, box_cmds, failed, recording, starts};
-use crate::agents::save_meta;
+use super::{BoxCmd, KEY, PLACEHOLDER, URL, agent, box_cmds, box_users, failed, recording, starts};
+use crate::agents::{save_meta, try_meta};
 use crate::paths::with_state;
-use crate::run::{WORK, said, with_fake};
+use crate::run::{Out, WORK, said, with_fake};
 use crate::sandbox::BOX_BIN;
 use crate::sandbox::launch::{folder_token, launch, mcp_commands, put_token, status_bar};
 use crate::sandbox::session::Cfg;
 
+/// The user the setup container gives the agent in these checks.
+const UID: &str = "2001:2001";
+
 #[test]
-fn claude_code_keeps_its_own_placeholder_for_its_folder_the_header_last() {
-    let claude = mcp_commands("claude", URL, PLACEHOLDER, true);
+fn no_cli_is_given_the_agents_key_in_its_words() {
+    let claude = mcp_commands("claude", URL);
     assert!(starts(&claude[0], &["claude", "mcp", "remove"]));
     assert!(claude[1].contains(&"-s".into()) && claude[1].contains(&"local".into()));
     assert_eq!(
         claude[1][claude[1].len() - 2..],
         [
             "--header".to_string(),
-            format!("Authorization: Bearer {PLACEHOLDER}")
+            "Authorization: Bearer ${OPENHERD_TOKEN}".into()
         ]
     );
-    assert!(claude[1].contains(&URL.into()));
-}
-
-#[test]
-fn codex_and_grok_read_the_key_from_openherd_token_and_hold_no_agents_key() {
-    let codex = mcp_commands("codex", URL, PLACEHOLDER, true);
+    let codex = mcp_commands("codex", URL);
     let want = [
         "codex",
         "mcp",
@@ -40,74 +41,97 @@ fn codex_and_grok_read_the_key_from_openherd_token_and_hold_no_agents_key() {
         "OPENHERD_TOKEN",
     ];
     assert_eq!(codex, vec![want.map(String::from).to_vec()]);
-    let grok = mcp_commands("grok", URL, PLACEHOLDER, true);
-    assert_eq!(grok.len(), 1);
+    let grok = mcp_commands("grok", URL);
     assert!(grok[0].contains(&"Authorization: Bearer ${OPENHERD_TOKEN}".into()));
     assert_eq!(
         grok[0][grok[0].len() - 2..],
         ["openherd".to_string(), URL.into()]
     );
-    let shared: Vec<String> = codex.iter().chain(&grok).map(|c| c.join(" ")).collect();
-    assert!(!shared.iter().any(|c| c.contains(PLACEHOLDER)));
 }
 
 #[test]
-fn antigravity_gets_the_server_only_as_the_only_one_in_the_box() {
-    let alone = mcp_commands("antigravity", URL, PLACEHOLDER, true);
-    assert_eq!(alone[0], ["agy", "mcp", "remove", "openherd"]);
-    assert!(starts(&alone[1], &["agy", "mcp", "add", "-H"]));
-    assert!(alone[1][4].contains(PLACEHOLDER));
-    assert_eq!(
-        alone[1][alone[1].len() - 2..],
-        ["openherd".to_string(), URL.into()]
-    );
-    // With another in the box: no server, so neither speaks as the other.
-    assert_eq!(
-        mcp_commands("antigravity", URL, PLACEHOLDER, false),
-        vec![vec!["agy", "mcp", "remove", "openherd"]]
-    );
+fn antigravity_copilot_and_opencode_get_it_elsewhere_and_no_key_gets_none() {
+    for cli in ["antigravity", "copilot", "opencode"] {
+        assert!(mcp_commands(cli, URL).is_empty(), "{cli}");
+    }
+    assert!(mcp_commands("claude", "").is_empty());
 }
 
-#[test]
-fn copilot_and_opencode_get_it_elsewhere_and_no_key_gets_none() {
-    assert!(mcp_commands("copilot", URL, PLACEHOLDER, true).is_empty());
-    assert!(mcp_commands("opencode", URL, PLACEHOLDER, true).is_empty());
-    assert!(mcp_commands("claude", "", "", true).is_empty());
+/// A box for `launch`: the setup container gives `UID`, the agent's folder holds `token` (a
+/// placeholder the gate keeps in `keys/`, if it's one), and what went in on each command's input.
+fn the_box(token: &'static str, moved: bool, input: Rc<RefCell<Vec<String>>>) -> crate::run::Fake {
+    let (_, fake) = recording(move |args| answer(args, token, moved));
+    Box::new(move |args, given| {
+        if let Some(text) = given {
+            input.borrow_mut().push(text.to_string());
+        }
+        fake(args, given)
+    })
 }
 
-/// What `launch` ran in the box for an agent whose folder holds `token`, with other agents
-/// running `others`, and the terminal's settings.
-fn launched(cli: &str, token: &'static str, others: &[&str]) -> (Vec<BoxCmd>, Cfg) {
+fn answer(args: &[&str], token: &str, moved: bool) -> Out {
+    if starts_with(args, &["docker", "run", "--rm"]) {
+        let moved = if moved { "moved quick-otter-12\n" } else { "" };
+        return said(&format!("{moved}uid quick-otter-12 2001\n"));
+    }
+    if args.contains(&"users") {
+        return said("ready quick-otter-12\n");
+    }
+    if args.contains(&"cat") {
+        return if token.is_empty() {
+            failed("No such file")
+        } else {
+            said(token)
+        };
+    }
+    said("")
+}
+
+fn starts_with(args: &[&str], words: &[&str]) -> bool {
+    args.len() >= words.len() && args.iter().zip(words).all(|(a, w)| a == w)
+}
+
+/// What `launch` ran for an agent whose folder holds `token`, the terminal's settings, and who
+/// each command ran as.
+fn launched(cli: &str, token: &'static str) -> (Vec<BoxCmd>, Cfg, Vec<String>) {
     with_state(|_| {
         let me = agent("quick-otter-12", cli);
         save_meta(&me).unwrap();
-        for (i, other) in others.iter().enumerate() {
-            save_meta(&agent(&format!("other-{i}"), other)).unwrap();
-        }
-        let (ran, fake) = recording(move |args| {
-            if args.contains(&"cat") {
-                return if token.is_empty() {
-                    failed("No such file")
-                } else {
-                    said(token)
-                };
-            }
-            said("")
-        });
+        let (ran, fake) = recording(move |args| answer(args, token, false));
         with_fake(fake, || launch(&me, Some("hello"))).unwrap();
         let cmds = box_cmds(&ran);
+        let users = box_users(&ran);
         let tmux = cmds
             .iter()
             .find(|(_, c)| starts(c, &["tmux", "-u", "new-session"]))
             .unwrap();
         let cfg = serde_json::from_str(tmux.1.last().unwrap()).unwrap();
-        (cmds, cfg)
+        let ran_with: Vec<String> = ran.borrow().iter().map(|a| a.join(" ")).collect();
+        assert!(
+            !ran_with.iter().any(|a| a.contains(PLACEHOLDER)),
+            "no key in any command's words"
+        );
+        assert_eq!(try_meta("quick-otter-12").unwrap().uid, Some(2001), "kept");
+        (cmds, cfg, users)
     })
 }
 
 #[test]
+fn the_agent_gets_its_own_user_and_everything_of_its_runs_as_it() {
+    let (cmds, _, users) = launched("claude", PLACEHOLDER);
+    let named = cmds
+        .iter()
+        .position(|(_, c)| c.contains(&"users".to_string()))
+        .unwrap();
+    assert_eq!(users[named], "root", "the box names its user, as root");
+    for (i, user) in users.iter().enumerate().filter(|(i, _)| *i != named) {
+        assert_eq!(user, UID, "{:?}", cmds[i].1);
+    }
+}
+
+#[test]
 fn the_cli_starts_after_its_server_is_added_in_its_folder() {
-    let (cmds, cfg) = launched("claude", PLACEHOLDER, &[]);
+    let (cmds, cfg, _) = launched("claude", PLACEHOLDER);
     let seed = cmds
         .iter()
         .find(|(_, c)| starts(c, &[BOX_BIN, "box", "seed"]))
@@ -144,25 +168,69 @@ fn the_cli_starts_after_its_server_is_added_in_its_folder() {
 }
 
 #[test]
+fn its_sign_ins_and_git_name_go_in_its_own_home() {
+    let (cmds, _, _) = launched("codex", PLACEHOLDER);
+    let puts: Vec<&String> = cmds
+        .iter()
+        .filter(|(_, c)| starts(c, &["sh", "-c"]) && c[2].contains("$HOME/$1"))
+        .map(|(_, c)| c.last().unwrap())
+        .collect();
+    assert_eq!(puts, [".gitconfig", ".codex/auth.json"]);
+}
+
+#[test]
 fn a_real_key_is_never_written_into_a_config() {
-    let (cmds, cfg) = launched("claude", KEY, &[]);
+    let (cmds, cfg, _) = launched("claude", KEY);
     assert!(!cmds.iter().any(|(_, c)| starts(c, &["claude", "mcp"])));
     assert_eq!(cfg.mcp, "");
-    let (_, cfg) = launched("claude", "", &[]);
+    let (_, cfg, _) = launched("claude", "");
     assert_eq!(cfg.mcp, "", "no key yet: no server");
 }
 
 #[test]
-fn two_antigravity_agents_none_gets_the_server() {
-    let (cmds, _) = launched("antigravity", PLACEHOLDER, &["antigravity"]);
-    assert!(!cmds.iter().any(|(_, c)| starts(c, &["agy", "mcp", "add"])));
-    let (cmds, _) = launched("antigravity", PLACEHOLDER, &["claude"]);
-    assert!(cmds.iter().any(|(_, c)| starts(c, &["agy", "mcp", "add"])));
+fn a_moved_agent_gets_a_new_placeholder_in_its_record_and_folder() {
+    with_state(|dir| {
+        let mut me = agent("quick-otter-12", "claude");
+        me.key = Some(PLACEHOLDER.into());
+        save_meta(&me).unwrap();
+        std::fs::create_dir_all(dir.join("keys")).unwrap();
+        std::fs::write(dir.join("keys").join(PLACEHOLDER), KEY).unwrap();
+        let input = Rc::new(RefCell::new(Vec::new()));
+        let fake = the_box(PLACEHOLDER, true, Rc::clone(&input));
+        with_fake(fake, || launch(&me, None)).unwrap();
+        let new = try_meta("quick-otter-12").unwrap().key.unwrap();
+        assert!(new.starts_with("herd_gate_") && new != PLACEHOLDER);
+        assert_eq!(
+            std::fs::read_to_string(dir.join("keys").join(&new)).unwrap(),
+            KEY,
+            "the gate has the same key under it"
+        );
+        assert!(
+            !dir.join("keys").join(PLACEHOLDER).exists(),
+            "and not the old one"
+        );
+        assert!(
+            input.borrow().contains(&format!("{new}\n")),
+            "its folder gets it, on a command's input"
+        );
+    });
+}
+
+#[test]
+fn an_agent_set_up_already_isnt_set_up_again() {
+    with_state(|_| {
+        let mut me = agent("quick-otter-12", "codex");
+        me.uid = Some(2001);
+        save_meta(&me).unwrap();
+        let (ran, fake) = recording(|args| answer(args, PLACEHOLDER, false));
+        with_fake(fake, || launch(&me, None)).unwrap();
+        assert!(!ran.borrow().iter().any(|a| starts(a, &["docker", "run"])));
+    });
 }
 
 #[test]
 fn the_bar_has_homes_tabs_and_f1_goes_back_to_home() {
-    let (cmds, _) = launched("codex", PLACEHOLDER, &[]);
+    let (cmds, _, _) = launched("codex", PLACEHOLDER);
     let set: Vec<&Vec<String>> = cmds
         .iter()
         .map(|(_, c)| c)
@@ -179,28 +247,15 @@ fn the_bar_has_homes_tabs_and_f1_goes_back_to_home() {
 }
 
 #[test]
-fn the_bar_names_the_cli_agent_and_project_with_no_format_left() {
-    let mut meta = agent("calm#kiwi", "grok");
-    meta.project = "game #1".into();
-    let bar: std::collections::HashMap<_, _> = status_bar(&meta).into_iter().collect();
-    assert_eq!(bar["status-left"], "#[bold] OpenHerd #[nobold] F1 Home ");
-    assert_eq!(bar["window-status-format"], " F2 Grok Build ");
-    assert!(bar["window-status-current-format"].ends_with(" F2 Grok Build "));
-    assert_eq!(
-        bar["status-right"],
-        " calmkiwi in game 1 · closing this window stops it "
-    );
-}
-
-#[test]
 fn a_cli_that_cant_start_says_why() {
     with_state(|_| {
         let meta = agent("quick-otter-12", "codex");
+        save_meta(&meta).unwrap();
         let fake = Box::new(|args: &[&str], _: Option<&str>| {
             if args.contains(&"new-session") {
                 failed("no server running")
             } else {
-                said("")
+                answer(args, "", false)
             }
         });
         let e = with_fake(fake, || launch(&meta, None)).unwrap_err();
@@ -212,7 +267,29 @@ fn a_cli_that_cant_start_says_why() {
 }
 
 #[test]
-fn the_folders_key_is_read_and_given() {
+fn an_agent_the_box_cant_give_a_user_doesnt_start() {
+    with_state(|_| {
+        let meta = agent("quick-otter-12", "codex");
+        save_meta(&meta).unwrap();
+        let (ran, fake) = recording(|args| {
+            if args.contains(&"run") {
+                said("problem quick-otter-12 folder\n")
+            } else {
+                said("")
+            }
+        });
+        let e = with_fake(fake, || launch(&meta, None)).unwrap_err();
+        assert!(crate::fail::said(&e).contains("quick-otter-12 folder"));
+        assert!(
+            !ran.borrow()
+                .iter()
+                .any(|a| a.contains(&"new-session".into()))
+        );
+    });
+}
+
+#[test]
+fn the_folders_key_is_read_and_given_on_its_input() {
     let fake = Box::new(|args: &[&str], _: Option<&str>| {
         if args.contains(&"cat") {
             said(&format!("{PLACEHOLDER}\n"))
@@ -224,19 +301,36 @@ fn the_folders_key_is_read_and_given() {
     assert_eq!(with_fake(fake, || folder_token(&meta)), PLACEHOLDER);
     let gone = Box::new(|_: &[&str], _: Option<&str>| failed("No such file"));
     assert_eq!(with_fake(gone, || folder_token(&meta)), "");
-    let (ran, fake) = recording(|_| said(""));
-    with_fake(fake, || put_token(&mut meta, PLACEHOLDER)).unwrap();
+    let input = Rc::new(RefCell::new(Vec::new()));
+    let fake = the_box("", false, Rc::clone(&input));
+    let (ran, rec) = recording(|_| said(""));
+    let both: crate::run::Fake = Box::new(move |a, t| {
+        rec(a, t);
+        fake(a, t)
+    });
+    with_fake(both, || put_token(&mut meta, PLACEHOLDER)).unwrap();
     assert_eq!(meta.key.as_deref(), Some(PLACEHOLDER));
     let cmds = box_cmds(&ran);
     let words = &cmds[0].1;
     assert!(starts(words, &["sh", "-c"]) && words[2].contains("umask 077"));
     assert_eq!(
         words[3..],
-        [
-            "sh".to_string(),
-            format!("{WORK}/quick-otter-12/.openherd"),
-            PLACEHOLDER.into()
-        ]
+        ["sh".to_string(), format!("{WORK}/quick-otter-12/.openherd")]
+    );
+    assert_eq!(*input.borrow(), [format!("{PLACEHOLDER}\n")]);
+}
+
+#[test]
+fn the_bar_names_the_cli_agent_and_project_with_no_format_left() {
+    let mut meta = agent("calm#kiwi", "grok");
+    meta.project = "game #1".into();
+    let bar: std::collections::HashMap<_, _> = status_bar(&meta).into_iter().collect();
+    assert_eq!(bar["status-left"], "#[bold] OpenHerd #[nobold] F1 Home ");
+    assert_eq!(bar["window-status-format"], " F2 Grok Build ");
+    assert!(bar["window-status-current-format"].ends_with(" F2 Grok Build "));
+    assert_eq!(
+        bar["status-right"],
+        " calmkiwi in game 1 · closing this window stops it "
     );
 }
 

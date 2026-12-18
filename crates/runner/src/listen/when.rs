@@ -6,11 +6,12 @@ use time::format_description::well_known::Iso8601;
 use time::{Date, OffsetDateTime, PrimitiveDateTime, UtcOffset};
 
 use crate::agents::Meta;
-use crate::run::{WAKE_AT, WORK, in_box};
+use crate::run::{WAKE_AT, WORK, as_agent};
 
 /// The time the agent asked to be woken at, from its wake-at file, or None.
 pub(crate) fn wake_at(meta: &Meta) -> Option<f64> {
-    let text = in_box(&["cat", &format!("{WORK}/{}/{WAKE_AT}", meta.name)], None).stdout;
+    let file = format!("{WORK}/{}/{WAKE_AT}", meta.name);
+    let text = as_agent(&meta.name, &["cat", &file], None).stdout;
     parse_when(text.trim())
 }
 

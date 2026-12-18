@@ -19,10 +19,10 @@ RUN : "$FRESH" && npm install -g @anthropic-ai/claude-code @openai/codex @github
  && npm cache clean --force
 # Antigravity CLI comes from Google's own installer.
 RUN : "$FRESH" && curl -fsSL https://antigravity.google/cli/install.sh | bash -s -- --dir /usr/local/bin
-# Copilot unpacks its runtime on first run: once here, for the agent (uid 1000), who keeps its
-# locks there too.
+# Copilot unpacks its runtime on first run: once here, for every agent, which reads it and can't
+# change it.
 ENV COPILOT_CACHE_HOME=/opt/copilot
-RUN copilot --version && chown -R 1000:1000 /opt/copilot
+RUN copilot --version
 
 # Defaults the agent may change in its own config.
 COPY grok-managed.toml /etc/grok/managed_config.toml
@@ -30,9 +30,11 @@ COPY opencode.json /etc/opencode/opencode.json
 COPY tmux.conf /etc/tmux.conf
 RUN chmod 0644 /etc/grok/* /etc/opencode/* /etc/tmux.conf && chmod 0755 /etc/grok /etc/opencode
 
-# The agent: no sudo, no password, home holds only what we put there.
+# The agents: no sudo, no password. Each runs as a user of its own, with its own home in
+# openherd/.homes and its own folder in openherd (the runner adds them); none can list the others.
+# `agent` is the box's own user, the one agents shared before.
 RUN userdel -r node 2>/dev/null; useradd -m -u 1000 -s /bin/bash agent \
- && install -d -o agent -g agent /home/agent/openherd
+ && chmod 0711 /home/agent && install -d -m 0711 /home/agent/openherd /home/agent/openherd/.homes
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN chmod 0755 /usr/local/bin/entrypoint.sh
 

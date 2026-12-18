@@ -31,6 +31,37 @@ fn copilot_trusts_the_folder_and_its_settings_are_left_alone() {
 }
 
 #[test]
+fn antigravity_gets_the_agents_own_placeholder_in_a_file_of_its_own() {
+    with_state(|home| {
+        let folder = home.join("agent");
+        std::fs::create_dir_all(folder.join(".openherd")).unwrap();
+        std::fs::write(folder.join(".openherd/token"), format!("{PLACEHOLDER}\n")).unwrap();
+        let folder = folder.to_string_lossy().into_owned();
+        let rel = ".gemini/config/mcp_config.json";
+        seed(home, "antigravity", &folder, URL).unwrap();
+        let server = read(home, rel).unwrap()["mcpServers"]["openherd"].clone();
+        assert_eq!(server["serverUrl"], URL);
+        assert_eq!(
+            server["headers"]["Authorization"],
+            format!("Bearer {PLACEHOLDER}")
+        );
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(home.join(rel))
+                .unwrap()
+                .permissions()
+                .mode();
+            assert_eq!(mode & 0o077, 0, "the agent's alone");
+        }
+        std::fs::write(home.join("agent/.openherd/token"), KEY).unwrap();
+        seed(home, "antigravity", &folder, URL).unwrap();
+        let servers = read(home, rel).unwrap()["mcpServers"].clone();
+        assert_eq!(servers, json!({}), "a real key: no server");
+    });
+}
+
+#[test]
 fn codex_trusts_the_folder_and_its_apps_stay_at_their_default() {
     with_state(|home| {
         seed(home, "codex", FOLDER, URL).unwrap();
@@ -106,7 +137,20 @@ fn copilot_starts_with_our_server_and_the_agents_own_placeholder() {
             .iter()
             .position(|w| w == "--additional-mcp-config")
             .unwrap();
-        let got: Value = serde_json::from_str(&cmd[at + 1]).unwrap();
+        let file = dir.join(crate::sandbox::session::COPILOT_MCP);
+        assert_eq!(
+            cmd[at + 1],
+            format!("@{}", file.display()),
+            "never in its words"
+        );
+        assert!(!cmd.iter().any(|w| w.contains(PLACEHOLDER)));
+        let got: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(&file).unwrap().permissions().mode();
+            assert_eq!(mode & 0o077, 0, "the agent's alone");
+        }
         let server = &got["mcpServers"]["openherd"];
         assert_eq!(server["url"], URL);
         assert_eq!(

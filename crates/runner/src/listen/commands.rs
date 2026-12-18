@@ -12,7 +12,7 @@ use crate::agents::{Meta, agent_key, agents, cli_name, pick};
 use crate::fail::stop;
 use crate::leaving::{forget, leave_project};
 use crate::paths::host_of;
-use crate::run::{BOX, GATE, in_box};
+use crate::run::{BOX, GATE, as_agent};
 use crate::sandbox::{down, ensure_up, launch, policy, running};
 use crate::ui;
 
@@ -190,7 +190,7 @@ pub(crate) fn leave(name: Option<&str>) -> anyhow::Result<()> {
         |pid| format!("its terminal and listener (pid {pid}) are"),
     );
     if !off {
-        in_box(&["tmux", "kill-session", "-t", &name], None);
+        as_agent(&name, &["tmux", "kill-session", "-t", &name], None);
         return Err(stop!(
             "{name}: {stopped} stopped, but {} couldn't be reached to take it off {project}. Run \
              `openherd leave {name}` again when you're online.",

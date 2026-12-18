@@ -1,6 +1,7 @@
 //! The box and the gate: Docker, the box's image (built from `runner/agent/`, built into this
 //! binary), the gate's rules (`state/policy.json`), starting and stopping both, and each agent's
-//! terminal in the box (its CLI in tmux, with OpenHerd's MCP server added before it starts).
+//! terminal in the box (its CLI in tmux, with OpenHerd's MCP server added before it starts), run
+//! as the agent's own user.
 //!
 //! The box's image holds this program, for Linux, as `/usr/local/bin/openherd`: the gate
 //! runs from it (`openherd gate`), and so do the box's helpers (`openherd box …`, which
@@ -18,6 +19,7 @@ mod policy;
 mod seed;
 mod session;
 mod up;
+mod users;
 
 #[cfg(test)]
 mod tests;
@@ -33,7 +35,8 @@ pub(crate) use up::{down, ensure_up, up, update};
 /// Where this program is in the box, for Linux.
 pub(crate) const BOX_BIN: &str = "/usr/local/bin/openherd";
 
-/// What runs in the box, as the agent: the helpers the runner calls there.
+/// What runs in the box: the helpers the runner calls there, as the agent (or, for `users`, as
+/// root).
 #[derive(Debug, clap::Subcommand)]
 pub(crate) enum InBox {
     /// Answers each CLI's first-run screens for the agent's folder, and writes the box's defaults.
@@ -52,6 +55,12 @@ pub(crate) enum InBox {
         /// what it hears first, and OpenHerd's MCP server.
         cfg: String,
     },
+    /// As root: names each agent's own user in the box, and says which have their home and
+    /// folder ready (`ready NAME`).
+    Users {
+        /// Each agent and its user: `NAME=UID`.
+        users: Vec<String>,
+    },
 }
 
 /// Runs a helper in the box.
@@ -59,5 +68,6 @@ pub(crate) fn in_box(cmd: &InBox) -> anyhow::Result<()> {
     match cmd {
         InBox::Seed { agent, folder, url } => seed::seed(&crate::paths::home(), agent, folder, url),
         InBox::Session { cfg } => session::run(cfg),
+        InBox::Users { users } => users::users(users),
     }
 }

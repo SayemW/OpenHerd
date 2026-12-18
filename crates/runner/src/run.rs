@@ -1,4 +1,4 @@
-//! Running programs: Docker on this computer, and commands in the box as its agent.
+//! Running programs: Docker on this computer, and commands in the box, each as the agent it's for.
 
 use std::io::Write;
 use std::process::{Command, Stdio};
@@ -17,6 +17,11 @@ pub(crate) const BOX: &str = "openherd-box";
 pub(crate) const IMAGE: &str = "openherd-agent:latest";
 /// Where the agents' folders are, in the box.
 pub(crate) const WORK: &str = "/home/agent/openherd";
+/// Where the agents' homes are, in the box: each agent's is `HOMES/NAME`, its own.
+pub(crate) const HOMES: &str = "/home/agent/openherd/.homes";
+/// The user every agent ran as before each got its own (`sandbox::users`). The box's own
+/// commands still run as it; nothing of an agent's that has its own user is its.
+pub(crate) const SHARED: &str = "agent";
 /// What stands for a key in the box: the gate adds the real one on the way out.
 pub(crate) const DUMMY: &str = "openherd-gate-adds-the-real-key";
 /// The same, for Copilot, which takes only GitHub-shaped keys.
@@ -130,9 +135,9 @@ pub(crate) fn sh_checked(args: &[&str]) -> anyhow::Result<String> {
     Err(stop!("failed: {named}…\n{}", last_chars(&out.stderr, 800)))
 }
 
-/// Runs a command in the box as the agent, in folder `cwd` if given.
+/// Runs one of the box's own commands (no agent's), in folder `cwd` if given.
 pub(crate) fn in_box(args: &[&str], cwd: Option<&str>) -> Out {
-    let mut all = vec!["docker", "exec", "-u", "agent"];
+    let mut all = vec!["docker", "exec", "-u", SHARED];
     if let Some(dir) = cwd {
         all.extend(["-w", dir]);
     }
@@ -141,21 +146,74 @@ pub(crate) fn in_box(args: &[&str], cwd: Option<&str>) -> Out {
     sh(&all)
 }
 
-/// Writes `text` to a file in the agent's home in the box (`rel` from there), readable by the
-/// agent only.
-pub(crate) fn put(rel: &str, text: &str) -> anyhow::Result<()> {
+/// The agent's home in the box.
+pub(crate) fn home_of(name: &str) -> String {
+    format!("{HOMES}/{name}")
+}
+
+/// Who a command runs as for the agent called `name`, as `docker exec` takes it: its own user
+/// (`uid`, a number), with its own home, where its terminal's tmux keeps its socket too; or, until
+/// it has one, the user agents shared.
+pub(crate) fn user_args(name: &str, uid: Option<u32>) -> Vec<String> {
+    let Some(uid) = uid else {
+        return vec!["-u".into(), SHARED.into()];
+    };
+    let home = home_of(name);
+    vec![
+        "-u".into(),
+        format!("{uid}:{uid}"),
+        "-e".into(),
+        format!("HOME={home}"),
+        "-e".into(),
+        format!("TMUX_TMPDIR={home}"),
+    ]
+}
+
+/// `docker exec`, `more` of its options (`-it`, say), and who runs the command for the agent
+/// called `name` (its record says), up to the box's name.
+pub(crate) fn exec_for(name: &str, more: &[&str]) -> Vec<String> {
+    let mut all = vec!["docker".to_string(), "exec".into()];
+    all.extend(more.iter().map(|m| (*m).to_string()));
+    all.extend(user_args(name, crate::agents::uid_of(name)));
+    all.push(BOX.into());
+    all
+}
+
+/// Runs a command in the box as the agent called `name`, in folder `cwd` if given, with `input`
+/// on its standard input if given.
+pub(crate) fn as_agent_input(
+    name: &str,
+    args: &[&str],
+    cwd: Option<&str>,
+    input: Option<&str>,
+) -> Out {
+    let mut more = Vec::new();
+    if input.is_some() {
+        more.push("-i");
+    }
+    if let Some(dir) = cwd {
+        more.extend(["-w", dir]);
+    }
+    let mut all = exec_for(name, &more);
+    all.extend(args.iter().map(|a| (*a).to_string()));
+    sh_input(&all.iter().map(String::as_str).collect::<Vec<_>>(), input)
+}
+
+/// Runs a command in the box as the agent called `name`, in folder `cwd` if given.
+pub(crate) fn as_agent(name: &str, args: &[&str], cwd: Option<&str>) -> Out {
+    as_agent_input(name, args, cwd, None)
+}
+
+/// Writes `text` to a file in the home of the agent called `name` in the box (`rel` from there),
+/// readable by the agent only.
+pub(crate) fn put(name: &str, rel: &str, text: &str) -> anyhow::Result<()> {
     let script = r#"mkdir -p "$(dirname "$HOME/$1")" && cat > "$HOME/$1" && chmod 600 "$HOME/$1""#;
-    let out = sh_input(
-        &[
-            "docker", "exec", "-u", "agent", "-i", BOX, "sh", "-c", script, "sh", rel,
-        ],
-        Some(text),
-    );
+    let out = as_agent_input(name, &["sh", "-c", script, "sh", rel], None, Some(text));
     if out.ok() {
         Ok(())
     } else {
         Err(stop!(
-            "Couldn't write ~/{rel} in the box: {}",
+            "Couldn't write ~/{rel} in the box for {name}: {}",
             last_chars(&out.stderr, 300)
         ))
     }
@@ -207,6 +265,37 @@ mod tests {
         });
         assert_eq!(out.stdout, format!("docker exec -u agent {BOX} tmux ls"));
         assert_eq!(sh(&["sh", "-c", "echo real"]).stdout.trim(), "real");
+    }
+
+    #[test]
+    fn an_agent_runs_as_its_own_user_with_its_own_home() {
+        let own = user_args("calm-kiwi-58", Some(2003)).join(" ");
+        let home = format!("{HOMES}/calm-kiwi-58");
+        assert_eq!(
+            own,
+            format!("-u 2003:2003 -e HOME={home} -e TMUX_TMPDIR={home}")
+        );
+        assert_eq!(user_args("calm-kiwi-58", None), ["-u", "agent"]);
+    }
+
+    #[test]
+    fn an_agents_command_runs_as_its_record_says() {
+        crate::paths::with_state(|_| {
+            let mut meta = crate::agents::Meta {
+                name: "calm-kiwi-58".into(),
+                ..crate::agents::Meta::default()
+            };
+            crate::agents::save_meta(&meta).unwrap();
+            let echo = || {
+                with_fake(Box::new(|args, _| said(&args.join(" "))), || {
+                    as_agent("calm-kiwi-58", &["tmux", "ls"], Some("/w")).stdout
+                })
+            };
+            assert_eq!(echo(), format!("docker exec -w /w -u agent {BOX} tmux ls"));
+            meta.uid = Some(2001);
+            crate::agents::save_meta(&meta).unwrap();
+            assert!(echo().starts_with("docker exec -w /w -u 2001:2001 -e HOME="));
+        });
     }
 
     #[test]

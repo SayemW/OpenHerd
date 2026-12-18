@@ -1,25 +1,27 @@
-//! Each agent's terminal in the box: its folder's OpenHerd key (a placeholder), OpenHerd's MCP
-//! server added to its CLI, and its CLI started in tmux, with Home's tabs on the bar.
+//! Each agent's terminal in the box, run as the agent's own user (`users`): its folder's OpenHerd
+//! key (a placeholder), its sign-ins (placeholders too), OpenHerd's MCP server added to its CLI,
+//! and its CLI started in tmux, with Home's tabs on the bar.
 
-use crate::agents::{Meta, agents, cli_name};
+use crate::agents::{Meta, cli_name, is_placeholder, try_meta};
 use crate::fail::stop;
-use crate::run::{MCP, WORK, in_box, last_chars};
+use crate::run::{MCP, WORK, as_agent, as_agent_input, last_chars};
 
 use super::BOX_BIN;
 use super::session::Cfg;
+use super::users::ensure_user;
 
 /// The commands, run in the agent's folder before its CLI starts, that add OpenHerd's MCP server
-/// (at `url`) to that CLI with the agent's own placeholder key `token`, which only the gate turns
-/// into its real key. Claude Code keeps it per folder. Codex and Grok keep one config for the box
-/// that reads the key from `OPENHERD_TOKEN`, which each agent's terminal sets to its own
-/// (`session`); so does `OpenCode`'s (`seed`), and Copilot gets it each time it starts
-/// (`session`). Antigravity expands no variables in its one config for the box, so it gets the
-/// server only while it's the box's only Antigravity agent (`alone`), and plain calls otherwise.
-pub(super) fn mcp_commands(agent: &str, url: &str, token: &str, alone: bool) -> Vec<Vec<String>> {
-    if url.is_empty() || token.is_empty() {
+/// (at `url`) to that CLI. None holds the agent's key: each CLI reads it from `OPENHERD_TOKEN`,
+/// which the agent's terminal sets to its own (`session`), where no other agent can read it
+/// (another user's command line is open to all in the box; its environment isn't). Claude Code
+/// keeps the server per folder, Codex and Grok in the agent's own config; `OpenCode` and
+/// Antigravity get it from `seed` (Antigravity, which expands no variables, with the key in a file
+/// of the agent's own), and Copilot each time it starts (`session`).
+pub(super) fn mcp_commands(agent: &str, url: &str) -> Vec<Vec<String>> {
+    if url.is_empty() {
         return Vec::new();
     }
-    let header = format!("Authorization: Bearer {token}");
+    let header = "Authorization: Bearer ${OPENHERD_TOKEN}";
     let cmds: Vec<Vec<&str>> = match agent {
         "claude" => vec![
             vec!["claude", "mcp", "remove", "-s", "local", MCP],
@@ -34,7 +36,7 @@ pub(super) fn mcp_commands(agent: &str, url: &str, token: &str, alone: bool) -> 
                 MCP,
                 url,
                 "--header",
-                &header,
+                header,
             ],
         ],
         "codex" => vec![vec![
@@ -54,15 +56,10 @@ pub(super) fn mcp_commands(agent: &str, url: &str, token: &str, alone: bool) -> 
             "--transport",
             "http",
             "--header",
-            "Authorization: Bearer ${OPENHERD_TOKEN}",
+            header,
             MCP,
             url,
         ]],
-        "antigravity" if alone => vec![
-            vec!["agy", "mcp", "remove", MCP],
-            vec!["agy", "mcp", "add", "-H", &header, MCP, url],
-        ],
-        "antigravity" => vec![vec!["agy", "mcp", "remove", MCP]],
         _ => Vec::new(),
     };
     cmds.into_iter()
@@ -72,10 +69,8 @@ pub(super) fn mcp_commands(agent: &str, url: &str, token: &str, alone: bool) -> 
 
 /// What the agent's folder holds as its OpenHerd key: a placeholder, or empty for none.
 pub(crate) fn folder_token(meta: &Meta) -> String {
-    let out = in_box(
-        &["cat", &format!("{WORK}/{}/.openherd/token", meta.name)],
-        None,
-    );
+    let file = format!("{WORK}/{}/.openherd/token", meta.name);
+    let out = as_agent(&meta.name, &["cat", &file], None);
     if out.ok() {
         out.stdout.trim().to_string()
     } else {
@@ -83,80 +78,92 @@ pub(crate) fn folder_token(meta: &Meta) -> String {
     }
 }
 
+/// Writes the placeholder in the agent's folder, readable by the agent alone. It goes through
+/// the command's input: a command's words are open to every user in the box.
+fn write_token(name: &str, placeholder: &str) -> bool {
+    let folder = format!("{WORK}/{name}/.openherd");
+    let script = r#"mkdir -p "$1" && umask 077 && echo "*" > "$1/.gitignore" && cat > "$1/token""#;
+    let text = format!("{placeholder}\n");
+    as_agent_input(
+        name,
+        &["sh", "-c", script, "sh", &folder],
+        None,
+        Some(&text),
+    )
+    .ok()
+}
+
 /// Gives the agent's folder its OpenHerd key's placeholder, which works only through the gate,
 /// where the real key is kept. Its record here keeps the placeholder too (`meta.key`; see
-/// `agents::agent_key`).
+/// `agents::agent_key`), and its folder gets it from there each time it starts.
 // A box that couldn't take it doesn't stop the start: the record keeps the placeholder, and the
 // key it stands for is kept at the gate already (a start code works once).
 #[allow(clippy::unnecessary_wraps)]
 pub(crate) fn put_token(meta: &mut Meta, placeholder: &str) -> anyhow::Result<()> {
     meta.key = Some(placeholder.to_string());
-    let folder = format!("{WORK}/{}/.openherd", meta.name);
-    in_box(
-        &[
-            "sh",
-            "-c",
-            r#"mkdir -p "$1" && umask 077 && echo "*" > "$1/.gitignore" && printf "%s\n" "$2" > "$1/token""#,
-            "sh",
-            &folder,
-            placeholder,
-        ],
-        None,
-    );
+    write_token(&meta.name, placeholder);
     Ok(())
 }
 
-/// Readies the agent's folder before its CLI starts: the box's settings for its CLI, and
-/// OpenHerd's MCP server added with its placeholder key (see [`mcp_commands`]). The server's
-/// address, or empty while the folder holds no placeholder.
+/// Readies the agent's folder before its CLI starts: its record's placeholder in it (which the
+/// agent can't change), the box's settings for its CLI, and OpenHerd's MCP server added (see
+/// [`mcp_commands`]). The server's address, or empty while the agent has no placeholder.
 fn ready_folder(meta: &Meta, folder: &str) -> String {
-    in_box(&["mkdir", "-p", &format!("{folder}/.openherd")], None);
-    let token = folder_token(meta);
+    let name = &meta.name;
+    if let Some(key) = meta.key.as_deref().filter(|k| is_placeholder(k))
+        && folder_token(meta) != key
+    {
+        write_token(name, key);
+    }
     // Never a real key in a config.
-    let token = if token.starts_with("herd_gate_") {
-        token
-    } else {
-        String::new()
-    };
-    let url = if token.is_empty() {
-        String::new()
-    } else {
+    let url = if is_placeholder(&folder_token(meta)) {
         format!("{}/mcp", meta.site)
+    } else {
+        String::new()
     };
-    in_box(&[BOX_BIN, "box", "seed", &meta.agent, folder, &url], None);
-    let alone = agents().iter().filter(|m| m.agent == meta.agent).count() <= 1;
-    for cmd in mcp_commands(&meta.agent, &url, &token, alone) {
+    as_agent(
+        name,
+        &[BOX_BIN, "box", "seed", &meta.agent, folder, &url],
+        None,
+    );
+    for cmd in mcp_commands(&meta.agent, &url) {
         let words: Vec<&str> = cmd.iter().map(String::as_str).collect();
-        in_box(&words, Some(folder));
+        as_agent(name, &words, Some(folder));
     }
     url
 }
 
-/// Starts the agent's terminal in the box: its CLI, in its own folder, in tmux, so a window on
-/// this computer can show it, with OpenHerd's MCP server added. A new agent starts a new
-/// conversation with `text`; one that had a conversation goes on with it, hearing `text` if
+/// Starts the agent's terminal in the box, as its own user: its CLI, in its own folder, in tmux,
+/// so a window on this computer can show it, with OpenHerd's MCP server added. A new agent starts
+/// a new conversation with `text`; one that had a conversation goes on with it, hearing `text` if
 /// given.
 pub(crate) fn launch(meta: &Meta, text: Option<&str>) -> anyhow::Result<()> {
-    let folder = format!("{WORK}/{}", meta.name);
-    let url = ready_folder(meta, &folder);
+    ensure_user(meta)?;
+    // Its record as its user's setup left it: a moved agent's key has a new placeholder.
+    let meta = try_meta(&meta.name).unwrap_or_else(|| meta.clone());
+    let name = meta.name.as_str();
+    super::up::put_sign_ins(name)?;
+    let folder = format!("{WORK}/{name}");
+    let url = ready_folder(&meta, &folder);
     let cfg = Cfg {
         agent: meta.agent.clone(),
         folder: folder.clone(),
         name: meta.name.clone(),
-        title: cli_name(meta).to_string(),
+        title: cli_name(&meta).to_string(),
         session: meta.session.clone(),
         text: text.map(str::to_string),
         mcp: url,
     };
     let cfg = serde_json::to_string(&cfg)?;
-    let out = in_box(
+    let out = as_agent(
+        name,
         &[
             "tmux",
             "-u",
             "new-session",
             "-d",
             "-s",
-            &meta.name,
+            name,
             "-x",
             "200",
             "-y",
@@ -173,20 +180,25 @@ pub(crate) fn launch(meta: &Meta, text: Option<&str>) -> anyhow::Result<()> {
     if !out.ok() {
         return Err(stop!(
             "Couldn't start {} in the box: {}",
-            cli_name(meta),
+            cli_name(&meta),
             last_chars(out.stderr.trim(), 300)
         ));
     }
     // The bar under the terminal has Home's tabs: F1 or a click on the left goes back to Home.
     // Set here, so a box built before has them too.
-    for (option, value) in status_bar(meta) {
-        in_box(
-            &["tmux", "set-option", "-t", &meta.name, option, &value],
+    for (option, value) in status_bar(&meta) {
+        as_agent(
+            name,
+            &["tmux", "set-option", "-t", name, option, &value],
             None,
         );
     }
     for key in ["F1", "MouseDown1StatusLeft"] {
-        in_box(&["tmux", "bind-key", "-n", key, "detach-client"], None);
+        as_agent(
+            name,
+            &["tmux", "bind-key", "-n", key, "detach-client"],
+            None,
+        );
     }
     Ok(())
 }

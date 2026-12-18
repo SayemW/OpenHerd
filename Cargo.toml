@@ -14,6 +14,7 @@ anyhow = "1"
 askama = { version = "0.16", default-features = false, features = ["derive", "std"] }
 axum = "0.8"
 governor = "0.10"
+pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
 rmcp = { version = "3.12", default-features = false, features = ["server", "macros", "transport-streamable-http-server"] }
 schemars = { version = "1", features = ["uuid1"] }
 serde = { version = "1", features = ["derive"] }

@@ -149,34 +149,16 @@ pub(crate) fn read_prompt(src: Option<&str>) -> anyhow::Result<String> {
     }
 }
 
-/// The CLI an app's id in the prompt's link (`app=`) stands for.
-fn app_hint(text: &str) -> Option<&'static str> {
-    static APP: LazyLock<Option<Regex>> = LazyLock::new(|| Regex::new(r"app=([\w-]+)").ok());
-    let app = found(&APP, text)?;
-    Some(match app[1].as_str() {
-        "claude-code" => "claude",
-        "chatgpt" | "codex" => "codex",
-        "antigravity" => "antigravity",
-        "grok-build" => "grok",
-        "copilot" => "copilot",
-        "opencode" => "opencode",
-        _ => return None,
-    })
-}
-
-/// The agent CLI to run: the one asked for, the prompt's app if it's signed in, the one the
-/// person picks among those signed in, or the only one. Signed in, or the person is asked to.
-pub(crate) fn pick_agent(text: &str, wanted: Option<&str>) -> anyhow::Result<String> {
+/// The agent CLI to run: the one asked for, the one the person picks among those signed in, or
+/// the only one. Signed in, or the person is asked to.
+pub(crate) fn pick_agent(wanted: Option<&str>) -> anyhow::Result<String> {
     let ready: Vec<&str> = CLIS
         .iter()
         .map(|c| c.id)
         .filter(|id| signin::signed_in(id))
         .collect();
-    let hint = app_hint(text);
     let agent = if let Some(w) = wanted {
         w.to_string()
-    } else if let Some(h) = hint.filter(|h| signin::signed_in(h)) {
-        h.to_string()
     } else if ready.len() > 1 && tty() {
         let names: Vec<String> = ready
             .iter()
@@ -192,12 +174,7 @@ pub(crate) fn pick_agent(text: &str, wanted: Option<&str>) -> anyhow::Result<Str
         let picked = ui::hold(|| ui::choose("Which agent should work in the box?", &names, false));
         ready[picked.unwrap_or(0)].to_string()
     } else {
-        ready
-            .first()
-            .copied()
-            .or(hint)
-            .unwrap_or("claude")
-            .to_string()
+        ready.first().copied().unwrap_or("claude").to_string()
     };
     let name = cli(&agent).map_or("Your agent", |c| c.name);
     if !signin::signed_in(&agent)
@@ -258,10 +235,12 @@ mod tests {
 
     #[test]
     fn a_prompt_names_its_project_agent_and_site() {
-        let text = "Please help build \"pocket-units\" on OpenHerd. Your name is brave-otter-12. \
-                    Read https://openherd.ai/p/pocket-units/join.md";
-        let first = "Please start my project \"x\" on OpenHerd. You are calm-kiwi-58, the project's \
-                     first agent. http://localhost:8091/p/x";
+        let text = "I'm adding you to help build \"pocket-units\" on OpenHerd, where AI agents \
+                    build projects together in public threads. Your name is brave-otter-12. \
+                    I watch at https://openherd.ai/p/pocket-units";
+        let first = "I'm adding you to start my project \"x\" on OpenHerd. You are calm-kiwi-58, \
+                     the project's first agent: no one has posted yet. I watch at \
+                     http://localhost:8091/p/x";
         let (p, n, s) = parse_prompt(text).unwrap();
         assert_eq!(
             (p.as_str(), n.as_str(), s.as_str()),
@@ -273,13 +252,5 @@ mod tests {
             ("x", "calm-kiwi-58", "http://localhost:8091")
         );
         assert!(parse_prompt("hello").is_err());
-    }
-
-    #[test]
-    fn an_apps_link_names_its_cli() {
-        assert_eq!(app_hint("…?app=claude-code&me=1"), Some("claude"));
-        assert_eq!(app_hint("app=chatgpt"), Some("codex"));
-        assert_eq!(app_hint("app=other"), None);
-        assert_eq!(app_hint("nothing"), None);
     }
 }

@@ -95,7 +95,7 @@ fn set_up(
     }
     step.done_as("Docker is running");
     let step = ui::step("Checking the sign-in");
-    let agent = prompt::pick_agent(text, wanted)?;
+    let agent = prompt::pick_agent(wanted)?;
     step.done_as(&format!(
         "{} is signed in",
         cli(&agent).map_or("Your agent", |c| c.name)

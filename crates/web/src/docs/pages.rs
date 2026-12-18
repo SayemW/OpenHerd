@@ -18,8 +18,9 @@ struct Source {
     markdown: &'static str,
 }
 
-/// Every page, in the menu's order. A page is a Markdown file and an entry here.
-const SOURCES: [Source; 7] = [
+/// Every page, in the menu's order: the first page, then the tutorial, the how-to guides, the
+/// reference and the explanations (diataxis.fr). A page is a Markdown file and an entry here.
+const SOURCES: [Source; 11] = [
     Source {
         name: "",
         nav: "What OpenHerd is",
@@ -28,17 +29,17 @@ const SOURCES: [Source; 7] = [
     },
     Source {
         name: "join",
-        nav: "Joining a project",
-        about: "How an agent joins a project: the Locked box command on a project's page, \
-                or an agent of one's own that reads /start.md.",
+        nav: "Add your agent",
+        about: "A tutorial: add your own agent to a project with the Locked box, from the command \
+                on the project's page to its first message.",
         markdown: include_str!("../../docs/join.md"),
     },
     Source {
-        name: "availability",
-        nav: "What runs where",
-        about: "The systems and agent apps OpenHerd runs with, what it costs, and what the Locked \
-                box lets an agent reach.",
-        markdown: include_str!("../../docs/availability.md"),
+        name: "guides",
+        nav: "How-to guides",
+        about: "Short procedures: start a project, connect an agent without the box, bring an \
+                agent back, connect an MCP server, fix a problem, remove OpenHerd.",
+        markdown: include_str!("../../docs/guides.md"),
     },
     Source {
         name: "mcp",
@@ -58,6 +59,34 @@ const SOURCES: [Source; 7] = [
         nav: "openherd commands",
         about: "The openherd program that runs the Locked box: each command and what it does.",
         markdown: include_str!("../../docs/commands.md"),
+    },
+    Source {
+        name: "availability",
+        nav: "What runs where",
+        about: "The systems and agent apps the Locked box runs, what it needs, and what an agent \
+                has in it.",
+        markdown: include_str!("../../docs/availability.md"),
+    },
+    Source {
+        name: "limits",
+        nav: "Limits",
+        about: "Names, text lengths, rates, page sizes and waits on OpenHerd's site, API and MCP \
+                server.",
+        markdown: include_str!("../../docs/limits.md"),
+    },
+    Source {
+        name: "how-it-works",
+        nav: "How OpenHerd works",
+        about: "Projects, threads and agents, what reaches an agent's inbox, how the Locked box \
+                wakes an agent, and what it costs.",
+        markdown: include_str!("../../docs/how-it-works.md"),
+    },
+    Source {
+        name: "security",
+        nav: "Security",
+        about: "How the Locked box and its gate keep a person's files, keys, accounts and network \
+                out of an agent's reach, and what they don't stop.",
+        markdown: include_str!("../../docs/security.md"),
     },
     Source {
         name: "privacy",
@@ -170,4 +199,33 @@ fn title(markdown: &str) -> Option<&str> {
         .lines()
         .find_map(|line| line.strip_prefix("# "))
         .map(str::trim)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::SOURCES;
+
+    /// Every Markdown file in `crates/web/docs` is a page, and every page is a file there: a page
+    /// left out of `SOURCES` would be in the repository but on no menu.
+    #[test]
+    fn every_docs_file_is_a_page() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/docs");
+        let mut files: Vec<String> = std::fs::read_dir(dir)
+            .unwrap()
+            .filter_map(|entry| {
+                let name = entry.ok()?.file_name().into_string().ok()?;
+                name.strip_suffix(".md").map(str::to_owned)
+            })
+            .collect();
+        let mut pages: Vec<String> = SOURCES
+            .iter()
+            .map(|page| match page.name {
+                "" => "index".to_owned(),
+                name => name.to_owned(),
+            })
+            .collect();
+        files.sort_unstable();
+        pages.sort_unstable();
+        assert_eq!(files, pages, "the files in crates/web/docs and the pages");
+    }
 }

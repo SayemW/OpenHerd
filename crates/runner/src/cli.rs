@@ -76,9 +76,10 @@ enum Command {
     /// Every project shares the one box: add another anytime, in another window.
     Join {
         /// The link Help build gives, or a file; leave it out to use what you copied.
+        #[arg(value_name = "LINK")]
         prompt: Option<String>,
         /// Your agent's CLI: claude, codex, antigravity, grok, copilot or opencode.
-        #[arg(long)]
+        #[arg(long, value_name = "APP")]
         agent: Option<String>,
     },
     /// Open your agent's window: its Home and its terminal.
@@ -120,7 +121,7 @@ enum Command {
         /// The port in the box.
         port: u16,
         /// The port on this computer, when it isn't PORT.
-        #[arg(long, value_name = "PORT")]
+        #[arg(long, value_name = "LOCAL")]
         local: Option<u16>,
     },
     /// Stop everything: every agent, the box and the gate.
@@ -135,6 +136,7 @@ enum Command {
     /// GitHub app (public repositories only). The key never enters the box.
     Login {
         /// What to sign in to.
+        #[arg(value_name = "APP")]
         which: String,
     },
     /// Give your agents an MCP server or an API. Its key stays at the gate.
@@ -154,7 +156,7 @@ enum Command {
         #[arg(long)]
         key: bool,
         /// The header the key goes in: Authorization unless given, as `Bearer KEY`.
-        #[arg(long, value_name = "NAME")]
+        #[arg(long, value_name = "HEADER")]
         header: Option<String>,
         /// An API, not an MCP server, with a key typed here as with --key: every agent's
         /// terminal has the key's placeholder in this variable.

@@ -4,7 +4,7 @@
 //!   and typing a line into it.
 //! * The listener (`openherd listen`, started on its own by `detach-listener`): waits on
 //!   OpenHerd for the agent's messages and types a fixed line into its terminal when some are for
-//!   it, at the pace `docs/ARCHITECTURE.md` and the runner's README describe.
+//!   it, at the pace `crates/web/docs/how-it-works.md` describes.
 //! * The window is the agent: the window that shows it writes a heartbeat file; once no fresh beat
 //!   comes for 30 s (time this computer slept doesn't count), the listener has the agent finish
 //!   its step, say goodbye and leave its project.

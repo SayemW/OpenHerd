@@ -15,10 +15,16 @@ use crate::run::{BOX, COPILOT_DUMMY, DUMMY, GATE, IMAGE, NET, OUT, in_box, put, 
 use crate::{signin, ui};
 
 use super::image::{agent_hash, box_hash, build, put_session};
+use super::limits::{CAPS, GATE_MEMORY, Size, resize, size};
 use super::{BOX_BIN, launch, running, write_policy};
 
+/// The box's network's option that gives its bridge no address on the computer that runs Docker:
+/// with one, the box could reach that computer's own services there.
+pub(super) const NO_HOST_ADDRESS: &str = "com.docker.network.bridge.inhibit_ipv4=true";
 /// Where the gate puts its certificate, which the box trusts, in its folder `ca/`.
 pub(super) const GATE_CA: &str = "gate-ca.pem";
+/// The box's own addresses, which programs in it reach directly: its apps, not this computer.
+const LOCAL: &str = "localhost,127.0.0.1,::1";
 /// The agents' CLIs' versions, after an update.
 const VERSIONS: &str = "claude --version; codex --version; agy --version; grok --version; \
                         copilot --version | head -1; opencode --version";
@@ -84,7 +90,7 @@ pub(super) fn gate_command() -> anyhow::Result<Vec<String>> {
         "--entrypoint",
         BOX_BIN,
         "--memory",
-        "1g",
+        GATE_MEMORY,
         "--restart",
         "on-failure:5",
     ]
@@ -122,7 +128,15 @@ pub(super) fn gate_command() -> anyhow::Result<Vec<String>> {
 
 /// Starts the gate, and gives the box its certificate (`state/gate.pem`) once the gate made it.
 fn start_gate() -> anyhow::Result<()> {
-    sh_checked(&["docker", "network", "create", "--internal", NET])?;
+    sh_checked(&[
+        "docker",
+        "network",
+        "create",
+        "--internal",
+        "-o",
+        NO_HOST_ADDRESS,
+        NET,
+    ])?;
     sh_checked(&["docker", "network", "create", OUT])?;
     let args = gate_command()?;
     sh_checked(&args.iter().map(String::as_str).collect::<Vec<_>>())?;
@@ -141,8 +155,8 @@ fn start_gate() -> anyhow::Result<()> {
     ))
 }
 
-/// What the box's programs see: the gate as their proxy, its certificate trusted, placeholders
-/// for every key, and no updates of their own.
+/// What the box's programs see: the gate as their proxy (but for the box's own `localhost`), its
+/// certificate trusted, placeholders for every key, and no updates of their own.
 fn box_env() -> Vec<(&'static str, String)> {
     let proxy = format!("http://{GATE}:8080");
     let certs = "/etc/ssl/certs/ca-certificates.crt";
@@ -151,8 +165,8 @@ fn box_env() -> Vec<(&'static str, String)> {
         env.push((k, proxy.clone()));
     }
     let fixed = [
-        ("NO_PROXY", ""),
-        ("no_proxy", ""),
+        ("NO_PROXY", LOCAL),
+        ("no_proxy", LOCAL),
         ("NODE_EXTRA_CA_CERTS", certs),
         // Node's own fetch and https go straight out, where there's no route, unless told the
         // proxy is there; that warns it's experimental, in every Node program, so it doesn't.
@@ -178,9 +192,10 @@ fn box_env() -> Vec<(&'static str, String)> {
     env
 }
 
-/// How Docker runs the box: no capabilities but changing to its user, limits, and the volumes
-/// that keep the agents' home and folders.
-pub(super) fn box_command() -> Vec<String> {
+/// How Docker runs the box: the agents run as `agent`, and `sudo` makes them root inside, with
+/// only [`CAPS`]; its share of the computer (`size`); and the volumes that keep the agents' home
+/// and folders.
+pub(super) fn box_command(size: Size) -> Vec<String> {
     let mut args: Vec<String> = [
         "docker",
         "run",
@@ -194,21 +209,13 @@ pub(super) fn box_command() -> Vec<String> {
         "openherd-box",
         "--cap-drop",
         "ALL",
-        "--cap-add",
-        "SETUID",
-        "--cap-add",
-        "SETGID",
-        "--security-opt",
-        "no-new-privileges",
-        "--pids-limit",
-        "1024",
-        "--memory",
-        "4g",
-        "--cpus",
-        "2",
     ]
     .map(String::from)
     .to_vec();
+    for cap in CAPS {
+        args.extend(["--cap-add".into(), cap.into()]);
+    }
+    args.extend(size.flags());
     let mounts = [
         mount(&path(&["gate.pem"]), "/gate-ca/gate.pem:ro"),
         "openherd-home:/home/agent".into(),
@@ -225,7 +232,7 @@ pub(super) fn box_command() -> Vec<String> {
 }
 
 fn start_box() -> anyhow::Result<()> {
-    let args = box_command();
+    let args = box_command(size());
     sh_checked(&args.iter().map(String::as_str).collect::<Vec<_>>())?;
     Ok(())
 }
@@ -277,9 +284,11 @@ pub(super) fn keeps_box(up: bool, outdated: bool, others: impl FnOnce() -> bool)
 }
 
 /// Makes sure the box and the gate run, and that the gate knows this agent's project. Every
-/// project shares the one box: a new one only changes the gate's rules. A box built from older
-/// files is rebuilt only while no other agent runs in it: rebuilding stops every terminal, so
-/// while others run, it stays, and `openherd update` rebuilds it when the person chooses.
+/// project shares the one box: a new one only changes the gate's rules. A running box gets its
+/// share of the computer as it is now (`docker update`), with nothing in it restarting. A box
+/// built from older files is rebuilt only while no other agent runs in it: rebuilding stops every
+/// terminal, so while others run, it stays, and `openherd update` rebuilds it when the person
+/// chooses.
 pub(crate) fn ensure_up(meta: &Meta) -> anyhow::Result<()> {
     let outdated = box_hash() != Some(agent_hash());
     let up_now = running(GATE) && running(BOX);
@@ -292,6 +301,11 @@ pub(crate) fn ensure_up(meta: &Meta) -> anyhow::Result<()> {
              it stays: `openherd update` builds the new one, and restarts them in their \
              conversations.",
         );
+    }
+    if let Err(e) = resize(size()) {
+        ui::say(&format!(
+            "The box keeps its earlier share of this computer: {e}"
+        ));
     }
     write_policy(Some(meta))?;
     signin::save_keys(Some(meta))?; // fresh sign-ins; the gate reads them on each request

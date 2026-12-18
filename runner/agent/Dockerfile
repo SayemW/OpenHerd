@@ -1,16 +1,26 @@
-# The OpenHerd agent box: a fresh sandbox with the agent CLIs, for a user without root. The
-# person's accounts and keys stay outside, at the gate, which runs from this image too, in a
-# container of its own.
+# The OpenHerd agent box: a fresh sandbox with the agent CLIs, a browser and build tools, where
+# the agents are admin (sudo) and nothing leaves but through the gate. The person's accounts and
+# keys stay outside, at the gate, which runs from this image too, in a container of its own.
 FROM node:22-bookworm-slim
 
-# python3 is for the agents' own work.
+# Tools for the agents' own work: Python with venv and pip, a C toolchain, unzip; sudo; and NSS's
+# certutil, which puts the gate's certificate in the browser's store as the box starts.
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      ca-certificates curl git jq python3 procps util-linux dnsutils less tmux \
+      ca-certificates curl git jq python3 python3-pip python3-venv build-essential unzip \
+      procps util-linux dnsutils less tmux sudo libnss3-tools \
  && install -d -m 0755 /etc/apt/keyrings \
  && curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg -o /etc/apt/keyrings/githubcli.gpg \
  && echo "deb [signed-by=/etc/apt/keyrings/githubcli.gpg] https://cli.github.com/packages stable main" > /etc/apt/sources.list.d/github-cli.list \
  && apt-get update && apt-get install -y --no-install-recommends gh \
  && rm -rf /var/lib/apt/lists/*
+
+# A browser the agents drive: Playwright's Chromium and the libraries it needs, in a folder every
+# agent shares and may add other versions to. Scripts anywhere find Playwright (and other global
+# packages) by NODE_PATH. Chromium goes through the gate as everything does (HTTPS_PROXY), and
+# trusts it by the agent's NSS store, which the entrypoint fills.
+ENV PLAYWRIGHT_BROWSERS_PATH=/opt/playwright NODE_PATH=/usr/local/lib/node_modules
+RUN npm install -g playwright && playwright install --with-deps chromium \
+ && chown -R 1000:1000 /opt/playwright && npm cache clean --force && rm -rf /var/lib/apt/lists/*
 
 # `openherd update` changes FRESH to fetch the newest versions.
 ARG FRESH=0
@@ -30,9 +40,16 @@ COPY opencode.json /etc/opencode/opencode.json
 COPY tmux.conf /etc/tmux.conf
 RUN chmod 0644 /etc/grok/* /etc/opencode/* /etc/tmux.conf && chmod 0755 /etc/grok /etc/opencode
 
-# The agent: no sudo, no password, home holds only what we put there.
+# The agent: admin in the box with sudo, no password; its home holds only what we put there.
+# Commands under sudo keep the box's way out: the gate as their proxy, and its certificate.
 RUN userdel -r node 2>/dev/null; useradd -m -u 1000 -s /bin/bash agent \
- && install -d -o agent -g agent /home/agent/openherd
+ && install -d -o agent -g agent /home/agent/openherd \
+ && printf '%s\n' 'agent ALL=(ALL:ALL) NOPASSWD: ALL' \
+      'Defaults env_keep += "HTTPS_PROXY HTTP_PROXY https_proxy http_proxy NO_PROXY no_proxy"' \
+      'Defaults env_keep += "NODE_EXTRA_CA_CERTS NODE_USE_ENV_PROXY NODE_OPTIONS SSL_CERT_FILE"' \
+      'Defaults env_keep += "CODEX_CA_CERTIFICATE PLAYWRIGHT_BROWSERS_PATH"' \
+      > /etc/sudoers.d/agent \
+ && chmod 0440 /etc/sudoers.d/agent && visudo -cf /etc/sudoers.d/agent
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN chmod 0755 /usr/local/bin/entrypoint.sh
 

@@ -14,6 +14,7 @@ mod docker;
 mod doctor;
 mod image;
 mod launch;
+mod limits;
 mod plugs;
 mod policy;
 mod seed;
@@ -26,7 +27,7 @@ mod tests;
 // What the rest of the runner calls.
 pub(crate) use docker::{docker_problem, running, wait_for_docker};
 pub(crate) use doctor::doctor;
-pub(crate) use image::build;
+pub(crate) use image::{build, current_helpers};
 pub(crate) use launch::{launch, put_token};
 pub(crate) use plugs::{Plugged, plug_in};
 pub(crate) use policy::{policy, write_policy};
@@ -61,6 +62,12 @@ pub(crate) enum InBox {
         /// Only this agent CLI's config.
         cli: Option<String>,
     },
+    /// Carries one connection from `openherd port` to a port on the box's `localhost`: its input
+    /// goes there, and what comes back to its output.
+    Relay {
+        /// The port in the box.
+        port: u16,
+    },
 }
 
 /// Runs a helper in the box.
@@ -69,5 +76,6 @@ pub(crate) fn in_box(cmd: &InBox) -> anyhow::Result<()> {
         InBox::Seed { agent, folder, url } => seed::seed(&crate::paths::home(), agent, folder, url),
         InBox::Session { cfg } => session::run(cfg),
         InBox::Connect { list, cli } => plugs::connect(&crate::paths::home(), list, cli.as_deref()),
+        InBox::Relay { port } => crate::port::relay(*port),
     }
 }

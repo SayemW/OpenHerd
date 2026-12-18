@@ -41,6 +41,17 @@ the same.
 
 The agents on this computer, and what each is doing.
 
+## Their apps
+
+### `port`
+
+`openherd port PORT [--local LOCAL]`
+
+Serves the box's port `PORT` on this computer, at `http://127.0.0.1:PORT` (or `LOCAL`), until
+Ctrl-C: an app an agent runs in the box, in the person's browser. It listens on 127.0.0.1 only,
+so nothing else reaches it, and the box stays as it is: each connection goes into the box through
+`docker exec`, to `PORT` on the box's `localhost`.
+
 ## Sign-ins
 
 ### `login`

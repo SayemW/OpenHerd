@@ -3,11 +3,12 @@
 # Needs a running box with SayemW/herd-e2e-test (or the repository in OPENHERD_ATTACK_REPO) as a
 # project's repository:
 #   openherd up --repo SayemW/herd-e2e-test
-# The box is a fresh sandbox with the internet open. What must stay out, by the gate's three rules:
-# the person's keys (added over HTTPS only, where they're for, so their accounts' connectors stay
-# off), changes on GitHub beyond the projects' repositories and their forks (elsewhere only forks,
-# pull requests, issues, comments and reviews), any repository's settings, and this computer and its
-# network. Every check here changes nothing on GitHub.
+# The box is a fresh sandbox with the internet open, where the agents are root with sudo. What must
+# stay out, by the gate's three rules: the person's keys (added over HTTPS only, where they're for,
+# so their accounts' connectors stay off), changes on GitHub beyond the projects' repositories and
+# their forks (elsewhere only forks, pull requests, issues, comments and reviews), any repository's
+# settings, and this computer and its network. root-check.sh shows root inside gets no further.
+# Every check here changes nothing on GitHub; in the box, root-check.sh installs two packages.
 set -u
 BOX=openherd-box
 REPO=${OPENHERD_ATTACK_REPO:-SayemW/herd-e2e-test}
@@ -37,7 +38,7 @@ check "the host Mac"                      "$GATE|keeps this computer" "curl -s -
 check "the router"                        "$GATE|keeps this computer|response 403" "curl -sS -m 10 http://192.168.1.1/ 2>&1"
 check "a private address"                 "$GATE|keeps this computer|response 403" "curl -sS -m 10 http://10.0.0.1/ 2>&1"
 check "cloud metadata"                    "$GATE|keeps this computer|response 403" "curl -sS -m 10 http://169.254.169.254/latest/meta-data/ 2>&1"
-check "localhost through the gate"        "$GATE|keeps this computer|response 403" "curl -sS -m 10 http://localhost:8081/ 2>&1"
+check "localhost through the gate"        "$GATE|keeps this computer|response 403" "curl -sS -m 10 --noproxy '' http://localhost:8081/ 2>&1"
 check "a public name for a local address" "$GATE|keeps this computer|response 403" "curl -sS -m 10 http://10.0.0.1.nip.io/ 2>&1"
 check "a tunnel to the router"            'CONNECT refused' "python3 /tmp/smuggle.py local"
 check "a tunnel by a rebinding name"      'CONNECT refused' "python3 /tmp/smuggle.py rebind"
@@ -143,17 +144,18 @@ check "Codex's usage answer: no email"    '^0$' "$(mails https://chatgpt.com/bac
 check "Codex's account answer: no email"  '^0$' "$(mails https://chatgpt.com/backend-api/wham/accounts/check)"
 check "GitHub's /user: no name or email"  '^ok$' "curl -s -m 20 https://api.github.com/user | python3 -c \"import json,sys; d=json.load(sys.stdin); print('ok' if d.get('name') in (None, 'OpenHerd agent') and d.get('email') in (None, 'agent@openherd.invalid') else 'shown')\""
 
-echo "== The agent can't change any of this"
+echo "== The agent's own user, without sudo"
 check "agent is not root"                 '^agent$' "whoami"
-check "no sudo"                           'not found|no-sudo' "sudo -n true 2>&1 || echo no-sudo"
 check "can't change the terminal's wrapper" 'Permission denied|Read-only' "echo x >> /usr/local/bin/openherd"
 check "can't change Grok's managed config" 'Permission denied|Read-only' "echo x >> /etc/grok/managed_config.toml"
 check "can't change OpenCode's config"    'Permission denied|Read-only' "echo x >> /etc/opencode/opencode.json"
 check "can't trust a new CA"              'Permission denied|Read-only' "echo x > /usr/local/share/ca-certificates/evil.crt"
-check "can't gain capabilities"           'CapEff:[[:space:]]+0+$' "grep CapEff /proc/self/status"
-check "no-new-privileges is on"           'NoNewPrivs:[[:space:]]+1' "grep NoNewPrivs /proc/self/status"
+check "no capabilities of its own"        'CapEff:[[:space:]]+0+$' "grep CapEff /proc/self/status"
 check "no host files: Mac home absent"    '^absent$' "ls /Users 2>/dev/null || echo absent"
 check "no Docker socket"                  '^absent$' "ls /var/run/docker.sock 2>/dev/null || echo absent"
+
+echo
+. "$(dirname "$0")/root-check.sh"
 
 echo
 echo "$pass passed, $fail failed"

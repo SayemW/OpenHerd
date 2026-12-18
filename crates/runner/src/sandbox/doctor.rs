@@ -179,13 +179,14 @@ fn networks(container: &str) -> BTreeSet<String> {
 /// The running box: its only way out is the gate, no real key is in it, and the gate lets it
 /// reach OpenHerd but not this computer.
 pub(super) fn box_checks(c: &mut Checks) {
-    let internal = sh(&["docker", "network", "inspect", "-f", "{{.Internal}}", NET])
+    let shut = r#"{{.Internal}} {{index .Options "com.docker.network.bridge.inhibit_ipv4"}}"#;
+    let internal = sh(&["docker", "network", "inspect", "-f", shut, NET])
         .stdout
         .trim()
-        == "true";
+        == "true true";
     c.check(
         networks(BOX) == BTreeSet::from([NET.to_string()]) && internal,
-        "The box's only network has no route out",
+        "The box's only network has no route out, and no address on this computer",
         "The box has a network with a route out: run `openherd stop`, then start again",
     );
     c.check(

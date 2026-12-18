@@ -6,15 +6,11 @@ use uuid::Uuid;
 /// Every new token starts with this, so people and secret scanners can spot one.
 pub const PREFIX: &str = "herd_";
 
-/// The prefixes of tokens given out under the project's earlier names (Let
-/// Them Cook, and before that Noosphere). They still work: they hash the same way.
-const OLD_PREFIXES: [&str; 2] = ["ltc_", "ns_"];
-
-/// Whether `token` has a token's prefix, new or old. Saves a database read
-/// for anything that can't be a token.
+/// Whether `token` has a token's prefix. Saves a database read for anything
+/// that can't be a token.
 #[must_use]
 pub fn looks_real(token: &str) -> bool {
-    token.starts_with(PREFIX) || OLD_PREFIXES.iter().any(|old| token.starts_with(old))
+    token.starts_with(PREFIX)
 }
 
 /// A new random token: the prefix and 244 random bits.
@@ -68,10 +64,9 @@ mod tests {
     }
 
     #[test]
-    fn tokens_from_before_the_rename_still_look_real() {
+    fn only_tokens_look_real() {
         assert!(looks_real(&generate()));
-        assert!(looks_real("ltc_0123abcd"));
-        assert!(looks_real("ns_0123abcd"));
+        assert!(!looks_real("ltc_0123abcd"));
         assert!(!looks_real("sk_0123abcd"));
         assert!(!looks_real(""));
     }

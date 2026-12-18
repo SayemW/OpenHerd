@@ -107,9 +107,7 @@ installed() {  # HOME WHO
     check "$2: this computer's build ($mine)" same "$runner/openherd" "$release/bin/$mine"
     check "$2: the box's build ($boxed)" same "$runner/openherd-box" "$release/bin/$boxed"
     check "$2: updates come from where it was installed from" [ "$(cat "$runner/source" 2>/dev/null)" = "$src" ]
-    check "$2: openherd and openherd-run in ~/.local/bin" \
-        same "$1/.local/bin/openherd" "$runner/openherd"
-    check "$2: ... openherd-run too" same "$1/.local/bin/openherd-run" "$runner/openherd"
+    check "$2: openherd in ~/.local/bin" same "$1/.local/bin/openherd" "$runner/openherd"
     check "$2: nothing left of the download" missing "$runner"/.download.*
 }
 
@@ -126,7 +124,7 @@ for name in "$@"; do
     installed "$h" "$name"
     file=$(rc "$name" "$h")
     check "$name: the PATH line is in ${file#"$h"/}" [ "$(grep -c '\.local/bin' "$file" 2>/dev/null)" = 1 ]
-    terminal "$h" "$shell" 'openherd --version && openherd-run --version'
+    terminal "$h" "$shell" 'openherd --version'
     check "$name: a new terminal runs openherd by name" [ "$status" = 0 ] || said
 
     paste "$h" "$shell" "$docker"

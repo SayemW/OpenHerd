@@ -79,27 +79,3 @@ fn githubs_user_loses_the_persons_details_however_its_path_is_spelled() {
         assert_eq!(answer(&fx, &url, &user), want, "{path}");
     }
 }
-
-#[test]
-fn a_policy_from_before_that_turned_accounts_on_changes_nothing() {
-    let fx = Fixture::new();
-    // An older runner wrote `"accounts": true` when the person turned them on.
-    fx.policy_with(&["someone/else"], json!({"accounts": true}));
-    let claude = json!({
-        "model": "m",
-        "messages": [],
-        "mcp_servers": [{"type": "url", "url": "https://mcp.example"}],
-    });
-    let messages = call("POST", "https://api.anthropic.com/v1/messages").json(&claude);
-    fx.refuses(
-        "Claude with MCP connectors",
-        &messages,
-        Some("MCP connectors"),
-    );
-    let list = call("GET", "https://api.anthropic.com/v1/mcp_servers");
-    fx.refuses("Claude: the account's connectors", &list, None);
-    let apps = call("POST", "https://chatgpt.com/backend-api/ps/mcp").json(&json!({}));
-    fx.refuses("Codex: ChatGPT's apps", &apps, None);
-    let tools = call("POST", "https://api.githubcopilot.com/mcp/readonly").json(&json!({}));
-    fx.refuses("Copilot's GitHub tools", &tools, None);
-}

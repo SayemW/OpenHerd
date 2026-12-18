@@ -32,19 +32,8 @@ pub(crate) fn write_policy(new: Option<&Meta>) -> anyhow::Result<Value> {
         .filter(|m| !m.site.is_empty())
         .map(|m| host_of(&m.site))
         .collect();
-    // Laid out as the runner wrote it before, so the file reads the same after an upgrade.
-    let list = |items: &BTreeSet<String>| {
-        let quoted: Vec<String> = items
-            .iter()
-            .map(|s| Value::from(s.as_str()).to_string())
-            .collect();
-        format!("[{}]", quoted.join(", "))
-    };
-    let text = format!(
-        r#"{{"repos": {}, "sites": {}}}"#,
-        list(&repos),
-        list(&sites)
-    );
+    let rules = json!({"repos": repos, "sites": sites});
+    let text = rules.to_string();
     let file = path(&["policy.json"]);
     if let Some(dir) = file.parent() {
         std::fs::create_dir_all(dir)?;
@@ -59,5 +48,5 @@ pub(crate) fn write_policy(new: Option<&Meta>) -> anyhow::Result<Value> {
     f.set_len(0)?;
     f.seek(SeekFrom::Start(0))?;
     f.write_all(text.as_bytes())?;
-    Ok(json!({"repos": repos, "sites": sites}))
+    Ok(rules)
 }

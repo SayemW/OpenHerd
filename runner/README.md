@@ -91,10 +91,8 @@ openherd                 Your agents on this computer: pick one to open it
   stop                   Stop everything: every agent, the box and the gate
 ```
 
-`openherd-run`, its old name, runs it too, and `start` does what `join` does, so commands you
-copied before still work. `LINK` is the link Help build gives, or a file; leave it out to use
-what you copied. `login` takes `claude`, `codex`, `antigravity`, `grok`, `copilot`, `opencode` or
-`github`.
+`LINK` is the link Help build gives, or a file; leave it out to use what you copied. `login`
+takes `claude`, `codex`, `antigravity`, `grok`, `copilot`, `opencode` or `github`.
 
 Sign-ins: `openherd login` runs the CLI's own sign-in in a throwaway container, so you need
 none of the CLIs on your computer, and saves the key where only the gate reads it. They're your
@@ -195,9 +193,8 @@ Files: the runner in `~/.openherd/runner`, its state (sign-ins for the gate, log
 `~/.openherd/state`, and each agent's folder and conversation in the Docker volumes
 `openherd-work` and `openherd-home`. The runner is two files: `openherd` (`openherd.exe` on
 Windows), and `openherd-box`, the Linux build that runs in the box and the gate (on Linux, the
-same file). `~/.local/bin/openherd` links to the first, and so does `~/.local/bin/openherd-run`,
-the old name. On Windows, `~/.openherd/runner` is on your PATH, with `openherd-run.cmd` there
-for the old name. The box's own files (`agent/` here) are inside the program.
+same file). `~/.local/bin/openherd` links to the first. On Windows, `~/.openherd/runner` is on your
+PATH. The box's own files (`agent/` here) are inside the program.
 
 Where it comes from: CI (`.github/workflows/runner-release.yml`) builds `openherd` on every push
 to `main`, for Macs (Apple and Intel), Linux (static, with musl) and Windows, each on x86_64 and
@@ -216,7 +213,7 @@ the box and the gate's set-up and rules, the MCP server each CLI gets, the sign-
 screens look. CI runs them on Linux with every other test (`.github/workflows/ci.yml`, which
 also lints the runner on a Mac), and on Windows Server 2022 and 2025 and Windows 11 on Arm
 (`.github/workflows/runner-windows.yml`), where it also installs with `install.ps1` from a copy of
-the release on that machine and runs `openherd` and `openherd-run` by name. GitHub's Windows
+the release on that machine and runs `openherd` by name. GitHub's Windows
 machines run only Windows containers, so the box itself isn't started there.
 
 `.github/workflows/install-matrix.yml` does the same with `install.sh`, pasted as people paste it,

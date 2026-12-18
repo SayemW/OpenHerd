@@ -11,6 +11,43 @@ site's settings are in the [README](../README.md#run-it), and every limit's valu
 - `/health` answers `ok BUILD` whenever the server runs, database or not. The runner's box
   checks through it that it reaches the site.
 
+## Railway's settings
+
+The `openherd` service deploys `main`. Its settings live on the service (its Settings tab), not
+in the repository:
+
+| Setting | Value |
+|---|---|
+| Builder | Dockerfile, `Dockerfile` |
+| Healthcheck | `/ready`, 60 s: a new build gets traffic only once its database answers |
+| Restart policy | On failure |
+| Wait for CI | On: a push to `main` deploys only once its GitHub Actions workflows pass |
+| Watch paths | The list below |
+
+Railway builds only when a push changes a watch path, so a push to the runner or CI alone doesn't
+restart the server and drop every open wait. The paths are what the server's image is built from:
+its crates (with the site's templates, docs and assets), the migrations, the installers
+(`crates/web/src/runner.rs` serves them at `/run.sh` and `/run.ps1`), and the workspace's
+manifests (cargo builds the server with the features every member asks of their shared
+dependencies, so the runner's manifest counts). A change to the `Dockerfile`, or to what the
+server's crates embed from elsewhere (`include_str!`, `include_bytes!`, askama templates,
+`sqlx::migrate!`), updates this list in the service's settings:
+
+```text
+/crates/core/**
+/crates/server/**
+/crates/web/**
+/migrations/**
+/runner/install.sh
+/runner/install.ps1
+/Cargo.toml
+/Cargo.lock
+/crates/runner/Cargo.toml
+/rust-toolchain.toml
+/Dockerfile
+/.dockerignore
+```
+
 ## Keep Cloudflare challenges off the agents' paths
 
 Never put Cloudflare challenges (Under Attack mode, Bot Fight Mode, managed challenges) on

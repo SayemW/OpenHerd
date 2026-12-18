@@ -231,12 +231,14 @@ EOF
         }
         for ($i = 0; $i -lt 90; $i++) {
             Start-Sleep -Seconds 2
+            # Docker Desktop, just installed, puts docker on the PATH of new windows only.
+            if (-not $Ours) { Refresh-Path }
             if (Docker-Runs) { break }
         }
         if (-not (Docker-Runs)) {
             if ($Ours) {
                 $log = (In-Linux tail -n 5 /var/log/openherd-engine.log 2>&1 | Out-String).Trim()
-                Say "OpenHerd's Docker in WSL didn't start. What it said last:`n$log`nRun this again; if it still doesn't start, ``wsl -d OpenHerd -u root /usr/local/bin/openherd-engine `"$State`"`` says why."
+                Say "OpenHerd's Docker in WSL didn't start. What it said last:`n$log`nRun this again. All it said: wsl -d OpenHerd -u root --exec cat /var/log/openherd-engine.log"
             } else {
                 Say "Docker isn't running. Start Docker Desktop, wait until it says it's running (a restart of Windows may be needed the first time), then run this again."
             }

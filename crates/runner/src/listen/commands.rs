@@ -103,18 +103,6 @@ pub(crate) fn say(meta: &Meta, text: &str, show: bool) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Whether a value in the gate's rules is set, as Python would read it.
-fn truthy(value: Option<&Value>) -> bool {
-    match value {
-        None | Some(Value::Null) => false,
-        Some(Value::Bool(b)) => *b,
-        Some(Value::Number(n)) => n.as_f64().is_some_and(|n| n != 0.0),
-        Some(Value::String(s)) => !s.is_empty(),
-        Some(Value::Array(a)) => !a.is_empty(),
-        Some(Value::Object(o)) => !o.is_empty(),
-    }
-}
-
 /// The first line of `status`: whether the box and the gate run, and what they let agents do.
 fn box_status(is_up: bool) -> String {
     if !is_up {
@@ -130,14 +118,9 @@ fn box_status(is_up: bool) -> String {
     } else {
         repos.join(", ")
     };
-    let accounts = if truthy(rules.get("accounts")) {
-        "on"
-    } else {
-        "off"
-    };
     format!(
         "Box and gate: running\n  GitHub: changes in {repos} and your forks\n          pull \
-         requests, issues, comments and forks anywhere\n  Your accounts' connectors: {accounts}"
+         requests, issues, comments and forks anywhere"
     )
 }
 

@@ -13,13 +13,13 @@ use crate::sandbox::image::{hash_of, with_box_binary};
 use crate::sandbox::up::{
     GATE_CA, box_command, down, ensure_up, gate_command, keeps_box, up, update,
 };
-use crate::sandbox::{BOX_BIN, accounts, policy, write_policy};
+use crate::sandbox::{BOX_BIN, policy, write_policy};
 
 /// The gate's certificate, as the gate writes it once it starts.
 const CA: &str = "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n";
 
 #[test]
-fn a_policy_holds_only_the_repositories_sites_and_accounts_and_keeps_accounts() {
+fn a_policy_holds_only_the_repositories_and_sites() {
     with_state(|_| {
         std::fs::write(
             path(&["policy.json"]),
@@ -31,16 +31,16 @@ fn a_policy_holds_only_the_repositories_sites_and_accounts_and_keeps_accounts() 
         save_meta(&one).unwrap();
         let mut new = agent("two", "codex");
         new.site = "http://localhost:8091/p/x".into();
-        let pol = write_policy(Some(&new), None).unwrap();
-        let want = json!({"repos": ["owner/game"], "sites": ["localhost:8091", "openherd.example"], "accounts": true});
+        let pol = write_policy(Some(&new)).unwrap();
+        let want =
+            json!({"repos": ["owner/game"], "sites": ["localhost:8091", "openherd.example"]});
         assert_eq!(pol, want);
         assert_eq!(policy(), want);
         let text = std::fs::read_to_string(path(&["policy.json"])).unwrap();
         assert_eq!(
             text,
-            r#"{"repos": ["owner/game"], "sites": ["localhost:8091", "openherd.example"], "accounts": true}"#
+            r#"{"repos": ["owner/game"], "sites": ["localhost:8091", "openherd.example"]}"#
         );
-        assert_eq!(write_policy(None, Some(false)).unwrap()["accounts"], false);
     });
 }
 
@@ -49,28 +49,13 @@ fn a_policy_holds_only_the_repositories_sites_and_accounts_and_keeps_accounts() 
 fn the_policy_is_written_in_place_so_the_gates_mount_follows_it() {
     use std::os::unix::fs::MetadataExt;
     with_state(|_| {
-        write_policy(None, None).unwrap();
+        write_policy(None).unwrap();
         let before = std::fs::metadata(path(&["policy.json"])).unwrap().ino();
-        write_policy(None, Some(true)).unwrap();
+        write_policy(Some(&agent("one", "claude"))).unwrap();
         assert_eq!(
             std::fs::metadata(path(&["policy.json"])).unwrap().ino(),
             before
         );
-    });
-}
-
-#[test]
-fn accounts_turn_on_and_off_and_anything_else_says_how_they_are() {
-    with_state(|_| {
-        accounts("on").unwrap();
-        assert_eq!(policy()["accounts"], true);
-        let e = accounts("maybe").unwrap_err();
-        assert_eq!(
-            crate::fail::said(&e),
-            "Your accounts' connectors are on for your agents: openherd accounts on|off"
-        );
-        accounts("off").unwrap();
-        assert_eq!(policy()["accounts"], false);
     });
 }
 

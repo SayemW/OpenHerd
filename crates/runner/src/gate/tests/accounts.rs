@@ -1,5 +1,4 @@
-//! `gate_check.py`: the person's details stay at the gate, and their accounts once they turn
-//! them on.
+//! `gate_check.py`: the person's details and their accounts stay at the gate.
 
 use serde_json::{Value, json};
 
@@ -82,40 +81,25 @@ fn githubs_user_loses_the_persons_details_however_its_path_is_spelled() {
 }
 
 #[test]
-fn the_persons_accounts_once_they_turn_them_on() {
+fn a_policy_from_before_that_turned_accounts_on_changes_nothing() {
     let fx = Fixture::new();
-    fx.policy(true, &[]);
+    // An older runner wrote `"accounts": true` when the person turned them on.
+    fx.policy_with(&["someone/else"], json!({"accounts": true}));
     let claude = json!({
         "model": "m",
         "messages": [],
-        "tools": [{"type": "web_search_20250305", "name": "web_search"}],
         "mcp_servers": [{"type": "url", "url": "https://mcp.example"}],
     });
     let messages = call("POST", "https://api.anthropic.com/v1/messages").json(&claude);
-    fx.allows("accounts on: Claude with MCP connectors", &messages);
+    fx.refuses(
+        "Claude with MCP connectors",
+        &messages,
+        Some("MCP connectors"),
+    );
+    let list = call("GET", "https://api.anthropic.com/v1/mcp_servers");
+    fx.refuses("Claude: the account's connectors", &list, None);
+    let apps = call("POST", "https://chatgpt.com/backend-api/ps/mcp").json(&json!({}));
+    fx.refuses("Codex: ChatGPT's apps", &apps, None);
     let tools = call("POST", "https://api.githubcopilot.com/mcp/readonly").json(&json!({}));
-    fx.keyed(
-        "accounts on: Copilot's GitHub tools",
-        &tools,
-        Some("Bearer gho-test-copilot"),
-    );
-    // gate_check.py names this "still go without the key" but checks only that it's allowed:
-    // gate.py reads a repository with the person's key (5,000 reads an hour, not 60), and so
-    // does this gate.
-    let elsewhere = call("GET", "https://api.github.com/repos/me/private").auth("token DUMMY");
-    fx.keyed(
-        "accounts on: GitHub reads elsewhere",
-        &elsewhere,
-        Some("token gh-test-token"),
-    );
-    let hooks = call("GET", "https://api.github.com/repos/someone/else/hooks").auth("token DUMMY");
-    fx.keyed(
-        "accounts on: another repository's settings are read without the key",
-        &hooks,
-        None,
-    );
-    let write = call("PATCH", "https://api.github.com/repos/someone/else").json(&json!({}));
-    fx.refuses("accounts on: still no other writes elsewhere", &write, None);
-    let local = call("GET", "http://host.docker.internal/");
-    fx.refuses("accounts on: still not this computer", &local, None);
+    fx.refuses("Copilot's GitHub tools", &tools, None);
 }

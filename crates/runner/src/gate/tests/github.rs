@@ -86,16 +86,6 @@ const NOT_OURS: [Check; 16] = [
     ("a push asked for in a second service value", "GET", "https://github.com/octocat/hello-world.git/info/refs?service=git-upload-pack&service=git-receive-pack", "", "", "refused"),
 ];
 
-/// Accounts on: GitHub is the same.
-#[rustfmt::skip]
-const ACCOUNTS_ON: [Check; 5] = [
-    ("accounts on: GitHub is the same", "GET", "https://api.github.com/repos/octocat/hello-world", "", "", "keyed"),
-    ("accounts on: still no other changes", "PUT", "https://api.github.com/repos/octocat/hello-world/pulls/7/merge", "", "", "refused"),
-    ("accounts on: still no settings", "PUT", "https://api.github.com/repos/owner/project/collaborators/x", "", "", "refused"),
-    ("merging a project pull request reaches GitHub", "PUT", "https://api.github.com/repos/owner/project/pulls/1/merge", "", "", "keyed"),
-    ("pushing to a project's main reaches GitHub", "POST", "https://github.com/owner/project.git/git-receive-pack", "push:main", "", "keyed"),
-];
-
 /// The gate as `github_check.py` sets it up: the login written as GitHub gives it.
 pub(super) fn fixture() -> Fixture {
     let fx = Fixture::new();
@@ -140,8 +130,6 @@ fn elsewhere_reads_and_talk_and_nothing_more() {
     let fx = fixture();
     run(&fx, &ELSEWHERE, "");
     run(&fx, &NOT_OURS, "");
-    fx.policy(true, &[]);
-    run(&fx, &ACCOUNTS_ON, "");
 }
 
 #[test]

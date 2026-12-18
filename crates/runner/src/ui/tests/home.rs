@@ -164,7 +164,11 @@ fn home_keeps_what_it_last_knew_when_now_fails() {
             };
             refresh(now, seen_there, &gone, Duration::from_millis(10));
         });
-        thread::sleep(Duration::from_millis(150));
+        // Until it has asked a few times: a busy computer takes longer.
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        while *calls.lock().unwrap() <= 3 && std::time::Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(5));
+        }
         done.send(()).unwrap();
     });
     assert!(*calls.lock().unwrap() > 3);

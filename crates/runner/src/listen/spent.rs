@@ -1,0 +1,205 @@
+//! Whether an agent's app has run out of usage: its own words in the agent's terminal, and when
+//! it says its usage comes back. Read from the screen the runner already looks at, so nothing is
+//! asked of the app's service.
+
+use std::sync::LazyLock;
+
+use regex::Regex;
+
+use super::terminal::{last_lines, look};
+use crate::agents::{CLIS, Meta, agents};
+
+/// How many of the terminal's last lines an app's words are looked for in.
+const LINES: usize = 25;
+
+/// Each app's words once its usage has run out, as one pattern, by its id.
+static WORDS: LazyLock<Vec<(&'static str, Regex)>> = LazyLock::new(|| {
+    CLIS.iter()
+        .filter(|cli| !cli.spent.is_empty())
+        .filter_map(|cli| {
+            let any = cli.spent.join("|").replace(' ', r"\s+");
+            Some((cli.id, Regex::new(&format!("(?i){any}")).ok()?))
+        })
+        .collect()
+});
+
+/// When an app says its usage comes back: a time, a wait, or how it resets. On one line.
+static BACK: LazyLock<Option<Regex>> = LazyLock::new(|| {
+    Regex::new(r"(?i)\b(?:resets?|try again (?:at|in))\b[^.\]·—|\n]{0,60}|\bretrying in (?:\d+\s*[dhms]\w*\s*)+").ok()
+});
+
+/// A time of day, as "8:04 AM", "3pm" or "15:04".
+static CLOCK: LazyLock<Option<Regex>> =
+    LazyLock::new(|| Regex::new(r"(?i)\b\d{1,2}(?::\d\d)?\s*[ap]m\b|\b\d{1,2}:\d\d\b").ok());
+
+/// An app whose usage has run out, as the agent's terminal shows.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Spent {
+    /// The app's name.
+    pub(crate) app: &'static str,
+    /// When the app says its usage comes back, in its words, if it says.
+    pub(crate) back: Option<String>,
+}
+
+impl Spent {
+    /// When its usage comes back, as words that follow "has run out": empty if the app doesn't
+    /// say. A time of day the app shows is the box's, which is UTC, unless it names its own zone.
+    pub(crate) fn when(&self) -> String {
+        let Some(back) = &self.back else {
+            return String::new();
+        };
+        let clock = CLOCK.as_ref().is_some_and(|re| re.is_match(back));
+        let zoned = back.contains('(') || back.to_uppercase().contains("UTC");
+        let zone = if clock && !zoned {
+            " (the box's time, UTC)"
+        } else {
+            ""
+        };
+        format!(": \"{back}\"{zone}")
+    }
+
+    /// In words: which app, that its usage has run out, and when it comes back if the app says.
+    pub(crate) fn said(&self) -> String {
+        format!("{}'s usage has run out{}", self.app, self.when())
+    }
+}
+
+/// The screen's last lines as plain text: the lines a terminal app draws around its words, and
+/// runs of blank space, gone.
+fn plain(screen: &str) -> String {
+    let drawn = |c: char| matches!(u32::from(c), 0x2500..=0x25FF | 0x2B00..=0x2BFF);
+    last_lines(screen, LINES)
+        .lines()
+        .map(|line| {
+            let line: String = line
+                .chars()
+                .map(|c| match c {
+                    '’' => '\'',
+                    c if drawn(c) => ' ',
+                    c => c,
+                })
+                .collect();
+            line.split_whitespace().collect::<Vec<_>>().join(" ")
+        })
+        .filter(|line| !line.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// Whether the agent's app says, at the end of its screen, that its usage has run out.
+pub(crate) fn spent(meta: &Meta, screen: &str) -> Option<Spent> {
+    let cli = CLIS.iter().find(|cli| cli.id == meta.agent)?;
+    let words = &WORDS.iter().find(|(id, _)| *id == cli.id)?.1;
+    let text = plain(screen);
+    let found = words.find(&text)?;
+    let back = BACK
+        .as_ref()
+        .and_then(|re| re.find(&text[found.start()..]))
+        .map(|m| m.as_str().trim().to_string());
+    Some(Spent {
+        app: cli.name,
+        back,
+    })
+}
+
+/// The agents here whose app's terminal says its usage has run out.
+pub(crate) fn spent_agents() -> Vec<(Meta, Spent)> {
+    agents()
+        .into_iter()
+        .filter_map(|meta| {
+            let spent = spent(&meta, &look(&meta.name).0?)?;
+            Some((meta, spent))
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn agent(app: &str) -> Meta {
+        Meta {
+            name: "quick-otter-12".into(),
+            agent: app.into(),
+            ..Meta::default()
+        }
+    }
+
+    /// What each app's terminal showed once its usage had run out, in the box.
+    const OPENCODE: &str = "  ┃  Build auto · Big Pickle OpenCode         /tmp/x\n  \
+                            ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀\n   ⬝⬝⬝⬝■■■■ Free usage \
+                            exceeded, subscribe to Go [retrying in 1h 12m attempt #1]      esc \
+                            interrupt    • OpenCode 1.19.6\n\n\n";
+    const ANTIGRAVITY: &str = "> Reply with the single word hi.\n\n⚠ You've reached your \
+                               Antigravity Starter Quota quota limit. Resets Dec 22 at 8:04 \
+                               AM.\nUpgrade your plan:\nhttps://antigravity.google/g1-upgrade\n\
+                               ────────\n>\n────────\n? for shortcuts      Gemini Helium · high\n";
+    const GROK: &str = "     ❯ Fix the tests.\n\n     API error (status 429 Too Many Requests): \
+                        subscription:free-usage-exhausted: You've used all the included free \
+                        usage for model grok-4.7 for now. Usage resets over a rolling 24-hour \
+                        window — tokens (actual/limit): 605782/600000.\n  ╭────╮\n  │ ❯   │\n  \
+                        ╰────╯\n";
+
+    #[test]
+    fn each_apps_own_words_say_its_usage_ran_out_and_when_it_comes_back() {
+        let opencode = spent(&agent("opencode"), OPENCODE).unwrap();
+        assert_eq!(
+            opencode.said(),
+            "OpenCode's usage has run out: \"retrying in 1h 12m\""
+        );
+        let antigravity = spent(&agent("antigravity"), ANTIGRAVITY).unwrap();
+        assert_eq!(
+            antigravity.said(),
+            "Antigravity's usage has run out: \"Resets Dec 22 at 8:04 AM\" (the box's time, UTC)"
+        );
+        let grok = spent(&agent("grok"), GROK).unwrap();
+        assert_eq!(
+            grok.back.as_deref(),
+            Some("resets over a rolling 24-hour window")
+        );
+        let claude = "  ⎿  You’ve hit your session limit · resets 3pm (Etc/UTC)\n\n> \n";
+        assert_eq!(
+            spent(&agent("claude"), claude).unwrap().when(),
+            ": \"resets 3pm (Etc/UTC)\""
+        );
+        let codex = "■ You've hit your usage limit. Upgrade to Plus to continue using Codex \
+                     (https://chatgpt.com/explore/plus), or try again at 3:04 PM.\n";
+        assert_eq!(
+            spent(&agent("codex"), codex).unwrap().back.as_deref(),
+            Some("try again at 3:04 PM")
+        );
+    }
+
+    #[test]
+    fn words_wrapped_over_lines_still_read() {
+        let wrapped = "⚠ You've reached your Antigravity Starter Quota quota\nlimit. Resets in \
+                       82h27m25s.\n";
+        let got = spent(&agent("antigravity"), wrapped).unwrap();
+        assert_eq!(got.back.as_deref(), Some("Resets in 82h27m25s"));
+        assert_eq!(
+            got.when(),
+            ": \"Resets in 82h27m25s\"",
+            "a wait has no zone"
+        );
+        let menu = "Quota limit reached  (Antigravity Starter Quota)\n\n> Upgrade your plan\n  \
+                    Not now\n  Wait until quota resets Dec 22 at 8:04 AM\n";
+        assert!(spent(&agent("antigravity"), menu).is_some());
+        let none = spent(&agent("opencode"), "Free usage exceeded\n").unwrap();
+        assert_eq!((none.back.as_deref(), none.when()), (None, String::new()));
+    }
+
+    #[test]
+    fn only_the_agents_own_app_and_the_end_of_its_screen_count() {
+        assert_eq!(
+            spent(&agent("claude"), OPENCODE),
+            None,
+            "another app's words"
+        );
+        assert_eq!(spent(&agent("copilot"), OPENCODE), None);
+        assert_eq!(spent(&agent("other"), OPENCODE), None);
+        let scrolled = format!("{ANTIGRAVITY}{}", "> more work\n".repeat(LINES));
+        assert_eq!(spent(&agent("antigravity"), &scrolled), None);
+        let working = "✻ Thinking… (12s · esc to interrupt)\n╭────╮\n│ > \n╰────╯\n";
+        assert_eq!(spent(&agent("claude"), working), None);
+    }
+}

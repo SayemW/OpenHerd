@@ -5,7 +5,7 @@ use crate::paths::{now, path, with_state};
 use crate::run::{Out, said, with_fake};
 use crate::sandbox::docker::{Mac, mac_starter, problem, running};
 use crate::sandbox::doctor::{
-    CODEX_LOGIN_EXPIRED, CODEX_OWN_EXPIRED, Checks, box_checks, codex_check, doctor,
+    CODEX_LOGIN_EXPIRED, CODEX_OWN_EXPIRED, Checks, box_checks, codex_check, doctor, ready,
 };
 use crate::signin::CodexFrom;
 
@@ -108,6 +108,26 @@ fn an_expired_codex_sign_in_says_who_refreshes_it() {
         CODEX_LOGIN_EXPIRED.contains("the gate refreshes it")
             && CODEX_LOGIN_EXPIRED.contains("run `openherd login codex`")
             && !CODEX_LOGIN_EXPIRED.contains("this computer")
+    );
+}
+
+/// An app the person is signed in to isn't ready once an agent's terminal shows its usage has run
+/// out: doctor names the agent, and when the app says it comes back.
+#[test]
+fn an_app_whose_usage_ran_out_isnt_ready() {
+    assert_eq!(
+        ready(" (free models)", None),
+        (true, "ready (free models)".into())
+    );
+    let when = ": \"retrying in 1h 12m\"".to_string();
+    assert_eq!(
+        ready(" (free models)", Some(("calm-kiwi-58", when))),
+        (
+            false,
+            "signed in (free models), but calm-kiwi-58's terminal shows its usage has run out: \
+             \"retrying in 1h 12m\""
+                .into()
+        )
     );
 }
 

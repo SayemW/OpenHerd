@@ -46,7 +46,7 @@ pub(crate) fn look(name: &str) -> (Option<String>, f64) {
 }
 
 /// The last `n` lines of `screen`, without the blank lines at its end.
-fn last_lines(screen: &str, n: usize) -> String {
+pub(super) fn last_lines(screen: &str, n: usize) -> String {
     let lines: Vec<&str> = screen.trim_end().lines().collect();
     lines[lines.len().saturating_sub(n)..].join("\n")
 }

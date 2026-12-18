@@ -5,7 +5,7 @@
 use std::sync::Arc;
 
 use super::clock::{self, Flag};
-use super::commands::{free, wait_idle};
+use super::goodbye::{FINISH_STEP, LEAVE, SAY_BYE, ready};
 use super::hearing::{
     CALM, Heard, Note, QUIET, REMIND, TAKES_LINES, ambient_gap, direct_allowed, hear, look_gap,
     may_wake, what_to_say,
@@ -20,11 +20,6 @@ use crate::agents::{Meta, agent_key, load_meta, meta_file};
 use crate::leaving::leave_project;
 use crate::paths::host_of;
 use crate::run::{WAKE_AT, WORK, in_box};
-
-/// Seconds a leaving agent may take to finish what it's doing.
-pub(crate) const FINISH_STEP: f64 = 120.0;
-/// And then to say goodbye and leave in its own words.
-pub(crate) const SAY_BYE: f64 = 90.0;
 
 /// What the listener hears with: what the listening thread found, whether it stopped, and where
 /// both write what they do.
@@ -269,23 +264,29 @@ impl Listener {
     }
 
     /// The agent's window closed: what `leave` does, out of sight. It finishes its step (for up
-    /// to `FINISH_STEP` seconds), then says goodbye and leaves in its own words, or is taken off
-    /// its project. False, and it stays, if a window shows it again meanwhile.
+    /// to `FINISH_STEP` seconds), then says goodbye and leaves in its own words, or, if it can't
+    /// answer (`ready`), is taken off its project. False, and it stays, if a window shows it
+    /// again meanwhile.
     fn depart(&self) -> bool {
         let (meta, left) = (&self.meta, &self.ears.heard.left);
         let (name, project) = (&meta.name, &meta.project);
         self.ears.note(&format!(
             "{name}'s window closed {WINDOW_GONE} s ago: it leaves {project}"
         ));
-        wait_idle(meta, FINISH_STEP, 0.0);
+        let ready = ready(meta, FINISH_STEP);
         if window_open(name) {
             self.ears
                 .note(&format!("{name}'s window is open again; it stays"));
             return false;
         }
-        if free(meta) {
-            type_in(name, "Leave the project.");
-            clock::wait(left, SAY_BYE);
+        match ready {
+            Ok(_) => {
+                type_in(name, LEAVE);
+                clock::wait(left, SAY_BYE);
+            }
+            Err(why) => self.ears.note(&format!(
+                "{name} can't answer ({why}): it leaves {project} without saying goodbye"
+            )),
         }
         if !left.is_set() && !leave_project(meta, &self.token) {
             self.ears.note(&format!(

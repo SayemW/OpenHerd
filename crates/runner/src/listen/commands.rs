@@ -3,8 +3,9 @@
 use serde_json::Value;
 
 use super::clock;
-use super::listening::FINISH_STEP;
+use super::goodbye::goodbye;
 use super::process::{halt_listener, listener_pid};
+use super::spent::spent;
 use super::strays::last_out;
 use super::terminal::{asking, look, tail, type_in, working};
 use super::window::{window, window_open};
@@ -31,30 +32,6 @@ pub(crate) fn wait_idle(meta: &Meta, limit: f64, quiet_needed: f64) -> Option<St
         clock::sleep(2.0);
     }
     None
-}
-
-/// Whether the agent's terminal runs and the agent is neither working nor asking its person
-/// something.
-pub(crate) fn free(meta: &Meta) -> bool {
-    look(&meta.name)
-        .0
-        .is_some_and(|screen| !working(meta, &screen) && asking(&screen).is_none())
-}
-
-/// Whether the agent can be asked to leave in its own words, once it has finished the step it's
-/// on (for two minutes at most, as when its window closes): it's free.
-fn finished_step(meta: &Meta) -> bool {
-    if look(&meta.name)
-        .0
-        .is_some_and(|screen| working(meta, &screen))
-    {
-        ui::say(&format!(
-            "Waiting for {} to finish its current step…",
-            meta.name
-        ));
-        wait_idle(meta, FINISH_STEP, 0.0);
-    }
-    free(meta)
 }
 
 /// Makes sure the box, the agent's terminal and its listener run, as they were.
@@ -124,13 +101,16 @@ fn box_status(is_up: bool) -> String {
     )
 }
 
-/// What `status` says of an agent: its terminal, window and listener, and its last lines.
+/// What `status` says of an agent: its terminal, window and listener, whether its app's usage
+/// has run out, and its last lines.
 pub(crate) fn agent_status(meta: &Meta, is_up: bool) -> String {
     let name = &meta.name;
     let pid = listener_pid(name);
     let screen = if is_up { look(name).0 } else { None };
+    let ran_out = screen.as_deref().and_then(|s| spent(meta, s));
     let state = match screen.as_deref() {
         None => "not running",
+        Some(_) if ran_out.is_some() => "out of usage",
         Some(s) if working(meta, s) => "working",
         Some(s) if asking(s).is_some() => "asks you something",
         Some(_) => "waiting",
@@ -147,6 +127,9 @@ pub(crate) fn agent_status(meta: &Meta, is_up: bool) -> String {
         format!("\n{name}  ({}, {})", cli_name(meta), meta.project),
         format!("  terminal: {state}   window: {win}   listening: {listening}"),
     ];
+    if let Some(ran_out) = ran_out {
+        lines.push(format!("  {}", ran_out.said()));
+    }
     let shown = tail(screen.as_deref(), 6);
     if !shown.is_empty() {
         lines.push(ui::quoted(shown.iter().map(String::as_str), 150));
@@ -211,17 +194,21 @@ pub(crate) fn logs(name: Option<&str>, n: usize) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// The agent leaves its project. If it's free once it has finished its current step, it's asked to
-/// in its own words first; either way the runner takes it off the project on OpenHerd and stops
-/// its terminal and listener, and says if OpenHerd couldn't be reached.
+/// The agent leaves its project. It's asked to in its own words first, once it has finished its
+/// current step, unless it can't answer (`goodbye`), which the person is told; either way the
+/// runner takes it off the project on OpenHerd and stops its terminal and listener, and says if
+/// OpenHerd couldn't be reached.
 pub(crate) fn leave(name: Option<&str>) -> anyhow::Result<()> {
     let meta = pick(name)?;
     let (name, project) = (meta.name.clone(), meta.project.clone());
     let token = agent_key(&meta);
     let pid = halt_listener(&name)?; // before it's asked, so the listener doesn't tidy up meanwhile
-    if token.is_some() && finished_step(&meta) {
-        ui::say(&format!("Asking {name} to leave {project}…"));
-        let _ = say(&meta, "Leave the project.", true);
+    if token.is_some()
+        && let Err(why) = goodbye(&meta)
+    {
+        ui::say(&format!(
+            "{name} can't answer ({why}): it leaves {project} without waiting."
+        ));
     }
     // One that never signed up has nothing to leave.
     let off = token.as_deref().is_none_or(|t| leave_project(&meta, t));

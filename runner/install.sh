@@ -273,9 +273,9 @@ fetch_all() {
 }
 
 # Downloads the release's files $@ to $tmp, checked against SHA256SUMS. CI replaces the release's
-# files one at a time on every push to main (runner-release.yml), so for a few minutes after one,
-# a file can be missing or not match SHA256SUMS yet: then it fetches them all again, every 15
-# seconds for up to 6 minutes, before it gives up.
+# files one at a time on each push to main that changes the runner (runner-release.yml), so for a
+# few minutes after one, a file can be missing or not match SHA256SUMS yet: then it fetches them
+# all again, every 15 seconds for up to 6 minutes, before it gives up.
 fetch() {
     tries=0
     until fetch_all "$@"; do

@@ -22,8 +22,8 @@ const INSTALL_WINDOWS: &str = include_str!("../../../runner/install.ps1");
 /// The site address the installer has by default.
 const DEFAULT_SITE: &str = "https://openherd.ai";
 
-/// Where the runner's binaries are: CI builds them on every push to `main` and publishes them
-/// to the GitHub release `runner`, replacing its assets each time.
+/// Where the runner's binaries are: CI builds them on each push to `main` that changes the runner
+/// and publishes them to the GitHub release `runner`, replacing its assets each time.
 const RELEASE: &str = "https://github.com/SayemW/OpenHerd/releases/download/runner";
 
 /// The release's assets the installers fetch, under `/run/bin/`: the runner, `openherd`, for each

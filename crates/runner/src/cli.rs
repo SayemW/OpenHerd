@@ -102,7 +102,7 @@ enum Command {
     },
     /// Stop everything: every agent, the box and the gate.
     ///
-    /// `openherd open NAME` goes on with an agent.
+    /// `openherd open NAME` starts an agent again, in its conversation.
     Stop,
     /// Check everything and say what to fix.
     Doctor,
@@ -324,6 +324,25 @@ mod tests {
         for name in &shown {
             assert!(listed.contains(&name.as_str()), "the help lists {name}");
         }
+    }
+
+    /// The commands the docs' page for them (`/docs/commands`) has an entry for: its headings
+    /// that are code alone, "### `join`".
+    #[test]
+    fn the_docs_have_an_entry_for_every_command_people_use_and_only_those() {
+        let docs = include_str!("../../web/docs/commands.md");
+        let mut entries: Vec<&str> = docs
+            .lines()
+            .filter_map(|l| l.strip_prefix("### `")?.strip_suffix('`'))
+            .collect();
+        let mut shown: Vec<String> = command()
+            .get_subcommands()
+            .filter(|c| !c.is_hide_set())
+            .map(|c| c.get_name().to_string())
+            .collect();
+        entries.sort_unstable();
+        shown.sort_unstable();
+        assert_eq!(entries, shown, "the docs' commands and openherd's");
     }
 
     #[test]

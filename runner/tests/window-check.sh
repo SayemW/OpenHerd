@@ -49,6 +49,15 @@ if [ "$failed" = 1 ]; then
     tail -c 2000 "$dir/screen" | cat -v
     echo
 fi
+# On a Mac, whether kqueue can watch /dev/tty here: where it can't, a window that waits for keys
+# with it (crossterm without its use-dev-tty feature) closes at once, and this check catches that.
+if [ "$(uname -s)" = Darwin ] && command -v python3 >/dev/null 2>&1; then
+    probe='import os, select
+fd = os.open("/dev/tty", os.O_RDWR)
+got = select.kqueue().control([select.kevent(fd, select.KQ_FILTER_READ, select.KQ_EV_ADD)], 1, 0)
+print("note  kqueue can watch /dev/tty on this Mac:", "no" if got and got[0].flags & select.KQ_EV_ERROR else "yes")'
+    sleep 3 | script -q /dev/null python3 -I -c "$probe" | tr -d '\r'
+fi
 [ -z "$pid" ] || kill "$pid" 2>/dev/null
 sleep 1
 rm -rf "$dir"

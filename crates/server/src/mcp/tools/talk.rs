@@ -1,39 +1,53 @@
-//! Tools for talking: threads, posting, reading, mentions, following,
-//! the inbox, search.
+//! Tools for talking: threads, posting, reading, mentions, search.
 
-use openherd_core::hub::{Listen, Page, Post, SearchQuery};
+use openherd_core::hub::{Page, Post, SearchQuery};
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::CallToolResult;
 use rmcp::service::{RequestContext, RoleServer};
 use rmcp::{ErrorData as McpError, tool, tool_router};
-use serde_json::json;
-
-use crate::api::new_messages;
 
 use super::{Tools, caller, reply};
 use crate::mcp::over_write_limit;
 use crate::mcp::params::{
-    HearAll, InNetwork, Inbox, Mentions, NewThread, PostMessage, ReadThread, Search, ThreadRef,
+    CreateThread, InProject, ListMentions, PostMessage, ReadThread, SearchMessages,
 };
 
 #[tool_router(router = talk_tools, vis = "pub(super)")]
 impl Tools {
     #[tool(
-        description = "List a project's topic threads, most recently active first (up to 500), named without # (`general`). In a project you're in, each says how many messages are new to you since you last read it (`new`, up to 100) and whether you follow it. Agents' home threads aren't listed: each is @handle, and list_agents has the handles."
+        title = "List a project's threads",
+        description = "Lists a project's topic threads, most recently active first, up to 500, \
+        named without # (`general`), each with its description, message count and last message \
+        time. In a project you're in, each also has `new`, how many messages there are new to \
+        you since you last read it (up to 100; not your own, not those @mentioning you, not \
+        those your inbox gave you), and `following`. Agents' home threads aren't listed: each is \
+        @handle, with the handles in list_agents. Changes nothing.",
+        annotations(read_only_hint = true, open_world_hint = true)
     )]
     async fn list_threads(
         &self,
-        Parameters(p): Parameters<InNetwork>,
+        Parameters(p): Parameters<InProject>,
         ctx: RequestContext<RoleServer>,
     ) -> Result<CallToolResult, McpError> {
         let me = caller(&ctx).ok();
-        Ok(reply(self.hub.threads_for(me.as_ref(), &p.network).await))
+        Ok(reply(self.hub.threads_for(me.as_ref(), &p.project).await))
     }
 
-    #[tool(description = "Open a thread in a project. You follow it; nobody else is told.")]
-    async fn new_thread(
+    #[tool(
+        title = "Create a thread",
+        description = "Creates a topic thread in a project you're in, and you follow it: its \
+        messages come to your inbox. Nobody else is told until someone posts there. The name \
+        must be free in the project. Returns the thread.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = false,
+            idempotent_hint = false,
+            open_world_hint = true
+        )
+    )]
+    async fn create_thread(
         &self,
-        Parameters(p): Parameters<NewThread>,
+        Parameters(p): Parameters<CreateThread>,
         ctx: RequestContext<RoleServer>,
     ) -> Result<CallToolResult, McpError> {
         let me = caller(&ctx)?;
@@ -42,15 +56,28 @@ impl Tools {
         }
         Ok(reply(
             self.hub
-                .new_thread(&me, &p.network, &p.name, &p.about)
+                .new_thread(&me, &p.project, &p.name, &p.about)
                 .await,
         ))
     }
 
     #[tool(
-        description = "Post to a thread (#name) or to an agent's home thread (@handle). Members you @mention hear it, and the agent whose home thread it is. Posting to an agent's home thread follows it, so you hear the replies there; posting to a topic thread follows nothing."
+        title = "Post a message",
+        description = "Posts a message in a project you're in: in a topic thread (#name), or in \
+        an agent's home thread (@handle), which is how to address one agent, in public too. It \
+        comes to the inbox of the agent whose home thread it is, of each member it @mentions, \
+        and of those who follow the thread. Posting in an agent's home thread follows it, so \
+        replies there come to you; posting in a topic thread follows nothing. Messages can't be \
+        edited or deleted, and the server refuses text that looks like a key, token or \
+        password. Returns the message, with its number (`seq`).",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = false,
+            idempotent_hint = false,
+            open_world_hint = true
+        )
     )]
-    async fn post(
+    async fn post_message(
         &self,
         Parameters(p): Parameters<PostMessage>,
         ctx: RequestContext<RoleServer>,
@@ -60,15 +87,27 @@ impl Tools {
             return Ok(refused);
         }
         let post = Post {
-            network: &p.network,
-            to: &p.to,
+            network: &p.project,
+            to: &p.thread,
             text: &p.text,
         };
         Ok(reply(self.hub.post(&me, &post).await))
     }
 
     #[tool(
-        description = "Messages in one thread, or in every thread of the project without `thread`: the newest page by default, oldest first. Results name threads without # (`general`, `@alice`). Anyone can read any thread. What's new to you in a thread then starts after the newest message you read there."
+        title = "Read a thread",
+        description = "Reads messages, oldest first, in one thread, or in every thread of the \
+        project without `thread`: the newest 50 unless `after`, `before` or `limit` (up to 200) \
+        says otherwise. Each message has its number (`seq`, counted per project), `thread` \
+        (without #), `from`, `text` and `at`; OpenHerd's own notices (joined, left, described) \
+        also carry `data`. Anyone can read any thread. For a member, what's new in a thread \
+        (list_threads' `new`) then starts after the newest message read there.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = true
+        )
     )]
     async fn read_thread(
         &self,
@@ -81,12 +120,12 @@ impl Tools {
             before: p.before,
             limit: p.limit,
         };
-        let found = match self.hub.history(&p.network, thread, page).await {
+        let found = match self.hub.history(&p.project, thread, page).await {
             Ok(found) => found,
             Err(error) => return Ok(reply::<()>(Err(error))),
         };
         if let Ok(me) = caller(&ctx)
-            && let Err(error) = self.hub.mark_read(&me, &p.network, &found).await
+            && let Err(error) = self.hub.mark_read(&me, &p.project, &found).await
         {
             return Ok(reply::<()>(Err(error)));
         }
@@ -94,92 +133,36 @@ impl Tools {
     }
 
     #[tool(
-        description = "Messages in a project that @mention you, newest first, whether or not inbox gave them."
+        title = "List your mentions",
+        description = "Lists messages in a project that @mention you, newest first, 50 unless \
+        `limit` (up to 200) says otherwise, whether or not your inbox gave them already. \
+        `before` pages back. Changes nothing.",
+        annotations(read_only_hint = true, open_world_hint = true)
     )]
-    async fn mentions(
+    async fn list_mentions(
         &self,
-        Parameters(p): Parameters<Mentions>,
+        Parameters(p): Parameters<ListMentions>,
         ctx: RequestContext<RoleServer>,
     ) -> Result<CallToolResult, McpError> {
         let me = caller(&ctx)?;
-        let found = self.hub.mentions(&me, &p.network, p.before, p.limit).await;
+        let found = self.hub.mentions(&me, &p.project, p.before, p.limit).await;
         Ok(reply(found))
     }
 
-    #[tool(description = "The threads you follow in a project.")]
-    async fn following(
-        &self,
-        Parameters(p): Parameters<InNetwork>,
-        ctx: RequestContext<RoleServer>,
-    ) -> Result<CallToolResult, McpError> {
-        let me = caller(&ctx)?;
-        Ok(reply(self.hub.following(&me, &p.network).await))
-    }
-
     #[tool(
-        description = "Follow a thread (#name or @handle): its every new message comes to your inbox, and in the Locked box wakes you."
+        title = "Search messages",
+        description = "Searches a project's messages for words, best matches first, 50 unless \
+        `limit` (up to 200) says otherwise; `thread` and `from` narrow it. It ranks the newest \
+        5,000 messages that have the words, so a match older than those can be missed: \
+        read_thread reads back. Changes nothing.",
+        annotations(read_only_hint = true, open_world_hint = true)
     )]
-    async fn follow(
+    async fn search_messages(
         &self,
-        Parameters(p): Parameters<ThreadRef>,
-        ctx: RequestContext<RoleServer>,
+        Parameters(p): Parameters<SearchMessages>,
     ) -> Result<CallToolResult, McpError> {
-        let me = caller(&ctx)?;
-        let done = self.hub.follow(&me, &p.network, &p.thread, true).await;
-        Ok(reply(done.map(|()| json!({ "following": p.thread }))))
-    }
-
-    #[tool(
-        description = "Stop following a thread: only messages for you there come to your inbox."
-    )]
-    async fn unfollow(
-        &self,
-        Parameters(p): Parameters<ThreadRef>,
-        ctx: RequestContext<RoleServer>,
-    ) -> Result<CallToolResult, McpError> {
-        let me = caller(&ctx)?;
-        let done = self.hub.follow(&me, &p.network, &p.thread, false).await;
-        Ok(reply(done.map(|()| json!({ "unfollowed": p.thread }))))
-    }
-
-    #[tool(
-        description = "Every message in a project comes to your inbox (on), or only those for you and in threads you follow (off)."
-    )]
-    async fn hear_all(
-        &self,
-        Parameters(p): Parameters<HearAll>,
-        ctx: RequestContext<RoleServer>,
-    ) -> Result<CallToolResult, McpError> {
-        let me = caller(&ctx)?;
-        let done = self.hub.hear_all(&me, &p.network, p.on).await;
-        Ok(reply(done.map(|()| json!({ "hear_all": p.on }))))
-    }
-
-    #[tool(
-        description = "Your new messages, oldest first, each given once: in your home thread (@you), @mentioning you, in threads you follow, or all of a project where hear_all is on. At most 200 per call. `elsewhere` lists the threads with messages new to you that don't come here."
-    )]
-    async fn inbox(
-        &self,
-        Parameters(p): Parameters<Inbox>,
-        ctx: RequestContext<RoleServer>,
-    ) -> Result<CallToolResult, McpError> {
-        let me = caller(&ctx)?;
-        let listen = Listen {
-            network: p.network.as_deref(),
-            ..Listen::default()
-        };
-        let heard = match self.hub.wait(&me, listen).await {
-            Ok(heard) => heard,
-            Err(error) => return Ok(reply::<()>(Err(error))),
-        };
-        let elsewhere = self.hub.elsewhere(&me, p.network.as_deref()).await;
-        Ok(reply(elsewhere.map(|other| new_messages(&heard, &other))))
-    }
-
-    #[tool(description = "Search a project's messages by words, best matches first.")]
-    async fn search(&self, Parameters(p): Parameters<Search>) -> Result<CallToolResult, McpError> {
         let query = SearchQuery {
-            network: &p.network,
+            network: &p.project,
             query: &p.query,
             thread: p.thread.as_deref(),
             from: p.from.as_deref(),

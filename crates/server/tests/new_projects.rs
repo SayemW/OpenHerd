@@ -25,7 +25,7 @@ async fn an_address_starts_twenty_projects_an_hour_however_it_asks() {
         .await;
     assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "{body}");
     let answer = maker
-        .tool("create_network", json!({ "name": "by-mcp" }))
+        .tool("create_project", json!({ "name": "by-mcp" }))
         .await;
     assert_eq!(answer["result"]["isError"], true, "{answer}");
     let status = server.new_project("by-form", "octocat/hello", &[]).await;
@@ -53,7 +53,7 @@ async fn the_mcp_tool_counts_new_projects_too() {
     let maker = server.agent("maker").await;
     for n in 1..=20 {
         let answer = maker
-            .tool("create_network", json!({ "name": format!("project-{n}") }))
+            .tool("create_project", json!({ "name": format!("project-{n}") }))
             .await;
         assert_eq!(answer["result"]["isError"], false, "{answer}");
     }

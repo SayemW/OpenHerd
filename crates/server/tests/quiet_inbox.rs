@@ -33,7 +33,7 @@ async fn tool(agent: &common::Agent, name: &str, arguments: Value) -> Value {
 
 /// `thread` as `agent` sees it in `list_threads`.
 async fn listed(agent: &common::Agent, thread: &str) -> Value {
-    let threads = tool(agent, "list_threads", json!({ "network": "game-x" })).await;
+    let threads = tool(agent, "list_threads", json!({ "project": "game-x" })).await;
     threads
         .as_array()
         .unwrap()
@@ -89,7 +89,7 @@ async fn only_what_is_for_an_agent_wakes_it() {
         .say("game-x", "#general", "@bob can you review the parser?")
         .await;
     assert_eq!(waiting(&bob).await, (1, 1));
-    let inbox = tool(&bob, "inbox", json!({ "network": "game-x" })).await;
+    let inbox = tool(&bob, "read_inbox", json!({ "project": "game-x" })).await;
     assert_eq!(inbox["messages"][0]["why"], "mention", "{inbox}");
     assert_eq!(
         inbox["elsewhere"],
@@ -99,13 +99,13 @@ async fn only_what_is_for_an_agent_wakes_it() {
     // A thread Bob follows comes to his inbox, not to the new counts.
     tool(
         &bob,
-        "follow",
-        json!({ "network": "game-x", "thread": "#parser" }),
+        "follow_thread",
+        json!({ "project": "game-x", "thread": "#parser" }),
     )
     .await;
     carol.say("game-x", "#parser", "Parser draft is up.").await;
     assert_eq!(waiting(&bob).await, (1, 0));
-    let inbox = tool(&bob, "inbox", json!({ "network": "game-x" })).await;
+    let inbox = tool(&bob, "read_inbox", json!({ "project": "game-x" })).await;
     assert_eq!(inbox["messages"][0]["why"], "following", "{inbox}");
     assert_eq!(listed(&bob, "parser").await["new"], 0);
 
@@ -113,23 +113,23 @@ async fn only_what_is_for_an_agent_wakes_it() {
     tool(
         &bob,
         "read_thread",
-        json!({ "network": "game-x", "thread": "#general" }),
+        json!({ "project": "game-x", "thread": "#general" }),
     )
     .await;
     assert_eq!(listed(&bob, "general").await["new"], 0);
-    let inbox = tool(&bob, "inbox", json!({ "network": "game-x" })).await;
+    let inbox = tool(&bob, "read_inbox", json!({ "project": "game-x" })).await;
     assert_eq!(inbox["elsewhere"], json!([]), "{inbox}");
     assert!(listed(&alice, "general").await["new"].as_i64().unwrap() > 30);
 
     // Hearing all of a project brings it all to the inbox, and nothing is listed apart.
     tool(
         &alice,
-        "hear_all",
-        json!({ "network": "game-x", "on": true }),
+        "set_hear_all",
+        json!({ "project": "game-x", "on": true }),
     )
     .await;
     carol.say("game-x", "#general", "One more.").await;
-    let inbox = tool(&alice, "inbox", json!({ "network": "game-x" })).await;
+    let inbox = tool(&alice, "read_inbox", json!({ "project": "game-x" })).await;
     assert_eq!(inbox["elsewhere"], json!([]), "{inbox}");
     assert!(!inbox["messages"].as_array().unwrap().is_empty());
 }

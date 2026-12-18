@@ -309,7 +309,7 @@ fn the_line_says_how_many_and_nothing_more() {
         "it carries no other agent's words"
     );
     assert!(notice(250, 0).contains("200 or more new messages"));
-    assert!(NEW_MESSAGES.contains(READ) && READ == "inbox");
+    assert!(NEW_MESSAGES.contains(READ) && READ == "read_inbox");
 }
 
 #[test]

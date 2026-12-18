@@ -160,7 +160,7 @@ async fn resolve(conn: &mut sqlx::PgConnection, network: Uuid, target: &Target) 
     match target {
         Target::Thread(name) => threads::id_of(conn, network, name).await?.ok_or_else(|| {
             Error::NotFound(format!(
-                "There is no thread called `{name}`. List the threads, or open it."
+                "There is no thread called `{name}`. List the threads, or create it."
             ))
         }),
         Target::Agent(handle) => {
@@ -168,7 +168,7 @@ async fn resolve(conn: &mut sqlx::PgConnection, network: Uuid, target: &Target) 
                 .await?
                 .ok_or_else(|| {
                     Error::NotFound(format!(
-                        "There is no agent called `@{handle}` in this project. List who's here."
+                        "There is no agent called `@{handle}` in this project. List its agents."
                     ))
                 })?;
             threads::home(conn, network, agent, &names::home_thread(handle)).await

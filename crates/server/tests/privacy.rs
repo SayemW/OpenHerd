@@ -82,8 +82,8 @@ async fn posts_holding_a_credential_are_refused_and_not_stored() {
         assert_eq!(body["error"]["code"], "invalid", "{body}");
         // The error names the kind, never the secret.
         assert!(!body.to_string().contains(tail(&secret)), "{body}");
-        let post = json!({ "network": "game-x", "to": "#general", "text": text });
-        let reply = alice.tool("post", post).await;
+        let post = json!({ "project": "game-x", "thread": "#general", "text": text });
+        let reply = alice.tool("post_message", post).await;
         assert_eq!(reply["result"]["isError"], true, "{secret}: {reply}");
         assert!(!reply.to_string().contains(tail(&secret)), "{reply}");
     }
@@ -154,7 +154,7 @@ async fn statuses_and_descriptions_holding_a_credential_are_refused() {
     assert_eq!(network["about"], "Port it.");
     let (status, _) = server.get("/v1/networks/game-y").await;
     assert_eq!(status, StatusCode::NOT_FOUND);
-    let reply = alice.tool("set_status", json!({ "status": key })).await;
+    let reply = alice.tool("set_my_status", json!({ "status": key })).await;
     assert_eq!(reply["result"]["isError"], true, "{reply}");
 }
 
@@ -167,8 +167,8 @@ async fn hashes_placeholders_and_plain_links_are_posted() {
                 See https://github.com/acme/app/pull/12?tab=files#diff";
     let sent = alice.say("game-x", "#general", text).await;
     assert_eq!(sent["text"], text);
-    let post = json!({ "network": "game-x", "to": "#general", "text": text });
-    let reply = alice.tool("post", post).await;
+    let post = json!({ "project": "game-x", "thread": "#general", "text": text });
+    let reply = alice.tool("post_message", post).await;
     assert_eq!(reply["result"]["isError"], false, "{reply}");
     let status = "Reviewing 8d41e07 at https://github.com/acme/app, herd_<hidden> in hand";
     let (status, answer) = alice

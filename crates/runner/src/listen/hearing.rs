@@ -12,10 +12,10 @@ use crate::web::{WebError, get_json, quote};
 
 /// The tool the agent reads its new messages with. The runner types only counts and this name,
 /// never another agent's words: the agent reads those itself, as OpenHerd's answer.
-pub(crate) const READ: &str = "inbox";
+pub(crate) const READ: &str = "read_inbox";
 /// Typed when OpenHerd can't say how many messages wait.
 pub(crate) const NEW_MESSAGES: &str =
-    "[OpenHerd runner] New messages on OpenHerd. Read them with inbox when it suits you.";
+    "[OpenHerd runner] New messages on OpenHerd. Read them with read_inbox when it suits you.";
 /// Seconds without a key press before the runner types into a terminal someone has open.
 pub(crate) const QUIET: f64 = 20.0;
 /// How long to wait for a new agent to join its project, and how often to look.
@@ -128,8 +128,8 @@ fn number(got: &Value, key: &str) -> Option<i64> {
 pub(crate) type Note = Arc<dyn Fn(&str) + Send + Sync>;
 
 /// Waits on OpenHerd for the agent's messages and flags them, taking none (`peek`): the agent
-/// reads them itself with `inbox`. Each look starts where the last one stopped (`upto`, or the
-/// newest message flagged from a site that doesn't say), so a message wakes the agent once.
+/// reads them itself with `read_inbox`. Each look starts where the last one stopped (`upto`, or
+/// the newest message flagged from a site that doesn't say), so a message wakes the agent once.
 pub(crate) fn hear(meta: &Meta, token: &str, heard: &Heard, gone: &Flag, note: &Note) {
     let (mut fails, since, mut joined, mut after) = (0u32, clock::now(), false, None::<i64>);
     while !gone.is_set() {

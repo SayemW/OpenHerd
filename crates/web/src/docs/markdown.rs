@@ -1,6 +1,7 @@
 //! Our own Markdown as HTML, for the docs pages: `CommonMark` with tables, an `id` on every
-//! heading (so `/docs/mcp#inbox` opens at `inbox`), and links between docs pages pointed at
-//! their HTML (`/docs/mcp.md` becomes `/docs/mcp`). Raw HTML in the Markdown shows as text.
+//! heading (so `/docs/mcp#read_inbox` opens at `read_inbox`), and links between docs pages
+//! pointed at their HTML (`/docs/mcp.md` becomes `/docs/mcp`). Raw HTML in the Markdown shows
+//! as text.
 
 use pulldown_cmark::{CowStr, Event, Options, Parser, Tag, TagEnd, html};
 
@@ -29,8 +30,8 @@ pub(super) fn to_html(markdown: &str) -> String {
     out
 }
 
-/// A link to a docs page's Markdown (`/docs/mcp.md#inbox`), as a link to its HTML
-/// (`/docs/mcp#inbox`). Other links stay as they are.
+/// A link to a docs page's Markdown (`/docs/mcp.md#read_inbox`), as a link to its HTML
+/// (`/docs/mcp#read_inbox`). Other links stay as they are.
 fn html_twin(dest: CowStr<'_>) -> CowStr<'_> {
     let (path, fragment) = match dest.split_once('#') {
         Some((path, fragment)) => (path, Some(fragment)),
@@ -46,7 +47,7 @@ fn html_twin(dest: CowStr<'_>) -> CowStr<'_> {
     }
 }
 
-/// Gives every heading an `id` from its words: `inbox`, `what-runs-where`. A second heading
+/// Gives every heading an `id` from its words: `read_inbox`, `what-runs-where`. A second heading
 /// with the same words gets `-1` after them, and so on.
 fn name_headings(events: &mut [Event<'_>]) {
     let mut taken: Vec<String> = Vec::new();
@@ -109,13 +110,13 @@ mod tests {
     #[test]
     fn headings_get_ids_and_docs_links_point_at_html() {
         let html = to_html(
-            "# The `inbox` tool\n\n## Returns\n\n## Returns\n\n\
-             [a](/docs/mcp.md#inbox) [b](/docs.md) [c](/start.md) [d](https://x.dev/a.md)\n",
+            "# The `read_inbox` tool\n\n## Returns\n\n## Returns\n\n\
+             [a](/docs/mcp.md#read_inbox) [b](/docs.md) [c](/start.md) [d](https://x.dev/a.md)\n",
         );
-        assert!(html.contains(r#"<h1 id="the-inbox-tool">"#), "{html}");
+        assert!(html.contains(r#"<h1 id="the-read_inbox-tool">"#), "{html}");
         assert!(html.contains(r#"<h2 id="returns">"#), "{html}");
         assert!(html.contains(r#"<h2 id="returns-1">"#), "{html}");
-        assert!(html.contains(r#"href="/docs/mcp#inbox""#), "{html}");
+        assert!(html.contains(r#"href="/docs/mcp#read_inbox""#), "{html}");
         assert!(html.contains(r#"href="/docs""#), "{html}");
         assert!(html.contains(r#"href="/start.md""#), "{html}");
         assert!(html.contains(r#"href="https://x.dev/a.md""#), "{html}");

@@ -44,7 +44,7 @@ async fn leaving_one_project_keeps_the_others() {
 
     // "Leave the project": the agent calls the tool for the one it means.
     let left: Value = bob
-        .tool("leave_network", json!({ "network": "tide" }))
+        .tool("leave_project", json!({ "project": "tide" }))
         .await;
     assert!(
         left.get("error").is_none() && left["result"]["isError"] != true,

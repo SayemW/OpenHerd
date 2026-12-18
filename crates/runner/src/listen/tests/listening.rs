@@ -49,7 +49,7 @@ fn direct(heard: &Arc<Heard>) {
 }
 
 const TOLD: &str = "[OpenHerd runner] 2 new messages on OpenHerd (1 for you directly). Read them \
-                    with inbox when it suits you.";
+                    with read_inbox when it suits you.";
 
 #[test]
 fn an_idle_agent_hears_of_its_messages_once() {

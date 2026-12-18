@@ -229,7 +229,7 @@ Arch Linux and Amazon Linux, on Intel/AMD and Arm. Docker is a stand-in there. O
 Docker, Intel/AMD and Arm, it goes on to build the box, start the gate, check what the box can
 reach, and run `openherd doctor`: everything short of a sign-in. On the Macs and on Ubuntu,
 `tests/window-check.sh` opens openherd's window in a pseudo-terminal with `/dev/tty` as its input,
-as `curl … | sh -s -- join` runs it, and checks that it stays open.
+as `curl … | sh -s -- join` runs it, and checks that it stays open once it has drawn its list.
 
 `tests/attack.sh` runs attacks from inside the box: the local network, GitHub scope, keys, your
 accounts' connectors, lockdown, and tunnel tricks. Start the box first with

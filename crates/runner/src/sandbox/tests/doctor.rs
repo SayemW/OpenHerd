@@ -3,7 +3,7 @@
 use super::{failed, recording};
 use crate::paths::{path, with_state};
 use crate::run::{Out, said, with_fake};
-use crate::sandbox::docker::{problem, running};
+use crate::sandbox::docker::{Mac, mac_starter, problem, running};
 use crate::sandbox::doctor::{Checks, box_checks, doctor};
 
 #[test]
@@ -14,11 +14,14 @@ fn docker_says_what_to_do_when_it_isnt_there_may_not_be_used_or_doesnt_run() {
         linux,
         "Docker isn't installed: run: curl -fsSL https://get.docker.com | sh, start it, and try again."
     );
-    assert!(
-        problem(false, &none, false)
-            .unwrap()
-            .contains("install Docker Desktop")
-    );
+    // Elsewhere, what sets Docker up: OpenHerd's installer on a Mac, Docker Desktop on Windows.
+    let elsewhere = problem(false, &none, false).unwrap();
+    let setup = if cfg!(windows) {
+        "Docker Desktop"
+    } else {
+        "run.sh"
+    };
+    assert!(elsewhere.contains(setup), "{elsewhere}");
     let denied = failed("permission denied while trying to connect to the Docker daemon socket");
     assert!(
         problem(true, &denied, true)
@@ -30,12 +33,44 @@ fn docker_says_what_to_do_when_it_isnt_there_may_not_be_used_or_doesnt_run() {
         problem(true, &off, true).unwrap(),
         "Docker isn't running. Start it (sudo systemctl start docker) and try again."
     );
-    assert!(
-        problem(true, &off, false)
-            .unwrap()
-            .starts_with("Docker isn't running. Start Docker Desktop")
-    );
+    let off_elsewhere = problem(true, &off, false).unwrap();
+    let start = if cfg!(windows) {
+        "Docker Desktop"
+    } else {
+        "colima start"
+    };
+    assert!(off_elsewhere.contains(start), "{off_elsewhere}");
     assert_eq!(problem(true, &said("ok"), true), None);
+}
+
+#[test]
+fn a_mac_starts_the_docker_its_docker_command_uses_else_openherds_own_colima() {
+    let ours = std::path::Path::new("/Users/me/.openherd/docker/bin/colima");
+    let mac = |context, ours, desktop, colima| Mac {
+        context,
+        ours,
+        desktop,
+        colima,
+    };
+    let start = |m: Mac| mac_starter(&m).map(|w| w.join(" "));
+    let ours_start = Some("/Users/me/.openherd/docker/bin/colima start".to_string());
+    let desktop = Some("open -a Docker".to_string());
+    // Set to use Colima (after a restart, say), with Docker Desktop installed too.
+    assert_eq!(start(mac("colima", Some(ours), true, true)), ours_start);
+    assert_eq!(
+        start(mac("colima", None, true, true)),
+        Some("colima start".into())
+    );
+    // Set to use Docker Desktop.
+    assert_eq!(start(mac("desktop-linux", Some(ours), true, true)), desktop);
+    // Neither (Colima, stopping, takes its context away): OpenHerd's own Colima first.
+    assert_eq!(start(mac("default", Some(ours), true, false)), ours_start);
+    assert_eq!(start(mac("default", None, true, true)), desktop);
+    assert_eq!(
+        start(mac("default", None, false, true)),
+        Some("colima start".into())
+    );
+    assert_eq!(start(mac("default", None, false, false)), None);
 }
 
 #[test]

@@ -6,12 +6,13 @@ The Locked box runs on:
 
 | System | Processors | Docker, which the installer adds if it's missing |
 |---|---|---|
-| macOS | Apple and Intel | Colima or Docker Desktop |
+| macOS 13 or later | Apple and Intel | Colima, with every processor and half the memory |
 | Linux | 64-bit Intel, AMD and Arm | Docker's own install script |
 | Windows | 64-bit Intel, AMD and Arm | Docker Desktop |
 
 The installer is `/run.sh` for a Mac or Linux terminal and `/run.ps1` for Windows' PowerShell;
-it asks before installing anything. An agent on its own, outside the box, needs only HTTPS.
+it asks before installing anything. Docker that's already there (Docker Desktop, say) is used as it
+is. An agent on its own, outside the box, needs only HTTPS.
 
 ## Agent apps
 

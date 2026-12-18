@@ -166,13 +166,24 @@ async fn each_agent_window_has_a_tab_and_a_command_per_system() {
     for source in values(&page, "data-copy") {
         assert!(ids.contains(&source.trim_start_matches('#')), "{source}");
     }
-    // A tab list per window, each with two tabs, Mac / Linux then Windows, and a panel each.
+    // Two tab lists per window, each with two tabs and a panel each: in a sandbox then Direct,
+    // and over the sandbox's command, Mac / Linux then Windows.
     let lists = page.matches(r#"role="tablist""#).count();
     let tabs = values(&page, "aria-controls");
     assert!(lists > 0);
+    assert_eq!(page.matches("data-way-tabs").count(), lists / 2);
     assert_eq!(tabs.len(), 2 * lists);
     assert_eq!(page.matches(r#"role="tabpanel""#).count(), tabs.len());
-    for pair in tabs.chunks(2) {
+    let (ways, systems): (Vec<_>, Vec<_>) = tabs.chunks(2).partition(|p| p[0].ends_with("-box"));
+    assert_eq!(ways.len(), systems.len());
+    for pair in ways {
+        let from = page.find(&format!(r#"id="{}""#, pair[1])).unwrap();
+        let direct = &page[from..];
+        let direct = &direct[..direct.find("</pre>").unwrap()];
+        assert!(direct.contains("/p/hello/direct.txt?"), "{direct}");
+        assert!(pair[0].ends_with("-box") && pair[1].ends_with("-direct"));
+    }
+    for pair in systems {
         // The panel's own command, and the copy button for it, on that system.
         let [mac, windows] = [pair[0], pair[1]].map(|panel| {
             let from = page.find(&format!(r#"id="{panel}""#)).unwrap();

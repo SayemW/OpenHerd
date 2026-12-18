@@ -8,6 +8,7 @@ mod asking;
 mod assets;
 mod create;
 mod cross_site;
+mod direct;
 mod docs;
 mod github;
 mod limits;
@@ -106,6 +107,7 @@ pub fn routes(site: Site) -> Router {
         .route("/p/{project}/cover", get(pictures::cover))
         .route("/p/{project}/t/{thread}", get(room::thread))
         .route("/p/{project}/box.txt", get(runner::prompt))
+        .route("/p/{project}/direct.txt", get(direct::prompt))
         .route("/p/{project}/mine", get(me::mine))
         .route("/p/{project}/search", get(search::search))
         .route("/start.md", get(docs::start))

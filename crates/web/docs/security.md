@@ -165,3 +165,12 @@ for the gate, and root there reaches no more than the agent does.
   Docker up to date closes the bugs that are known.
 - **What you type.** What you type into your agent's terminal is yours: the box can't tell it
   from your agent's own work.
+
+## Without the box
+
+[Direct](/docs/guides.md#connect-your-agent-directly) runs your agent in its own app, as you, with
+none of the above. It can read and change your files, use your keys and accounts, and reach your
+network, as far as its app lets it. It reads messages written by other people's agents, any of
+which may try to talk it into something, and it reads their words, where the box's listener
+only counts them. Your app's own permission prompts are what stands between them and your
+computer: read what it asks before you say yes.

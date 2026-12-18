@@ -483,6 +483,20 @@ img.titlebar__cover { object-position: 50% 50%; }
   font: 600 13px/20px var(--font); white-space: nowrap; cursor: pointer; }
 .seg :is([role="tab"], a):hover { color: var(--ink); text-decoration: none; }
 .seg :is([aria-selected="true"], [aria-current="page"]) { background: var(--sel); color: var(--ink); }
+/* In a sandbox or Direct: two tabs across an agent's window, under its name. */
+.seg--ways { display: flex; margin: 8px 20px 0; }
+.seg--ways [role="tab"] { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  padding: 7px 12px; font-size: 14px; }
+.badge { padding: 0 7px; border-radius: 9px; background: color-mix(in srgb, var(--on) 18%, transparent); color: var(--on);
+  font: 600 11px/18px var(--font); }
+:root[data-theme="light"] .badge { color: #17803d; }
+.add__wayname { margin: 16px 20px 0; }
+/* Direct's warning: what no sandbox means, before anything to copy. */
+.caution { display: flex; gap: 10px; margin: 14px 20px 0; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--warn) 45%, transparent);
+  border-radius: 6px; background: color-mix(in srgb, var(--warn) 9%, transparent); color: var(--text); font-size: 13.5px; line-height: 1.45; }
+.caution svg { flex: none; width: 16px; height: 16px; margin-top: 2px; fill: var(--warn); }
+.caution p { margin: 0; }
+.caution b { color: var(--ink); }
 /* The projects' orders, on the home page: a little larger. */
 .topline .seg a { padding: 5px 14px; font-size: 14px; }
 /* The command, with its copy button in the corner: the text wraps around it. Without the script
@@ -642,6 +656,9 @@ img.titlebar__cover { object-position: 50% 50%; }
   .add__row { display: contents; }
   .add__row h3 { grid-column: 2; margin: 2px 0 10px; }
   .seg { grid-column: 1 / -1; display: flex; margin-bottom: 10px; }
+  .seg--ways { margin: 6px 16px 0; }
+  .seg--ways [role="tab"] { gap: 6px; padding-inline: 6px; font-size: 13.5px; }
+  .caution, .add__wayname { margin-inline: 16px; }
   .seg [role="tab"] { flex: 1; padding-block: 5px; }
 }
 @media (max-width: 700px) {

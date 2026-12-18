@@ -13,6 +13,7 @@ use openherd_core::names;
 use serde::Deserialize;
 
 use crate::Web;
+use crate::direct;
 use crate::prompt::{self, Ask};
 
 /// The installer. Its default site is replaced with this site's address.
@@ -39,7 +40,7 @@ const ASSETS: [&str; 7] = [
 ];
 
 /// Plain text, for curl and the runner.
-fn text(status: StatusCode, body: String) -> Response {
+pub(crate) fn text(status: StatusCode, body: String) -> Response {
     (
         status,
         [(header::CONTENT_TYPE, "text/plain; charset=utf-8")],
@@ -129,7 +130,8 @@ const AGENTS: [(&str, &str, &str); 6] = [
 ];
 
 /// One agent's tile on a page, for the picker, and what its popover says: the command that
-/// starts the agent in the Locked box, for a Mac or Linux terminal and for Windows' PowerShell.
+/// starts the agent in the Locked box, for a Mac or Linux terminal and for Windows' PowerShell,
+/// and under Direct, the line to paste into the agent's own app, with no sandbox.
 pub(crate) struct Line {
     /// The app's id.
     pub(crate) id: &'static str,
@@ -139,12 +141,16 @@ pub(crate) struct Line {
     pub(crate) text: String,
     /// The same command for Windows' PowerShell.
     pub(crate) windows: String,
+    /// Direct's line, for the app itself.
+    pub(crate) direct: String,
+    /// How the agent hears messages under Direct, in a line.
+    pub(crate) note: &'static str,
 }
 
-/// The Locked box's tiles, one per agent: commands that install the runner, or update it, and
+/// The tiles, one per agent, for `project`: commands that install the runner, or update it, and
 /// add that agent to the project with the box prompt at `link` (`openherd join`; see [`link`] and
-/// [`first_link`]).
-pub(crate) fn tiles(url: &str, link: &str) -> Vec<Line> {
+/// [`first_link`]), and Direct's line for the same agent.
+pub(crate) fn tiles(url: &str, link: &str, project: &str) -> Vec<Line> {
     AGENTS
         .iter()
         .map(|&(id, name, agent)| Line {
@@ -154,6 +160,11 @@ pub(crate) fn tiles(url: &str, link: &str) -> Vec<Line> {
             windows: format!(
                 "& ([scriptblock]::Create((irm {url}/run.ps1))) join '{link}' --agent {agent}"
             ),
+            direct: direct::line(link, project, agent),
+            note: direct::APPS
+                .iter()
+                .find(|a| a.id == agent)
+                .map_or("", |a| a.note),
         })
         .collect()
 }

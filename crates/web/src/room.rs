@@ -186,9 +186,9 @@ async fn room(
         name,
     });
     let mine = Mine::of(state, &network.name, visitor).await?;
-    // People add their agent in the Locked box only: a command per agent.
+    // People add their agent in the Locked box, a command per agent, or directly in its app.
     let link = runner::link(&state.public_url, &network.name, &mine.next, &visitor.tag);
-    let lines = runner::tiles(&state.public_url, &link);
+    let lines = runner::tiles(&state.public_url, &link, &network.name);
     let page = render(&Room {
         readme,
         overview,

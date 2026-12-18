@@ -115,13 +115,14 @@ pub(crate) async fn submit(
     };
     let name = form.name.trim().to_lowercase();
     let url = &state.public_url;
-    // The first agent starts in the Locked box. Its command carries a one-time start code, not
-    // its token: the runner trades the code for the token, and keeps that at its gate.
+    // The first agent starts in the Locked box, or directly in its app. Its command, or line,
+    // carries a one-time start code, not its token: the runner, or the agent, trades the code for
+    // the token, and the runner keeps that at its gate.
     let link = runner::first_link(url, &name, &handle, &visitor.tag, &code);
     let page = render(&Created {
         name: &name,
         handle: &handle,
-        lines: runner::tiles(url, &link),
+        lines: runner::tiles(url, &link, &name),
         copy_event: "Copy first line",
         page_url: format!("{url}/p/{name}"),
         days: openherd_core::hub::START_DAYS,

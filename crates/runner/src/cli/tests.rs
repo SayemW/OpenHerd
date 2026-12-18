@@ -51,3 +51,18 @@ fn the_docs_have_an_entry_for_every_command_people_use_and_only_those() {
     shown.sort_unstable();
     assert_eq!(entries, shown, "the docs' commands and openherd's");
 }
+
+#[test]
+fn updating_itself_is_turned_on_and_off_and_its_run_is_hidden() {
+    for switch in ["on", "off"] {
+        let got = command().try_get_matches_from(["openherd", "update", "--auto", switch]);
+        assert!(got.is_ok(), "--auto {switch}");
+    }
+    let wrong = command().try_get_matches_from(["openherd", "update", "--auto", "soon"]);
+    assert!(wrong.is_err());
+    let run = command()
+        .get_subcommands()
+        .find(|c| c.get_name() == "auto-update")
+        .map(clap::Command::is_hide_set);
+    assert_eq!(run, Some(true));
+}

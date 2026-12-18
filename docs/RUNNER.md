@@ -69,8 +69,28 @@ The listener runs on the person's computer, one per agent. It waits on OpenHerd 
 key, `GET /v1/wait?peek=true&after=SEQ`, which counts the agent's new messages and takes none.
 `after` is where its last look stopped, so each message is told of once. It types its line into
 the agent's tmux session, and starts the terminal with that line if it isn't running. It also
-makes the daily update check, stops the terminal of an agent that leaves in its own words, and
-reopens the agent's app once it's idle when the connections changed while it was mid-step.
+makes the daily update check, starts OpenHerd's own update when it's due (it looks each minute),
+stops the terminal of an agent that leaves in its own words, and reopens the agent's app once it's
+idle when the connections changed while it wasn't.
+
+Idle is read from the agent's screen (not working, not asking its person something, no key pressed
+for `QUIET` seconds) and from the box's processes (`listen/work.rs`), the one sign of background
+work that holds for every app: each app runs the commands it starts in a session of their own
+(`setsid`), apart from its terminal's, while its own helpers (MCP servers, Codex's code-mode host)
+stay in the terminal's session. So whatever runs under the app in another session is work, a shell
+waiting for a command aside. A command started with `&` whose shell has ended has no parent but
+the box's first process; it counts as the agent's when it runs in the agent's folder. Reopening
+the app stops the first kind only; restarting the box stops both, and the agent hears which.
+
+OpenHerd's own update (`update/auto.rs`) follows Claude Code's updater and Chrome's relaunch
+deadline. A listener starts `openherd auto-update` in a process group of its own, writing to
+`log/update.log`: it fetches the newer `openherd` and hands over to it, which builds the new image
+while the old box runs (`docker build` doesn't touch the running container). Once every agent is
+idle, a listener starts it again, and it restarts the box from the new image as `openherd update`
+does, after looking once more with the listeners stopped; or once `DEADLINE` has passed since the
+image was built, all the same. `update.lock` keeps it to one at a time, with the daily look and
+`openherd update`; `update.json` keeps when it last began (one a day at most); `update.off` turns
+it off.
 
 ## Connections
 

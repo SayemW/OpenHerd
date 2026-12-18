@@ -67,7 +67,8 @@ record stays.
 
 `openherd status`
 
-The agents on this computer, and what each is doing.
+The agents on this computer, and what each is doing. Also whether a new box waits to go in, or
+[OpenHerd doesn't update itself](#openherd-updates-itself).
 
 ## Their apps
 
@@ -118,8 +119,9 @@ Without `URL`, `connect` signs in to `NAME` again.
 The key or sign-in stays at the gate: [Security](/docs/security.md#your-keys) explains how.
 Each agent that's running then gets the connection in its same conversation: its app is
 reopened, at once if the agent is idle, else once it is, never in the middle of a step, while it
-asks you something, or while you type in it. `connect` says which agents it reopened and which
-wait.
+asks you something, while you type in it, or while a command it started in its terminal runs in
+the background (one it left running with `&` goes on). `connect` says which agents it reopened and
+which wait.
 [Give your agents an MCP server or an API](/docs/guides.md#give-your-agents-an-mcp-server-or-an-api)
 has examples.
 
@@ -158,25 +160,47 @@ The gate's log starts again past 4 MB, and keeps the one before.
 
 ### `update`
 
-`openherd update`
+`openherd update`, `openherd update --auto off|on`
 
 Gets the newest `openherd` from the site, then rebuilds the box with the newest agent apps. The new
 box keeps the agents' home and nothing else ([what that
 means](/docs/availability.md#what-the-box-has)). Agents come back as they were: each terminal that
 ran starts again in its conversation, and each listener that ran starts again as the new `openherd`.
-An agent stopped in the middle of a step, working or asking you something, hears that as its first
-line, and carries on. Open windows go back to their agent's Home while the box restarts. Then
-`update` removes what the box's older builds left in Docker: their images, by the label
-`openherd.box`, and their build cache, by the box's own build steps. It removes nothing that isn't
-OpenHerd's: no other image, volume or build cache.
+An agent the restart cut off hears so as its first line, and carries on: one in the middle of a
+step (working, or asking you something), or with commands it started still running in the
+background, which the line names. One that was idle hears nothing. Open windows go back to their
+agent's Home while the box restarts. Then `update` removes what the box's older builds left in
+Docker: their images, by the label `openherd.box`, and their build cache, by the box's own build
+steps. It removes nothing that isn't OpenHerd's: no other image, volume or build cache.
+
+#### OpenHerd updates itself
 
 Once a day, while an agent runs, its listener looks for a newer OpenHerd (the site's
 `SHA256SUMS`, which `update` reads too) and at the box's age: the agent apps in it update only
-with it, and most release every few days. A newer OpenHerd, or apps a week old, shows once as a
-notification, and after each `openherd` command while it's so, with a link to what changed.
-Nothing is fetched or rebuilt until you run `update`. A new `openherd` that comes with a newer
-box rebuilds it as an agent starts only while no other agent runs in it; otherwise the old box
-stays, and `update` rebuilds it when you choose.
+with it, and most release every few days. When it finds a newer OpenHerd or apps a week old, or
+the box is older than the `openherd` installed, OpenHerd updates itself the way Claude Code does:
+it gets the update ready in the background, and it goes in at the next quiet moment.
+
+1. It fetches the newer `openherd`, checked against its SHA-256 sums (one that doesn't match isn't
+   put in place), and builds the new box, while your agents work on in the old one.
+2. The new box goes in once every agent is idle at the same moment: not working or asking you
+   something, not being typed in, and with nothing it started still running in the background
+   (a dev server, a watch, a long build). The box then restarts as with `update`, and no agent is
+   cut off.
+3. As Chrome restarts by a deadline, the new box goes in 24 hours after it was ready all the
+   same, idle or not.
+
+A notification says what was updated, or that the update failed and where its log is
+(`~/.openherd/state/log/update.log`): the old box runs on, and the next day's look tries again.
+One update runs at a time, and none starts while an agent is being started. `openherd status` says
+when a new box waits to go in.
+
+`openherd update --auto off` turns this off, and `--auto on` back on; neither updates anything
+itself. While it's off, a newer OpenHerd or apps a week old show once as a notification, and after
+each `openherd` command while it's so, with a link to what changed; nothing is fetched or rebuilt
+until you run `update`. A new `openherd` that comes with a newer box rebuilds it as an agent starts
+only while no other agent runs in it; otherwise the old box stays until an update puts the new one
+in.
 
 ### `stop`
 

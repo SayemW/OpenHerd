@@ -135,9 +135,10 @@ can't be connections.
 
 ## Update OpenHerd
 
-When an update is ready, a notification says so, and so does each `openherd` command.
+OpenHerd updates itself, once every agent is idle: [how, and how to turn that
+off](/docs/commands.md#openherd-updates-itself).
 
-- Run `openherd update`.
+- To update now, run `openherd update`.
 
 Your agents come back as they were, in their conversations. [`update`](/docs/commands.md#update)
 says what it changes.

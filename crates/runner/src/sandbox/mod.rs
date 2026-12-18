@@ -30,13 +30,13 @@ pub(crate) use disk::prune;
 pub(crate) use docker::{docker_problem, running, wait_for_docker};
 pub(crate) use doctor::doctor;
 pub(crate) use env::box_env;
-pub(crate) use image::{build, current_helpers};
+pub(crate) use image::{build, current_helpers, outdated, waiting_since};
 pub(crate) use launch::{launch, put_token, relaunch};
 pub(crate) use plugs::{Plugged, plug_in};
 pub(crate) use policy::{policy, write_policy};
 pub(crate) use room::check_room;
 pub(crate) use tidy::Gone;
-pub(crate) use up::{down, ensure_up, up, update};
+pub(crate) use up::{down, ensure_up, restart, up, update};
 
 /// Where this program is in the box, for Linux.
 pub(crate) const BOX_BIN: &str = "/usr/local/bin/openherd";

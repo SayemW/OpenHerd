@@ -312,16 +312,13 @@ pub(crate) fn down(quiet: bool) {
 }
 
 /// Rebuilds the box with the newest agent CLIs, and removes what the build before left. Agents
-/// come back as they were: each terminal that ran, in its conversation, and each listener that
-/// ran, as this program; one stopped mid-step hears so, and carries on.
+/// come back as they were ([`restart`]).
 pub(crate) fn update() -> anyhow::Result<()> {
     let was_up = running(BOX);
     build(true)?;
     let mut versions = String::new();
     if was_up {
-        let before = crate::listen::before_restart();
-        up(None, false)?;
-        crate::listen::after_restart(&before)?;
+        restart(&crate::listen::before_restart())?;
         versions = in_box(&["sh", "-c", VERSIONS], None).stdout;
     }
     prune();
@@ -332,4 +329,14 @@ pub(crate) fn update() -> anyhow::Result<()> {
         format!("The box has the newest agent CLIs:\n{versions}")
     });
     Ok(())
+}
+
+/// Starts the box again, from its image, under its agents as `before` found them: each terminal
+/// that ran, in its conversation, and each listener that ran, as this program; one the restart cut
+/// off hears so, and carries on. Each comes back even when the box didn't start: the first
+/// failure.
+pub(crate) fn restart(before: &crate::listen::Before) -> anyhow::Result<()> {
+    let started = up(None, false);
+    let back = crate::listen::after_restart(before);
+    started.and(back)
 }

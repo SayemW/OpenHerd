@@ -1,6 +1,6 @@
 //! `openherd update`: the newest OpenHerd from where the installer fetched it (its files, checked
-//! against their SHA-256 sums), then the box rebuilt with the newest agent apps. And telling the
-//! person when there's something newer (`newer`).
+//! against their SHA-256 sums), then the box rebuilt with the newest agent apps. Telling the
+//! person when there's something newer (`newer`), and OpenHerd updating itself (`auto`).
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -12,15 +12,19 @@ use crate::paths::base;
 use crate::run::hand_over;
 use crate::{sandbox, ui};
 
+mod auto;
 mod newer;
 
-pub(crate) use newer::{CHANGES, look_daily, news};
+pub(crate) use auto::watch;
+pub(crate) use auto::{on as auto_on, run as auto_update, set as set_auto, status as auto_status};
+pub(crate) use newer::{CHANGES, news};
 
 /// Where OpenHerd's files are when the installer didn't say.
 const SOURCE: &str = "https://openherd.ai/run";
 /// The file, beside the program, in which the installer wrote where it fetched it from.
 const SOURCE_FILE: &str = "source";
-/// Set for the new program this one hands over to, so it doesn't look for a newer one again.
+/// Set for the new program this one hands over to, so it doesn't look for a newer one again: this
+/// one holds the lock for it, and waits for it.
 const UPDATED: &str = "OPENHERD_UPDATED";
 /// The most a program may weigh, as fetched.
 const MOST: u64 = 200 * 1024 * 1024;
@@ -199,9 +203,25 @@ fn newer(dir: &Path, source: &str) -> anyhow::Result<Option<PathBuf>> {
     Ok(Some(program))
 }
 
+/// The lock one update at a time holds, for `openherd update`: at once, or once the update that
+/// holds it is done.
+fn lock_for_update() -> anyhow::Result<std::fs::File> {
+    if let Some(lock) = newer::hold() {
+        return Ok(lock);
+    }
+    ui::say(&format!(
+        "OpenHerd's own update runs now (its log: {}). This one starts once it's done…",
+        crate::paths::path(&["log", "update.log"]).display()
+    ));
+    newer::wait_for_lock()
+}
+
 /// `openherd update`.
 pub(crate) fn update() -> anyhow::Result<i32> {
-    if std::env::var_os(UPDATED).is_none() {
+    let handed_over = std::env::var_os(UPDATED).is_some();
+    // The program that handed over holds the lock for the one it handed over to.
+    let _lock = (!handed_over).then(lock_for_update).transpose()?;
+    if !handed_over {
         if let Some(dir) = installed_in() {
             let step = ui::step("Looking for a newer OpenHerd");
             match newer(&dir, &source(&dir)) {

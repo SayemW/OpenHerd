@@ -11,6 +11,7 @@ mod process;
 mod restart;
 mod stub;
 mod window;
+mod work;
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -43,6 +44,8 @@ struct Boxed {
     wake_at: String,
     /// What an agent's folder holds as its key.
     token: String,
+    /// The box's processes, as `Procs::look` reads them.
+    procs: String,
     /// Whether Docker says the box runs.
     up: bool,
     /// Every program run, with its arguments.
@@ -75,6 +78,7 @@ impl Boxed {
                 let screen = self.screens.get(*name).map_or("<<off>>\n", String::as_str);
                 said(&format!("1000\n{clients}<<screen>>\n{screen}"))
             }
+            ["sh", "-c", script] if script.contains("<<ps>>") => said(&self.procs),
             ["cat", file] if file.ends_with("wake-at") => said(&self.wake_at),
             ["cat", file] if file.ends_with("token") => said(&self.token),
             ["rm", "-f", file] if file.ends_with("wake-at") => {

@@ -5,7 +5,9 @@
 //! * The listener (`openherd listen`, started on its own by `detach-listener`): waits on
 //!   OpenHerd for the agent's messages and types a fixed line into its terminal when some are for
 //!   it, at the pace `crates/web/docs/how-it-works.md` describes. When the box's connections
-//!   change, it reopens the agent's app in its conversation once the agent is idle (`restart`).
+//!   change, it reopens the agent's app in its conversation once the agent is idle (`restart`),
+//!   background work included (`work`). And each minute it looks whether OpenHerd's own update
+//!   is due (`crate::update`).
 //! * The window is the agent: the window that shows it writes a heartbeat file; once no fresh beat
 //!   comes for 30 s (time this computer slept doesn't count), the listener has the agent finish
 //!   its step, say goodbye and leave its project.
@@ -24,17 +26,21 @@ mod strays;
 mod terminal;
 mod when;
 mod window;
+mod work;
 
 #[cfg(test)]
 mod tests;
 
 // What the runner's other parts use.
-pub(crate) use commands::{bring_back, leave, say, status, stop_all};
+pub(crate) use commands::{bring_back, leave, logs, say, status, stop_all};
 pub(crate) use listening::listen;
-pub(crate) use process::{detach_listener, listener_pid, lock_file};
-pub(crate) use restart::{Reopened, after_restart, before_restart, reopen_all, reopen_file};
-pub(crate) use strays::tell_strays;
+pub(crate) use process::{detach_listener, listener_pid, lock_file, start_detached};
+pub(crate) use restart::{
+    Before, Reopened, after_restart, all_idle, before_restart, reopen_all, reopen_file,
+};
+pub(crate) use strays::{any_starting, tell_strays};
 pub(crate) use terminal::{asking, look, notify, type_in, working};
+pub(crate) use when::{clock_time, parse_when};
 pub(crate) use window::{claim_window, moved, starting, window_file, window_open};
 
 /// Starts the agent's listener, unless it runs, on its own: it outlives this window. It's started

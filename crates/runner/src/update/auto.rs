@@ -1,0 +1,327 @@
+//! OpenHerd updating itself, as Claude Code does: its update is fetched and installed in the
+//! background, and goes in when it next starts. With a deadline, as Chrome's "relaunch required".
+//!
+//! * Ready: once a day's look (`newer`) finds a newer OpenHerd or the agents' apps a week old, or
+//!   the box runs older files than this OpenHerd's, a listener starts `openherd auto-update` on its
+//!   own (not as its child: the update stops the listeners). It fetches the newer OpenHerd, checked
+//!   against its SHA-256 sums, and the new OpenHerd builds the new box, while the agents work on
+//!   in the old one. One a day at most.
+//! * Swap: once every agent whose terminal runs is idle at the same moment (no step, no question,
+//!   no key pressed, no work in the background), a listener starts it again, and it restarts the
+//!   box from the new image under the agents, as `openherd update` does. Or [`DEADLINE`] after the
+//!   new box was ready, all the same: each agent it cut off hears what was.
+//! * One at a time: it holds `update.lock`, as the daily look and `openherd update` do. And none
+//!   starts while an agent is being started (`join`, `open`).
+//!
+//! It tells the person what it updated, or that it failed and where its log is
+//! (`log/update.log`), as a desktop notification. One that failed is tried again the next day.
+//! `openherd update --auto off` turns it off.
+
+use std::path::PathBuf;
+use std::time::Duration;
+
+use time::OffsetDateTime;
+use time::format_description::well_known::Rfc3339;
+
+use super::newer::{DAY, Seen, box_rebuilt, held, hold, news, read, seen_file, write};
+use super::{UPDATED, installed_in, program_in, source};
+use crate::fail::{said, stop};
+use crate::paths::{base, now, path};
+use crate::run::hand_over;
+use crate::{listen, sandbox, ui};
+
+/// How long a new box waits for every agent to be idle at once before it goes in all the same.
+/// An update OpenHerd's site marked as required would have a shorter one.
+pub(crate) const DEADLINE: f64 = 24.0 * 60.0 * 60.0;
+/// Seconds between a listener's looks at whether an update is due.
+const EVERY: u64 = 60;
+
+/// What OpenHerd's own update has to do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Due {
+    /// Nothing, now.
+    Nothing,
+    /// Fetch the newer OpenHerd and build the new box, while the agents work on.
+    Ready,
+    /// Restart the box from the new one under the agents.
+    Swap,
+}
+
+/// What the update goes by. Those that take a look at Docker or the box are asked only when they
+/// decide.
+struct Facts<'a> {
+    /// Whether OpenHerd updates itself.
+    on: bool,
+    /// Now, in seconds since 1970.
+    now: f64,
+    /// When it last began to get an update ready.
+    tried: f64,
+    /// When an update last failed.
+    failed: f64,
+    /// Whether another look or update runs, or an agent is being started.
+    busy: bool,
+    /// Since when a new box has waited to go in, if one does.
+    waiting: &'a dyn Fn() -> Option<f64>,
+    /// Whether there's something newer than what runs.
+    newer: &'a dyn Fn() -> bool,
+    /// Whether every agent whose terminal runs is idle.
+    idle: &'a dyn Fn() -> bool,
+}
+
+/// What's due, by `facts`.
+fn due(facts: &Facts<'_>) -> Due {
+    if !facts.on || facts.busy || facts.now - facts.failed < DAY {
+        return Due::Nothing;
+    }
+    if let Some(ready) = (facts.waiting)() {
+        let swap = facts.now - ready >= DEADLINE || (facts.idle)();
+        return if swap { Due::Swap } else { Due::Nothing };
+    }
+    if facts.now - facts.tried >= DAY && (facts.newer)() {
+        Due::Ready
+    } else {
+        Due::Nothing
+    }
+}
+
+/// Whether there's something newer than what runs: what the looks found, or a box built from
+/// older files than this OpenHerd's.
+fn anything_newer() -> bool {
+    news().is_some() || sandbox::outdated()
+}
+
+/// What the update goes by now: `seen`, and whether another look or update holds the lock.
+fn facts(seen: &Seen, others: bool) -> Facts<'static> {
+    Facts {
+        on: on(),
+        now: now(),
+        tried: seen.tried,
+        failed: seen.failed,
+        busy: others || listen::any_starting(),
+        waiting: &sandbox::waiting_since,
+        newer: &anything_newer,
+        idle: &listen::all_idle,
+    }
+}
+
+/// The file that says OpenHerd doesn't update itself.
+fn off_file() -> PathBuf {
+    path(&["update.off"])
+}
+
+/// Whether OpenHerd updates itself: unless `openherd update --auto off` turned that off.
+pub(crate) fn on() -> bool {
+    !off_file().exists()
+}
+
+/// `openherd update --auto on|off`.
+pub(crate) fn set(on: bool) -> anyhow::Result<()> {
+    if on {
+        match std::fs::remove_file(off_file()) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.into()),
+            _ => ui::say(
+                "OpenHerd updates itself: it gets each update ready while your agents work, and \
+                 puts it in once they're all idle.",
+            ),
+        }
+    } else {
+        std::fs::write(off_file(), "")?;
+        ui::say(
+            "OpenHerd no longer updates itself: you're told when there's something newer, and \
+             openherd update gets it.",
+        );
+    }
+    Ok(())
+}
+
+/// What `openherd status` says of OpenHerd's own update: that it's off, or that a new box waits
+/// to go in.
+pub(crate) fn status() -> Option<String> {
+    if !on() {
+        return Some("Updates: automatic updates are off (openherd update --auto on)".into());
+    }
+    let since = sandbox::waiting_since()?;
+    // Whole hours are all that's shown.
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let hours = ((since + DEADLINE - now()) / 3600.0).ceil().max(0.0) as u64;
+    Some(format!(
+        "Updates: a new box is ready. It goes in once every agent is idle, within {hours} h at \
+         the latest"
+    ))
+}
+
+/// OpenHerd's own update's log.
+fn log() -> PathBuf {
+    path(&["log", "update.log"])
+}
+
+/// The program an update runs: the one the installer put in place, which may be newer than this
+/// one (on Linux this one's file is then gone), or this one when it came from elsewhere.
+fn to_run() -> PathBuf {
+    let installed = program_in(&base().join("runner"));
+    match std::env::current_exe() {
+        Ok(me) if me.is_file() && installed_in().is_none() => me,
+        _ => installed,
+    }
+}
+
+/// A listener's thread: the daily look for something newer, and each minute OpenHerd's own update
+/// started when it's due. What it starts goes in the listener's log.
+pub(crate) fn watch() {
+    loop {
+        super::newer::look_daily();
+        if let Some(did) = start_if_due() {
+            println!("{} {did}", listen::clock_time(now()));
+        }
+        std::thread::sleep(Duration::from_secs(EVERY));
+    }
+}
+
+/// Starts `openherd auto-update` on its own when an update is due: what it did, if anything.
+fn start_if_due() -> Option<String> {
+    let due = due(&facts(&read(&seen_file()), held()));
+    if due == Due::Nothing {
+        return None;
+    }
+    let what = if due == Due::Ready { "ready" } else { "in" };
+    Some(
+        match listen::start_detached(&log(), &to_run(), &["auto-update"]) {
+            Ok(mut child) => {
+                // Waited for, so it leaves nothing behind once it ends.
+                std::thread::spawn(move || child.wait());
+                format!(
+                    "started OpenHerd's own update, to get it {what}; its log: {}",
+                    log().display()
+                )
+            }
+            Err(e) => format!("couldn't start OpenHerd's own update: {e}"),
+        },
+    )
+}
+
+/// This moment, in UTC, for the log.
+fn stamp() -> String {
+    let at = OffsetDateTime::now_utc();
+    let at = at.replace_nanosecond(0).unwrap_or(at);
+    at.format(&Rfc3339).unwrap_or_default()
+}
+
+/// `openherd auto-update`, which a listener starts: gets the update ready or puts it in,
+/// whichever is due, once more under the lock. Handed over to by the OpenHerd before it, which
+/// holds the lock, it builds the new box.
+pub(crate) fn run() -> anyhow::Result<i32> {
+    ui::say(&format!("\n{} OpenHerd's own update", stamp()));
+    if std::env::var_os(UPDATED).is_some() {
+        sandbox::build(true)?;
+        return Ok(0);
+    }
+    let Some(_lock) = hold() else {
+        ui::say("Another look or update runs: it does what's due.");
+        return Ok(0);
+    };
+    let file = seen_file();
+    let mut seen = read(&file);
+    let facts = facts(&seen, false);
+    let failure = match due(&facts) {
+        Due::Nothing => {
+            ui::say("Nothing is due.");
+            return Ok(0);
+        }
+        Due::Ready => {
+            seen.tried = facts.now;
+            write(&file, &seen);
+            ready().err().map(|e| {
+                let what = "OpenHerd couldn't get its update ready. The box runs as it was.";
+                (what, e)
+            })
+        }
+        Due::Swap => put_in(facts.now)
+            .err()
+            .map(|e| ("Restarting the box with OpenHerd's update failed.", e)),
+    };
+    if let Some((what, e)) = failure {
+        let mut seen = read(&file);
+        seen.failed = now();
+        write(&file, &seen);
+        failed(what, &e);
+    }
+    Ok(0)
+}
+
+/// Gets the update ready while the agents work on in the old box: the newest OpenHerd, fetched
+/// and checked against its sums (one that doesn't match isn't put in place), then the new box,
+/// built by the new OpenHerd if there's one.
+fn ready() -> anyhow::Result<()> {
+    if let Some(dir) = installed_in()
+        && let Some(program) = super::newer(&dir, &source(&dir))?
+    {
+        let program = program.to_string_lossy().into_owned();
+        let code = hand_over(&[&program, "auto-update"], &[(UPDATED, "1")])?;
+        if code != 0 {
+            return Err(stop!(
+                "The new OpenHerd couldn't build the box (exit code {code})."
+            ));
+        }
+    } else {
+        sandbox::build(true)?;
+    }
+    ui::say("The update is ready: it goes in once every agent is idle.");
+    Ok(())
+}
+
+/// Puts the new box in, if every agent is idle or its deadline passed, and tells the person what
+/// was updated.
+fn put_in(now: f64) -> anyhow::Result<()> {
+    let anyway = sandbox::waiting_since().is_some_and(|t| now - t >= DEADLINE);
+    match swap(anyway)? {
+        Some(openherd) => listen::notify("OpenHerd", &updated(openherd)),
+        None => ui::say("An agent isn't idle now: the new box waits."),
+    }
+    Ok(())
+}
+
+/// Puts the new box in: the box restarts from it under the agents, as `openherd update` restarts
+/// it. Unless `anyway` (its deadline passed), only while no agent would be cut off, as seen once
+/// more after their listeners stopped, just before the box goes down; and never while an agent is
+/// being started. Whether it did, and if so whether OpenHerd itself was updated with it.
+fn swap(anyway: bool) -> anyhow::Result<Option<bool>> {
+    let openherd = sandbox::outdated();
+    let before = listen::before_restart();
+    if listen::any_starting() || !(anyway || before.all_idle()) {
+        listen::after_restart(&before)?;
+        return Ok(None);
+    }
+    sandbox::restart(&before)?;
+    sandbox::prune();
+    box_rebuilt();
+    Ok(Some(openherd))
+}
+
+/// What the person is told once the update went in: whether OpenHerd itself was updated
+/// (`openherd`), or only the agents' apps.
+fn updated(openherd: bool) -> String {
+    let what = if openherd {
+        format!(
+            "OpenHerd is updated to {}, with the newest agent apps.",
+            crate::cli::VERSION
+        )
+    } else {
+        "Your agents' apps are updated to their newest.".to_string()
+    };
+    format!("{what} Your agents carry on in their conversations.")
+}
+
+/// Tells the person, once, that the update failed (`what`), and where its log is, which says why.
+fn failed(what: &str, e: &anyhow::Error) {
+    ui::say(&said(e));
+    listen::notify(
+        "OpenHerd",
+        &format!(
+            "{what} It's tried again tomorrow. Its log: {}",
+            log().display()
+        ),
+    );
+}
+
+#[cfg(test)]
+mod tests;

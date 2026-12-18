@@ -1,4 +1,4 @@
-//! `say`, `status`, `leave` and `stop`: the person's commands for their agents.
+//! `say`, `status`, `logs`, `leave` and `stop`: the person's commands for their agents.
 
 use serde_json::Value;
 
@@ -11,7 +11,7 @@ use super::window::{window, window_open};
 use crate::agents::{Meta, agent_key, agents, cli_name, pick};
 use crate::fail::stop;
 use crate::leaving::{forget, leave_project};
-use crate::paths::host_of;
+use crate::paths::{host_of, path};
 use crate::run::{BOX, GATE, in_box};
 use crate::sandbox::{down, ensure_up, launch, policy, running};
 use crate::ui;
@@ -159,6 +159,9 @@ pub(crate) fn agent_status(meta: &Meta, is_up: bool) -> String {
 pub(crate) fn status() -> anyhow::Result<()> {
     let is_up = running(GATE) && running(BOX);
     ui::say(&box_status(is_up));
+    if let Some(update) = crate::update::auto_status() {
+        ui::say(&update);
+    }
     let all = agents();
     for meta in &all {
         ui::say(&agent_status(meta, is_up));
@@ -167,6 +170,43 @@ pub(crate) fn status() -> anyhow::Result<()> {
         ui::say(
             "No agents yet. On a project's page, click Help build and paste the command it gives.",
         );
+    }
+    Ok(())
+}
+
+/// `openherd logs`: the agent's terminal further back, or the gate's last `n` decisions (`gate`).
+pub(crate) fn logs(name: Option<&str>, n: usize) -> anyhow::Result<()> {
+    if name == Some("gate") {
+        let log = path(&["log", "requests.jsonl"]);
+        let text = [crate::paths::older(&log), log]
+            .iter()
+            .map(|f| std::fs::read_to_string(f).unwrap_or_default())
+            .collect::<String>();
+        let lines: Vec<&str> = text.lines().collect();
+        let last = &lines[lines.len().saturating_sub(n)..];
+        if !last.is_empty() {
+            ui::say(&last.join("\n"));
+        }
+        return Ok(());
+    }
+    let meta = pick(name)?;
+    let back = [
+        "tmux",
+        "capture-pane",
+        "-p",
+        "-t",
+        &meta.name,
+        "-S",
+        "-2000",
+    ];
+    let out = in_box(&back, None);
+    if out.stdout.is_empty() {
+        ui::say(&format!(
+            "{0}'s terminal isn't running: openherd open {0}",
+            meta.name
+        ));
+    } else {
+        ui::say(out.stdout.trim_end());
     }
     Ok(())
 }

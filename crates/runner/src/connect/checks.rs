@@ -7,7 +7,7 @@ use crate::fail::stop;
 const LONGEST: usize = 40;
 
 /// Variables an API's placeholder can't take: the box's own.
-const TAKEN: [&str; 12] = [
+const TAKEN: [&str; 15] = [
     "PATH",
     "HOME",
     "USER",
@@ -19,6 +19,9 @@ const TAKEN: [&str; 12] = [
     "CLAUDE_CODE_OAUTH_TOKEN",
     "COPILOT_GITHUB_TOKEN",
     "NODE_EXTRA_CA_CERTS",
+    "NODE_OPTIONS",
+    "CODEX_CA_CERTIFICATE",
+    "OPENCODE_CONFIG",
     "SSL_CERT_FILE",
 ];
 

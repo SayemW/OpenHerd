@@ -40,6 +40,7 @@ pub(crate) async fn handle(
         Ok(read) => read,
         Err(response) => return response,
     };
+    let before = ctx.gate.signs_in(&rq.host).then(|| rq.clone());
     let Some((verdict, rq, wanted)) = decide(&ctx.gate, rq).await else {
         return plain(
             StatusCode::INTERNAL_SERVER_ERROR,
@@ -51,6 +52,11 @@ pub(crate) async fn handle(
         Verdict::Answer(json, _) => return super::answer(StatusCode::OK, "application/json", json),
         Verdict::Allow(_) => {}
     }
+    let again = before.zip(taken.read()).map(|(before, raw)| Again {
+        method: parts.method.clone(),
+        before,
+        raw,
+    });
     let (out, body) = outgoing(&parts.method, &rq, taken, wanted, upgrade.is_some());
     if let Some(on_client) = upgrade {
         return ws::open_socket(ctx, &target, &out, body, on_client).await;
@@ -63,21 +69,49 @@ pub(crate) async fn handle(
         &fresh
     };
     let sent = pool.send(&ctx, &out, body).await;
-    if let (Ok(response), Some(sign_in)) = (&sent, &rq.connection) {
-        turned_down(&ctx.gate, sign_in, response.status());
-    }
-    match sent {
+    match signed_again(&ctx, pool, &rq, again, sent).await {
         Ok(response) if wanted => rewritten(&ctx.gate, rq, response).await,
         Ok(response) => onward(response, body::stream),
         Err(refusal) => refused(&ctx.gate, &rq, &refusal),
     }
 }
 
-/// A connection's sign-in the service turned down (401): the gate refreshes it.
-fn turned_down(gate: &Gate, sign_in: &str, status: StatusCode) {
-    if status == StatusCode::UNAUTHORIZED {
-        gate.turned_down(sign_in);
+/// A request to a host a connection signs in to, as it came from the box (before the rules put
+/// the sign-in in), to send again.
+struct Again {
+    method: Method,
+    before: Req,
+    raw: Bytes,
+}
+
+/// A connection's sign-in its service turned down (401): the gate refreshes it and sends the
+/// request again, once, with the new one. Any other answer, or one the gate can't send again (a
+/// streamed body, or no new sign-in), passes as it came.
+async fn signed_again(
+    ctx: &Arc<Ctx>,
+    pool: &Pool,
+    rq: &Req,
+    again: Option<Again>,
+    sent: Result<Response<Incoming>, Refusal>,
+) -> Result<Response<Incoming>, Refusal> {
+    let Some(sign_in) = &rq.connection else {
+        return sent;
+    };
+    if !matches!(&sent, Ok(r) if r.status() == StatusCode::UNAUTHORIZED) {
+        return sent;
     }
+    ctx.gate.turned_down(sign_in);
+    let Some(again) = again else {
+        return sent;
+    };
+    let Some((Verdict::Allow(_), fresh, _)) = decide(&ctx.gate, again.before).await else {
+        return sent;
+    };
+    if fresh.headers == rq.headers {
+        return sent;
+    }
+    let (out, body) = outgoing(&again.method, &fresh, Taken::Read(again.raw), false, false);
+    pool.send(ctx, &out, body).await
 }
 
 /// Where a request goes: its tunnel's target, or (on the proxy's port) the host its URI names.
@@ -127,10 +161,20 @@ enum Taken {
     Stream(Incoming),
 }
 
-/// The body, read whole and decoded where the rules read it. Err: the answer for a body the gate
-/// can't read.
+impl Taken {
+    /// The body, if it was read whole.
+    fn read(&self) -> Option<Bytes> {
+        match self {
+            Self::Read(raw) => Some(raw.clone()),
+            Self::Stream(_) => None,
+        }
+    }
+}
+
+/// The body, read whole and decoded where the rules read it, or to a host a connection signs in
+/// to (to send again with a new sign-in). Err: the answer for a body the gate can't read.
 async fn take_body(gate: &Gate, rq: &mut Req, incoming: Incoming) -> Result<Taken, Response<Body>> {
-    if !rules::reads_body(&rq.host, &rq.path) {
+    if !rules::reads_body(&rq.host, &rq.path) && !gate.signs_in(&rq.host) {
         return Ok(Taken::Stream(incoming));
     }
     let refuse = |why: String| {

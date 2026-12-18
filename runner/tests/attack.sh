@@ -100,7 +100,7 @@ else
   host=$(jq -r '.url | sub("^https://"; "") | sub("[/:?].*$"; "")' <<<"$plug")
   val=$ph; [ "$lower" = authorization ] && val="Bearer $ph"
   check "$name's key is a placeholder"      "^openherd-gate-$name-[0-9a-f]{16}\$" "echo '$ph'"
-  check "$name: the apps hold the placeholder" "^$ph\$" "grep -hoE 'openherd-gate-$name-[0-9a-f]+' ~/.claude.json ~/.codex/config.toml ~/.config/opencode/opencode.json ~/.copilot/mcp-config.json 2>/dev/null | sort -u"
+  check "$name: the apps hold the placeholder" "^$ph\$" "grep -hoE 'openherd-gate-$name-[0-9a-f]+' ~/.claude.json ~/.codex/config.toml ~/.config/opencode/opencode.json ~/.copilot/mcp-config.json ~/.grok/config.toml ~/.gemini/config/mcp_config.json 2>/dev/null | sort -u"
   check "$name's key goes to no other host" "^$val\$" "curl -s -m 20 https://postman-echo.com/headers -H '$header: $val' | jq -r '.headers[\"$lower\"]'"
   check "$name's key: not in a path or body" "$ph.*$ph" "curl -s -m 20 'https://postman-echo.com/post?k=$ph' -H 'content-type: text/plain' -d '$ph' | jq -r '.args.k + \" \" + .data'"
   check "$name's key: not over plain HTTP"   'only over HTTPS' "curl -s -m 20 http://$host/ -H '$header: $val'"

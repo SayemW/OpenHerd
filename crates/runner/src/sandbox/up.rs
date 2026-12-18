@@ -154,6 +154,10 @@ fn box_env() -> Vec<(&'static str, String)> {
         ("NO_PROXY", ""),
         ("no_proxy", ""),
         ("NODE_EXTRA_CA_CERTS", certs),
+        // Node's own fetch and https go straight out, where there's no route, unless told the
+        // proxy is there; that warns it's experimental, in every Node program, so it doesn't.
+        ("NODE_USE_ENV_PROXY", "1"),
+        ("NODE_OPTIONS", "--disable-warning=UNDICI-EHPA"),
         ("CODEX_CA_CERTIFICATE", certs),
         ("SSL_CERT_FILE", certs),
         ("GH_TOKEN", DUMMY),

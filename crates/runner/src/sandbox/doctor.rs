@@ -193,8 +193,8 @@ pub(super) fn box_checks(c: &mut Checks) {
             "-c",
             "cat ~/.codex/auth.json ~/.claude.json ~/.grok/auth.json ~/.copilot/config.json \
              ~/.gemini/antigravity-cli/antigravity-oauth-token* ~/.codex/config.toml \
-             ~/.copilot/mcp-config.json ~/.config/opencode/opencode.json \
-             ~/.config/openherd/connections.json 2>/dev/null",
+             ~/.copilot/mcp-config.json ~/.config/opencode/opencode.json ~/.grok/config.toml \
+             ~/.gemini/config/mcp_config.json ~/.config/openherd/connections.json 2>/dev/null",
         ],
         None,
     )

@@ -2,9 +2,10 @@
 //! own host, over HTTPS; a placeholder anywhere else stays a placeholder. OAuth sign-ins are
 //! refreshed at the gate, near their end and after the service turned one down.
 
-use http::HeaderValue;
+use http::{HeaderValue, StatusCode};
 use serde_json::{Value, json};
 
+use super::proxy::{Rig, get};
 use super::{Fixture, call};
 use crate::gate::connections::Bindings;
 use crate::gate::rules::{self, Req, Verdict};
@@ -324,4 +325,40 @@ fn a_sign_in_that_ended_is_refused_not_sent() {
     assert_ne!(auth.as_deref(), Some("Bearer access-1"));
     // It doesn't ask again at once.
     assert_eq!(signed(&fx).2, None);
+}
+
+/// An OAuth connection on the made-up service `svc.example`.
+fn svc(fx: &Fixture) {
+    let mut secrets = linear("sign-in-1", "refresh-1", now() + 3600.0);
+    secrets["linear"]["host"] = json!("svc.example");
+    connect(fx, &secrets);
+}
+
+#[tokio::test]
+async fn a_sign_in_turned_down_is_refreshed_and_the_request_sent_again() {
+    let rig = Rig::new(true).await;
+    svc(&rig.fx);
+    let port = rig.up.tls_port;
+    let url = format!("https://svc.example:{port}/signed");
+    let mut req = get("POST", &url, br#"{"jsonrpc":"2.0","id":1}"#);
+    let bearer = HeaderValue::from_str(&format!("Bearer {LINEAR}")).unwrap();
+    req.headers_mut().insert("authorization", bearer.clone());
+    let (status, body) = rig.https("svc.example", req).await;
+    assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&body));
+    let echo: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(echo["authorization"], "Bearer access-2");
+    assert_eq!(echo["body"], r#"{"jsonrpc":"2.0","id":1}"#);
+    let seen = rig.up.seen.lock().unwrap().clone();
+    let auths: Vec<_> = seen
+        .iter()
+        .map(|s| s.headers["authorization"].clone())
+        .collect();
+    assert_eq!(auths, ["Bearer access-1", "Bearer access-2"]);
+
+    // Turned down with the sign-in the gate got just now: the answer passes, sent once.
+    let mut req = get("GET", &format!("https://svc.example:{port}/refused"), b"");
+    req.headers_mut().insert("authorization", bearer);
+    let (status, _) = rig.https("svc.example", req).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert_eq!(rig.up.seen.lock().unwrap().len(), 3);
 }

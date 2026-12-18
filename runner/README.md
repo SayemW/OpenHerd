@@ -136,8 +136,9 @@ The runner asks the server how it signs in (an MCP `initialize`, and what a 401 
   (RFC 9728), its authorization server's metadata (RFC 8414), dynamic client registration (RFC
   7591), PKCE and the `resource` parameter (RFC 8707), back to a port on 127.0.0.1. The gate
   keeps the tokens and refreshes the access token itself, near its end or once the service turns
-  it down, as it does Codex's ChatGPT sign-in. A sign-in that can't be refreshed any more is
-  refused at the gate, saying `openherd connect NAME` signs in again.
+  it down, as it does Codex's ChatGPT sign-in; a request the service turned down (401) goes again
+  once, with the new one. A sign-in that can't be refreshed any more is refused at the gate,
+  saying `openherd connect NAME` signs in again.
 
 The box holds a placeholder for each key (`openherd-gate-NAME-` and 16 hex digits). The gate puts
 the real one in place of it only in that header, on HTTPS requests to that host. Anywhere else a

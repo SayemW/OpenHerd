@@ -3,7 +3,8 @@
 //! request to that host, over HTTPS, the gate puts the real secret in place of the placeholder in
 //! that header, and nowhere else: a placeholder anywhere else (another host, another header, the
 //! path or the body) goes on as it is. Sign-ins are refreshed here, near their end and after the
-//! service turned one down, as Grok Build's and GitHub's are.
+//! service turned one down (the request it turned down goes again, once: `proxy::forward`), as
+//! Grok Build's and GitHub's are.
 
 use http::HeaderName;
 use serde::{Deserialize, Serialize};
@@ -121,6 +122,15 @@ impl Gate {
     /// Whether a connection's secret goes to this host.
     pub(crate) fn bound(&self, host: &str) -> bool {
         self.connections.get().on(host).next().is_some()
+    }
+
+    /// Whether a connection's OAuth sign-in goes to this host: the gate reads requests to it whole,
+    /// to send one again with a new sign-in.
+    pub(crate) fn signs_in(&self, host: &str) -> bool {
+        self.connections
+            .get()
+            .on(host)
+            .any(|b| b.secret.oauth.is_some())
     }
 
     /// A connection's service turned down the sign-in the gate sent (by its id): the next request

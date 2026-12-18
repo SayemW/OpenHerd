@@ -195,6 +195,18 @@ async fn answer(log: Log, mut req: Request<Incoming>) -> Result<Response<Full<By
         "/backend-api/wham/usage" => {
             gzipped(&json!({"email": "sam@example.com", "plan_type": "plus"}))
         }
+        // A service that takes only the sign-in the gate refreshed, and one that takes none.
+        "/signed" | "/refused"
+            if path == "/refused"
+                || parts
+                    .headers
+                    .get("authorization")
+                    .is_none_or(|a| a != "Bearer access-2") =>
+        {
+            let mut no = Response::new(Full::new(Bytes::from_static(b"{}")));
+            *no.status_mut() = StatusCode::UNAUTHORIZED;
+            no
+        }
         _ => echo(&parts, &path, &body),
     })
 }

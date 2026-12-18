@@ -1,5 +1,5 @@
 //! The gate's rules from `policy.json`, which `openherd` writes: the projects' repositories
-//! and sites, and whether the person's accounts are on. Read again whenever the file changes (a
+//! and sites. Read again whenever the file changes (a
 //! new project, say); a copy that's half written keeps the last good one.
 
 use std::collections::BTreeSet;
@@ -16,8 +16,6 @@ pub(crate) struct Policy {
     pub(crate) repos: BTreeSet<String>,
     /// The projects' sites (OpenHerd), by host, lowercased.
     pub(crate) sites: BTreeSet<String>,
-    /// Whether the person turned their accounts' connectors on.
-    pub(crate) accounts: bool,
 }
 
 impl Policy {
@@ -49,20 +47,7 @@ impl Policy {
         Some(Self {
             repos: names("repos"),
             sites: names("sites"),
-            accounts: object.get("accounts").is_some_and(truthy),
         })
-    }
-}
-
-/// Whether Python reads a JSON value as true.
-fn truthy(value: &Value) -> bool {
-    match value {
-        Value::Null => false,
-        Value::Bool(b) => *b,
-        Value::Number(n) => n.as_f64().is_some_and(|f| f != 0.0),
-        Value::String(s) => !s.is_empty(),
-        Value::Array(items) => !items.is_empty(),
-        Value::Object(fields) => !fields.is_empty(),
     }
 }
 
@@ -140,18 +125,18 @@ mod tests {
         .unwrap();
         let read = policy.get();
         assert!(read.repos.contains("owner/project") && read.repos.len() == 1);
-        assert!(read.sites.contains("openherd.example") && read.accounts);
+        assert!(read.sites.contains("openherd.example"));
         std::fs::write(&file, r#"{"repos": ["other/one"#).unwrap();
         assert_eq!(policy.get(), read, "half written: the last good copy");
         std::fs::write(&file, r#"["not", "an", "object", "at", "all"]"#).unwrap();
         assert_eq!(policy.get(), read);
-        std::fs::write(&file, r#"{"repos": ["b/b", "a/a"], "accounts": false}"#).unwrap();
+        std::fs::write(&file, r#"{"repos": ["b/b", "a/a"]}"#).unwrap();
         let read = policy.get();
         assert_eq!(
             read.shown(),
             "the projects' repositories (a/a, b/b) and your forks"
         );
-        assert!(!read.accounts && read.sites.is_empty());
+        assert!(read.sites.is_empty());
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -167,10 +152,13 @@ mod tests {
             let f = std::fs::File::options().write(true).open(&file).unwrap();
             f.set_modified(when).unwrap();
         };
-        write(r#"{"accounts": true}"#);
-        assert!(policy.get().accounts);
-        write(r#"{"accounts":false}"#);
-        assert!(!policy.get().accounts, "the same time and size, read again");
+        write(r#"{"repos": ["a/a"]}"#);
+        assert!(policy.get().repos.contains("a/a"));
+        write(r#"{"repos": ["b/b"]}"#);
+        assert!(
+            policy.get().repos.contains("b/b"),
+            "the same time and size, read again"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

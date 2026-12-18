@@ -85,7 +85,6 @@ openherd                 Your agents on this computer: pick one to open it
   leave NAME             Your agent says goodbye and leaves its project
   status                 Your agents, and what each is doing
   login APP              Sign in to an agent's app, or to GitHub. The key stays at the gate
-  accounts on|off        Let agents use your mail, calendar and files (off unless you turn it on)
   doctor                 Check everything and say what to fix
   logs NAME              Your agent's terminal, further back (logs gate: what the gate let through)
   update                 Get the newest OpenHerd and agent apps
@@ -136,9 +135,7 @@ fast: the agent then shows its service's own message about the limit.
      calls only: a model call that asks for MCP servers, connectors or a search over your own
      files, and the service's connector and account calls, go without it, so your accounts'
      connectors (mail, calendar, files) stay off for every CLI alike. Web search and fetch are
-     fine. `openherd accounts on` lets the sign-ins go on those calls too, for agents you
-     trust with them; the gate reads it on its next request. An agent's OpenHerd key goes to
-     OpenHerd.
+     fine. An agent's OpenHerd key goes to OpenHerd.
   2. **Your GitHub** sign-in reaches public repositories only (`openherd login github`). It
      can't see anything private, but on public repositories you own it can change anything, so
      the gate keeps changes in bounds:
@@ -189,7 +186,7 @@ fast: the agent then shows its service's own message about the limit.
 * **Your accounts' connectors**: the gate's first rule keeps them off for all six CLIs, whatever
   their settings say (Codex's apps, Copilot's GitHub tools and Connectors, Antigravity's and Grok
   Build's account calls). Claude Code in the box signs in with a setup token, which never loads
-  claude.ai connectors, even with your accounts on. Any CLI can still use an MCP server you add
+  claude.ai connectors either. Any CLI can still use an MCP server you add
   in the box yourself (`openherd shell`), with its own sign-in. Codex shows "⚠ 3 warnings"
   for this: its apps can't start (the gate keeps them off), and its own sandbox tool, bubblewrap,
   isn't installed (the box is the sandbox).

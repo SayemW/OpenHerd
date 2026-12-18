@@ -189,7 +189,7 @@ pub(crate) fn from_box(gate: &Gate, data: &[u8], text: bool) -> Result<Vec<u8>, 
     } else {
         data.to_vec()
     };
-    match models::account_problem(gate, p, &data) {
+    match models::account_problem(p, &data) {
         Some(problem) => Err(problem),
         None => Ok(data),
     }

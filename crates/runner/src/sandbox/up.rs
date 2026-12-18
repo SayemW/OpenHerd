@@ -29,7 +29,7 @@ pub(crate) fn up(new: Option<&Meta>, fresh: bool) -> anyhow::Result<()> {
         std::fs::create_dir_all(path(&[dir]))?;
     }
     private_dirs()?;
-    let pol = write_policy(new, None)?;
+    let pol = write_policy(new)?;
     signin::save_keys(new)?;
     build(fresh)?;
     ui::say("Starting the gate and the box…");
@@ -288,7 +288,7 @@ pub(crate) fn ensure_up(meta: &Meta) -> anyhow::Result<()> {
              `openherd update` builds the new one, and restarts them in their conversations.",
         );
     }
-    write_policy(Some(meta), None)?;
+    write_policy(Some(meta))?;
     signin::save_keys(Some(meta))?; // fresh sign-ins; the gate reads them on each request
     put_sign_ins()?;
     if outdated {

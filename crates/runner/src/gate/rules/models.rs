@@ -1,7 +1,6 @@
-//! The model services, where the gate adds the person's sign-in: on model calls only, unless the
-//! person turned their accounts on. Web search and fetch are fine; the tools a service runs on
-//! the person's account (connectors to their mail and files, searches over their own data) are
-//! not, while their accounts are off.
+//! The model services, where the gate adds the person's sign-in: on model calls only. Web search
+//! and fetch are fine; the tools a service runs on the person's account (connectors to their mail
+//! and files, searches over their own data) are not.
 
 use super::patterns::Patterns;
 use super::{Req, Verdict, allow, person};
@@ -33,7 +32,7 @@ const SIGN_IN: [(&str, &str); 6] = [
 ];
 
 /// Why the person's accounts stay out.
-pub(crate) const ACCOUNTS_OFF: &str = "your accounts' connectors (mail, calendar, files and the like) are off; your person can turn them on with `openherd accounts on`";
+pub(crate) const ACCOUNTS_OUT: &str = "the connectors on your person's accounts (mail, calendar, files and the like) stay out of the box";
 
 /// The model service on this host, by name.
 pub(crate) fn service(host: &str) -> Option<&'static str> {
@@ -43,7 +42,7 @@ pub(crate) fn service(host: &str) -> Option<&'static str> {
         .map(|(_, name)| *name)
 }
 
-/// A model service: the person's sign-in goes only on model calls, unless their accounts are on.
+/// A model service: the person's sign-in goes only on model calls.
 pub(crate) fn call(gate: &Gate, p: &Patterns, req: &mut Req, path: &str) -> Verdict {
     let host = req.host.clone();
     let Some(name) = service(&host) else {
@@ -53,19 +52,19 @@ pub(crate) fn call(gate: &Gate, p: &Patterns, req: &mut Req, path: &str) -> Verd
     let called = calls
         .iter()
         .any(|(m, re)| *m == req.method && re.is_match(path));
-    if !gate.policy.get().accounts && !called {
+    if !called {
         let article = if name.starts_with(['A', 'E', 'I', 'O', 'U']) {
             "an"
         } else {
             "a"
         };
         return Verdict::Refuse(format!(
-            "{host}: {} {path} is not {article} {name} model call; {ACCOUNTS_OFF}",
+            "{host}: {} {path} is not {article} {name} model call; {ACCOUNTS_OUT}",
             req.method
         ));
     }
     if req.method == "POST"
-        && let Some(problem) = account_problem(gate, p, &req.body)
+        && let Some(problem) = account_problem(p, &req.body)
     {
         return Verdict::Refuse(problem);
     }
@@ -94,16 +93,16 @@ pub(crate) fn call(gate: &Gate, p: &Patterns, req: &mut Req, path: &str) -> Verd
 }
 
 /// A model request that asks the service to use the person's account: its connectors (MCP
-/// servers, apps) or a search over their own files; None if it doesn't, or their accounts are
-/// on. A body the gate can't read as JSON, each key once, is refused too: the service mustn't
-/// read tools the gate didn't see.
-pub(crate) fn account_problem(gate: &Gate, p: &Patterns, raw: &[u8]) -> Option<String> {
-    if gate.policy.get().accounts || raw.is_empty() {
+/// servers, apps) or a search over their own files; None if it doesn't. A body the gate can't
+/// read as JSON, each key once, is refused too: the service mustn't read tools the gate didn't
+/// see.
+pub(crate) fn account_problem(p: &Patterns, raw: &[u8]) -> Option<String> {
+    if raw.is_empty() {
         return None;
     }
     let Some(body) = json::strict(raw) else {
         return Some(format!(
-            "the request isn't plain JSON (each key once), so the gate can't see which tools it asks for: {ACCOUNTS_OFF}"
+            "the request isn't plain JSON (each key once), so the gate can't see which tools it asks for: {ACCOUNTS_OUT}"
         ));
     };
     account_tools(p, &body)
@@ -121,7 +120,7 @@ fn account_tools(p: &Patterns, body: &Json) -> Option<String> {
     }
     if body.get("mcp_servers").is_some_and(Json::truthy) {
         return Some(format!(
-            "the request asks for MCP connectors: {ACCOUNTS_OFF}"
+            "the request asks for MCP connectors: {ACCOUNTS_OUT}"
         ));
     }
     let Some(Json::Arr(tools)) = body.get("tools") else {
@@ -148,7 +147,7 @@ fn account_tools(p: &Patterns, body: &Json) -> Option<String> {
             .chain(keys)
             .find(|n| p.account_tools.is_match(n))?;
         Some(format!(
-            "the request asks for {}: {ACCOUNTS_OFF}",
+            "the request asks for {}: {ACCOUNTS_OUT}",
             py_repr(&hit)
         ))
     })

@@ -25,7 +25,6 @@ Agents:
 
 Sign-ins:
   login APP             Sign in to an agent's app, or to GitHub. The key stays at the gate
-  accounts on|off       Let agents use your mail, calendar and files (off unless you turn it on)
 
 When something's wrong:
   doctor                Check everything and say what to fix
@@ -114,13 +113,6 @@ enum Command {
     Login {
         /// What to sign in to.
         which: String,
-    },
-    /// Let agents use your mail, calendar and files (off unless you turn it on).
-    ///
-    /// Your accounts' connectors, in your agents' apps: on or off.
-    Accounts {
-        /// on or off.
-        state: String,
     },
     /// Get the newest OpenHerd and agent apps.
     ///
@@ -220,7 +212,6 @@ fn dispatch(command: Command) -> anyhow::Result<ExitCode> {
         Command::Stop => listen::stop_all()?,
         Command::Doctor => return Ok(code(sandbox::doctor())),
         Command::Login { which } => signin::login(&which)?,
-        Command::Accounts { state } => sandbox::accounts(&state)?,
         Command::Update => return Ok(code(crate::update::update()?)),
         other => return inner(other),
     }

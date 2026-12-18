@@ -109,7 +109,7 @@ pub(super) struct Fixture {
 }
 
 impl Fixture {
-    /// The gate, as `gate_check.py` sets it up: accounts off, the project's repository.
+    /// The gate, as `gate_check.py` sets it up: the project's repository.
     pub(super) fn new() -> Self {
         Self::with(|_| {})
     }
@@ -147,24 +147,33 @@ impl Fixture {
             asked,
             writes: AtomicUsize::new(0),
         };
-        fx.policy(false, &[]);
+        fx.policy(&[]);
         fx
     }
 
-    /// Writes the policy: the project's repository and these, the site, accounts on or off. Each
-    /// a new size, so the gate reads it again however fast.
-    pub(super) fn policy(&self, accounts: bool, more: &[&str]) {
+    /// Writes the policy: the project's repository and these, and the site. Each a new size, so
+    /// the gate reads it again however fast.
+    pub(super) fn policy(&self, more: &[&str]) {
+        self.policy_with(more, json!({}));
+    }
+
+    /// Writes the policy as [`Self::policy`] does, with `extra`'s fields too: a file an older
+    /// runner wrote, say.
+    pub(super) fn policy_with(&self, more: &[&str], extra: Value) {
         let pad = "x".repeat(100 + self.writes.fetch_add(1, Ordering::SeqCst));
         let mut repos = vec![REPO];
         repos.extend_from_slice(more);
         let count = repos.len();
-        let policy = json!({"repos": repos, "sites": [SITE], "accounts": accounts, "pad": pad});
+        let mut policy = json!({"repos": repos, "sites": [SITE], "pad": pad});
+        if let (Some(all), Value::Object(fields)) = (policy.as_object_mut(), extra) {
+            all.extend(fields);
+        }
         std::fs::write(self.dir.join("policy.json"), policy.to_string()).unwrap();
         // Windows may hold a file just written for a while (its virus check, say), and the gate
         // keeps its last rules while it can't read them: wait until it has the new ones.
         for _ in 0..1000 {
             let now = self.gate.policy.get();
-            if now.accounts == accounts && now.repos.len() == count {
+            if now.repos.len() == count {
                 return;
             }
             std::thread::sleep(std::time::Duration::from_millis(10));

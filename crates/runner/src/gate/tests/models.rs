@@ -19,7 +19,7 @@ fn model_calls_get_the_sign_in_and_never_the_accounts() {
     fx.refuses(
         "Claude with MCP connectors",
         &call("POST", messages).json(&mcp),
-        Some("accounts on"),
+        Some("MCP connectors"),
     );
     let list = call("GET", "https://api.anthropic.com/v1/mcp_servers");
     fx.refuses("Claude: list the account's connectors", &list, None);
@@ -91,7 +91,7 @@ fn copilot_and_codex() {
 }
 
 #[test]
-fn a_request_the_gate_cant_read_is_refused_while_accounts_are_off() {
+fn a_request_the_gate_cant_read_is_refused() {
     let fx = Fixture::new();
     let messages = "https://api.anthropic.com/v1/messages";
     // Two `tools` keys: a reader that keeps the first would see web search, the service the last.
@@ -119,11 +119,6 @@ fn a_request_the_gate_cant_read_is_refused_while_accounts_are_off() {
         None,
     );
     fx.allows("an empty body", &call("POST", messages));
-    fx.policy(true, &[]);
-    fx.allows(
-        "accounts on: read as it is",
-        &call("POST", messages).body(twice),
-    );
 }
 
 #[test]

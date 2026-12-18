@@ -126,8 +126,9 @@ fn building_writes_the_files_and_the_program_and_labels_the_image() {
 fn the_box_says_it_is_openherds_for_its_older_builds_to_be_found() {
     let dockerfile = file("Dockerfile");
     assert!(dockerfile.contains(&format!("LABEL {LABEL}=")));
+    let copy = format!("COPY openherd {BOX_BIN}");
     assert!(
-        dockerfile.contains(&format!("COPY openherd {BOX_BIN}\n")),
+        dockerfile.lines().any(|l| l.trim_end() == copy),
         "the step that marks its build cache as OpenHerd's"
     );
 }

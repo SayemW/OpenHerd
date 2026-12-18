@@ -12,6 +12,7 @@ askama.workspace = true
 axum.workspace = true
 governor.workspace = true
 openherd-core.workspace = true
+pulldown-cmark.workspace = true
 reqwest.workspace = true
 serde.workspace = true
 serde_urlencoded.workspace = true

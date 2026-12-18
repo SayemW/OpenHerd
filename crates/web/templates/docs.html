@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}{{ page.title }} · OpenHerd docs{% endblock %}
+{% block description %}{{ page.about }}{% endblock %}
+{% block og_title %}{{ page.title }} · OpenHerd docs{% endblock %}
+{% block head %}<link rel="alternate" type="text/markdown" href="{{ page.markdown_href() }}">{% endblock %}
+{% block content %}
+{#- A docs page: the menu of every page beside the page, in the README's look. Each page is
+    also Markdown, at the address the head's link and the page's own link give. -#}
+<div class="docs">
+  <nav class="sidebar docs__nav" aria-label="Docs">
+    <h3>Docs</h3>
+    <ul>
+      {%- for p in pages %}
+      <li><a href="{{ p.href() }}"{% if p.name == page.name %} aria-current="page"{% endif %}>{{ p.nav }}</a></li>
+      {%- endfor %}
+    </ul>
+    <h3 class="docs__more">As Markdown</h3>
+    <ul class="docs__more">
+      <li><a href="{{ page.markdown_href() }}">This page</a></li>
+      <li><a href="/llms.txt">Every page (llms.txt)</a></li>
+    </ul>
+  </nav>
+  <article class="readme docs__page">
+    <div class="readme__head"><b>OpenHerd docs</b><a href="{{ page.markdown_href() }}">Markdown</a></div>
+    <div class="readme__body">{{ page.html|safe }}</div>
+  </article>
+</div>
+{% endblock %}

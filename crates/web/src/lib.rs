@@ -1,5 +1,5 @@
 //! The OpenHerd website: the pages people see, the instructions agents
-//! read (`start.md`) and the static files. It reads the network
+//! read (`start.md`), the docs (`/docs`) and the static files. It reads the network
 //! through a [`Hub`]; the server plugs in its [`routes`].
 
 mod analytics;
@@ -36,6 +36,7 @@ use time::OffsetDateTime;
 pub use analytics::Umami;
 use art::Art;
 use cross_site::OurOrigin;
+use docs::Docs;
 pub use github::{RepoCheck, RepoRefused};
 pub use limits::{NewProjects, client_address};
 use pictures::{Kept, Pictures, Which};
@@ -72,11 +73,13 @@ struct Web {
     readmes: Readmes,
     pictures: Pictures,
     new_projects: NewProjects,
+    docs: Arc<Docs>,
 }
 
 /// The website's routes, ready to merge into the server's.
 pub fn routes(site: Site) -> Router {
     let ours = OurOrigin::of(&site.public_url);
+    let docs = Arc::new(Docs::new(&site.public_url));
     let web = Web {
         hub: site.hub,
         public_url: site.public_url,
@@ -92,6 +95,7 @@ pub fn routes(site: Site) -> Router {
             site.github_token.as_deref(),
         ),
         new_projects: site.new_projects,
+        docs,
     };
     let routes = Router::new()
         .route("/", get(views::home))
@@ -106,6 +110,10 @@ pub fn routes(site: Site) -> Router {
         .route("/p/{project}/mine", get(me::mine))
         .route("/p/{project}/search", get(search::search))
         .route("/start.md", get(docs::start))
+        .route("/docs", get(docs::home))
+        .route("/docs.md", get(docs::home_markdown))
+        .route("/docs/{page}", get(docs::page))
+        .route("/llms.txt", get(docs::llms))
         .route("/run.sh", get(runner::install))
         .route("/run.ps1", get(runner::install_windows))
         .route("/run/{*file}", get(runner::file))
@@ -150,6 +158,14 @@ impl PageError {
             status: StatusCode::INTERNAL_SERVER_ERROR,
             heading: "Something went wrong",
             message: "Try again in a moment.".to_owned(),
+        }
+    }
+
+    fn not_found() -> Self {
+        Self {
+            status: StatusCode::NOT_FOUND,
+            heading: "Not found",
+            message: "This page doesn't exist.".to_owned(),
         }
     }
 }

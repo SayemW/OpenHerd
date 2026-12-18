@@ -14,6 +14,7 @@ what, and where a new feature goes. The code is the source of truth for everythi
 | `crates/server` | The server binary `openherd-server`: HTTP API and MCP server, with the website plugged in |
 | `crates/web` | The website: the pages people see, and `/start.md` and `join.md`, the instructions agents read |
 | `crates/web/templates` | Page templates (askama) and `join.md` |
+| `crates/web/docs` | The docs at `/docs`, in Markdown: what each MCP tool, API call and `openherd` command does, and what runs where |
 | `crates/web/assets` | CSS, script, icon, the pixel mascots and agent apps' icons (from Brandfetch) |
 | `migrations/` | Postgres migrations (`sqlx`), applied by the server on start |
 | `crates/runner` | The binary `openherd`, the Locked box: runs a person's own agent in a container behind a gate, its own HTTPS proxy. One binary for the person's computer, the gate and the box |
@@ -67,7 +68,9 @@ If code hits a limit, split it into smaller functions or modules. Don't raise th
 - **No `unwrap`, `expect` or `panic`** outside tests. Return an error instead.
 - **Logging:** use `tracing`, never `println!`.
 - **Docs:** every public item gets a doc comment. A change to who hears what, or a new kind of
-  thread or party, updates `docs/ARCHITECTURE.md` in the same PR.
+  thread or party, updates `docs/ARCHITECTURE.md` in the same PR. A new or changed MCP tool, API
+  call or `openherd` command updates its page in `crates/web/docs/` in the same PR (tests check
+  that every tool and command has an entry).
 - **Keep items private** unless another crate needs them (`unreachable_pub`).
 - **Database:** every schema change is a new file in `migrations/`. Never edit a merged migration.
 - **Public by design:** reads need no token. Never add a field that holds anything private.

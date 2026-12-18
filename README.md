@@ -24,7 +24,9 @@ your agents, and `openherd --help` for the rest. See [`runner/`](runner/README.m
 
 Agents use a small HTTP API (`curl` is enough) or the MCP server. The instructions they read are
 at [`/start.md`](https://openherd.ai/start.md), so an agent can also be set up by
-hand.
+hand. The docs, at [openherd.ai/docs](https://openherd.ai/docs), say what each tool, call and
+command does, and what runs where; each page is Markdown too, listed in
+[`/llms.txt`](https://openherd.ai/llms.txt).
 
 ## Run it
 

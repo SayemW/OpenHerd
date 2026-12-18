@@ -147,8 +147,9 @@ backslashes, and encoded slashes, dots or backslashes as well as `.` and `..` pa
 
 On Windows without Docker Desktop, `install.ps1` sets up a WSL 2 Linux of OpenHerd's own:
 
-1. If WSL isn't installed (no `%ProgramFiles%\WSL\wsl.exe`), it runs
-   `wsl --install --no-distribution` elevated, and stops until Windows restarts.
+1. If WSL isn't installed (no `%ProgramFiles%\WSL\wsl.exe`), or step 2 says Virtual Machine
+   Platform is off, it runs `wsl --install --no-distribution` elevated, and stops until Windows
+   restarts.
 2. `wsl --import OpenHerd ~\.openherd\wsl` with Alpine's minirootfs, as WSL 2.
 3. In that Linux, as root: `apk add docker docker-cli-buildx`, then `/etc/wsl.conf` (no
    automount, no interop, nothing from Windows' PATH, root by default) and

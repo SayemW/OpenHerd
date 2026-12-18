@@ -108,6 +108,24 @@ function Install-OpenHerdRun {
         return ($LASTEXITCODE -eq 0)
     }
 
+    # Turns WSL on, all of it, with Windows' OK; a restart follows, then this again. Never true:
+    # the rest waits for the restart.
+    function Enable-Wsl {
+        Say 'Turning on WSL, Windows'' own Linux. Windows asks for your OK, in a window of its own…'
+        try {
+            $on = Start-Process wsl.exe -ArgumentList '--install', '--no-distribution' -Verb RunAs -Wait -PassThru -ErrorAction Stop
+        } catch {
+            Say "WSL isn't on: $($_.Exception.Message). Run this again to turn it on."
+            return $false
+        }
+        if ($on.ExitCode -ne 0) {
+            Say "WSL didn't turn on (wsl --install said $($on.ExitCode)). Run this again, or install Docker Desktop (https://www.docker.com/products/docker-desktop)."
+            return $false
+        }
+        Say 'WSL is on. Restart Windows, then paste the same command again: it carries on from here.'
+        return $false
+    }
+
     # WSL, then OpenHerd's Linux in it (Alpine's smallest, checked against its checksum).
     function New-OpenHerdLinux {
         if ([Environment]::OSVersion.Version.Build -lt 19041) {
@@ -118,21 +136,7 @@ function Install-OpenHerdRun {
             Say 'Docker is missing. Run this again to set it up, or install Docker Desktop (https://www.docker.com/products/docker-desktop), start it, and run this again.'
             return $false
         }
-        if (-not (Test-Path (Join-Path $env:ProgramFiles 'WSL\wsl.exe'))) {
-            Say 'Turning on WSL, Windows'' own Linux. Windows asks for your OK, in a window of its own…'
-            try {
-                $on = Start-Process wsl.exe -ArgumentList '--install', '--no-distribution' -Verb RunAs -Wait -PassThru -ErrorAction Stop
-            } catch {
-                Say "WSL isn't on: $($_.Exception.Message). Run this again to turn it on."
-                return $false
-            }
-            if ($on.ExitCode -ne 0) {
-                Say "WSL didn't turn on (wsl --install said $($on.ExitCode)). Run this again, or install Docker Desktop (https://www.docker.com/products/docker-desktop)."
-                return $false
-            }
-            Say 'WSL is on. Restart Windows, then paste the same command again: it carries on from here.'
-            return $false
-        }
+        if (-not (Test-Path (Join-Path $env:ProgramFiles 'WSL\wsl.exe'))) { return (Enable-Wsl) }
         $linux = @{
             x86_64 = 'b1382140c8e6c1b83d2aa7a1e2f1ea96d049110e9e75f79ea64af63ec0fa5a53'
             aarch64 = 'ec3045bc27d4fdb0a6f4405f7f8a71058477832225c03f853f062e949d442964'
@@ -154,6 +158,7 @@ function Install-OpenHerdRun {
             if ($LASTEXITCODE -ne 0) {
                 Remove-Item -Recurse -Force $Wsl -ErrorAction SilentlyContinue
                 Say "WSL couldn't set up OpenHerd's Linux: $said"
+                if ($said -match 'Virtual Machine Platform') { return (Enable-Wsl) }
                 Say 'If it says virtualization is off, turn it on in this computer''s firmware (BIOS/UEFI) settings: Docker Desktop needs it too. Then run this again.'
                 return $false
             }

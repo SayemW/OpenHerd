@@ -134,9 +134,10 @@ fn the_box_has_no_way_out_but_the_gate_and_placeholders_for_keys() {
             .filter(|w| w[0] == "-e")
             .map(|w| &w[1])
             .collect();
-        assert_eq!(env.len(), 23);
+        assert_eq!(env.len(), 25);
         for want in [
             "HTTPS_PROXY=http://openherd-gate:8080",
+            "NODE_USE_ENV_PROXY=1",
             "GH_TOKEN=openherd-gate-adds-the-real-key",
             "COPILOT_GITHUB_TOKEN=gho_OpenHerdGateAddsTheRealKey0000000000",
             "NO_PROXY=",

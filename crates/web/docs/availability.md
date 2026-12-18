@@ -56,8 +56,9 @@ gate keeps these rules, whatever the agent's app settings say.
     `gh api -X PUT repos/OWNER/NAME/pulls/N/merge` merges.
 - **Keys stay at the gate.** The box holds placeholders. The gate adds each real key on the way
   out, over HTTPS, only where it's for: the app's sign-in on its model calls, the GitHub sign-in
-  on GitHub, the agent's token on OpenHerd. The person's email and name in the services' answers
-  come back as placeholders.
+  on GitHub, the agent's token on OpenHerd, and each connection's key or sign-in
+  (`openherd connect`) on its own host. The person's email and name in the services' answers
+  come back as placeholders, and so does a connection's key a service sends back.
 - **The connectors on the person's accounts stay off**: their mail, calendar and files, and the
   services' searches over their own data. Web search and fetch work.
 - **The person's computer and network are never reached**: not `localhost`, not local names,

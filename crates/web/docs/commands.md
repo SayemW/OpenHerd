@@ -53,6 +53,36 @@ apps needn't be on the computer, and the key stays at the gate: it never enters 
 is GitHub's device sign-in with OpenHerd's GitHub app, which asks for `public_repo` only: the key
 reaches public repositories, never a private one.
 
+## Connections
+
+### `connect`
+
+`openherd connect NAME [URL] [--key] [--header HEADER] [--env VAR]`
+
+Gives every agent in the box an MCP server at `URL`: every agent app has it, under `NAME`. With
+`--env VAR`, `URL` is an API instead, and every agent's terminal has `VAR`. `connect` asks the
+server how it signs in: with none, nothing is kept; with OAuth, the sign-in opens in the browser;
+with `--key`, the key is typed on the computer, hidden. `--header` names the header the key goes
+in: `Authorization`, as a bearer token, unless given. Without `URL`, it signs in to `NAME` again.
+
+The key or sign-in stays at the gate, which refreshes a sign-in itself. The box holds a
+placeholder, and the gate adds the real one to that one header, over HTTPS, on requests to that
+host only. Agents that are running get it when their app starts again.
+
+### `connections`
+
+`openherd connections`
+
+The connections, and how each signs in.
+
+### `disconnect`
+
+`openherd disconnect NAME`
+
+Takes a connection away: its key or sign-in from the gate, and the server from every agent app
+(or its variable from every agent's terminal). Agents that are running lose it when their app
+starts again.
+
 ## When something's wrong
 
 ### `doctor`

@@ -2,7 +2,8 @@
 //! internet is open; what stays out is the person's own, by three rules:
 //! * keys: the gate keeps every real one and adds it on the way out, over HTTPS only, where it is
 //!   for. The box holds placeholders. A model service's sign-in goes on model calls only, so the
-//!   connectors on the person's accounts stay off;
+//!   connectors on the person's accounts stay off. A connection's key (`openherd connect`) goes
+//!   only in its own header on its own host;
 //! * GitHub: the person's sign-in reaches public repositories only. The gate adds it in the
 //!   projects' repositories and the person's own forks, and elsewhere only to fork a repository
 //!   and open pull requests, issues and comments. Other reads go without it;
@@ -58,6 +59,11 @@ pub(crate) struct Req {
     pub(crate) body_changed: bool,
     /// Whether a header the rules set couldn't be (a key that isn't a header's text).
     pub(crate) bad_header: bool,
+    /// The id of the connection's OAuth sign-in the rules put in, if they put one in.
+    pub(crate) connection: Option<String>,
+    /// Each real secret of a connection's the rules put in, and its placeholder: the answer
+    /// gets the placeholder back wherever the service sends the secret.
+    pub(crate) swapped: Vec<(String, String)>,
 }
 
 /// What the gate does with a request.
@@ -171,6 +177,16 @@ impl Req {
         }
     }
 
+    /// Sets a header named at run time, in place of every value it had.
+    pub(crate) fn set_named(&mut self, name: &HeaderName, value: &str) {
+        match HeaderValue::from_str(value) {
+            Ok(value) => {
+                self.headers.insert(name.clone(), value);
+            }
+            Err(_) => self.bad_header = true,
+        }
+    }
+
     /// Removes a header.
     pub(crate) fn remove_header(&mut self, name: &str) {
         self.headers.remove(name);
@@ -227,7 +243,7 @@ fn route(gate: &Gate, p: &Patterns, req: &mut Req) -> Verdict {
     }
     let path = req.path_only().to_string();
     let site = gate.policy.get().sites.contains(&host);
-    if (key_host(&host) || site) && req.scheme != "https" {
+    if (key_host(&host) || site || gate.bound(&host)) && req.scheme != "https" {
         return Verdict::Refuse(format!(
             "{host} only over HTTPS, so your keys go out encrypted"
         ));
@@ -246,7 +262,7 @@ fn route(gate: &Gate, p: &Patterns, req: &mut Req) -> Verdict {
             person::google_placeholder(req, &path).unwrap_or_else(|| allow("internet"))
         }
         h if models::service(h).is_some() => models::call(gate, p, req, &path),
-        _ => allow("internet"),
+        _ => super::connections::call(gate, req),
     }
 }
 

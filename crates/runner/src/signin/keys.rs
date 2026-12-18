@@ -42,7 +42,7 @@ pub(super) fn key_for(which: &str) -> Option<&'static Key> {
 }
 
 /// Makes the folders only the gate reads, readable by this user only.
-pub(super) fn private_dirs() -> anyhow::Result<()> {
+pub(crate) fn private_dirs() -> anyhow::Result<()> {
     for d in ["secrets", "keys"] {
         let dir = path(&[d]);
         fs::create_dir_all(&dir)?;
@@ -170,6 +170,7 @@ pub(crate) fn real_keys() -> Vec<String> {
         real.push(text_at(saved.as_ref(), "refresh_token").map(str::to_string));
         real.push(text_at(saved.as_ref(), "key").map(str::to_string));
     }
+    real.extend(crate::connect::store::real().into_iter().map(Some));
     real.into_iter()
         .flatten()
         .filter(|v| v.chars().count() > 12)

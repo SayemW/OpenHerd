@@ -129,6 +129,8 @@ fn ready_folder(meta: &Meta, folder: &str) -> String {
         let words: Vec<&str> = cmd.iter().map(String::as_str).collect();
         in_box(&words, Some(folder));
     }
+    // The person's connections, in its app (`openherd connect`).
+    crate::connect::to_box(Some(&meta.agent));
     url
 }
 

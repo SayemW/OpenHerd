@@ -9,9 +9,10 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use serde_json::Value;
 
+use super::connections::Bindings;
 use super::json::{Json, dumps};
 use super::net::Net;
-use super::policy::PolicyFile;
+use super::policy::{PolicyFile, Watched};
 
 /// The gate's own requests to the internet: sign-ins refreshed, and GitHub asked about forks.
 pub(crate) trait Outside: Send + Sync {
@@ -39,6 +40,14 @@ pub(crate) struct Gate {
     pub(crate) forks: Mutex<HashMap<String, (f64, bool)>>,
     /// A sign-in -> (its access token, when that expires).
     pub(crate) access: Mutex<HashMap<String, (String, f64)>>,
+    /// The person's connections' secrets, from `/secrets/connections.json`.
+    pub(crate) connections: Watched<Bindings>,
+    /// Held while a connection's sign-in is refreshed: one refresh at a time.
+    pub(crate) refreshing: Mutex<()>,
+    /// A sign-in's id -> when its service last turned down what the gate sent.
+    pub(crate) turned: Mutex<HashMap<String, f64>>,
+    /// A connection -> when a refresh of its sign-in last failed.
+    pub(crate) failed: Mutex<HashMap<String, f64>>,
 }
 
 impl Gate {
@@ -58,6 +67,13 @@ impl Gate {
             log: Log::open(&dir.join("log").join("requests.jsonl"))?,
             forks: Mutex::new(HashMap::new()),
             access: Mutex::new(HashMap::new()),
+            connections: Watched::with(
+                secrets.join(crate::connect::store::SECRETS),
+                Bindings::from_json,
+            ),
+            refreshing: Mutex::new(()),
+            turned: Mutex::new(HashMap::new()),
+            failed: Mutex::new(HashMap::new()),
         })
     }
 

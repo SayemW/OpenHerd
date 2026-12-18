@@ -7,6 +7,7 @@ pub(crate) mod body;
 mod forward;
 mod headers;
 mod rewind;
+mod scrub;
 mod tunnel;
 mod upstream;
 mod ws;

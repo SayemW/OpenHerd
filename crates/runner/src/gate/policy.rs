@@ -59,23 +59,36 @@ type Stamp = (u128, u64);
 const SETTLING: Duration = Duration::from_secs(2);
 
 /// The policy file, and what it said when last read.
-pub(crate) struct PolicyFile {
-    path: PathBuf,
-    last: Mutex<(Option<Stamp>, Arc<Policy>)>,
-}
+pub(crate) type PolicyFile = Watched<Policy>;
 
 impl PolicyFile {
     /// The rules at `path`, read on first use.
     pub(crate) fn new(path: PathBuf) -> Self {
+        Self::with(path, Policy::from_json)
+    }
+}
+
+/// A JSON file the gate reads again whenever it changes, and what it said when last read: a
+/// copy that's half written, or that doesn't read as `T`, keeps the last good one.
+pub(crate) struct Watched<T> {
+    path: PathBuf,
+    read: fn(&Value) -> Option<T>,
+    last: Mutex<(Option<Stamp>, Arc<T>)>,
+}
+
+impl<T: Default> Watched<T> {
+    /// The file at `path`, read as `read` says, on first use.
+    pub(crate) fn with(path: PathBuf, read: fn(&Value) -> Option<T>) -> Self {
         Self {
             path,
-            last: Mutex::new((None, Arc::new(Policy::default()))),
+            read,
+            last: Mutex::new((None, Arc::new(T::default()))),
         }
     }
 
-    /// The rules as they are now: read again if the file's time or size changed, or it changed
-    /// only just now.
-    pub(crate) fn get(&self) -> Arc<Policy> {
+    /// What it says now: read again if the file's time or size changed, or it changed only just
+    /// now.
+    pub(crate) fn get(&self) -> Arc<T> {
         let mut last = self.last.lock().unwrap_or_else(PoisonError::into_inner);
         let Some(stamp) = self.stamp() else {
             return last.1.clone();
@@ -87,9 +100,9 @@ impl PolicyFile {
             let read = std::fs::read(&self.path)
                 .ok()
                 .and_then(|raw| serde_json::from_slice::<Value>(&raw).ok())
-                .and_then(|value| Policy::from_json(&value));
-            if let Some(policy) = read {
-                *last = (Some(stamp), Arc::new(policy));
+                .and_then(|value| (self.read)(&value));
+            if let Some(got) = read {
+                *last = (Some(stamp), Arc::new(got));
             }
         }
         last.1.clone()

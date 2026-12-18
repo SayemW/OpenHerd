@@ -18,8 +18,7 @@ struct Source {
     markdown: &'static str,
 }
 
-/// Every page, in the menu's order. A page is a Markdown file and an entry here: `openherd
-/// connect`, which adds an MCP server with its secret kept at the gate, gets its own when it ships.
+/// Every page, in the menu's order. A page is a Markdown file and an entry here.
 const SOURCES: [Source; 6] = [
     Source {
         name: "",

@@ -26,7 +26,7 @@ const GOOGLE_TOKEN: &str = "https://oauth2.googleapis.com/token";
 const GITHUB_TOKEN: &str = "https://github.com/login/oauth/access_token";
 
 /// A JSON object in `dir/name`; None if it's missing, unreadable, not an object, or empty.
-fn json_file(dir: &Path, name: &str) -> Option<Object> {
+pub(super) fn json_file(dir: &Path, name: &str) -> Option<Object> {
     let raw = std::fs::read(dir.join(name)).ok()?;
     match serde_json::from_slice(&raw).ok()? {
         Value::Object(map) if !map.is_empty() => Some(map),
@@ -52,7 +52,7 @@ fn number(value: Option<&Value>) -> f64 {
 }
 
 /// How long a fresh access token lasts, from an answer's `expires_in` (an hour if it doesn't say).
-fn lasts(answer: &Value) -> f64 {
+pub(super) fn lasts(answer: &Value) -> f64 {
     match answer.get("expires_in") {
         None | Some(Value::Null) => 3600.0,
         some => number(some).trunc(),
@@ -236,7 +236,7 @@ impl Gate {
 }
 
 /// Writes `text` to `file`, readable by its owner only; `new`: only if it doesn't exist yet.
-fn write_private(file: &Path, text: &str, new: bool) -> io::Result<()> {
+pub(super) fn write_private(file: &Path, text: &str, new: bool) -> io::Result<()> {
     let mut options = std::fs::OpenOptions::new();
     options.write(true);
     if new {

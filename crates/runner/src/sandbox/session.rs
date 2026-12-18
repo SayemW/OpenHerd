@@ -229,6 +229,7 @@ pub(super) fn run(cfg: &str) -> anyhow::Result<()> {
             let ran = Command::new(program)
                 .args(args)
                 .env("OPENHERD_TOKEN", key(&folder))
+                .envs(super::plugs::variables(&home))
                 .status();
             if let Err(e) = ran {
                 ui::say(&format!("{} couldn't start: {e}", cfg.title));

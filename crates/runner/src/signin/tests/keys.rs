@@ -203,6 +203,17 @@ fn every_real_key_is_listed_to_check_the_box() {
             &format!("secrets/{AGY_LOGIN}"),
             r#"{"refresh_token": "1//google-0000"}"#,
         );
+        put(
+            dir,
+            "secrets/connections.json",
+            r#"{"exa": {"id": "a", "host": "mcp.exa.example", "header": "x-api-key",
+                         "placeholder": "openherd-gate-exa-0000000000000000", "key": "exa-key-00000000"},
+                "linear": {"id": "b", "host": "mcp.linear.example", "header": "Authorization",
+                           "placeholder": "openherd-gate-linear-0000000000000000",
+                           "oauth": {"token_url": "https://linear.example/token", "client_id": "app",
+                                     "access_token": "linear-access-000", "refresh_token": "linear-refresh-00",
+                                     "expires_at": 0}}}"#,
+        );
         let mut real = real_keys();
         real.sort();
         assert_eq!(
@@ -210,9 +221,12 @@ fn every_real_key_is_listed_to_check_the_box() {
             [
                 "1//google-0000",
                 "codex-access-0000",
+                "exa-key-00000000",
                 "gho_cli_key_0000",
                 "github-key-00000",
                 "github-refresh-0",
+                "linear-access-000",
+                "linear-refresh-00",
                 "opencode-key-0000",
                 "xai-key-00000000",
                 "xai-refresh-0000"

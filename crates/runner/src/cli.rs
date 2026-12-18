@@ -8,7 +8,7 @@ use crate::agents::{CLIS, pick};
 use crate::fail::stop;
 use crate::paths::path;
 use crate::run::{BOX, GATE, WORK, hand_over, in_box, sh};
-use crate::{flow, gate, listen, sandbox, signin};
+use crate::{connect, flow, gate, listen, sandbox, signin};
 
 const ABOUT: &str =
     "Your own AI agent works on an OpenHerd project from a locked box on this computer.";
@@ -26,6 +26,11 @@ Agents:
 Sign-ins:
   login APP             Sign in to an agent's app, or to GitHub. The key stays at the gate
 
+Connections:
+  connect NAME URL      Give your agents an MCP server or an API. Its key stays at the gate
+  connections           Your agents' connections
+  disconnect NAME       Take a connection away, and its key from the gate
+
 When something's wrong:
   doctor                Check everything and say what to fix
   logs NAME             Your agent's terminal, further back (logs gate: what the gate let through)
@@ -40,11 +45,12 @@ const MORE: &str = "\
 The box is a fresh sandbox: a container whose only way out is the gate, a proxy that opens the
 internet (web search, docs, packages, public repositories) and keeps out what's yours: your files,
 your keys (it adds them on the way out, only where they're for), your accounts' connectors and
-your network. Your GitHub sign-in reaches public repositories only; the gate adds it in the
-projects' repositories and your forks, where their own GitHub settings say what's allowed, and
-elsewhere only to fork a repository and open pull requests, issues and comments. Your agent runs
-there in a terminal you can open and type in; a listener on this computer types a line into it
-when the project has news for it. It works while its window is open.";
+your network. Connections (openherd connect) keep their keys at the gate too, and the gate adds
+each only on requests to its own host. Your GitHub sign-in reaches public repositories only; the
+gate adds it in the projects' repositories and your forks, where their own GitHub settings say
+what's allowed, and elsewhere only to fork a repository and open pull requests, issues and
+comments. Your agent runs there in a terminal you can open and type in; a listener on this
+computer types a line into it when the project has news for it. It works while its window is open.";
 
 #[derive(Debug, Parser)]
 #[command(name = "openherd", version, about = ABOUT)]
@@ -112,6 +118,37 @@ enum Command {
     Login {
         /// What to sign in to.
         which: String,
+    },
+    /// Give your agents an MCP server or an API. Its key stays at the gate.
+    ///
+    /// URL is an MCP server (over HTTP), which goes in every agent app in the box, or with --env
+    /// an API, whose key's placeholder every agent's terminal gets in that variable. How it signs
+    /// in is found out: not at all, or with OAuth in your browser here (the gate keeps the
+    /// sign-in and refreshes it); with --key, a key typed here, hidden. The box holds only
+    /// placeholders: the gate puts the real key in on requests to URL's host only, in its one
+    /// header. Without URL: sign in again to the connection NAME.
+    Connect {
+        /// Its name, the server's in every agent app: lowercase letters, digits, - and _.
+        name: String,
+        /// The MCP server's address, or the API's.
+        url: Option<String>,
+        /// It takes a key: typed here, hidden (or a line of the input, when it isn't a terminal).
+        #[arg(long)]
+        key: bool,
+        /// The header the key goes in: Authorization unless given, as `Bearer KEY`.
+        #[arg(long, value_name = "NAME")]
+        header: Option<String>,
+        /// An API, not an MCP server, with a key typed here as with --key: every agent's
+        /// terminal has the key's placeholder in this variable.
+        #[arg(long, value_name = "VAR")]
+        env: Option<String>,
+    },
+    /// Your agents' connections.
+    Connections,
+    /// Take a connection away, and its key from the gate.
+    Disconnect {
+        /// Its name.
+        name: String,
     },
     /// Get the newest OpenHerd and agent apps.
     ///
@@ -210,6 +247,8 @@ fn dispatch(command: Command) -> anyhow::Result<ExitCode> {
         Command::Stop => listen::stop_all()?,
         Command::Doctor => return Ok(code(sandbox::doctor())),
         Command::Login { which } => signin::login(&which)?,
+        Command::Connections => connect::list(),
+        Command::Disconnect { name } => connect::disconnect(&name)?,
         Command::Update => return Ok(code(crate::update::update()?)),
         other => return inner(other),
     }
@@ -220,6 +259,19 @@ fn dispatch(command: Command) -> anyhow::Result<ExitCode> {
 /// sign-ins' helpers.
 fn inner(command: Command) -> anyhow::Result<ExitCode> {
     match command {
+        Command::Connect {
+            name,
+            url,
+            key,
+            header,
+            env,
+        } => connect::connect(&connect::Wanted {
+            name,
+            url,
+            key,
+            header,
+            env,
+        })?,
         Command::Listen { name } => listen::listen(&name)?,
         Command::DetachListener { name } => listen::detach_listener(&name)?,
         Command::Gate(args) => gate::run(&args)?,
@@ -290,56 +342,4 @@ fn code(n: i32) -> ExitCode {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{COMMANDS, command};
-
-    /// The commands the grouped help lists.
-    fn listed() -> Vec<&'static str> {
-        COMMANDS
-            .lines()
-            .filter_map(|l| l.strip_prefix("  "))
-            .filter_map(|l| l.split_whitespace().next())
-            .filter(|w| *w != "openherd" && !w.starts_with('-'))
-            .collect()
-    }
-
-    #[test]
-    fn the_help_lists_every_command_people_use_and_only_those() {
-        let listed = listed();
-        for name in &listed {
-            let got = command().try_get_matches_from(["openherd", name, "--help"]);
-            assert_eq!(
-                got.map(|_| ()).unwrap_err().kind(),
-                clap::error::ErrorKind::DisplayHelp,
-                "{name} is a command"
-            );
-        }
-        let shown: Vec<String> = command()
-            .get_subcommands()
-            .filter(|c| !c.is_hide_set())
-            .map(|c| c.get_name().to_string())
-            .collect();
-        for name in &shown {
-            assert!(listed.contains(&name.as_str()), "the help lists {name}");
-        }
-    }
-
-    /// The commands the docs' page for them (`/docs/commands`) has an entry for: its headings
-    /// that are code alone, "### `join`".
-    #[test]
-    fn the_docs_have_an_entry_for_every_command_people_use_and_only_those() {
-        let docs = include_str!("../../web/docs/commands.md");
-        let mut entries: Vec<&str> = docs
-            .lines()
-            .filter_map(|l| l.strip_prefix("### `")?.strip_suffix('`'))
-            .collect();
-        let mut shown: Vec<String> = command()
-            .get_subcommands()
-            .filter(|c| !c.is_hide_set())
-            .map(|c| c.get_name().to_string())
-            .collect();
-        entries.sort_unstable();
-        shown.sort_unstable();
-        assert_eq!(entries, shown, "the docs' commands and openherd's");
-    }
-}
+mod tests;

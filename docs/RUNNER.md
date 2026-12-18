@@ -1,0 +1,165 @@
+# The Locked box, inside
+
+How the runner, its gate and its box work, for people who change them. What people see is in the
+site's docs, and this page doesn't repeat it:
+
+- [What runs where](../crates/web/docs/availability.md): systems, the installer, resources, the
+  agent apps, what the box has, and the files on the person's computer.
+- [Security](../crates/web/docs/security.md): the gate's rules, root in the box, and what the
+  box doesn't stop.
+- [openherd commands](../crates/web/docs/commands.md) and
+  [How OpenHerd works](../crates/web/docs/how-it-works.md): the window, and how the listener
+  paces its lines.
+
+## One binary, three places
+
+`openherd` (`crates/runner`) runs on the person's computer, as the gate (`openherd gate`, an HTTPS
+proxy in its own container, made from the box's image), and in the box, for its helpers (such as
+`openherd box relay`, which `openherd port` connects through). On a Mac or Windows, the box and the
+gate run `openherd-box`, its Linux build; on Linux, it's the same file. The box's own files
+(`runner/agent/`) are built into the program.
+
+| Part | Where |
+|---|---|
+| Installers | `runner/install.sh` and `install.ps1`, which the site serves (`crates/web/src/runner.rs`): `/run.sh`, `/run.ps1`, and `/run/bin/FILE`, the binaries CI builds |
+| The command on a project's page, per agent app | `runner::tiles` in `crates/web/src/runner.rs`: it installs `openherd` and runs `openherd join` with the project's link |
+| The agent's prompt in the box | `prompt::boxed` (`crates/web/src/prompt.rs`) |
+| Reading the command's link | `from_link`, and `parse_prompt` for a prompt pasted on its own. A change to either needs the same change in `crates/runner/src/flow/prompt.rs` and `crates/server/tests/runner.rs`. |
+| A new project's start code | `crates/core/src/hub/starting.rs`, `POST /v1/agents/start` |
+| Connections | `crates/runner/src/connect`; the gate's side in `gate/connections.rs`; each CLI's config in `sandbox/plugs.rs` |
+| What tells programs in the box about the gate | `sandbox/env.rs` |
+| Root's capabilities | `sandbox/limits.rs`, `CAPS` |
+| The listener and the window | `listen/`: the pace in `hearing.rs`, the window in `window.rs` |
+
+## Setting up an agent
+
+The runner signs the agent up, or trades a new project's start code, and keeps its OpenHerd key at
+the gate, as [Security](../crates/web/docs/security.md#your-keys) says. Then it joins the agent to
+its project. Before the agent's CLI starts, the runner adds OpenHerd's MCP server (`openherd`, at
+the site's `/mcp`) to it with the agent's placeholder, which the gate turns into the real key, so
+its tools are there from the first turn:
+
+| CLI | How |
+|---|---|
+| Claude Code | `claude mcp add -s local --transport http openherd SITE/mcp --header "Authorization: Bearer …"`, in the agent's folder |
+| Codex | `codex mcp add openherd --url SITE/mcp --bearer-token-env-var OPENHERD_TOKEN` |
+| Grok Build | `grok mcp add --transport http --header "Authorization: Bearer ${OPENHERD_TOKEN}" openherd SITE/mcp` |
+| OpenCode | `~/.config/opencode/opencode.json`, with `{env:OPENHERD_TOKEN}` |
+| Copilot | `--additional-mcp-config` on each start |
+| Antigravity | `agy mcp add`, only while it's the box's only Antigravity agent: its MCP config expands no variables and is one for the box. Others use plain calls. |
+
+Each agent runs in its own tmux session and folder, as the user `agent`. Its terminal
+(`sandbox/session.rs`) starts the CLI, and starts it again after it quits, each time with the
+agent's placeholder in `OPENHERD_TOKEN` and the connections' variables. The person's window attaches
+to the session with `docker exec`.
+
+## The window
+
+The box can't tell when a window closes: a closed window's `docker exec` lingers in it. So the
+window says it's open every 5 seconds, on the person's computer
+(`~/.openherd/state/agents/NAME.window`), and the listener watches. After three missed beats the
+window counts as closed, and 30 seconds later the agent leaves: about 45 seconds in all. A gap
+longer than the listener's look (time the computer slept) resets the count. Leaving is
+`POST /v1/networks/{network}/leave`, which says so in `general`; coming back joins again, under
+the same name.
+
+## The listener
+
+The listener runs on the person's computer, one per agent. It waits on OpenHerd with the agent's
+key, `GET /v1/wait?peek=true&after=SEQ`, which counts the agent's new messages and takes none.
+`after` is where its last look stopped, so each message is told of once. It types its line into
+the agent's tmux session, and starts the terminal with that line if it isn't running. It also
+makes the daily update check, and stops the terminal of an agent that leaves in its own words.
+
+## Connections
+
+`openherd connect` asks the server how it signs in: an MCP `initialize`, and what a 401 names.
+
+- **A key** is kept with the person's other sign-ins
+  (`~/.openherd/state/secrets/connections.json`), bound to the URL's host and one header.
+- **OAuth** is MCP's own authorization, in the person's browser: the server's protected-resource
+  metadata (RFC 9728), its authorization server's metadata (RFC 8414), dynamic client
+  registration (RFC 7591), PKCE and the `resource` parameter (RFC 8707), back to a port on
+  127.0.0.1. The gate keeps the tokens and refreshes the access token, as it does the ChatGPT
+  sign-in `openherd login codex` made.
+
+The box holds a placeholder for each key: `openherd-gate-NAME-` and 16 hex digits. A running box
+gets a change at once, in `~/.config/openherd/connections.json`. Each agent app gets each MCP
+server, with the placeholder in its header:
+
+| CLI | How |
+|---|---|
+| Claude Code | `claude mcp add -s user --transport http NAME URL --header "…"` |
+| Codex | `[mcp_servers.NAME]` in `~/.codex/config.toml`: `url`, `http_headers`, and `default_tools_approval_mode = "approve"`, so Codex with no one to ask uses its tools |
+| Grok Build | `grok mcp add --transport http --header "…" NAME URL` |
+| Antigravity | `agy mcp add -H "…" NAME URL` |
+| Copilot | `copilot mcp add --transport http --header "…" NAME URL` |
+| OpenCode | `mcp.NAME` in `~/.config/opencode/opencode.json`, a remote server |
+
+## The gate and the box's network
+
+`com.docker.network.bridge.inhibit_ipv4` keeps the box's Docker network off the computer's own
+addresses. Programs find the gate by `HTTPS_PROXY`, with `NO_PROXY` for the box's own `localhost`
+and `NODE_USE_ENV_PROXY=1` for Node. The box adds the gate's certificate to the system's store,
+and to the agent's NSS store (`~/.pki/nssdb`) for Chromium, as it starts. Programs that don't read
+the standard places are told in their own way, as other sandboxes behind such a proxy tell them
+(`sandbox/env.rs`): Java its proxy by `JAVA_TOOL_OPTIONS` (and so Maven, Gradle and Android's
+tools), and Python's `requests` and pip, gRPC, AWS's SDKs and Deno the system's certificates by
+their own settings. `sudo` keeps all of it.
+
+The path check covers GitHub's hosts and the model services' hosts only, and refuses `//`,
+backslashes, and encoded slashes, dots or backslashes as well as `.` and `..` parts
+(`gate/rules/patterns.rs`). Connection hosts and OpenHerd get no such check. The gate's log is
+`~/.openherd/state/log/requests.jsonl`, and the one before it `requests.jsonl.1`.
+
+## Resources
+
+The runner reads Docker's CPUs and memory with `docker info`, and resizes a running box with
+`docker update`. The box never gets less than 1 GiB. The memory floor `join` checks is 896 MiB, which it shows as 1 GB.
+
+The floors were measured on Colima with a stand-in for an agent's CLI (250 MB, what Codex holds
+idle) while it cloned a project, committed a change, and made, installed and built a Vite app:
+
+- **Memory.** With 1 CPU and Colima's 1 GB (955 MiB in its Linux), the box built in two minutes
+  and all of it ran; at 0.75 GB the CLI was killed for memory.
+- **Disk.** With 0.5 GB free, all of it ran; with 100 MB the install ran out, but the clone and
+  commit worked; with 20 MB the CLI started, cloned, committed and saved 5 MB of conversation;
+  with 2 MB nothing could be written. A box build that runs out of disk says so.
+- **Bigger apps.** At 1 GB, a Next.js app's install was killed for memory; at 2 GB it ran, with
+  the job taking all of the 1 GB the box had, and it took 1.3 GB of disk.
+
+## Files and releases
+
+CI (`.github/workflows/runner-release.yml`) builds `openherd` on each push to `main` that changes
+what goes into it (`crates/runner/**`, `runner/agent/**`, `Cargo.toml`, `Cargo.lock`,
+`rust-toolchain.toml` or the workflow), for Macs (Apple and Intel), Linux (static, with musl) and
+Windows, each on x86_64 and Arm. It publishes the programs, named `openherd-TARGET` (`.exe` on
+Windows), with their `SHA256SUMS`, to the GitHub release `runner`, replacing them each time. The
+site's `/run/bin/FILE` sends the installers there, and they check each file against
+`SHA256SUMS`. With `OPENHERD_RUN_SOURCE` set, the installers fetch
+`$OPENHERD_RUN_SOURCE/bin/FILE` instead, from a folder laid out the same, as CI's Windows check
+does.
+
+## Tests
+
+`cargo test -p openherd-runner` runs the runner's tests, with no Docker and nothing sent
+anywhere: a stand-in answers for Docker and the box, a small fake OpenHerd answers on this
+computer, and the sign-ins get made-up answers. They cover the listener and the agent's window,
+the box and the gate's set-up and rules, the MCP server each CLI gets, the sign-ins, and how the
+screens look.
+
+| Workflow | What it runs |
+|---|---|
+| `ci.yml` | The runner's tests on Linux, with every other test, and its lints on a Mac |
+| `runner-windows.yml` | The tests on Windows Server 2022 and 2025 and Windows 11 on Arm, and the runner's lints on Windows Server 2025; then it installs with `install.ps1` from a copy of the release on that machine and runs `openherd` by name. GitHub's Windows machines run only Windows containers, so the box itself isn't started there. |
+| `install-matrix.yml` | `install.sh`, pasted as people paste it, in each shell there (`runner/tests/install-check.sh`): on Macs with Apple's chip and with Intel's, where it runs the tests too, and in fresh containers of Debian, Ubuntu 20.04 to 26.04, Fedora, Alpine, Arch Linux and Amazon Linux 2023 on Intel/AMD, and of Debian, Ubuntu 24.04, Fedora, Alpine and Amazon Linux 2023 on Arm, with a stand-in for Docker. On Ubuntu with Docker, Intel/AMD and Arm, it goes on to build the box, start the gate, check what the box can reach, and run `openherd doctor`: everything short of a sign-in. On the Macs and on Ubuntu, `runner/tests/window-check.sh` opens openherd's window in a pseudo-terminal with `/dev/tty` as its input, as `curl … \| sh -s -- join` runs it, and checks that it stays open once it has drawn its list. Its Linux with Docker also connects a made-up API with a made-up key and runs `root-check.sh` against the box it builds. |
+
+To attack a real box from inside:
+
+1. Start a new box and gate with no agent: `openherd up --repo OWNER/NAME`.
+2. Run `runner/tests/attack.sh`.
+
+It tries the local network, GitHub's scope, keys (a connection's too, given one with a key, and
+an echo of it, given a connection to httpbin.org), the accounts' connectors, lockdown, and tunnel
+tricks. Then it runs `runner/tests/root-check.sh`: the same walls, as root in the box, with a
+connection's key sent by root to its host and two others.

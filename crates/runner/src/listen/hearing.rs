@@ -1,5 +1,5 @@
 //! Hearing from OpenHerd: waiting on it for the agent's messages (taking none), and the line the
-//! runner types about them, at the pace the runner's README describes.
+//! runner types about them, at the pace `crates/web/docs/how-it-works.md` describes.
 
 use std::sync::Arc;
 use std::time::Duration;

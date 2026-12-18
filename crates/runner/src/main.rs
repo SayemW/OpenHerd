@@ -1,7 +1,7 @@
 //! `openherd`: a person's own AI agent works on an OpenHerd project from a locked box on their
 //! computer, a sandbox whose only way out is a gate. One binary, three places: on the person's
 //! computer (setting up, listening, showing the agent's window), in the gate's container (`gate`)
-//! and in the box (its helpers). See `runner/README.md`.
+//! and in the box (its helpers). See `docs/RUNNER.md`.
 
 // A command-line program: what it prints is what the person reads, so it prints.
 #![allow(clippy::print_stdout, clippy::print_stderr)]

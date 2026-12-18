@@ -60,7 +60,9 @@ struct Facts<'a> {
     failed: f64,
     /// Whether another look or update runs, or an agent is being started.
     busy: bool,
-    /// Since when a new box has waited to go in, if one does.
+    /// When OpenHerd's own update got the new box ready, if it did.
+    ready: f64,
+    /// Since when Docker built the new box that waits to go in, if one does.
     waiting: &'a dyn Fn() -> Option<f64>,
     /// Whether there's something newer than what runs.
     newer: &'a dyn Fn() -> bool,
@@ -73,8 +75,8 @@ fn due(facts: &Facts<'_>) -> Due {
     if !facts.on || facts.busy || facts.now - facts.failed < DAY {
         return Due::Nothing;
     }
-    if let Some(ready) = (facts.waiting)() {
-        let swap = facts.now - ready >= DEADLINE || (facts.idle)();
+    if let Some(built) = (facts.waiting)() {
+        let swap = facts.now - since(facts.ready, built) >= DEADLINE || (facts.idle)();
         return if swap { Due::Swap } else { Due::Nothing };
     }
     if facts.now - facts.tried >= DAY && (facts.newer)() {
@@ -82,6 +84,12 @@ fn due(facts: &Facts<'_>) -> Due {
     } else {
         Due::Nothing
     }
+}
+
+/// Since when the new box has waited to go in: since OpenHerd's own update got it `ready`, or, for
+/// one built otherwise, since Docker `built` it.
+fn since(ready: f64, built: f64) -> f64 {
+    if ready > 0.0 { ready } else { built }
 }
 
 /// Whether there's something newer than what runs: what the looks found, or a box built from
@@ -97,6 +105,7 @@ fn facts(seen: &Seen, others: bool) -> Facts<'static> {
         now: now(),
         tried: seen.tried,
         failed: seen.failed,
+        ready: seen.ready,
         busy: others || listen::any_starting(),
         waiting: &sandbox::waiting_since,
         newer: &anything_newer,
@@ -140,7 +149,7 @@ pub(crate) fn status() -> Option<String> {
     if !on() {
         return Some("Updates: automatic updates are off (openherd update --auto on)".into());
     }
-    let since = sandbox::waiting_since()?;
+    let since = since(read(&seen_file()).ready, sandbox::waiting_since()?);
     // Whole hours are all that's shown.
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let hours = ((since + DEADLINE - now()) / 3600.0).ceil().max(0.0) as u64;
@@ -230,12 +239,18 @@ pub(crate) fn run() -> anyhow::Result<i32> {
         Due::Ready => {
             seen.tried = facts.now;
             write(&file, &seen);
-            ready().err().map(|e| {
+            let got = ready();
+            if got.is_ok() {
+                let mut seen = read(&file);
+                seen.ready = now();
+                write(&file, &seen);
+            }
+            got.err().map(|e| {
                 let what = "OpenHerd couldn't get its update ready. The box runs as it was.";
                 (what, e)
             })
         }
-        Due::Swap => put_in(facts.now)
+        Due::Swap => put_in(facts.ready, facts.now)
             .err()
             .map(|e| ("Restarting the box with OpenHerd's update failed.", e)),
     };
@@ -269,10 +284,11 @@ fn ready() -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Puts the new box in, if every agent is idle or its deadline passed, and tells the person what
-/// was updated.
-fn put_in(now: f64) -> anyhow::Result<()> {
-    let anyway = sandbox::waiting_since().is_some_and(|t| now - t >= DEADLINE);
+/// Puts the new box in, if every agent is idle or its deadline passed (by when it was `ready`, if
+/// OpenHerd's own update got it so), and tells the person what was updated.
+fn put_in(ready: f64, now: f64) -> anyhow::Result<()> {
+    let anyway =
+        sandbox::waiting_since().is_some_and(|built| now - since(ready, built) >= DEADLINE);
     match swap(anyway)? {
         Some(openherd) => listen::notify("OpenHerd", &updated(openherd)),
         None => ui::say("An agent isn't idle now: the new box waits."),
@@ -291,6 +307,7 @@ fn swap(anyway: bool) -> anyhow::Result<Option<bool>> {
         listen::after_restart(&before)?;
         return Ok(None);
     }
+    ui::say("The new box goes in now.");
     sandbox::restart(&before)?;
     sandbox::prune();
     box_rebuilt();

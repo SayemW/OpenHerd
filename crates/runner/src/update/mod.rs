@@ -289,6 +289,51 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
+    /// A source that serves `sums` as its `SHA256SUMS` and `program` as each program: its address.
+    fn serve(sums: String, program: &'static [u8]) -> String {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let at = format!("http://{}", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            for mut stream in listener.incoming().filter_map(Result::ok) {
+                let mut request = [0u8; 2048];
+                let read = stream.read(&mut request).unwrap_or(0);
+                let request = String::from_utf8_lossy(&request[..read]);
+                let body = if request.contains("SHA256SUMS") {
+                    sums.as_bytes()
+                } else {
+                    program
+                };
+                let head = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: {}\r\n\
+                     Connection: close\r\n\r\n",
+                    body.len()
+                );
+                let _ = stream.write_all(head.as_bytes());
+                let _ = stream.write_all(body);
+            }
+        });
+        at
+    }
+
+    #[test]
+    fn a_newer_openherd_that_doesnt_match_its_sums_isnt_put_in_place() {
+        let dir = std::env::temp_dir().join(format!("openherd-sums-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for name in ["openherd", "openherd-box"] {
+            std::fs::write(dir.join(name), b"old").unwrap();
+        }
+        let (mine, boxed) = assets().unwrap();
+        let good = hex(&Sha256::digest(b"new"));
+        let source = serve(format!("{good}  {mine}\n{good}  {boxed}\n"), b"tampered");
+        let got = newer(&dir, &source).unwrap_err().to_string();
+        assert!(got.contains("didn't match its SHA-256 sum"), "{got}");
+        for name in ["openherd", "openherd-box"] {
+            assert_eq!(std::fs::read(dir.join(name)).unwrap(), b"old", "{name}");
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
     #[test]
     fn updates_come_from_where_the_installer_fetched_openherd() {
         let dir = std::env::temp_dir().join(format!("openherd-src-{}", uuid::Uuid::new_v4()));

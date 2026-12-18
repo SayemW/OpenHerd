@@ -88,9 +88,11 @@ deadline. A listener starts `openherd auto-update` in a process group of its own
 while the old box runs (`docker build` doesn't touch the running container). Once every agent is
 idle, a listener starts it again, and it restarts the box from the new image as `openherd update`
 does, after looking once more with the listeners stopped; or once `DEADLINE` has passed since the
-image was built, all the same. `update.lock` keeps it to one at a time, with the daily look and
-`openherd update`; `update.json` keeps when it last began (one a day at most); `update.off` turns
-it off.
+image was ready, all the same. `update.lock` keeps it to one at a time, with the daily look and
+`openherd update`. `update.json` keeps when it last got an update ready (`tried`, one a day at
+most), when the new image was ready (`ready`), and when an update last failed (`failed`, after
+which none starts for a day); setting these back makes each step due at once, for a test.
+`update.off` turns it off.
 
 ## Connections
 

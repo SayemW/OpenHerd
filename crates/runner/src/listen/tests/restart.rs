@@ -185,3 +185,52 @@ fn every_agent_idle_means_nothing_to_cut_off() {
         assert!(!in_test(&the_box, 0.0, all_idle), "someone types in it");
     });
 }
+
+#[test]
+fn agents_that_left_and_their_old_files_are_left_alone() {
+    with_state(|_| {
+        saved("live");
+        saved("gone");
+        let agents = crate::paths::path(&["agents"]);
+        std::fs::create_dir_all(agents.join("left")).unwrap();
+        std::fs::rename(agents.join("gone.json"), agents.join("left/gone.json")).unwrap();
+        for stale in [
+            "hasty-heron-26.window",
+            "witty-saffron-30.lock",
+            "zesty-fox-85.lock",
+        ] {
+            std::fs::write(agents.join(stale), "").unwrap();
+        }
+        let the_box = boxed(&[("live", IDLE), ("gone", IDLE)]);
+        assert!(
+            !crate::listen::any_starting(),
+            "an old lock isn't an agent starting"
+        );
+        let before = in_test(&the_box, 0.0, before_restart);
+        assert!(before.all_idle());
+        the_box.lock().unwrap().screens.clear();
+        in_test(&the_box, 0.0, || after_restart(&before)).unwrap();
+        let the_box = the_box.lock().unwrap();
+        let started = the_box.ran_with(&["new-session"]);
+        assert_eq!(started.len(), 1, "{started:?}");
+        assert!(started[0].iter().any(|w| w == "live"));
+        assert!(agents.join("left/gone.json").exists(), "its record stays");
+    });
+}
+
+#[test]
+fn a_terminal_that_still_runs_isnt_started_twice() {
+    with_state(|_| {
+        saved("idle");
+        let the_box = boxed(&[("idle", IDLE)]);
+        let before = in_test(&the_box, 0.0, before_restart);
+        in_test(&the_box, 0.0, || after_restart(&before)).unwrap();
+        assert!(
+            the_box
+                .lock()
+                .unwrap()
+                .ran_with(&["new-session"])
+                .is_empty()
+        );
+    });
+}

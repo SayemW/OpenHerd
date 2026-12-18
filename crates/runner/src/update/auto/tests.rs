@@ -15,6 +15,7 @@ fn facts<'a>(
         now: 10.0 * DAY,
         tried: 8.0 * DAY,
         failed: 0.0,
+        ready: 0.0,
         busy: false,
         waiting,
         newer,
@@ -79,6 +80,16 @@ fn a_ready_box_goes_in_once_every_agent_is_idle_or_at_its_deadline() {
         Due::Swap,
         "its deadline passed: busy or not"
     );
+    let mut readied = facts(&late, &never, &no);
+    readied.ready = now - 3600.0;
+    assert_eq!(
+        due(&readied),
+        Due::Nothing,
+        "the deadline counts from when the update got it ready, not from Docker's build"
+    );
+    let mut set_back = facts(&ready, &never, &no);
+    set_back.ready = now - DEADLINE;
+    assert_eq!(due(&set_back), Due::Swap);
 }
 
 #[test]

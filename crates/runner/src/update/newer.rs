@@ -87,6 +87,10 @@ pub(super) struct Seen {
     /// When OpenHerd's own update last failed: it's tried again a day later.
     #[serde(default)]
     pub(super) failed: f64,
+    /// When OpenHerd's own update got the new box ready, until it goes in: its deadline counts
+    /// from then.
+    #[serde(default)]
+    pub(super) ready: f64,
 }
 
 /// The file the looks keep what they found in.
@@ -254,6 +258,7 @@ pub(crate) fn box_rebuilt() {
     let file = seen_file();
     let mut seen = read(&file);
     see_image(&mut seen, box_image(), crate::paths::now());
+    seen.ready = 0.0;
     write(&file, &seen);
 }
 
@@ -368,6 +373,7 @@ mod tests {
             told_image: String::new(),
             tried: 0.0,
             failed: 0.0,
+            ready: 0.0,
         };
         write(&file, &seen);
         assert_eq!(read(&file), seen);

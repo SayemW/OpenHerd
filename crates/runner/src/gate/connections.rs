@@ -125,17 +125,20 @@ impl Gate {
         self.connections.get().on(host).next().is_some()
     }
 
-    /// Whether a connection's OAuth sign-in goes to this host: the gate reads requests to it whole,
-    /// to send one again with a new sign-in.
+    /// Whether a sign-in the gate refreshes goes to this host (a connection's OAuth sign-in, or
+    /// Codex's from `openherd login codex`): the gate reads requests to it whole, to send one again
+    /// with a new sign-in.
     pub(crate) fn signs_in(&self, host: &str) -> bool {
-        self.connections
-            .get()
-            .on(host)
-            .any(|b| b.secret.oauth.is_some())
+        (host == "chatgpt.com" && self.refreshes_codex())
+            || self
+                .connections
+                .get()
+                .on(host)
+                .any(|b| b.secret.oauth.is_some())
     }
 
-    /// A connection's service turned down the sign-in the gate sent (by its id): the next request
-    /// refreshes it, unless the gate got it only just now.
+    /// A service turned down a sign-in the gate refreshes (by its id): the next request refreshes
+    /// it, unless the gate got it only just now.
     pub(crate) fn turned_down(&self, sign_in: &str) {
         let mut turned = self
             .turned

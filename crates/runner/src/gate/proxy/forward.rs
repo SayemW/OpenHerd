@@ -92,17 +92,18 @@ fn stopped(verdict: Verdict, rq: &Req, upgrade: bool) -> Option<Response<Body>> 
     }
 }
 
-/// A request to a host a connection signs in to, as it came from the box (before the rules put
-/// the sign-in in), to send again.
+/// A request to a host the gate signs in to with a sign-in it refreshes, as it came from the box
+/// (before the rules put the sign-in in), to send again.
 struct Again {
     method: Method,
     before: Req,
     raw: Bytes,
 }
 
-/// A connection's sign-in its service turned down (401): the gate refreshes it and sends the
-/// request again, once, with the new one. Any other answer, or one the gate can't send again (a
-/// streamed body, or no new sign-in), passes as it came.
+/// A sign-in the gate refreshes (a connection's, or Codex's from `openherd login codex`) that its
+/// service turned down (401): the gate refreshes it and sends the request again, once, with the
+/// new one. Any other answer, or one the gate can't send again (a streamed body, or no new
+/// sign-in), passes as it came.
 async fn signed_again(
     ctx: &Arc<Ctx>,
     pool: &Pool,
@@ -190,8 +191,9 @@ impl Taken {
     }
 }
 
-/// The body, read whole and decoded where the rules read it, or to a host a connection signs in
-/// to (to send again with a new sign-in). Err: the answer for a body the gate can't read.
+/// The body, read whole and decoded where the rules read it, or to a host a sign-in the gate
+/// refreshes goes to (to send again with a new sign-in). Err: the answer for a body the gate
+/// can't read.
 async fn take_body(gate: &Gate, rq: &mut Req, incoming: Incoming) -> Result<Taken, Response<Body>> {
     if !rules::reads_body(&rq.host, &rq.path) && !gate.signs_in(&rq.host) {
         return Ok(Taken::Stream(incoming));

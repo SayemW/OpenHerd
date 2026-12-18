@@ -7,7 +7,10 @@ use serde_json::{Value, json};
 
 use super::codex::{codex_auth, codex_auth_file, dummy_codex_auth};
 use super::github::github_login;
-use super::{AGY_LOGIN, CODEX_AUTH, COPILOT_LOGIN, COPILOT_TOKEN, GROK_LOGIN, read_json, text_at};
+use super::{
+    AGY_LOGIN, CODEX_AUTH, CODEX_LOGIN, COPILOT_LOGIN, COPILOT_TOKEN, GROK_LOGIN, read_json,
+    text_at,
+};
 use crate::agents::{Meta, agents};
 use crate::paths::{path, write_private};
 use crate::run::sh;
@@ -77,13 +80,26 @@ pub(crate) fn save_keys(new: Option<&Meta>) -> anyhow::Result<()> {
     } else {
         write_private(&kept, &token)?;
     }
+    keep_codex()
+}
+
+/// Gives the gate Codex's sign-in. The person's own is copied, and the gate uses the copy as it
+/// is: their Codex refreshes it, and a refresh at the gate would sign their Codex out. The one
+/// `openherd login codex` made isn't: the gate reads it where it is, and keeps what it refreshed
+/// of it in `keys/`, which a copy would be older than.
+fn keep_codex() -> anyhow::Result<()> {
     let copy = path(&["secrets", CODEX_AUTH]);
-    if let Some(codex) = codex_auth_file()
-        && codex != copy
-    {
-        fs::copy(codex, &copy)?;
-        #[cfg(unix)]
-        fs::set_permissions(&copy, std::os::unix::fs::PermissionsExt::from_mode(0o600))?;
+    match codex_auth_file() {
+        Some(codex) if codex == path(&["secrets", CODEX_LOGIN]) => {
+            // A copy of another sign-in (or of this one, from an older runner) would come first.
+            let _ = fs::remove_file(&copy); // there may be none
+        }
+        Some(codex) => {
+            fs::copy(codex, &copy)?;
+            #[cfg(unix)]
+            fs::set_permissions(&copy, std::os::unix::fs::PermissionsExt::from_mode(0o600))?;
+        }
+        None => {}
     }
     Ok(())
 }

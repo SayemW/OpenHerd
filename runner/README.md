@@ -113,7 +113,10 @@ Antigravity with your Google account, Grok Build with your X or SuperGrok accoun
 refreshes these sign-ins itself), and Copilot with the GitHub CLI's sign-in, which reaches your
 private repositories too: the gate holds it only while one of your agents runs Copilot, and adds it
 only to Copilot's model calls. A Codex or GitHub CLI
-sign-in you already have works too, for those. GitHub itself (`openherd login github`) is
+sign-in you already have works too, for those. The gate refreshes the Codex sign-in `openherd login
+codex` made itself, as Codex does; one from Codex on your computer it uses as it is, since
+refreshing it would sign that Codex out: using Codex there refreshes it, and the runner copies it
+again as it starts an agent. GitHub itself (`openherd login github`) is
 GitHub's device sign-in with OpenHerd's own GitHub app, which asks for `public_repo` only: you
 enter a code on github.com, and the key reaches public repositories, never a private one. Your
 GitHub CLI's key, which reaches everything, isn't used for it. OpenCode's free models need no sign-in. Free plans run out
@@ -212,8 +215,8 @@ The runner asks the server how it signs in (an MCP `initialize`, and what a 401 
   (RFC 9728), its authorization server's metadata (RFC 8414), dynamic client registration (RFC
   7591), PKCE and the `resource` parameter (RFC 8707), back to a port on 127.0.0.1. The gate
   keeps the tokens and refreshes the access token itself, near its end or once the service turns
-  it down, as it does Codex's ChatGPT sign-in; a request the service turned down (401) goes again
-  once, with the new one. A sign-in that can't be refreshed any more is refused at the gate,
+  it down, as it does the ChatGPT sign-in `openherd login codex` made; a request the service
+  turned down (401) goes again once, with the new one. A sign-in that can't be refreshed any more is refused at the gate,
   saying `openherd connect NAME` signs in again.
 
 The box holds a placeholder for each key (`openherd-gate-NAME-` and 16 hex digits). The gate puts

@@ -1,10 +1,13 @@
 //! `openherd doctor`: Docker, and the running box's checks.
 
 use super::{failed, recording};
-use crate::paths::{path, with_state};
+use crate::paths::{now, path, with_state};
 use crate::run::{Out, said, with_fake};
 use crate::sandbox::docker::{Mac, mac_starter, problem, running};
-use crate::sandbox::doctor::{Checks, box_checks, doctor};
+use crate::sandbox::doctor::{
+    CODEX_LOGIN_EXPIRED, CODEX_OWN_EXPIRED, Checks, box_checks, codex_check, doctor,
+};
+use crate::signin::CodexFrom;
 
 #[test]
 fn docker_says_what_to_do_when_it_isnt_there_may_not_be_used_or_doesnt_run() {
@@ -80,6 +83,32 @@ fn doctor_stops_at_docker_that_doesnt_run() {
         assert_eq!(with_fake(fake, doctor), 1);
         assert_eq!(ran.borrow().len(), 1, "nothing after docker info");
     });
+}
+
+/// An expired Codex sign-in is a problem only where the gate can't refresh it: the person's own
+/// Codex refreshes theirs as it's used, and the gate refreshes the one `openherd login codex` made.
+#[test]
+fn an_expired_codex_sign_in_says_who_refreshes_it() {
+    let good = |exp: f64, from| {
+        let mut c = Checks { good: true };
+        codex_check(&mut c, exp, from);
+        c.good
+    };
+    assert!(good(now() + 3600.0, CodexFrom::Own) && good(now() + 3600.0, CodexFrom::Login));
+    assert!(
+        !good(now() - 10.0, CodexFrom::Own),
+        "their own: they use Codex"
+    );
+    assert!(
+        good(now() - 10.0, CodexFrom::Login),
+        "the gate refreshes it"
+    );
+    assert!(CODEX_OWN_EXPIRED.contains("use Codex on this computer"));
+    assert!(
+        CODEX_LOGIN_EXPIRED.contains("the gate refreshes it")
+            && CODEX_LOGIN_EXPIRED.contains("run `openherd login codex`")
+            && !CODEX_LOGIN_EXPIRED.contains("this computer")
+    );
 }
 
 #[test]

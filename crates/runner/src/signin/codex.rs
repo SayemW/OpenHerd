@@ -54,14 +54,31 @@ pub(super) fn codex_auth() -> Option<Value> {
     read_json(&codex_auth_file()?)
 }
 
-/// When Codex's sign-in expires, in seconds since 1970 (0 when it can't be read), or None when
-/// there's no sign-in. For `doctor`.
-pub(crate) fn codex_expiry() -> Option<f64> {
-    let auth = codex_auth()?;
+/// Where Codex's sign-in comes from, which says who refreshes it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum CodexFrom {
+    /// The person's own Codex on this computer, which refreshes it as it's used.
+    Own,
+    /// `openherd login codex`: the gate refreshes it.
+    Login,
+}
+
+/// When Codex's sign-in expires, in seconds since 1970 (0 when it can't be read), and where it
+/// comes from; None when there's no sign-in. The one `openherd login codex` made is read as the
+/// gate last refreshed it. For `doctor`.
+pub(crate) fn codex_expiry() -> Option<(f64, CodexFrom)> {
+    let file = codex_auth_file()?;
+    let (auth, from) = if file == path(&["secrets", CODEX_LOGIN]) {
+        let refreshed = read_json(&path(&["keys", CODEX_LOGIN]));
+        let auth = refreshed.filter(|a| access_token(a).is_some());
+        (auth.or_else(|| read_json(&file))?, CodexFrom::Login)
+    } else {
+        (read_json(&file)?, CodexFrom::Own)
+    };
     let exp = access_token(&auth)
         .and_then(jwt_claims)
         .and_then(|c| c.get("exp").and_then(Value::as_f64));
-    Some(exp.unwrap_or(0.0))
+    Some((exp.unwrap_or(0.0), from))
 }
 
 /// A sign-in's access token.

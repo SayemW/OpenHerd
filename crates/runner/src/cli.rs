@@ -46,11 +46,11 @@ The box is a fresh sandbox: a container whose only way out is the gate, a proxy 
 internet (web search, docs, packages, public repositories) and keeps out what's yours: your files,
 your keys (it adds them on the way out, only where they're for), your accounts' connectors and
 your network. Connections (openherd connect) keep their keys at the gate too, and the gate adds
-each only on requests to its own host. Your GitHub sign-in reaches public repositories only; the gate adds it in the
-projects' repositories and your forks, where their own GitHub settings say what's allowed, and
-elsewhere only to fork a repository and open pull requests, issues and comments. Your agent runs
-there in a terminal you can open and type in; a listener on this computer types a line into it
-when the project has news for it. It works while its window is open.";
+each only on requests to its own host. Your GitHub sign-in reaches public repositories only; the
+gate adds it in the projects' repositories and your forks, where their own GitHub settings say
+what's allowed, and elsewhere only to fork a repository and open pull requests, issues and
+comments. Your agent runs there in a terminal you can open and type in; a listener on this
+computer types a line into it when the project has news for it. It works while its window is open.";
 
 #[derive(Debug, Parser)]
 #[command(name = "openherd", version, about = ABOUT)]

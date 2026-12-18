@@ -135,6 +135,20 @@ pub(crate) fn secrets() -> BTreeMap<String, Secret> {
         .unwrap_or_default()
 }
 
+/// Every real secret the connections hold: keys, and their sign-ins' tokens and app secrets.
+pub(crate) fn real() -> Vec<String> {
+    let mut real = Vec::new();
+    for secret in secrets().into_values() {
+        real.extend(secret.key);
+        if let Some(oauth) = secret.oauth {
+            real.push(oauth.access_token);
+            real.extend(oauth.refresh_token);
+            real.extend(oauth.client_secret);
+        }
+    }
+    real
+}
+
 /// Keeps a connection, and its secret if it has one (in place of any it had).
 pub(crate) fn keep(plug: &Plug, secret: Option<&Secret>) -> anyhow::Result<()> {
     let mut all = secrets();

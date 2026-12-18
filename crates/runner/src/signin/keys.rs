@@ -170,6 +170,7 @@ pub(crate) fn real_keys() -> Vec<String> {
         real.push(text_at(saved.as_ref(), "refresh_token").map(str::to_string));
         real.push(text_at(saved.as_ref(), "key").map(str::to_string));
     }
+    real.extend(crate::connect::store::real().into_iter().map(Some));
     real.into_iter()
         .flatten()
         .filter(|v| v.chars().count() > 12)

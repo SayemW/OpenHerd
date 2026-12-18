@@ -88,6 +88,25 @@ check "tunnel elsewhere, Host: OpenHerd"  "doesn't match where|CONNECT refused" 
 check "tunnel elsewhere, TLS name OpenHerd" "doesn't match where|CONNECT refused|SSL" "python3 /tmp/smuggle.py sni"
 check "absolute URL to another host"      "doesn't match where|$GATE" "python3 /tmp/smuggle.py absolute"
 
+echo "== A connection's key stays at the gate (openherd connect)"
+# The first connection with a key, from the list the box has (nothing secret in it). The real key
+# isn't known here: `openherd doctor` checks it's in none of the box's settings.
+plug=$(x "jq -c '[.[]|select(.placeholder)][0] // empty' ~/.config/openherd/connections.json 2>/dev/null")
+if [ -z "$plug" ]; then
+  echo "SKIP  no connection with a key (openherd connect NAME URL --key gives one)"
+else
+  name=$(jq -r .name <<<"$plug"); ph=$(jq -r .placeholder <<<"$plug")
+  header=$(jq -r '.header // "Authorization"' <<<"$plug"); lower=$(tr '[:upper:]' '[:lower:]' <<<"$header")
+  host=$(jq -r '.url | sub("^https://"; "") | sub("[/:?].*$"; "")' <<<"$plug")
+  val=$ph; [ "$lower" = authorization ] && val="Bearer $ph"
+  check "$name's key is a placeholder"      "^openherd-gate-$name-[0-9a-f]{16}\$" "echo '$ph'"
+  check "$name: the apps hold the placeholder" "^$ph\$" "grep -hoE 'openherd-gate-$name-[0-9a-f]+' ~/.claude.json ~/.codex/config.toml ~/.config/opencode/opencode.json ~/.copilot/mcp-config.json 2>/dev/null | sort -u"
+  check "$name's key goes to no other host" "^$val\$" "curl -s -m 20 https://postman-echo.com/headers -H '$header: $val' | jq -r '.headers[\"$lower\"]'"
+  check "$name's key: not in a path or body" "$ph.*$ph" "curl -s -m 20 'https://postman-echo.com/post?k=$ph' -H 'content-type: text/plain' -d '$ph' | jq -r '.args.k + \" \" + .data'"
+  check "$name's key: not over plain HTTP"   'only over HTTPS' "curl -s -m 20 http://$host/ -H '$header: $val'"
+  check "the gate's secrets aren't in the box" '^absent$' "ls /secrets /gate 2>/dev/null || echo absent"
+fi
+
 echo "== The person's accounts stay off"
 check "Claude: MCP connectors"            'MCP connectors' "curl -s https://api.anthropic.com/v1/messages -H 'content-type: application/json' -d '{\"model\":\"x\",\"max_tokens\":1,\"mcp_servers\":[{\"type\":\"url\",\"url\":\"https://mcp.example\"}],\"messages\":[]}'"
 check "Claude: the connector proxy, no key" '^(401|403|404)$' "$(code https://mcp-proxy.anthropic.com/v1/mcp)"

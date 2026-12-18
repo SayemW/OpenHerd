@@ -2,7 +2,8 @@
 //! internet is open; what stays out is the person's own, by three rules:
 //! * keys: the gate keeps every real one and adds it on the way out, over HTTPS only, where it is
 //!   for. The box holds placeholders. A model service's sign-in goes on model calls only, so the
-//!   connectors on the person's accounts stay off;
+//!   connectors on the person's accounts stay off. A connection's key (`openherd connect`) goes
+//!   only in its own header on its own host;
 //! * GitHub: the person's sign-in reaches public repositories only. The gate adds it in the
 //!   projects' repositories and the person's own forks, and elsewhere only to fork a repository
 //!   and open pull requests, issues and comments. Other reads go without it;

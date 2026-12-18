@@ -23,6 +23,9 @@ Agents:
   leave NAME            Your agent says goodbye and leaves its project
   status                Your agents, and what each is doing
 
+Their apps:
+  port PORT             The box's PORT on this computer, at http://127.0.0.1:PORT
+
 Sign-ins:
   login APP             Sign in to an agent's app, or to GitHub. The key stays at the gate
 
@@ -104,6 +107,17 @@ enum Command {
         name: Option<String>,
         #[arg(long = "name", hide = true)]
         named: Option<String>,
+    },
+    /// The box's PORT on this computer, at http://127.0.0.1:PORT.
+    ///
+    /// An app an agent runs in the box, in your browser: the box's PORT, on this computer's
+    /// 127.0.0.1 only, until Ctrl-C. Nothing else reaches it, and the box stays as it is.
+    Port {
+        /// The port in the box.
+        port: u16,
+        /// The port on this computer, when it isn't PORT.
+        #[arg(long, value_name = "PORT")]
+        local: Option<u16>,
     },
     /// Stop everything: every agent, the box and the gate.
     ///
@@ -244,6 +258,7 @@ fn dispatch(command: Command) -> anyhow::Result<ExitCode> {
         Command::Status => listen::status()?,
         Command::Say { name, text } => listen::say(&pick(name.as_deref())?, &text.join(" "), true)?,
         Command::Leave { name, named } => listen::leave(named.or(name).as_deref())?,
+        Command::Port { port, local } => crate::port::port(port, local)?,
         Command::Stop => listen::stop_all()?,
         Command::Doctor => return Ok(code(sandbox::doctor())),
         Command::Login { which } => signin::login(&which)?,

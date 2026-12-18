@@ -1,6 +1,7 @@
 //! Starting the gate and the box, keeping a box others run in (`listener_check.py`), stopping
 //! them, and the gate's rules (`github_check.py`).
 
+use std::collections::BTreeSet;
 use std::path::Path;
 
 use serde_json::json;
@@ -10,6 +11,7 @@ use crate::agents::save_meta;
 use crate::paths::{path, with_state};
 use crate::run::{IMAGE, said, with_fake};
 use crate::sandbox::image::{hash_of, with_box_binary};
+use crate::sandbox::limits::{CAPS, Size};
 use crate::sandbox::up::{
     GATE_CA, box_command, down, ensure_up, gate_command, keeps_box, up, update,
 };
@@ -115,20 +117,70 @@ fn the_gate_runs_from_the_box_image_with_its_folder_and_the_sign_ins() {
     });
 }
 
+/// What Docker here has, as `docker info` says it: 10 CPUs and 7.75 GiB.
+const INFO: &str = "10 8319438848\n";
+/// The box's share of that: every CPU, and the memory but the gate's 1 GiB and 512 MiB.
+const SHARE: [&str; 8] = [
+    "--cpus",
+    "10",
+    "--memory",
+    "6398m",
+    "--memory-swap",
+    "12796m",
+    "--pids-limit",
+    "4096",
+];
+
+/// What follows `flag` in `args`, each time.
+fn after<'a>(args: &'a [String], flag: &str) -> Vec<&'a str> {
+    args.windows(2)
+        .filter(|w| w[0] == flag)
+        .map(|w| w[1].as_str())
+        .collect()
+}
+
+/// Docker's own capabilities for a container's root.
+const DOCKERS: &str = "CHOWN DAC_OVERRIDE FSETID FOWNER MKNOD NET_RAW SETGID SETUID SETFCAP \
+                       SETPCAP NET_BIND_SERVICE SYS_CHROOT KILL AUDIT_WRITE";
+
+#[test]
+fn root_in_the_box_has_dockers_defaults_but_raw_sockets_and_devices() {
+    let args = box_command(Size {
+        cpus: 10,
+        memory_mib: 6398,
+    });
+    assert_eq!(after(&args, "--cap-drop"), ["ALL"]);
+    let added: BTreeSet<&str> = after(&args, "--cap-add").into_iter().collect();
+    let want: BTreeSet<&str> = DOCKERS
+        .split_whitespace()
+        .filter(|cap| !["NET_RAW", "MKNOD"].contains(cap))
+        .collect();
+    assert_eq!(added, want);
+    assert_eq!(after(&args, "--cap-add"), CAPS);
+    // No `--security-opt`: Docker's `seccomp` and `apparmor` profiles stay on.
+    for flag in [
+        "--privileged",
+        "--device",
+        "--security-opt",
+        "--user",
+        "-p",
+        "--publish",
+    ] {
+        assert!(!args.contains(&flag.to_string()), "{flag}");
+    }
+    assert!(!args.iter().any(|a| a.contains("docker.sock")));
+    let at = args.iter().position(|a| a == "--cpus").unwrap();
+    assert_eq!(args[at..at + SHARE.len()], SHARE.map(String::from));
+}
+
 #[test]
 fn the_box_has_no_way_out_but_the_gate_and_placeholders_for_keys() {
     with_state(|_| {
-        let args = box_command();
-        for flag in [
-            "--cap-drop",
-            "--security-opt",
-            "--pids-limit",
-            "--memory",
-            "--cpus",
-            "--init",
-        ] {
-            assert!(args.contains(&flag.to_string()), "{flag}");
-        }
+        let args = box_command(Size {
+            cpus: 2,
+            memory_mib: 4096,
+        });
+        assert!(args.contains(&"--init".to_string()));
         let env: Vec<&String> = args
             .windows(2)
             .filter(|w| w[0] == "-e")
@@ -140,7 +192,7 @@ fn the_box_has_no_way_out_but_the_gate_and_placeholders_for_keys() {
             "NODE_USE_ENV_PROXY=1",
             "GH_TOKEN=openherd-gate-adds-the-real-key",
             "COPILOT_GITHUB_TOKEN=gho_OpenHerdGateAddsTheRealKey0000000000",
-            "NO_PROXY=",
+            "NO_PROXY=localhost,127.0.0.1,::1",
         ] {
             assert!(env.iter().any(|e| *e == want), "{want}");
         }
@@ -172,6 +224,9 @@ fn docker(hash: String, up: bool, box_hash: String) -> (Ran, crate::run::Fake) {
         }
         if line.contains("curl") {
             return said("200");
+        }
+        if line.starts_with("docker info") {
+            return said(INFO);
         }
         said("")
     })
@@ -210,7 +265,15 @@ fn up_starts_the_gate_then_the_box_from_scratch() {
             first(&ran, &["docker", "rm", "-f", "openherd-box"]),
             first(
                 &ran,
-                &["docker", "network", "create", "--internal", "openherd-net"],
+                &[
+                    "docker",
+                    "network",
+                    "create",
+                    "--internal",
+                    "-o",
+                    "com.docker.network.bridge.inhibit_ipv4=true",
+                    "openherd-net",
+                ],
             ),
             first(&ran, &["docker", "network", "create", "openherd-out"]),
             first(&ran, &["docker", "run", "-d", "--name", "openherd-gate"]),
@@ -230,6 +293,9 @@ fn up_starts_the_gate_then_the_box_from_scratch() {
             ),
         ];
         assert!(order.windows(2).all(|w| w[0] < w[1]), "{order:?}");
+        let run = ran.borrow()[order[5]].clone();
+        let at = run.iter().position(|a| a == "--cpus").unwrap();
+        assert_eq!(run[at..at + SHARE.len()], SHARE.map(String::from));
         assert_eq!(std::fs::read_to_string(state.join("gate.pem")).unwrap(), CA);
         let puts: Vec<String> = ran
             .borrow()
@@ -275,7 +341,7 @@ fn a_box_others_run_in_stays_and_one_no_one_runs_in_is_built_again() {
 }
 
 #[test]
-fn a_current_box_only_hears_of_the_new_project() {
+fn a_current_box_hears_of_the_new_project_and_gets_its_share_in_place() {
     ready(|_, want| {
         let (ran, fake) = docker(want.clone(), true, want);
         let mut new = agent("brand-new", "codex");
@@ -286,6 +352,11 @@ fn a_current_box_only_hears_of_the_new_project() {
             !ran.iter()
                 .any(|a| starts(a, &["docker", "run"]) || starts(a, &["docker", "cp"]))
         );
+        // It gets its share of the computer as it is now, in place.
+        let mut update = vec!["docker", "update"];
+        update.extend(SHARE);
+        update.push("openherd-box");
+        assert!(ran.iter().any(|a| *a == update), "{ran:?}");
         assert_eq!(policy()["repos"], json!(["o/r"]));
     });
 }

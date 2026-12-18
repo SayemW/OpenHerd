@@ -30,7 +30,7 @@ pub(crate) const DUMMY: &str = "openherd-gate-adds-the-real-key";
 
 /// The hosts where the gate adds a key of the person's: over HTTPS only, and with paths that say
 /// what they mean. The model services' hosts are keyed too ([`models::MODELS`]).
-const GITHUB_HOSTS: [&str; 4] = [
+pub(crate) const GITHUB_HOSTS: [&str; 4] = [
     "github.com",
     "api.github.com",
     "codeload.github.com",

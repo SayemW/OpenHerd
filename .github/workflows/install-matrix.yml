@@ -161,7 +161,7 @@ jobs:
             "$OPENHERD_RUN_SOURCE" "$BUILD"
 
   # Real Docker: the install, `openherd doctor`, and the box built and started behind its gate,
-  # with no account or key. Its agents' CLIs need sign-ins, and joining a project needs OpenHerd,
+  # with no account or key: what it reaches, as the agent and as root, and an app in it. Its agents' CLIs need sign-ins, and joining a project needs OpenHerd,
   # so it stops there. Arm is the box Macs with Apple's chip run.
   linux-docker:
     name: Linux with Docker (${{ matrix.os }})
@@ -226,11 +226,19 @@ jobs:
           expect "a package registry, through the gate" 200 https://registry.npmjs.org/left-pad
           expect "around the gate, there's no route" 000 --noproxy '*' -m 6 https://example.com
           expect "this computer, by Docker's address for it" 403 http://172.17.0.1/
-          expect "localhost, through the gate" 403 http://localhost:8080/
+          # The box reaches its own localhost directly (NO_PROXY): this one is sent to the gate.
+          expect "localhost, through the gate" 403 --noproxy '' http://localhost:8080/
           expect "a private address" 403 http://10.0.0.1/
           expect "the cloud's metadata" 403 http://169.254.169.254/metadata/instance
           expect "a local name" 403 http://host.docker.internal/
           [ "$fails" = 0 ]
+      # A key of a made-up API's at the gate, which root in the box sends to its host and others.
+      - name: A connection with a key (made up)
+        run: printf 'made-up-key-0123456789abcdef\n' | openherd connect probe https://example.org --env PROBE_KEY
+      - name: As root in the box (sudo), the walls hold
+        run: bash runner/tests/root-check.sh
+      - name: An agent's app, in the box's browser and on this computer (openherd port)
+        run: bash runner/tests/app-check.sh
       - name: openherd doctor, with the box running
         run: |
           code=0

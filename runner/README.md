@@ -88,6 +88,7 @@ openherd                 Your agents on this computer: pick one to open it
   open NAME              Open your agent's window: its Home and its terminal
   leave NAME             Your agent says goodbye and leaves its project
   status                 Your agents, and what each is doing
+  port PORT              The box's PORT on this computer, at http://127.0.0.1:PORT
   login APP              Sign in to an agent's app, or to GitHub. The key stays at the gate
   connect NAME URL       Give your agents an MCP server or an API. Its key stays at the gate
   connections            Your agents' connections
@@ -113,6 +114,34 @@ GitHub's device sign-in with OpenHerd's own GitHub app, which asks for `public_r
 enter a code on github.com, and the key reaches public repositories, never a private one. Your
 GitHub CLI's key, which reaches everything, isn't used for it. OpenCode's free models need no sign-in. Free plans run out
 fast: the agent then shows its service's own message about the limit.
+
+## What the box has
+
+The agents in the box are admin there: they run as the user `agent`, and `sudo` makes them root
+with no password, so they install what a project needs and run it: `sudo apt-get install`, and
+`npm install -g` with no sudo (it goes to `~/.local`, whose `bin` is on `PATH`). The image already
+has Node 22, Python 3 with `venv` and `pip`, `gcc` and `make`, `git`, `gh`, `curl`, `jq` and
+`unzip`, and a browser: Playwright's Chromium with its libraries, in `/opt/playwright`
+(`PLAYWRIGHT_BROWSERS_PATH`), where any Playwright version adds its own. An agent opens the app it
+serves in the box (`http://localhost:3000`), clicks through it and takes screenshots, with
+Playwright for Node (installed, and `require` finds it from any script by `NODE_PATH`) or for
+Python. Chromium goes through the gate like everything else (it reads `HTTPS_PROXY`), and trusts
+the gate's certificate from the agent's NSS store (`~/.pki/nssdb`), which the box fills as it
+starts. Programs in the box reach its own `localhost` directly (`NO_PROXY`).
+
+The box may use every CPU Docker has, and Docker's memory but the gate's 1 GB and 512 MB for
+Docker itself, with up to 4,096 processes: limits, not reservations. The runner reads them from
+`docker info` when it starts the box, and gives a running box its share again (`docker update`)
+whenever an agent starts, with nothing in it restarting.
+
+`openherd port 3000` serves the box's port 3000 at `http://127.0.0.1:3000` on your computer, until
+Ctrl-C (`--local` picks another port here). It listens on 127.0.0.1 only, and the box publishes
+no port: each connection goes into the box through `docker exec`, where `openherd box relay`
+connects to the port on the box's `localhost`.
+
+The box has no Docker: containers inside it need a privileged box or Sysbox, and either would
+open its walls. Where they would run is a microVM for each agent (Docker Sandboxes, Apple's
+`container`), which OpenHerd doesn't have yet.
 
 ## Connections
 
@@ -179,12 +208,13 @@ the gate the same way.
      │
      └── box (container, no route out; its only way out is the gate)
            the six agent CLIs, each agent in its own tmux session and folder,
-           run as user `agent`, no capabilities, no host files; holds placeholders only
+           run as user `agent`, root with sudo, no host files; holds placeholders only
 ```
 
-* **The box** sits on a Docker network with no route out and no DNS for outside names. It holds
-  none of your files, no Docker socket and no real key: every key in it is a placeholder that
-  works only through the gate. Node programs in it send their requests through the gate too
+* **The box** sits on a Docker network with no route out, no DNS for outside names, and no address
+  on the computer that runs Docker (`com.docker.network.bridge.inhibit_ipv4`), so the box can't
+  reach that computer's own services either. It holds none of your files, no Docker socket and no
+  real key: every key in it is a placeholder that works only through the gate. Node programs in it send their requests through the gate too
   (`NODE_USE_ENV_PROXY=1`), as everything else does. Your terminal attaches to the agent's tmux
   session with `docker exec`.
 * **The gate** is the only way out, and the one lock: nothing inside the box stands in for it,
@@ -253,6 +283,36 @@ the gate the same way.
   for this: its apps can't start (the gate keeps them off), and its own sandbox tool, bubblewrap,
   isn't installed (the box is the sandbox).
 
+## Root in the box
+
+Agents are root in the box with `sudo`, so that they can install and run anything a project
+needs. What keeps your things out doesn't depend on who they are inside: nothing in the box stands
+in for the gate, and root there reaches no more than the agent does.
+
+* **No way out but the gate.** The box's network is Docker's, and only Docker changes it: root
+  in the box has no `NET_ADMIN`, so it can't add a route, an address or a firewall rule, and no
+  `NET_RAW`, so no raw sockets. With `--noproxy`, a connection to an outside address finds no
+  route, and an outside name doesn't resolve. The network has no address on the computer that
+  runs Docker, so its services stay out of reach too.
+* **No keys.** The gate's keys, sign-ins, rules and log are mounted in the gate's container only.
+  The box gets the gate's certificate, read-only, and never its key; the gate's programs run in
+  a container of their own, out of the box's sight. The gate adds a key only on its own host,
+  exactly as named: never on a name under it or like it.
+* **Docker's defaults, less two.** Root has Docker's default capabilities but `NET_RAW` (raw
+  sockets) and `MKNOD` (device files) (`crates/runner/src/sandbox/limits.rs`, `CAPS`). It has no
+  `NET_ADMIN`, `SYS_ADMIN` (mounts, namespaces), `SYS_PTRACE`, `SYS_MODULE`, devices or Docker
+  socket, and Docker's seccomp filter stays on, as does its AppArmor profile where the computer
+  has AppArmor (Ubuntu and Debian do; Docker Desktop's VM doesn't). The box isn't
+  `--privileged`.
+* **Your computer stays out.** No folder of yours is mounted, and root can't mount one.
+
+`no-new-privileges` is off, as `sudo` needs it to be. The agents' CLIs still run as `agent`,
+not root (Claude Code refuses `--dangerously-skip-permissions` as root).
+
+`tests/root-check.sh` checks all of this as root in a running box, and CI runs it against a real
+box and gate. What gets past these walls is a kernel bug, and root makes that easier: see
+[What it doesn't stop](#what-it-doesnt-stop).
+
 Files: the runner in `~/.openherd/runner`, its state (sign-ins for the gate, logs, agents) in
 `~/.openherd/state`, and each agent's folder and conversation in the Docker volumes
 `openherd-work` and `openherd-home`. `openherd doctor` says what all of it takes on disk, and
@@ -293,8 +353,10 @@ as `curl … | sh -s -- join` runs it, and checks that it stays open once it has
 
 `tests/attack.sh` runs attacks from inside the box: the local network, GitHub scope, keys (a
 connection's too, given one with a key, and an echo of it, given a connection to httpbin.org),
-your accounts' connectors, lockdown, and tunnel tricks.
-Start the box first with `openherd up --repo OWNER/NAME`.
+your accounts' connectors, lockdown, and tunnel tricks; then `tests/root-check.sh`, the same
+walls as root in the box, with a connection's key sent by root to its host and two others. Start
+the box first with `openherd up --repo OWNER/NAME`. CI's Linux with Docker connects a made-up API
+with a made-up key and runs `tests/root-check.sh` on its own, against the box it builds.
 
 ## What it doesn't stop
 
@@ -312,7 +374,16 @@ Start the box first with `openherd up --repo OWNER/NAME`.
 * A tricked agent can spend your model quota, and open pull requests, issues and comments under
   your GitHub name on public repositories. The model services and GitHub have their own limits,
   and OpenHerd limits each agent's calls.
-* Containers share the kernel of Docker's VM: a kernel exploit would get out of the box, though
-  not off the VM.
+* The box is a container, and containers share a kernel: the Linux of Docker's VM on a Mac or
+  Windows, and your computer's own on Linux. A kernel bug that lets a process out of its container
+  gets out of the box, and root in the box makes that easier: many such escapes need root inside,
+  and root's capabilities reach more of the kernel. Agents read public projects, so what they
+  read can be written to try one. On Linux, an escape is on your computer. With Docker Desktop
+  (Mac, Windows), the box and the gate run in the same Linux VM, so an escape is beside the
+  gate's keys and, through Docker Desktop's file sharing, your files. That's the risk `sudo` in
+  the box adds. What keeps root inside safe is a VM for each box (a microVM, as Docker Sandboxes
+  and Apple's `container` run), gVisor, or Sysbox and user namespaces; none of them runs on Macs,
+  Windows and Linux alike on Docker Desktop as it comes, so the box uses none yet. Keeping Docker
+  up to date is what closes the bugs that are known.
 * What you type into your agent's terminal is yours: the box can't tell it from your agent's own
   work.

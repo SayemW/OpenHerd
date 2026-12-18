@@ -229,3 +229,12 @@ pub(super) fn put_session() -> anyhow::Result<()> {
         last_chars(&out.stderr, 800)
     ))
 }
+
+/// Puts this runner's box program in the running box when the box was built before it, so the
+/// helpers the runner calls there (`openherd box …`) are this runner's.
+pub(crate) fn current_helpers() -> anyhow::Result<()> {
+    if box_hash() != Some(agent_hash()) {
+        put_session()?;
+    }
+    Ok(())
+}

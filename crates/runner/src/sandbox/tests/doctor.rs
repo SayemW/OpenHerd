@@ -65,8 +65,8 @@ fn a_box(nets: &'static str, env: &'static str, home: &'static str) -> crate::ru
             nets
         } else if line.contains(".NetworkSettings.Networks") {
             r#"{"openherd-out":{},"openherd-net":{}}"#
-        } else if line.contains("{{.Internal}}") {
-            "true\n"
+        } else if line.contains("{{.Internal}} {{index .Options") {
+            "true true\n"
         } else if line.contains(".Config.Env") {
             env
         } else if line.contains("cat ~/.codex/auth.json") {
@@ -101,6 +101,21 @@ fn a_box_with_its_one_network_no_key_and_the_gate_working_is_good() {
             !box_good(a_box(r#"{"openherd-net":{},"bridge":{}}"#, "[]", "{}")),
             "a route out"
         );
+    });
+}
+
+#[test]
+fn a_box_network_with_an_address_on_this_computer_is_found() {
+    with_state(|_| {
+        let base = a_box(r#"{"openherd-net":{}}"#, "[]", "{}");
+        let addressed: crate::run::Fake = Box::new(move |args, input| {
+            if args.iter().any(|a| a.contains("{{.Internal}}")) {
+                said("true <no value>\n")
+            } else {
+                base(args, input)
+            }
+        });
+        assert!(!box_good(addressed));
     });
 }
 

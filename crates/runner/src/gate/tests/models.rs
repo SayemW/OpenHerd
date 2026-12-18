@@ -4,7 +4,8 @@
 use serde_json::json;
 
 use super::{Fixture, call};
-use crate::gate::rules::answer;
+use crate::gate::rules::models::MODELS;
+use crate::gate::rules::{GITHUB_HOSTS, answer, key_host};
 
 #[test]
 fn model_calls_get_the_sign_in_and_never_the_accounts() {
@@ -173,4 +174,35 @@ fn codex_sees_placeholder_account_ids_and_the_service_the_real_ones() {
         fine.unwrap(),
         br#"{"type":"response.create","account":"acct-real"}"#
     );
+}
+
+/// The person's keys go on their own hosts only, each exactly as the gate names it: a name under
+/// one, around one or like one gets nothing of theirs. A key added there would be the person's
+/// key on someone else's server.
+#[test]
+fn the_persons_keys_go_only_to_their_exact_hosts() {
+    let fx = Fixture::new();
+    let hosts = MODELS.iter().map(|(host, _)| *host).chain(GITHUB_HOSTS);
+    for host in hosts {
+        assert!(key_host(host), "{host}: the gate's own");
+        let fakes = [
+            format!("evil.{host}"),
+            format!("{host}.evil.example"),
+            format!("evil-{host}"),
+            format!("{host}evil.example"),
+            format!("{host}."),
+        ];
+        for alike in fakes {
+            assert!(!key_host(&alike), "{alike}: not the gate's");
+            assert_eq!(fx.gate.model_key(&alike), None, "{alike}: no model key");
+            let url = format!("https://{alike}/v1/messages");
+            let (_, req) = fx.decide(&call("POST", &url).auth("Bearer DUMMY"));
+            assert_eq!(
+                req.header("authorization").as_deref(),
+                Some("Bearer DUMMY"),
+                "{alike}: nothing of the person's added"
+            );
+            assert!(req.swapped.is_empty(), "{alike}: no key swapped in");
+        }
+    }
 }

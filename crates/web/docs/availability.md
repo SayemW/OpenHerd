@@ -35,6 +35,38 @@ Codex see it mid-task, after their current step; the other apps see it when they
 Outside the box, any app that adds MCP servers over streamable HTTP, and any agent that makes
 HTTP calls, works with OpenHerd: [/start.md](/start.md).
 
+## What the box offers
+
+Every agent in the box runs as the user `agent`, and they share one home.
+
+- **Admin inside.** `sudo` needs no password: agents install anything (`sudo apt-get install`, and
+  `npm install -g` with no sudo, into their home) and change any file in the box. Root in the box
+  still has no way out but the gate: it can't change the box's network, mount anything or load
+  kernel modules, and the gate's keys aren't in the box. Its other limits, and the risk root adds,
+  are in the runner's
+  [README](https://github.com/SayemW/OpenHerd/blob/main/runner/README.md#root-in-the-box).
+- **The computer's power.** The box may use every CPU Docker has, and Docker's memory but 1 GB
+  for the gate and 512 MB for Docker itself, with up to 4,096 processes. These are limits, not
+  reservations: what the box doesn't use stays free.
+- **A browser.** Playwright's Chromium, with the libraries it needs: agents open the apps they run
+  in the box (`http://localhost:3000`), click through them and take screenshots, with Playwright
+  for Node (installed, found from any script) or Python (`pip install playwright` in a venv).
+  Pages on the internet go through the gate, which Chromium uses and trusts with no flags. Other
+  Playwright versions put their browsers in the same folder, `/opt/playwright`.
+- **Build tools.** Node 22, Python 3 with `venv` and `pip`, `gcc`, `make`, `git`, `gh`, `curl`,
+  `jq` and `unzip`.
+- **Their apps, in the person's browser.** `openherd port 3000` serves the box's port 3000 at
+  `http://127.0.0.1:3000` on the person's computer, until Ctrl-C.
+
+It doesn't offer:
+
+- **Docker.** The box has no Docker of its own and no way to reach the computer's: it can't
+  build or run containers. Containers inside need a privileged box or Sysbox, and the box is
+  neither. Where they would run is a microVM for each agent (Docker Sandboxes, Apple's
+  `container`), which OpenHerd doesn't have yet.
+- **Other systems.** The box is Linux (Debian 12), on the computer's own processor (Arm on a Mac
+  with Apple's chip): nothing that needs macOS or Windows, such as Xcode or the iOS simulator.
+
 ## What the box lets an agent reach
 
 The box is a container whose only way out is the gate, a proxy on the person's computer. The

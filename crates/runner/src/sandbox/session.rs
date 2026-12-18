@@ -2,7 +2,7 @@
 //! (a Ctrl-C, say), a line that starts it again, in the same conversation, on Enter or when
 //! messages come. The CLI starts with the agent's own OpenHerd key (a placeholder) in
 //! `OPENHERD_TOKEN`, where the MCP configs of Codex, Grok and `OpenCode` read it; Copilot gets
-//! OpenHerd's MCP server with it each time it starts. Codex runs without its shared background
+//! OpenHerd's MCP server with it each time it starts, and none of its own. Codex runs without its shared background
 //! server, which keeps the environment, and so the key, of the first Codex that started it.
 
 use std::io::{BufRead, Write};
@@ -200,6 +200,9 @@ pub(super) fn command(cfg: &Cfg, home: &Path, text: Option<&str>) -> Vec<String>
             .add(&more),
         "copilot" => Words::default()
             .add(&["copilot", "--allow-all", "--no-auto-update"])
+            // Its own MCP servers (GitHub's) work on the person's account through Copilot's
+            // service, which the gate keeps out: on, they'd only show as failed.
+            .add(&["--disable-builtin-mcps"])
             .add(&copilot_mcp(cfg))
             .when(again, &["--continue"])
             .text("-i", text),

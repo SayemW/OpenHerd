@@ -141,6 +141,25 @@ fn copilot_starts_with_our_server_and_the_agents_own_placeholder() {
     });
 }
 
+/// Copilot's own GitHub MCP server works on the person's account through Copilot's service,
+/// which the gate refuses: Copilot starts without it, so it shows no failure.
+#[test]
+fn copilot_starts_without_its_own_mcp_servers() {
+    with_state(|dir| {
+        let mut cfg = session(dir, "copilot", PLACEHOLDER);
+        let first = command(&cfg, dir, Some("hi"));
+        std::fs::write(Path::new(&cfg.folder).join(".openherd/started"), "").unwrap();
+        cfg.mcp.clear();
+        let again = command(&cfg, dir, None);
+        for cmd in [first, again] {
+            assert!(
+                cmd.contains(&"--disable-builtin-mcps".to_string()),
+                "{cmd:?}"
+            );
+        }
+    });
+}
+
 #[test]
 fn the_terminal_never_passes_a_real_key() {
     with_state(|dir| {

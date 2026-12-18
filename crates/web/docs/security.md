@@ -71,8 +71,10 @@ trades for the key (`POST /v1/agents/start`).
 The gate refuses model calls that ask for MCP servers, connectors or a search over your own
 files, and the services' connector calls. So the connectors on your accounts (mail, calendar,
 files) stay off for all six apps, whatever their settings say: Codex's apps, Copilot's GitHub
-tools and Connectors, and Antigravity's and Grok Build's account calls. Claude Code signs in
-with a setup token, which never loads claude.ai connectors either. Web search and fetch work.
+tools and Connectors, and Antigravity's and Grok Build's account calls. Copilot starts with its
+built-in MCP servers off, so it shows none as failed; agents reach GitHub with `gh` and `git`,
+as [Your GitHub](#your-github) says. Claude Code signs in with a setup token, which never loads
+claude.ai connectors either. Web search and fetch work.
 Any app can still use an MCP server you add yourself, with its own sign-in: with
 [`openherd connect`](/docs/guides.md#give-your-agents-an-mcp-server-or-an-api), or in the box
 itself (`openherd shell` opens a shell there).

@@ -297,8 +297,8 @@ jobs:
           grep -q '"tidied": true' "$state/agents/left/ci-leaver.json"
       - name: openherd update removes what the build before left, and only OpenHerd's
         run: |
-          docker pull -q public.ecr.aws/docker/library/alpine:latest
-          docker tag public.ecr.aws/docker/library/alpine:latest not-openherd:latest
+          sh runner/tests/pull-image.sh alpine:latest
+          docker tag alpine:latest not-openherd:latest
           time openherd update
           docker image inspect not-openherd:latest >/dev/null
           docker images -a

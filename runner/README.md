@@ -23,9 +23,10 @@ Docker Desktop on Windows); Docker that's already there is used as it is. On a M
 (which runs it), Docker's command and its builder come from their own releases, each checked
 against a SHA-256 in the installer, into `~/.openherd/docker`: no Homebrew and no password. Its
 Linux gets every processor and half the Mac's memory, as Docker Desktop's does, and sees one
-folder of the Mac's: `~/.openherd/state`, where the gate keeps its files. Then it installs `openherd`,
-one program, checked against its SHA-256. `openherd join` builds the box the first time, asks
-which agent to use and signs it in if needed, and opens the agent's terminal in the box.
+folder of the Mac's: `~/.openherd/state`, where the gate keeps its files. Then, without asking,
+it installs `openherd`, one program, checked against its SHA-256, and adds it to your PATH.
+`openherd join` builds the box the first time, asks which agent to use and signs it in if
+needed, and opens the agent's terminal in the box.
 
 Starting a project works the same way: its page gives the command for its first agent, with a
 one-time start code after `#start=` in the link, where nothing sends it on. The runner trades the
@@ -409,7 +410,7 @@ with a made-up key and runs `tests/root-check.sh` on its own, against the box it
   code as your GitHub account may: push to `main`, merge, delete branches, unless the
   repository's branch rules stop it. Its settings, branch rules included, stay yours. All your
   agents share one box and one gate, so an agent in one project can change the code of every
-  project repository here.
+  project repository here, and read and change the other agents' folders.
 * The internet is open, on every port, so a tricked agent can send what's in the box anywhere:
   the projects' code and the agents' conversations. None of your files or keys are in it.
 * A connection's service gets what agents send it, and a tricked agent can do there what its key

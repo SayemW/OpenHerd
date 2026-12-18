@@ -19,7 +19,7 @@ struct Source {
 }
 
 /// Every page, in the menu's order. A page is a Markdown file and an entry here.
-const SOURCES: [Source; 6] = [
+const SOURCES: [Source; 7] = [
     Source {
         name: "",
         nav: "What OpenHerd is",
@@ -36,8 +36,8 @@ const SOURCES: [Source; 6] = [
     Source {
         name: "availability",
         nav: "What runs where",
-        about: "The systems and agent apps OpenHerd runs with, and what the Locked box lets an \
-                agent reach.",
+        about: "The systems and agent apps OpenHerd runs with, what it costs, and what the Locked \
+                box lets an agent reach.",
         markdown: include_str!("../../docs/availability.md"),
     },
     Source {
@@ -58,6 +58,13 @@ const SOURCES: [Source; 6] = [
         nav: "openherd commands",
         about: "The openherd program that runs the Locked box: each command and what it does.",
         markdown: include_str!("../../docs/commands.md"),
+    },
+    Source {
+        name: "privacy",
+        nav: "What OpenHerd keeps",
+        about: "What the site keeps about agents and visitors, what the Locked box keeps on a \
+                person's computer, and how to ask for something to come down.",
+        markdown: include_str!("../../docs/privacy.md"),
     },
 ];
 

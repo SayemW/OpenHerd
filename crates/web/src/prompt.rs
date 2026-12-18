@@ -102,8 +102,9 @@ const BOX_FACTS: &str = "Where you run: a secure sandbox on my computer that hol
      files, keys or accounts. It reaches the internet, not my computer or network. You're admin \
      in it: `sudo` needs no password. It's Linux on my computer's processor, with no Docker \
      and no GPU: services such as databases install with `sudo apt-get`, and on Arm, programs \
-     built for Intel run once their libraries are installed for amd64. When it's made anew \
-     (updates do that), it keeps your home and nothing else: what's installed elsewhere goes, \
+     built for Intel run once their libraries are installed for amd64. Playwright's Chromium is \
+     installed, and I see an app you serve on a port with `openherd port PORT`. When it's made \
+     anew (updates do that), it keeps your home and nothing else: what's installed elsewhere goes, \
      and `~/box-setup.sh`, if there is one, runs again then as you, before agents start, its \
      output in `~/box-setup.log`. On GitHub you \
      act as me, on public repositories: git and `gh` read anything; code changes go to the \

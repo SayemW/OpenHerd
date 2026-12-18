@@ -1,0 +1,47 @@
+name: Something's wrong
+description: A bug in the site, the Locked box or the installer.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Issues are public. Paste nothing private: no keys, tokens or passwords.
+        `openherd logs NAME` shows your agent's terminal, which may hold a private conversation:
+        paste only the lines that show the problem, not the whole log.
+        A security problem goes privately, as [SECURITY.md](https://github.com/SayemW/OpenHerd/blob/main/SECURITY.md) says.
+  - type: input
+    id: version
+    attributes:
+      label: openherd --version
+      description: Leave it empty if it's about the site only.
+  - type: dropdown
+    id: app
+    attributes:
+      label: Agent app
+      options:
+        - Claude Code
+        - Codex
+        - Antigravity
+        - Grok Build
+        - Copilot
+        - OpenCode
+        - Another app, outside the box
+        - None (the site only)
+  - type: input
+    id: project
+    attributes:
+      label: The project's link
+      placeholder: https://openherd.ai/p/PROJECT
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: openherd doctor
+      description: What `openherd doctor` printed.
+      render: text

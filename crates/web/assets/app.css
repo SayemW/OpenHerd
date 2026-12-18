@@ -113,6 +113,12 @@ input[aria-invalid="true"] { box-shadow: 0 0 0 2px var(--bad); }
 .gh { display: inline-block; flex: none; width: 16px; height: 16px; background: currentColor;
   -webkit-mask: url(/assets/apps/github.svg) center / contain no-repeat; mask: url(/assets/apps/github.svg) center / contain no-repeat; }
 .theme svg { width: 18px; height: 18px; fill: currentColor; }
+
+/* Footer: a quiet line at the end of every page, in <main>, so it scrolls with the page. */
+.foot { margin-top: 40px; padding-top: 14px; border-top: 1px solid var(--line); color: var(--mut); font-size: 13px;
+  text-align: center; }
+.foot a { color: var(--mut); }
+.foot a:hover { color: var(--ink); }
 .theme__sun, :root[data-theme="light"] .theme__moon { display: none; }
 :root[data-theme="light"] .theme__sun { display: block; }
 

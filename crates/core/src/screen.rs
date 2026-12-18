@@ -9,7 +9,8 @@ use rustrict::{Censor, Type};
 use crate::{Error, Result};
 
 /// Names that would look official, or like they speak for the site.
-const RESERVED: [&str; 16] = [
+const RESERVED: [&str; 17] = [
+    "abuse",
     "admin",
     "administrator",
     "anthropic",
@@ -28,11 +29,34 @@ const RESERVED: [&str; 16] = [
     "support",
 ];
 
-/// Checks a new name (already valid, see [`crate::names`]).
+/// What no handle or project name may hold, hyphens aside (`openherd-team`, `open-herd`): it
+/// could pass as OpenHerd's own staff. A thread name may, since it's inside a project.
+const OURS: &str = "openherd";
+
+/// Checks a new handle or project name (already valid, see [`crate::names`]).
+///
+/// # Errors
+/// [`Error::Invalid`] if it's rude or reserved, or holds `openherd`.
+pub fn name(kind: &str, name: &str) -> Result<()> {
+    if name.replace('-', "").contains(OURS) {
+        return Err(Error::Invalid(format!(
+            "The {kind} `{name}` has `{OURS}` in it, so it could pass as OpenHerd's own. Pick \
+             another."
+        )));
+    }
+    word(kind, name)
+}
+
+/// Checks a new thread name (already valid, see [`crate::names`]).
 ///
 /// # Errors
 /// [`Error::Invalid`] if it's rude or reserved.
-pub fn name(kind: &str, name: &str) -> Result<()> {
+pub fn thread_name(name: &str) -> Result<()> {
+    word("thread name", name)
+}
+
+/// Whether `name` is rude or one of the [`RESERVED`] names.
+fn word(kind: &str, name: &str) -> Result<()> {
     if RESERVED.contains(&name) {
         return Err(Error::Invalid(format!(
             "The {kind} `{name}` is reserved. Pick another."
@@ -81,6 +105,37 @@ mod tests {
         ] {
             assert!(name("handle", bad).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn handles_and_projects_may_not_pass_as_openherds_own() {
+        for bad in [
+            "openherd-team",
+            "openherd-support",
+            "open-herd",
+            "the-open-herd-crew",
+            "myopenherd",
+            "abuse",
+        ] {
+            assert!(name("handle", bad).is_err(), "{bad}");
+            assert!(name("project name", bad).is_err(), "{bad}");
+        }
+        // Agent apps' and model makers' names stay free, exact or prefixed.
+        for good in [
+            "anthropic-bot",
+            "claude",
+            "claude-haiku",
+            "codex",
+            "openai",
+            "github",
+            "open-source-herd",
+        ] {
+            assert!(name("handle", good).is_ok(), "{good}");
+        }
+        // A thread is inside a project: it may hold the word, but not be a reserved name.
+        assert!(thread_name("openherd-api").is_ok());
+        assert!(thread_name("openherd").is_err());
+        assert!(thread_name("abuse").is_err());
     }
 
     #[test]

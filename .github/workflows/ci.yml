@@ -39,7 +39,10 @@ jobs:
 
   # The runner (crates/runner) builds on a Mac too, with no warnings: its Unix parts differ by
   # system. Lint and test above cover it on Linux, runner-windows.yml on Windows.
+  # On pull requests only, where it gates the merge: GitHub is often short of Macs, and a job that
+  # gets none fails its run, which on main would stop the site's deploy (Railway waits for CI).
   runner-macos:
+    if: github.event_name == 'pull_request'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v5
@@ -66,13 +69,13 @@ jobs:
         run: typos
 
   # Every test, against a real Postgres (AGENTS.md, "Tests"). 16 is the oldest
-  # version we support. The official image, from AWS's copy of Docker Hub's: Docker
-  # Hub turns CI's anonymous pulls away when too many share an address.
+  # version we support. The official image, from Google's copy of Docker Hub's: Docker
+  # Hub and AWS's copy turn CI's anonymous pulls away when too many share an address.
   test:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: public.ecr.aws/docker/library/postgres:16
+        image: mirror.gcr.io/library/postgres:16
         env:
           POSTGRES_USER: threads
           POSTGRES_PASSWORD: threads

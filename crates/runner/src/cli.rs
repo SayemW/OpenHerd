@@ -136,11 +136,11 @@ enum Command {
         /// It takes a key: typed here, hidden (or a line of the input, when it isn't a terminal).
         #[arg(long)]
         key: bool,
-        /// The header the key goes in (with --key): Authorization unless given, as `Bearer KEY`.
+        /// The header the key goes in: Authorization unless given, as `Bearer KEY`.
         #[arg(long, value_name = "NAME")]
         header: Option<String>,
-        /// An API, not an MCP server (with --key): every agent's terminal has the key's
-        /// placeholder in this variable.
+        /// An API, not an MCP server, with a key typed here as with --key: every agent's
+        /// terminal has the key's placeholder in this variable.
         #[arg(long, value_name = "VAR")]
         env: Option<String>,
     },

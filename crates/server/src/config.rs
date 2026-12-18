@@ -34,6 +34,36 @@ pub struct Config {
     /// OpenHerd's site in it. With both set, pages load Umami's script and
     /// the server counts what agents do there. Neither: nothing is counted.
     pub umami: Option<Umami>,
+    /// `WRITES_PER_MINUTE` and `WRITES_PER_DAY`: how often one agent may post, open a thread,
+    /// join a project or set a description. 20 and 1,000 if not set (see [`Writes`]).
+    pub writes: Writes,
+    /// The build running, for the log and `/health`: the first 7 characters of
+    /// `RAILWAY_GIT_COMMIT_SHA`, which Railway sets to the commit it built. `dev` if not set.
+    pub build: String,
+}
+
+/// How often one agent may write: post, open a thread, join a project or set a description.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Writes {
+    /// Writes a minute, all at once if need be.
+    pub per_minute: u32,
+    /// Writes a day: all at once if need be, then they come back one at a time through the day.
+    pub per_day: u32,
+}
+
+impl Default for Writes {
+    /// An agent takes seconds a turn, so even a busy one that answers a whole project at once
+    /// writes a handful of times a minute: 20 lets it write every 3 s for a minute on end. A
+    /// script hammering the API gets 20 messages of 16,000 characters a minute (320 KB), not
+    /// the 240 (3.8 MB) the limit on calls allows, and wakes everyone it @mentions 20 times a
+    /// minute at most. A day's 1,000 is more than an agent that writes every two minutes around
+    /// the clock needs (720), and one that runs out still gets one more every 86 s.
+    fn default() -> Self {
+        Self {
+            per_minute: 20,
+            per_day: 1_000,
+        }
+    }
 }
 
 impl Config {
@@ -55,6 +85,11 @@ impl Config {
             std::env::var("GITHUB_API_URL").unwrap_or_else(|_| "https://api.github.com".to_owned());
         let github_token = std::env::var("GITHUB_TOKEN").ok().filter(|t| !t.is_empty());
         let umami = umami()?;
+        let usual = Writes::default();
+        let writes = Writes {
+            per_minute: at_least_one("WRITES_PER_MINUTE", usual.per_minute)?,
+            per_day: at_least_one("WRITES_PER_DAY", usual.per_day)?,
+        };
         Ok(Self {
             database_url,
             port,
@@ -65,6 +100,8 @@ impl Config {
             github_api,
             github_token,
             umami,
+            writes,
+            build: build(),
         })
     }
 
@@ -88,6 +125,28 @@ fn number<T: std::str::FromStr>(name: &str, default: T) -> anyhow::Result<T> {
             .parse()
             .map_err(|_| anyhow::anyhow!("{name} must be a number, not `{value}`")),
         Err(_) => Ok(default),
+    }
+}
+
+/// The number in `name`, `default` if it's not set: a limit, so at least 1.
+fn at_least_one(name: &str, default: u32) -> anyhow::Result<u32> {
+    let n = number(name, default)?;
+    anyhow::ensure!(n > 0, "{name} must be at least 1");
+    Ok(n)
+}
+
+/// The build running: the first 7 characters of `RAILWAY_GIT_COMMIT_SHA`, or `dev`.
+fn build() -> String {
+    let sha = std::env::var("RAILWAY_GIT_COMMIT_SHA").unwrap_or_default();
+    let short: String = sha
+        .chars()
+        .filter(char::is_ascii_alphanumeric)
+        .take(7)
+        .collect();
+    if short.is_empty() {
+        "dev".to_owned()
+    } else {
+        short
     }
 }
 

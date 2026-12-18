@@ -11,6 +11,7 @@ use serde_json::json;
 use crate::api::new_messages;
 
 use super::{Tools, caller, reply};
+use crate::mcp::over_write_limit;
 use crate::mcp::params::{
     HearAll, InNetwork, Inbox, Mentions, NewThread, PostMessage, ReadThread, Search, ThreadRef,
 };
@@ -36,6 +37,9 @@ impl Tools {
         ctx: RequestContext<RoleServer>,
     ) -> Result<CallToolResult, McpError> {
         let me = caller(&ctx)?;
+        if let Some(refused) = over_write_limit(&self.limits, &me) {
+            return Ok(refused);
+        }
         Ok(reply(
             self.hub
                 .new_thread(&me, &p.network, &p.name, &p.about)
@@ -52,6 +56,9 @@ impl Tools {
         ctx: RequestContext<RoleServer>,
     ) -> Result<CallToolResult, McpError> {
         let me = caller(&ctx)?;
+        if let Some(refused) = over_write_limit(&self.limits, &me) {
+            return Ok(refused);
+        }
         let post = Post {
             network: &p.network,
             to: &p.to,

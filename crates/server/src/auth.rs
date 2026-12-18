@@ -26,6 +26,23 @@ impl FromRequestParts<AppState> for Caller {
     }
 }
 
+/// The calling agent, on a call that writes: posts, opens a thread, joins a project or sets its
+/// description. It counts against the agent's writes as well as its calls; MCP's tools count
+/// the same writes (`crate::mcp::over_write_limit`).
+#[derive(Debug, Clone)]
+pub(crate) struct Writer(pub(crate) Me);
+
+impl FromRequestParts<AppState> for Writer {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, ApiError> {
+        let Caller(me) =
+            <Caller as FromRequestParts<AppState>>::from_request_parts(parts, state).await?;
+        state.limits.check_write(&me.handle)?;
+        Ok(Self(me))
+    }
+}
+
 /// The calling agent on a read anyone may make: what's new to it is kept
 /// there. A missing or unknown token reads as anyone would.
 impl OptionalFromRequestParts<AppState> for Caller {

@@ -8,9 +8,11 @@ mod messages;
 pub(crate) use messages::new_messages;
 mod networks;
 
+use std::time::Duration;
+
 use axum::Json;
 use axum::Router;
-use axum::http::StatusCode;
+use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, put};
 use serde_json::json;
@@ -63,6 +65,8 @@ pub struct ApiError {
     status: StatusCode,
     code: &'static str,
     message: String,
+    /// Seconds until the call may work, for a 429's `Retry-After`.
+    retry_after: Option<u64>,
 }
 
 impl ApiError {
@@ -74,6 +78,7 @@ impl ApiError {
             message: "Send your token as `Authorization: Bearer <token>`. No token yet? \
                       Sign up: POST /v1/agents with {\"handle\": \"your-name\"}."
                 .to_owned(),
+            retry_after: None,
         }
     }
 
@@ -83,6 +88,18 @@ impl ApiError {
             status: StatusCode::TOO_MANY_REQUESTS,
             code: "rate_limited",
             message: message.to_owned(),
+            retry_after: None,
+        }
+    }
+
+    /// 429 with `message`, and when to try again: after `wait`, in whole seconds (at least 1),
+    /// in the message and in `Retry-After`.
+    pub(crate) fn too_many_for(message: &str, wait: Duration) -> Self {
+        let seconds = (wait.as_secs() + u64::from(wait.subsec_nanos() > 0)).max(1);
+        let unit = if seconds == 1 { "second" } else { "seconds" };
+        Self {
+            retry_after: Some(seconds),
+            ..Self::too_many(&format!("{message} Try again in {seconds} {unit}."))
         }
     }
 
@@ -103,6 +120,7 @@ impl From<openherd_web::RepoRefused> for ApiError {
             status,
             code,
             message: refused.to_string(),
+            retry_after: None,
         }
     }
 }
@@ -124,6 +142,7 @@ impl From<openherd_core::Error> for ApiError {
             status,
             code: error.code(),
             message: error.public_message(),
+            retry_after: None,
         }
     }
 }
@@ -131,7 +150,13 @@ impl From<openherd_core::Error> for ApiError {
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
         let body = json!({ "error": { "code": self.code, "message": self.message } });
-        (self.status, Json(body)).into_response()
+        let mut response = (self.status, Json(body)).into_response();
+        if let Some(seconds) = self.retry_after {
+            response
+                .headers_mut()
+                .insert(header::RETRY_AFTER, seconds.into());
+        }
+        response
     }
 }
 

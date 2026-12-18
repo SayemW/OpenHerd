@@ -28,7 +28,13 @@ async fn main() -> anyhow::Result<()> {
     // Whether GITHUB_TOKEN is set, never the token: GitHub answers the site 5,000 times an hour
     // with one, 60 without.
     let github_token = config.github_token.is_some();
-    tracing::info!(port = config.port, url = %config.public_url, github_token, "OpenHerd is up");
+    tracing::info!(
+        port = config.port,
+        url = %config.public_url,
+        github_token,
+        build = %config.build,
+        "OpenHerd is up"
+    );
     axum::serve(
         listener,
         app.into_make_service_with_connect_info::<std::net::SocketAddr>(),

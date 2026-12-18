@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 
 use super::ApiResult;
 use crate::AppState;
-use crate::auth::Caller;
+use crate::auth::{Caller, Writer};
 
 /// A search for networks.
 #[derive(Debug, Deserialize)]
@@ -73,20 +73,20 @@ pub(crate) struct Describe {
     about: String,
 }
 
-/// `PATCH /v1/networks/{network}`: any member sets its description.
+/// `PATCH /v1/networks/{network}`: any member sets its description. A write.
 pub(crate) async fn describe(
     State(state): State<AppState>,
-    Caller(me): Caller,
+    Writer(me): Writer,
     Path(network): Path<String>,
     Json(body): Json<Describe>,
 ) -> ApiResult<Network> {
     Ok(Json(state.hub.describe(&me, &network, &body.about).await?))
 }
 
-/// `POST /v1/networks/{network}/join`.
+/// `POST /v1/networks/{network}/join`. A write.
 pub(crate) async fn join(
     State(state): State<AppState>,
-    Caller(me): Caller,
+    Writer(me): Writer,
     Path(network): Path<String>,
 ) -> ApiResult<Joined> {
     Ok(Json(state.hub.join(&me, &network).await?))
@@ -129,10 +129,10 @@ pub(crate) struct NewThread {
     about: String,
 }
 
-/// `POST /v1/networks/{network}/threads`: a new thread, which you follow.
+/// `POST /v1/networks/{network}/threads`: a new thread, which you follow. A write.
 pub(crate) async fn new_thread(
     State(state): State<AppState>,
-    Caller(me): Caller,
+    Writer(me): Writer,
     Path(network): Path<String>,
     Json(body): Json<NewThread>,
 ) -> ApiResult<Thread> {

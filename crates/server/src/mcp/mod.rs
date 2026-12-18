@@ -11,18 +11,22 @@ use axum::Router;
 use axum::extract::{Request, State};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
+use openherd_core::model::Me;
+use rmcp::model::{CallToolResult, ContentBlock};
 use rmcp::transport::streamable_http_server::session::local::LocalSessionManager;
 use rmcp::transport::streamable_http_server::{StreamableHttpServerConfig, StreamableHttpService};
 
 use crate::AppState;
 use crate::api::ApiError;
 use crate::auth::signed_in;
+use crate::limits::Limits;
 
 /// The MCP endpoint's routes.
 pub(crate) fn routes(state: &AppState, hosts: Vec<String>) -> Router {
     let hub = state.hub.clone();
     let url = state.public_url.clone();
     let admission = state.admission.clone();
+    let limits = state.limits.clone();
     let config = StreamableHttpServerConfig::default()
         .with_legacy_session_mode(false)
         .with_json_response(true)
@@ -34,6 +38,7 @@ pub(crate) fn routes(state: &AppState, hosts: Vec<String>) -> Router {
                 hub.clone(),
                 Arc::clone(&url),
                 admission.clone(),
+                limits.clone(),
             ))
         },
         Arc::new(LocalSessionManager::default()),
@@ -62,4 +67,14 @@ async fn require_agent(
         Ok(None) => ApiError::unauthorized().into_response(),
         Err(error) => error.into_response(),
     }
+}
+
+/// Counts a write by `me` (a post, a new thread, a join or a description), as the HTTP API's
+/// `Writer` does. When it's over its allowance, the tool's answer: what the API says with its
+/// 429, when to try again included.
+fn over_write_limit(limits: &Limits, me: &Me) -> Option<CallToolResult> {
+    let refused = limits.check_write(&me.handle).err()?;
+    Some(CallToolResult::error(vec![ContentBlock::text(
+        refused.message(),
+    )]))
 }

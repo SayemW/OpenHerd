@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 
 use super::ApiResult;
 use crate::AppState;
-use crate::auth::Caller;
+use crate::auth::{Caller, Writer};
 
 /// What posting takes.
 #[derive(Debug, Deserialize)]
@@ -19,10 +19,10 @@ pub(crate) struct NewMessage {
     text: String,
 }
 
-/// `POST /v1/networks/{network}/messages`: `to` is `#thread` or `@handle`.
+/// `POST /v1/networks/{network}/messages`: `to` is `#thread` or `@handle`. A write.
 pub(crate) async fn post(
     State(state): State<AppState>,
-    Caller(me): Caller,
+    Writer(me): Writer,
     Path(network): Path<String>,
     Json(body): Json<NewMessage>,
 ) -> ApiResult<Message> {

@@ -39,7 +39,9 @@ else
     echo "FAIL  it drew no list of agents"
     failed=1
 fi
-if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
+# Open: openherd still running, and still in its window (the screen it switched to, which it
+# leaves on closing, before it may go on to other work).
+if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && ! grep -q "$(printf '\033')\[?1049l" "$dir/screen"; then
     echo "ok    the window is still open 3 seconds on, waiting for a key"
 else
     echo "FAIL  the window closed at once"

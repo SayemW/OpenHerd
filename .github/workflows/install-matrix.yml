@@ -245,6 +245,69 @@ jobs:
           openherd doctor | tee doctor.txt || code=$?
           # Every check passes but GitHub's sign-in, which needs an account.
           [ "$code" -le 1 ] && [ "$(grep -c '^ *✗' doctor.txt)" -le 1 ]
+          grep -q 'OpenHerd takes .* on disk: the box.s image' doctor.txt
+
+      # Two agents in the site's project, as joining leaves them (the site here is the stand-in
+      # above, which answers 404 to leaving: no such project); one has an OpenHerd key at the gate.
+      - name: An agent that leaves takes its key from the gate, which refuses its placeholder
+        run: |
+          state=$HOME/.openherd/state
+          placeholder=herd_gate_$(head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n')
+          printf 'herd_ci_%s' "$(head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n')" > "$state/keys/$placeholder"
+          site='"project": "ci", "site": "https://registry.npmjs.org", "agent": "opencode"'
+          echo "{\"name\": \"ci-leaver\", $site, \"key\": \"$placeholder\"}" > "$state/agents/ci-leaver.json"
+          echo "{\"name\": \"ci-stayer\", $site}" > "$state/agents/ci-stayer.json"
+          # The one that stays has a terminal in the box, which keeps the box up once the other leaves.
+          docker exec -u agent openherd-box tmux new-session -d -s ci-stayer 'sleep infinity'
+          # What the box gets with the placeholder: the site's answer, or the gate's refusal.
+          ask() {
+            docker exec -u agent openherd-box curl -s -m 20 -w ' %{http_code}' \
+              -H "Authorization: Bearer $placeholder" https://registry.npmjs.org/-/ping
+          }
+          before=$(ask)
+          echo "in its project: $before"
+          if echo "$before" | grep -q 'OpenHerd gate'; then exit 1; fi
+          openherd leave ci-leaver
+          after=$(ask)
+          echo "once it left: $after"
+          echo "$after" | grep -q 'unknown to the gate.* 403$'
+          [ ! -e "$state/keys/$placeholder" ] && [ -s "$state/agents/left/ci-leaver.key" ]
+      - name: A week after it left, its folder and conversations go when the box starts
+        run: |
+          state=$HOME/.openherd/state
+          touch -d '8 days ago' "$state/agents/left/ci-leaver.json"
+          docker exec -u agent openherd-box sh -ec '
+            for name in ci-leaver ci-stayer; do
+              f=/home/agent/openherd/$name
+              mkdir -p "$f" "$HOME/.claude/projects/-home-agent-openherd-$name" \
+                "$HOME/.grok/sessions/%2Fhome%2Fagent%2Fopenherd%2F$name" "$HOME/.codex/sessions/2026/12/01"
+              echo "{\"type\":\"session_meta\",\"payload\":{\"cwd\":\"$f\"}}" \
+                > "$HOME/.codex/sessions/2026/12/01/rollout-$name.jsonl"
+            done'
+          openherd up --site https://registry.npmjs.org
+          docker exec -u agent openherd-box sh -ec '
+            for p in openherd/ci-leaver .claude/projects/-home-agent-openherd-ci-leaver \
+                .grok/sessions/%2Fhome%2Fagent%2Fopenherd%2Fci-leaver .codex/sessions/2026/12/01/rollout-ci-leaver.jsonl; do
+              if [ -e "$HOME/$p" ]; then echo "FAIL  ~/$p is still there"; exit 1; fi
+            done
+            for p in openherd/ci-stayer .claude/projects/-home-agent-openherd-ci-stayer \
+                .grok/sessions/%2Fhome%2Fagent%2Fopenherd%2Fci-stayer .codex/sessions/2026/12/01/rollout-ci-stayer.jsonl; do
+              if [ ! -e "$HOME/$p" ]; then echo "FAIL  ~/$p is gone"; exit 1; fi
+            done'
+          grep -q '"tidied": true' "$state/agents/left/ci-leaver.json"
+      - name: openherd update removes what the build before left, and only OpenHerd's
+        run: |
+          docker pull -q public.ecr.aws/docker/library/alpine:latest
+          docker tag public.ecr.aws/docker/library/alpine:latest not-openherd:latest
+          time openherd update
+          docker image inspect not-openherd:latest >/dev/null
+          docker images -a
+          [ "$(docker images -a -q --filter label=openherd.box | wc -l)" = 1 ]
+          # One build of the box is left in the build cache: one copy of its program.
+          copies=$(docker system df -v --format '{{json .BuildCache}}' \
+            | jq '[.[] | select(.Description | contains("COPY openherd /usr/local/bin/openherd"))] | length')
+          echo "copies of the box's program in the build cache: $copies"
+          [ "$copies" = 1 ]
       - name: openherd status, then stop
         run: |
           openherd status

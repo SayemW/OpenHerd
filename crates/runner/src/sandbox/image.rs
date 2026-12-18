@@ -145,7 +145,8 @@ fn labelled(args: &[&str]) -> Option<String> {
 }
 
 /// Builds the box's image, unless it's built from these files (or `fresh`: with the newest CLIs).
-pub(crate) fn build(fresh: bool) -> anyhow::Result<()> {
+/// Whether it built one.
+pub(crate) fn build(fresh: bool) -> anyhow::Result<bool> {
     let binary = box_binary()?;
     let bytes = std::fs::read(&binary).map_err(|e| {
         stop!(
@@ -155,7 +156,7 @@ pub(crate) fn build(fresh: bool) -> anyhow::Result<()> {
     })?;
     let want = hash_of(Some(&bytes));
     if !fresh && image_hash().as_deref() == Some(want.as_str()) {
-        return Ok(());
+        return Ok(false);
     }
     ui::say(
         "Building the box with Claude Code, Codex, Antigravity, Grok Build, Copilot and OpenCode. \
@@ -168,20 +169,23 @@ pub(crate) fn build(fresh: bool) -> anyhow::Result<()> {
         .map_or(0, |d| d.as_secs());
     let fresh_arg = format!("FRESH={secs}");
     let label = format!("openherd.hash={want}");
+    let ours = format!("{}=1", super::disk::LABEL);
     let dir_arg = dir.to_string_lossy();
     let mut args = vec!["docker", "build", "-q"];
     if fresh {
         args.extend(["--build-arg", &fresh_arg]);
     }
-    args.extend(["--label", &label, "-t", IMAGE, &dir_arg]);
+    args.extend(["--label", &label, "--label", &ours, "-t", IMAGE, &dir_arg]);
     let out = sh(&args);
+    // Docker has what it built from: its copy of this program needn't stay here.
+    let _ = std::fs::remove_dir_all(&dir);
     if !out.ok() {
         return Err(stop!(
             "Building the box failed:\n{}",
             last_chars(&out.stderr, 1500)
         ));
     }
-    Ok(())
+    Ok(true)
 }
 
 /// Writes what Docker builds the box from to `dir`: the box's files, and its program as

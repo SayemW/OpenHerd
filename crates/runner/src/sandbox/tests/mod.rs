@@ -5,11 +5,13 @@
 //! `windows_check.py`, `listener_check.py` and `github_check.py`.
 
 mod boxes;
+mod disk;
 mod doctor;
 mod image;
 mod inside;
 mod launch;
 mod plugs;
+mod tidy;
 
 use std::cell::RefCell;
 use std::rc::Rc;

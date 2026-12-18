@@ -86,6 +86,10 @@ pub(crate) struct Meta {
     /// Its OpenHerd key's placeholder (`herd_gate_…`): the real key is kept with the gate.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) key: Option<String>,
+    /// Whether its folder and conversations in the box are gone: a while after it left its
+    /// project (see `leaving::tidy`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) tidied: bool,
     /// Anything else its record holds.
     #[serde(flatten)]
     pub(crate) more: Map<String, Value>,

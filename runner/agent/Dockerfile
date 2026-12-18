@@ -2,6 +2,8 @@
 # the agents are admin (sudo) and nothing leaves but through the gate. The person's accounts and
 # keys stay outside, at the gate, which runs from this image too, in a container of its own.
 FROM node:22-bookworm-slim
+# OpenHerd's: `openherd update` removes what older builds of the box leave, by this label.
+LABEL openherd.box="1"
 
 # Tools for the agents' own work: Python with venv and pip, a C toolchain, unzip; sudo; and NSS's
 # certutil, which puts the gate's certificate in the browser's store as the box starts.

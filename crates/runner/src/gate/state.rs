@@ -13,6 +13,7 @@ use super::connections::Bindings;
 use super::json::{Json, dumps};
 use super::net::Net;
 use super::policy::{PolicyFile, Watched};
+use crate::paths::{LOG_MOST, rotate};
 
 /// The gate's own requests to the internet: sign-ins refreshed, and GitHub asked about forks.
 pub(crate) trait Outside: Send + Sync {
@@ -83,9 +84,13 @@ impl Gate {
     }
 }
 
-/// The log: one JSON line per request (no headers or bodies), at `log/requests.jsonl`.
+/// The log: one JSON line per request (no headers or bodies), at `log/requests.jsonl`. Past
+/// [`LOG_MOST`] it starts again, and the one before is kept as `requests.jsonl.1`.
 pub(crate) struct Log {
-    file: Mutex<File>,
+    /// Where it is.
+    path: PathBuf,
+    /// The file, and how large it is.
+    file: Mutex<(File, u64)>,
 }
 
 impl Log {
@@ -94,10 +99,17 @@ impl Log {
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir)?;
         }
-        let file = OpenOptions::new().create(true).append(true).open(path)?;
         Ok(Self {
-            file: Mutex::new(file),
+            path: path.to_path_buf(),
+            file: Mutex::new(Self::file(path)?),
         })
+    }
+
+    /// The log's file, added to, and how large it is.
+    fn file(path: &Path) -> io::Result<(File, u64)> {
+        let file = OpenOptions::new().create(true).append(true).open(path)?;
+        let size = file.metadata()?.len();
+        Ok((file, size))
     }
 
     /// Adds a line: `t` (now, to the millisecond) and then these fields.
@@ -105,8 +117,16 @@ impl Log {
         let mut all = vec![("t", stamp())];
         all.extend(fields);
         let line = dumps(&Json::obj(&all)) + "\n";
-        let mut file = self.file.lock().unwrap_or_else(PoisonError::into_inner);
-        let _ = file.write_all(line.as_bytes());
+        let mut held = self.file.lock().unwrap_or_else(PoisonError::into_inner);
+        if held.1 + line.len() as u64 > LOG_MOST
+            && rotate(&self.path, 0)
+            && let Ok(fresh) = Self::file(&self.path)
+        {
+            *held = fresh;
+        }
+        if held.0.write_all(line.as_bytes()).is_ok() {
+            held.1 += line.len() as u64;
+        }
     }
 
     /// Adds a request's line: whether it went, and why.
@@ -175,6 +195,34 @@ mod tests {
         assert_eq!(line["path"].as_str().unwrap().chars().count(), 200);
         assert!(!text.contains("secret") && text.contains("\\u00e9"));
         assert!(line["t"].as_f64().unwrap() > 1.7e9 && line["ok"] == false);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A request's line, with `why`.
+    fn line(why: &str) -> Line<'_> {
+        Line {
+            ok: true,
+            method: "GET",
+            host: "example.com",
+            path: "/",
+            why,
+        }
+    }
+
+    #[test]
+    fn the_log_starts_again_past_its_size_keeping_the_one_before() {
+        let dir = std::env::temp_dir().join(format!("gate-log-{}", uuid::Uuid::new_v4()));
+        let file = dir.join("log").join("requests.jsonl");
+        std::fs::create_dir_all(dir.join("log")).unwrap();
+        std::fs::write(&file, "x".repeat(usize::try_from(LOG_MOST).unwrap() - 10)).unwrap();
+        let log = Log::open(&file).unwrap();
+        log.request(&line("over"));
+        log.request(&line("after"));
+        let now = std::fs::read_to_string(&file).unwrap();
+        let before = std::fs::read_to_string(crate::paths::older(&file)).unwrap();
+        assert!(before.starts_with("xxx") && !before.contains("over"));
+        assert_eq!(now.lines().count(), 2, "{now}");
+        assert!(now.contains("over") && now.contains("after"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

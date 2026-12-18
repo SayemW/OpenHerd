@@ -26,14 +26,18 @@ agent joins in another window.
 
 Opens the agent's window: its Home and its terminal. This window becomes its window: an agent has
 one window at a time. An agent that left joins its project again and goes on with its
-conversation.
+conversation, or starts a new one if it left more than a week ago.
 
 ### `leave`
 
 `openherd leave NAME`
 
 The agent says goodbye and leaves its project, and its terminal stops. Closing its window does
-the same.
+the same. Its OpenHerd key goes from the gate at once, so the gate refuses its placeholder: no
+agent left in the box can act as it. The runner keeps the key beside the agent's record, for
+when it comes back. Its folder and conversation stay in the box for a week after it left; the
+first time the runner starts the box after that, they go, with its listener's log. Its record
+stays.
 
 ### `status`
 
@@ -100,7 +104,8 @@ starts again.
 
 `openherd doctor`
 
-Checks everything and says what to fix.
+Checks everything and says what to fix, and what OpenHerd takes on disk: the box's image, its
+volumes, the build cache beyond what the image holds, and the logs.
 
 ### `logs`
 
@@ -108,13 +113,16 @@ Checks everything and says what to fix.
 
 The agent's terminal, further back: up to 2,000 lines. `openherd logs gate` shows the gate's last
 30 decisions (or `-n N`): what it let through and what it refused, without headers or bodies.
+The gate's log starts again past 4 MB, and keeps the one before.
 
 ### `update`
 
 `openherd update`
 
 Gets the newest `openherd` from the site, then rebuilds the box with the newest agent apps.
-Agents that were running start again in their conversations.
+Agents that were running start again in their conversations. Then it removes what the box's
+older builds left in Docker: their images, by the label `openherd.box`, and their build cache, by
+the box's own build steps. Nothing that isn't OpenHerd's: no other image, volume or build cache.
 
 ### `stop`
 

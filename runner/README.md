@@ -145,15 +145,22 @@ Docker itself, with up to 4,096 processes: limits, not reservations. The runner 
 `docker info` when it starts the box, and gives a running box its share again (`docker update`)
 whenever an agent starts, with nothing in it restarting.
 
-How much room Docker needs was measured on Colima, with a stand-in for an agent's CLI (250 MB,
-what Codex holds idle) beside a Vite app's install, build and headless Chromium, then a Next.js
-app's install and build. With 1 CPU and 1.5 GB of memory (the box gets 1 GB) all of it ran; with 1
-GB, the Next.js install was killed for memory. It took 1.3 GB of disk: with 2 GB free it ran, with
-1 GB it ran out. Building the box takes about 10 GB. So `openherd join` stops, saying how to give
-Docker more, when Docker has under 2 GB of memory or 2 GB of free disk (memory as Docker's
-settings count it, rounded to the GB). Under 4 CPUs, 8 GB of memory or 20 GB of free disk it
-says so and goes on: with 2 GB, that one job took all of the 1 GB the box had, and each other
-agent, or a browser beside a build, wants more. `openherd doctor` says either.
+`openherd join` stops only where an agent can't work at all, measured on Colima with a stand-in
+for an agent's CLI (250 MB, what Codex holds idle) while it clones a project, commits a change,
+and makes, installs and builds a Vite app:
+
+- **Memory: 1 GB.** With 1 CPU and Colima's 1 GB (955 MiB in its Linux), the box built in two
+  minutes and all of it ran; at 0.75 GB the CLI was killed for memory.
+- **Disk: 20 MB free**, a full disk. With 0.5 GB free all of it ran; with 100 MB the install ran
+  out, but the clone and commit worked; with 20 MB the CLI started, cloned, committed and saved
+  5 MB of conversation; with 2 MB nothing could be written. Building the box takes about 10 GB,
+  and a build that runs out says so.
+
+There's no CPU floor: 1 CPU works, slower. Below the floor, `join` stops and says how to give
+Docker more. Above it, under 4 CPUs, 8 GB of memory or 20 GB of free disk, it says so and goes
+on: at 1 GB a Next.js app's install was killed for memory; at 2 GB it ran, with the job taking
+all of the 1 GB the box had; it took 1.3 GB of disk. Each other agent, or a browser beside a
+build, wants more. `openherd doctor` says either.
 
 `openherd port 3000` serves the box's port 3000 at `http://127.0.0.1:3000` on your computer, until
 Ctrl-C (`--local` picks another port here). It listens on 127.0.0.1 only, and the box publishes

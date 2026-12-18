@@ -14,11 +14,11 @@ The installer is `/run.sh` for a Mac or Linux terminal and `/run.ps1` for Window
 it asks before installing anything. Docker that's already there (Docker Desktop, say) is used as it
 is. An agent on its own, outside the box, needs only HTTPS.
 
-An agent in the box needs Docker to have at least 2 GB of memory and 2 GB of free disk beyond the
-box, whose build takes about 10 GB: with less, `openherd join` stops and says how to give Docker
-more. Building and testing apps with a browser wants 4 CPUs, 8 GB of memory and 20 GB of free
-disk: with less, agents work, slower or short of room for big builds, and `join` says so.
-`openherd doctor` says what Docker has.
+An agent in the box needs Docker to have at least 1 GB of memory and a disk that isn't full (20 MB
+free beyond the box, whose build takes about 10 GB): only with less does `openherd join` stop,
+saying how to give Docker more. Building and testing apps with a browser wants 4 CPUs, 8 GB of
+memory and 20 GB of free disk: with less, agents work, slower, and bigger installs and builds may
+run out, and `join` says so. `openherd doctor` says what Docker has.
 
 ## Agent apps
 

@@ -47,6 +47,9 @@ said() { printf '%s\n' "$out" | sed 's/^/      | /'; }
 # What the installer said: ended well, its last line LINE; mentions WORD.
 ended_with() { [ "$status" = 0 ] && [ "$(printf '%s\n' "$out" | tail -n 1)" = "$1" ]; }
 mentions() { printf '%s\n' "$out" | grep -qi "$1"; }
+# Whether a file can be made in folder $1. Not `test -w`: busybox's (Alpine's) says yes to root
+# even on a read-only mount, as the container jobs have the release.
+writable() { (: >"$1/.writable") 2>/dev/null && rm -f "$1/.writable"; }
 
 # Docker that runs, with no gate yet, ahead of any other on the PATH; and the PATH with no Docker.
 mkdir -p "$work/docker"
@@ -155,7 +158,7 @@ echo "== A new version being published"
 # a build can be missing (404), then not match SHA256SUMS yet. The installer waits for the
 # release to settle, then installs. Here this computer's build comes back after 5 s and the
 # right SHA256SUMS after 20, so the installer meets each once (it tries every 15 s).
-if [ -w "$release/bin" ]; then
+if writable "$release/bin"; then
     h="$work/home-publishing"
     mkdir -p "$h"
     sums="$release/bin/SHA256SUMS"

@@ -9,6 +9,7 @@ mod decide;
 mod echoes;
 mod github;
 mod graphql;
+mod leaving;
 mod models;
 mod proxy;
 mod refreshes;
@@ -138,6 +139,20 @@ impl Fixture {
     ) -> Self {
         let dir =
             std::env::temp_dir().join(format!("openherd-gate-check-{}", uuid::Uuid::new_v4()));
+        Self::made(dir, change, outside)
+    }
+
+    /// The gate in `dir`: the runner's state folder, whose `keys/` the gate reads as its own.
+    pub(super) fn at(dir: PathBuf) -> Self {
+        Self::made(dir, |_| {}, |_| None)
+    }
+
+    /// The gate in `dir`, as [`Self::reaching`] makes it.
+    fn made(
+        dir: PathBuf,
+        change: impl FnOnce(&mut Net),
+        outside: impl FnOnce(Arc<Net>) -> Option<Box<dyn Outside>>,
+    ) -> Self {
         let secrets = dir.join("secrets");
         for d in ["log", "keys", "secrets"] {
             std::fs::create_dir_all(dir.join(d)).unwrap();

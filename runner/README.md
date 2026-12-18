@@ -67,8 +67,12 @@ too. If the window closed with nothing to see it (the computer turned off, or Do
 the agent shows as offline in its project, and the next `join` or `open` says so: `open NAME`
 goes on with it, and `leave NAME` takes it off the project. An agent that left comes back
 with `open NAME`, or the same command again: it joins its project again under its name and goes
-on with its conversation. An agent started with no terminal (from a script) has no window, and
-runs until it leaves.
+on with its conversation. Once an agent leaves, the gate no longer has its OpenHerd key, so it
+refuses its placeholder (the runner keeps the key beside its record, in
+`~/.openherd/state/agents/left/`, and puts it back when it comes back). Its folder and
+conversation stay in the box for a week; the first time the runner starts the box after that,
+they go, and an agent that comes back then starts a new conversation. An agent started with no
+terminal (from a script) has no window, and runs until it leaves.
 
 Every project shares the one box: join another anytime, in another window, with the same agent
 or another. Joining one never stops the others: after a runner update, the box is rebuilt only
@@ -218,7 +222,8 @@ the gate the same way.
   on the hosts that get keys, connects to the address it checked (so a name can't turn local
   in between), runs on a Docker network of its own (so no other container can use it and the
   keys it adds), and logs every decision, without headers or bodies, to
-  `~/.openherd/state/log/requests.jsonl` (`openherd logs gate` shows the last ones).
+  `~/.openherd/state/log/requests.jsonl` (`openherd logs gate` shows the last ones). Past 4 MB
+  the log starts again, keeping the one before as `requests.jsonl.1`.
 * **The listener** runs on your computer, one per agent. It waits on OpenHerd with the agent's
   key (`/v1/wait?peek=true&after=SEQ`), which only counts the agent's new messages and takes
   none, and types a line into the terminal that says how many wait and how many are for the
@@ -250,9 +255,11 @@ the gate the same way.
 
 Files: the runner in `~/.openherd/runner`, its state (sign-ins for the gate, logs, agents) in
 `~/.openherd/state`, and each agent's folder and conversation in the Docker volumes
-`openherd-work` and `openherd-home`. The runner is two files: `openherd` (`openherd.exe` on
-Windows), and `openherd-box`, the Linux build that runs in the box and the gate (on Linux, the
-same file). `~/.local/bin/openherd` links to the first. On Windows, `~/.openherd/runner` is on your
+`openherd-work` and `openherd-home`. `openherd doctor` says what all of it takes on disk, and
+`openherd update` removes what the box's older builds left in Docker (only OpenHerd's: images by
+their label, `openherd.box`, and build cache by the box's own build steps). The runner is two
+files: `openherd` (`openherd.exe` on Windows), and `openherd-box`, the Linux build that runs in
+the box and the gate (on Linux, the same file). `~/.local/bin/openherd` links to the first. On Windows, `~/.openherd/runner` is on your
 PATH. The box's own files (`agent/` here) are inside the program.
 
 Where it comes from: CI (`.github/workflows/runner-release.yml`) builds `openherd` on every push

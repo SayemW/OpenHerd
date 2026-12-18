@@ -10,6 +10,7 @@
 //! `mcp_commands`, `folder_token`, `put_token`, `status_bar`, `restart`, `update`,
 //! `doctor`, and the box's own scripts (`SEED`, `SESSION`).
 
+mod disk;
 mod docker;
 mod doctor;
 mod image;
@@ -18,18 +19,21 @@ mod plugs;
 mod policy;
 mod seed;
 mod session;
+mod tidy;
 mod up;
 
 #[cfg(test)]
 mod tests;
 
 // What the rest of the runner calls.
+pub(crate) use disk::prune;
 pub(crate) use docker::{docker_problem, running, wait_for_docker};
 pub(crate) use doctor::doctor;
 pub(crate) use image::build;
 pub(crate) use launch::{launch, put_token};
 pub(crate) use plugs::{Plugged, plug_in};
 pub(crate) use policy::{policy, write_policy};
+pub(crate) use tidy::Gone;
 pub(crate) use up::{down, ensure_up, up, update};
 
 /// Where this program is in the box, for Linux.
@@ -61,6 +65,11 @@ pub(crate) enum InBox {
         /// Only this agent CLI's config.
         cli: Option<String>,
     },
+    /// Removes the folders and conversations of agents that left a while ago.
+    Tidy {
+        /// The agents, as JSON: each one's folder and conversation's id.
+        list: String,
+    },
 }
 
 /// Runs a helper in the box.
@@ -69,5 +78,10 @@ pub(crate) fn in_box(cmd: &InBox) -> anyhow::Result<()> {
         InBox::Seed { agent, folder, url } => seed::seed(&crate::paths::home(), agent, folder, url),
         InBox::Session { cfg } => session::run(cfg),
         InBox::Connect { list, cli } => plugs::connect(&crate::paths::home(), list, cli.as_deref()),
+        InBox::Tidy { list } => tidy::tidy(
+            &crate::paths::home(),
+            std::path::Path::new(crate::run::WORK),
+            list,
+        ),
     }
 }

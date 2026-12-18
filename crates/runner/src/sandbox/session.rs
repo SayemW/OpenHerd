@@ -63,7 +63,7 @@ fn copilot_mcp(cfg: &Cfg) -> Vec<String> {
 
 /// The files under `dir`, at any depth, whose names `keep` takes (hidden ones aside, as a glob
 /// sees them).
-fn files_under(dir: &Path, keep: &dyn Fn(&str) -> bool, out: &mut Vec<PathBuf>) {
+pub(super) fn files_under(dir: &Path, keep: &dyn Fn(&str) -> bool, out: &mut Vec<PathBuf>) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
     };

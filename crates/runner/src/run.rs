@@ -17,6 +17,11 @@ pub(crate) const BOX: &str = "openherd-box";
 pub(crate) const IMAGE: &str = "openherd-agent:latest";
 /// Where the agents' folders are, in the box.
 pub(crate) const WORK: &str = "/home/agent/openherd";
+/// The volume that keeps the agent's home in the box: the CLIs' settings and conversations, and
+/// what agents installed.
+pub(crate) const HOME_VOLUME: &str = "openherd-home";
+/// The volume that keeps the agents' folders ([`WORK`]).
+pub(crate) const WORK_VOLUME: &str = "openherd-work";
 /// What stands for a key in the box: the gate adds the real one on the way out.
 pub(crate) const DUMMY: &str = "openherd-gate-adds-the-real-key";
 /// The same, for Copilot, which takes only GitHub-shaped keys.

@@ -2,6 +2,8 @@
 # person's accounts and keys stay outside, at the gate, which runs from this image too, in a
 # container of its own.
 FROM node:22-bookworm-slim
+# OpenHerd's: `openherd update` removes what older builds of the box leave, by this label.
+LABEL openherd.box="1"
 
 # python3 is for the agents' own work.
 RUN apt-get update && apt-get install -y --no-install-recommends \

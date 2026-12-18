@@ -31,7 +31,7 @@ impl Checks {
         ));
     }
 
-    /// A line that's no check: ✓ or · (nothing wrong, just not there yet).
+    /// A line that's no check: ✓, or · (nothing wrong: not there yet, or just so).
     fn note(good: bool, text: &str) {
         ui::say(&format!("  {} {text}", if good { '✓' } else { '·' }));
     }
@@ -65,6 +65,9 @@ pub(crate) fn doctor() -> i32 {
             &format!("{name} is listening (pid {})", pid.unwrap_or_default()),
             &format!("{name} isn't listening: run `openherd open {name}`"),
         );
+    }
+    if let Some(line) = super::disk::usage() {
+        Checks::note(false, &line);
     }
     ui::say(if c.good {
         "All good."

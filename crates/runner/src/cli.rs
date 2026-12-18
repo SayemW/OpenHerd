@@ -286,8 +286,11 @@ fn inner(command: Command) -> anyhow::Result<ExitCode> {
 fn small(command: Command) -> anyhow::Result<ExitCode> {
     match command {
         Command::Logs { name, n } if name.as_deref() == Some("gate") => {
-            let text =
-                std::fs::read_to_string(path(&["log", "requests.jsonl"])).unwrap_or_default();
+            let log = path(&["log", "requests.jsonl"]);
+            let text = [crate::paths::older(&log), log]
+                .iter()
+                .map(|f| std::fs::read_to_string(f).unwrap_or_default())
+                .collect::<String>();
             let lines: Vec<&str> = text.lines().collect();
             for line in &lines[lines.len().saturating_sub(n)..] {
                 println!("{line}");

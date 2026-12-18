@@ -13,7 +13,7 @@
 //! `/etc/passwd` (`openherd box users`), which a box built again has lost.
 
 use std::fmt::Write as _;
-use std::io::Write as _;
+use std::io::{Read as _, Write as _};
 use std::path::Path;
 
 use crate::agents::{Meta, agents, left_meta, rotate_key, save_left, save_meta, try_meta};
@@ -295,12 +295,16 @@ pub(super) fn add_users(
     group: &Path,
     users: &[(String, u32)],
 ) -> anyhow::Result<()> {
-    let file = std::fs::OpenOptions::new().append(true).open(passwd)?;
+    let mut file = std::fs::OpenOptions::new()
+        .read(true)
+        .append(true)
+        .open(passwd)?;
     file.lock()?; // another agent may be starting
-    let known = std::fs::read_to_string(passwd)?;
+    let mut known = String::new();
+    file.read_to_string(&mut known)?; // through the locked file: a lock may bar any other
     let groups = std::fs::read_to_string(group)?;
     let (more, more_groups) = new_lines(&known, &groups, users);
-    (&file).write_all(more.as_bytes())?;
+    file.write_all(more.as_bytes())?;
     std::fs::OpenOptions::new()
         .append(true)
         .open(group)?

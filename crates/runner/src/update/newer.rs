@@ -212,11 +212,18 @@ pub(crate) fn box_rebuilt() {
 mod tests {
     use super::*;
 
+    /// Whether the box runs this very build, as on Linux: then the two are one file's copies.
+    fn shared() -> bool {
+        let (mine, theirs) = assets().unwrap();
+        mine == theirs
+    }
+
     /// A folder like the installer's: this program and the box's, with these bytes.
     fn installed(here: &[u8], boxed: &[u8]) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("openherd-newer-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(super::super::program_in(&dir), here).unwrap();
+        let boxed = if shared() { here } else { boxed };
         std::fs::write(dir.join("openherd-box"), boxed).unwrap();
         dir
     }
@@ -226,6 +233,9 @@ mod tests {
         use sha2::{Digest, Sha256};
         let (mine, theirs) = assets().unwrap();
         let hex = |b: &[u8]| super::super::hex(&Sha256::digest(b));
+        if shared() {
+            return format!("{}  {mine}\n", hex(here));
+        }
         format!("{}  {mine}\n{}  {theirs}\n", hex(here), hex(boxed))
     }
 
@@ -260,15 +270,17 @@ mod tests {
             None,
             "not for a build of one's own"
         );
-        let newest = Some(sums_for(b"old", b"new box"));
-        let told = update_seen(&mut seen, 5.0, newest, None, at);
-        assert_eq!(told, Some(News::Newer), "a newer box is a newer OpenHerd");
-        std::fs::write(dir.join("openherd-box"), b"new box").unwrap();
-        assert_eq!(
-            news_in(&seen, at, 5.0),
-            None,
-            "once updated, nothing to say"
-        );
+        if !shared() {
+            let newest = Some(sums_for(b"old", b"new box"));
+            let told = update_seen(&mut seen, 5.0, newest, None, at);
+            assert_eq!(told, Some(News::Newer), "a newer box is a newer OpenHerd");
+            std::fs::write(dir.join("openherd-box"), b"new box").unwrap();
+            assert_eq!(
+                news_in(&seen, at, 5.0),
+                None,
+                "once updated, nothing to say"
+            );
+        }
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

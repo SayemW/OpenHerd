@@ -16,7 +16,7 @@ use super::seed::{CODEX_DEFAULTS, load, save, take_object};
 use crate::agents::CLIS;
 use crate::connect::store::Plug;
 use crate::fail::stop;
-use crate::run::{BOX, GATE, in_box, last_chars, sh};
+use crate::run::{BOX, in_box, last_chars, sh};
 
 /// What the box made of the connections.
 #[derive(Debug, PartialEq, Eq)]
@@ -30,31 +30,18 @@ pub(crate) enum Plugged {
 }
 
 /// Gives the running box the connections (`list`, as JSON): in every agent app, or only `cli`'s.
-/// A box with an older helper gets this runner's first.
 pub(crate) fn plug_in(list: &str, cli: Option<&str>) -> Plugged {
     if !super::running(BOX) {
         return Plugged::NoBox;
     }
     let mut args = vec![BOX_BIN, "box", "connect", list];
     args.extend(cli);
-    let mut out = in_box(&args, None);
-    if !out.ok()
-        && out.stderr.contains("unrecognized subcommand")
-        && super::image::put_session().is_ok()
-    {
-        out = in_box(&args, None);
-    }
+    let out = in_box(&args, None);
     if out.ok() {
         Plugged::Done
     } else {
         Plugged::Failed(last_chars(out.stderr.trim(), 300))
     }
-}
-
-/// Whether the running gate adds connections' keys (one built before them doesn't); true when
-/// it isn't running, as the next one will.
-pub(crate) fn gate_connects() -> bool {
-    !super::running(GATE) || sh(&["docker", "exec", GATE, BOX_BIN, "box", "connect", "--help"]).ok()
 }
 
 /// Where the box's helper keeps the list and what it wrote for each app, in the agent's home.

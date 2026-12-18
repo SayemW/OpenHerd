@@ -167,20 +167,20 @@ pub(crate) fn keep(plug: &Plug, secret: Option<&Secret>) -> anyhow::Result<()> {
 }
 
 /// Forgets a connection and its secret; false if there's none by that name.
-pub(crate) fn forget(name: &str) -> anyhow::Result<bool> {
+pub(crate) fn forget(name: &str) -> anyhow::Result<Option<Plug>> {
     let mut plugs = plugs();
-    let had = plugs.remove(name).is_some();
+    let had = plugs.remove(name);
     let mut all = secrets();
     let had_secret = all.remove(name).is_some();
     if had_secret {
         save(&path(&["secrets", SECRETS]), &serde_json::to_string(&all)?)?;
     }
-    if had {
+    if had.is_some() {
         let list: Vec<&Plug> = plugs.values().collect();
         save(&path(&[PLUGS]), &serde_json::to_string_pretty(&list)?)?;
     }
     let _ = std::fs::remove_file(path(&["keys", &refreshed(name)]));
-    Ok(had || had_secret)
+    Ok(had)
 }
 
 /// The file in the gate's `keys/` that holds what it refreshed of a connection's sign-in.

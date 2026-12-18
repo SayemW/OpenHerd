@@ -28,7 +28,7 @@ pub(crate) use docker::{docker_problem, running, wait_for_docker};
 pub(crate) use doctor::doctor;
 pub(crate) use image::build;
 pub(crate) use launch::{folder_token, launch, put_token};
-pub(crate) use plugs::{Plugged, gate_connects, plug_in};
+pub(crate) use plugs::{Plugged, plug_in};
 pub(crate) use policy::{policy, write_policy};
 pub(crate) use up::{down, ensure_up, up, update};
 

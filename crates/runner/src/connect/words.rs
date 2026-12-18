@@ -27,59 +27,58 @@ fn kept(plug: &Plug, secret: Option<&Secret>) -> String {
     };
     let what = match plug.auth {
         SignIn::OAuth => "Its sign-in stays at the gate, which refreshes it and adds it",
-        _ => "Its key stays at the gate, which adds it",
+        _ => "The real key stays at the gate, which adds it",
     };
     format!(
-        "{what} in the {header} header on requests to {} only; the box holds a placeholder. ",
+        "{what} to the {header} header on requests to {} only. ",
         secret.host
     )
 }
 
 /// What `connect` says once it's connected.
-pub(super) fn connected(got: &Got, in_box: &Plugged, old_gate: bool) -> String {
+pub(super) fn connected(got: &Got, in_box: &Plugged) -> String {
     let (plug, secret) = (&got.plug, got.secret.as_ref());
+    let name = &plug.name;
     let what = match (&plug.env, plug.auth) {
-        (Some(var), _) => format!(
-            "{} is connected: in every agent's terminal, ${var} holds a placeholder for its key.",
-            plug.name
-        ),
+        (Some(var), _) => {
+            format!("{name} is connected: ${var} in every agent's terminal holds a placeholder.")
+        }
         (None, SignIn::None) => format!(
-            "{} is connected: {}, an MCP server with no sign-in, is in every agent app in the box \
-             ({APPS}).",
-            plug.name, plug.url
+            "{name} is connected: every agent app in the box ({APPS}) has {}, an MCP server \
+             with no sign-in.",
+            plug.url
         ),
         (None, _) => format!(
-            "{} is connected: {}, an MCP server, is in every agent app in the box ({APPS}).",
-            plug.name, plug.url
+            "{name} is connected: every agent app in the box ({APPS}) has {}, an MCP server.",
+            plug.url
         ),
     };
-    let unchecked = match (secret.filter(|_| got.unchecked), plug.mcp()) {
-        (None, _) => String::new(),
-        (Some(secret), true) => format!(
-            "{} didn't check the key yet: it answers without one too.\n",
-            secret.host
-        ),
-        (Some(secret), false) => format!(
-            "{} didn't check the key yet: the gate sends it on agents' requests only.\n",
-            secret.host
-        ),
+    let unchecked = if got.unchecked {
+        format!("{name} didn't check the key yet.\n")
+    } else {
+        String::new()
     };
-    let mut said = format!("{what}\n{unchecked}{}{}", kept(plug, secret), boxed(in_box));
-    if old_gate {
-        said.push_str(
-            "\nThe gate here runs an older openherd, which adds no connection's key: \
-             `openherd update` starts a new one.",
-        );
-    }
-    said
+    format!("{what}\n{unchecked}{}{}", kept(plug, secret), boxed(in_box))
 }
 
-/// What `disconnect` says.
-pub(super) fn disconnected(name: &str, in_box: &Plugged) -> String {
-    let gone = format!(
-        "{name} is disconnected: its key or sign-in is gone from the gate, and it from every \
-         agent app in the box."
-    );
+/// What `disconnect` says of `plug`, gone.
+pub(super) fn disconnected(plug: &Plug, in_box: &Plugged) -> String {
+    let secret = match plug.auth {
+        SignIn::None => None,
+        SignIn::Key => Some("key"),
+        SignIn::OAuth => Some("sign-in"),
+    };
+    let from_box = match &plug.env {
+        Some(var) => format!("${var} from every agent's terminal"),
+        None => "the server is gone from every agent app in the box".into(),
+    };
+    let gone = match secret {
+        Some(what) => format!(
+            "{} is disconnected: its {what} is gone from the gate, and {from_box}.",
+            plug.name
+        ),
+        None => format!("{} is disconnected: {from_box}.", plug.name),
+    };
     match in_box {
         Plugged::Done => {
             format!("{gone} Agents that are running lose it when their app starts again.")

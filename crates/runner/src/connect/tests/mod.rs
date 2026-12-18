@@ -160,11 +160,8 @@ fn a_key_a_server_takes_without_checking_is_said_to_be_unchecked() {
         let typed = |_: &str| Ok("any-key".to_string());
         let got = made(&w, &net, &typed, &|_| {}).unwrap();
         assert!(got.unchecked);
-        let said = words::connected(&got, &crate::sandbox::Plugged::Done, false);
-        assert!(
-            said.contains("mcp.exa.example didn't check the key yet"),
-            "{said}"
-        );
+        let said = words::connected(&got, &crate::sandbox::Plugged::Done);
+        assert!(said.contains("exa didn't check the key yet"), "{said}");
         let asked = net.asked.borrow();
         assert_eq!(asked.len(), 2, "once with the key, once without");
         assert!(sent(&asked[1], "authorization").is_none());
@@ -315,8 +312,11 @@ fn connections_are_kept_apart_from_their_secrets_and_forgotten_whole() {
                 .mode();
             assert_eq!(mode & 0o777, 0o600);
         }
-        assert!(store::forget("exa").unwrap());
-        assert!(!store::forget("exa").unwrap());
+        assert_eq!(
+            store::forget("exa").unwrap().map(|p| p.name),
+            Some("exa".into())
+        );
+        assert!(store::forget("exa").unwrap().is_none());
         assert!(
             store::secrets().is_empty() && !dir.join("keys").join("connection-exa.json").exists()
         );

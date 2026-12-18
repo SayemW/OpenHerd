@@ -80,8 +80,7 @@ pub(crate) fn connect(wanted: &Wanted) -> anyhow::Result<()> {
     crate::signin::private_dirs()?;
     store::keep(&got.plug, got.secret.as_ref())?;
     let in_box = to_box(None);
-    let old_gate = got.secret.is_some() && !crate::sandbox::gate_connects();
-    ui::say(&words::connected(&got, &in_box, old_gate));
+    ui::say(&words::connected(&got, &in_box));
     Ok(())
 }
 
@@ -92,13 +91,13 @@ pub(crate) fn list() {
 
 /// Takes a connection away: its secret from the gate, and it from every agent app in the box.
 pub(crate) fn disconnect(name: &str) -> anyhow::Result<()> {
-    if !store::forget(name)? {
+    let Some(gone) = store::forget(name)? else {
         return Err(stop!(
             "No connection is called {name}: openherd connections lists them."
         ));
-    }
+    };
     let in_box = to_box(None);
-    ui::say(&words::disconnected(name, &in_box));
+    ui::say(&words::disconnected(&gone, &in_box));
     Ok(())
 }
 
@@ -207,7 +206,7 @@ fn with_key(
 ) -> anyhow::Result<Got> {
     let header = checks::header(header)?;
     let env = env.map(checks::env).transpose()?;
-    let typed = key(&format!("{}'s key (it isn't shown): ", t.name))?;
+    let typed = key(&format!("Key for {} (typing is hidden): ", t.name))?;
     let typed = typed.trim().to_string();
     if typed.is_empty() {
         return Err(stop!("No key typed: nothing changed."));

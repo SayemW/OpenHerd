@@ -1,5 +1,5 @@
-//! Docker on this computer: whether it's there and runs, starting Docker Desktop (or Colima) when
-//! it doesn't, and whether a container runs.
+//! Docker on this computer: whether it's there and runs, starting it (Colima or Docker Desktop)
+//! when it doesn't, and whether a container runs.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -27,13 +27,13 @@ pub(crate) fn docker_problem() -> Option<String> {
 pub(super) fn problem(installed: bool, info: &Out, linux: bool) -> Option<String> {
     if !installed {
         let how = if linux {
-            "run: curl -fsSL https://get.docker.com | sh"
+            "run: curl -fsSL https://get.docker.com | sh, start it,"
+        } else if cfg!(windows) {
+            "install Docker Desktop (https://www.docker.com/products/docker-desktop), start it,"
         } else {
-            "install Docker Desktop (https://www.docker.com/products/docker-desktop)"
+            "run OpenHerd's installer again, which sets it up: curl -fsSL https://openherd.ai/run.sh | sh,"
         };
-        return Some(format!(
-            "Docker isn't installed: {how}, start it, and try again."
-        ));
+        return Some(format!("Docker isn't installed: {how} and try again."));
     }
     if info.ok() {
         return None;
@@ -55,9 +55,13 @@ pub(super) fn problem(installed: bool, info: &Out, linux: bool) -> Option<String
     }
     Some(if linux {
         "Docker isn't running. Start it (sudo systemctl start docker) and try again.".into()
-    } else {
+    } else if cfg!(windows) {
         "Docker isn't running. Start Docker Desktop, wait until it says it's running, and try \
          again."
+            .into()
+    } else {
+        "Docker isn't running. Start it (colima start, or Docker Desktop), wait until it runs, \
+         and try again."
             .into()
     })
 }
@@ -75,7 +79,11 @@ pub(crate) fn wait_for_docker() -> Option<String> {
         return Some(problem);
     };
     ui::say("Starting Docker. This carries on by itself once it runs.");
-    let child = Command::new(program)
+    let mut start = Command::new(program);
+    if let Some(dirs) = starter_path() {
+        start.env("PATH", dirs);
+    }
+    let child = start
         .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -95,15 +103,34 @@ pub(crate) fn wait_for_docker() -> Option<String> {
     Some(problem)
 }
 
-/// The command that starts Docker here, or None: Docker Desktop on a Mac or Windows, or Colima on
-/// a Mac without it.
+/// Where OpenHerd's installer puts Docker on a Mac without it: Colima, Lima and Docker's command.
+fn our_docker() -> PathBuf {
+    crate::paths::base().join("docker").join("bin")
+}
+
+/// The PATH for what starts Docker: OpenHerd's own Colima's folder first, where its Lima is, when
+/// there is one.
+fn starter_path() -> Option<std::ffi::OsString> {
+    let ours = our_docker();
+    if !ours.is_dir() {
+        return None;
+    }
+    let rest = std::env::var_os("PATH").unwrap_or_default();
+    std::env::join_paths(std::iter::once(ours).chain(std::env::split_paths(&rest))).ok()
+}
+
+/// The command that starts Docker here, or None: on a Mac, as `mac_starter` chooses; Docker
+/// Desktop on Windows.
 pub(super) fn docker_starter() -> Option<Vec<String>> {
-    let words = |w: &[&str]| w.iter().map(|s| (*s).to_string()).collect::<Vec<_>>();
     if cfg!(target_os = "macos") {
-        if Path::new("/Applications/Docker.app").is_dir() {
-            return Some(words(&["open", "-a", "Docker"]));
-        }
-        return on_path("colima").then(|| words(&["colima", "start"]));
+        let context = sh(&["docker", "context", "show"]).stdout;
+        let ours = our_docker().join("colima");
+        return mac_starter(&Mac {
+            context: context.trim(),
+            ours: ours.is_file().then_some(ours.as_path()),
+            desktop: Path::new("/Applications/Docker.app").is_dir(),
+            colima: on_path("colima"),
+        });
     }
     if cfg!(windows) {
         let programs = std::env::var_os("ProgramFiles")
@@ -117,6 +144,41 @@ pub(super) fn docker_starter() -> Option<Vec<String>> {
             .then(|| vec![exe.to_string_lossy().into_owned()]);
     }
     None
+}
+
+/// A Mac's Dockers, for `mac_starter`.
+pub(super) struct Mac<'a> {
+    /// The `docker` command's context: colima, desktop-linux, or default (Colima, stopping,
+    /// takes its own away).
+    pub(super) context: &'a str,
+    /// The Colima OpenHerd's installer set up, if there is one.
+    pub(super) ours: Option<&'a Path>,
+    /// Whether Docker Desktop is installed.
+    pub(super) desktop: bool,
+    /// Whether a Colima is on the PATH.
+    pub(super) colima: bool,
+}
+
+/// What starts Docker on a Mac: the one the `docker` command is set to use, Colima or Docker
+/// Desktop; else OpenHerd's own Colima, then Docker Desktop, then another Colima.
+pub(super) fn mac_starter(mac: &Mac) -> Option<Vec<String>> {
+    let colima = || {
+        let program = mac
+            .ours
+            .map_or_else(|| "colima".into(), |p| p.to_string_lossy().into_owned());
+        (mac.ours.is_some() || mac.colima).then(|| vec![program, "start".into()])
+    };
+    let desktop = || {
+        mac.desktop
+            .then(|| vec!["open".into(), "-a".into(), "Docker".into()])
+    };
+    let colima_first =
+        mac.context.starts_with("colima") || (mac.ours.is_some() && mac.context != "desktop-linux");
+    if colima_first {
+        colima().or_else(desktop)
+    } else {
+        desktop().or_else(colima)
+    }
 }
 
 /// Whether the container runs.

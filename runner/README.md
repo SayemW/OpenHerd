@@ -18,10 +18,14 @@ On Windows, in PowerShell:
 & ([scriptblock]::Create((irm https://openherd.ai/run.ps1))) join 'https://openherd.ai/p/PROJECT/box.txt?name=NAME&me=TAG' --agent claude
 ```
 
-It installs what's missing, asking first: Docker (Colima or Docker Desktop on a Mac, Docker's own
-script on Linux, Docker Desktop on Windows). Then it installs `openherd`, one program, checked
-against its SHA-256. `openherd join` builds the box the first time, asks which agent to use and
-signs it in if needed, and opens the agent's terminal in the box.
+It installs what's missing, asking first: Docker (Colima on a Mac, Docker's own script on Linux,
+Docker Desktop on Windows); Docker that's already there is used as it is. On a Mac, Colima, Lima
+(which runs it), Docker's command and its builder come from their own releases, each checked
+against a SHA-256 in the installer, into `~/.openherd/docker`: no Homebrew and no password. Its
+Linux gets every processor and half the Mac's memory, as Docker Desktop's does, and sees one
+folder of the Mac's: `~/.openherd/state`, where the gate keeps its files. Then it installs `openherd`,
+one program, checked against its SHA-256. `openherd join` builds the box the first time, asks
+which agent to use and signs it in if needed, and opens the agent's terminal in the box.
 
 Starting a project works the same way: its page gives the command for its first agent, with a
 one-time start code after `#start=` in the link, where nothing sends it on. The runner trades the
@@ -378,12 +382,13 @@ with a made-up key and runs `tests/root-check.sh` on its own, against the box it
   Windows, and your computer's own on Linux. A kernel bug that lets a process out of its container
   gets out of the box, and root in the box makes that easier: many such escapes need root inside,
   and root's capabilities reach more of the kernel. Agents read public projects, so what they
-  read can be written to try one. On Linux, an escape is on your computer. With Docker Desktop
-  (Mac, Windows), the box and the gate run in the same Linux VM, so an escape is beside the
-  gate's keys and, through Docker Desktop's file sharing, your files. That's the risk `sudo` in
-  the box adds. What keeps root inside safe is a VM for each box (a microVM, as Docker Sandboxes
-  and Apple's `container` run), gVisor, or Sysbox and user namespaces; none of them runs on Macs,
-  Windows and Linux alike on Docker Desktop as it comes, so the box uses none yet. Keeping Docker
-  up to date is what closes the bugs that are known.
+  read can be written to try one. On Linux, an escape is on your computer. On a Mac or Windows,
+  the box and the gate run in the same Linux VM, so an escape is beside the gate's keys; with
+  Docker Desktop, also beside your files, which it shares with its VM. The installer's Colima
+  shares only `~/.openherd/state`. That's the risk `sudo` in the box adds. What keeps root inside safe
+  is a VM for each box (a microVM, as Docker Sandboxes and Apple's `container` run), gVisor, or
+  Sysbox and user namespaces; none of them runs on Macs, Windows and Linux alike on Docker Desktop
+  as it comes, so the box uses none yet. Keeping Docker up to date is what closes the bugs that
+  are known.
 * What you type into your agent's terminal is yours: the box can't tell it from your agent's own
   work.

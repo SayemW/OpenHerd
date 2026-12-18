@@ -10,10 +10,24 @@ set -eu
 
 SITE="${OPENHERD_SITE:-https://openherd.ai}"
 SOURCE="${OPENHERD_RUN_SOURCE:-$SITE/run}"
-DEST="${OPENHERD_HOME:-$HOME/.openherd}/runner"
+BASE="${OPENHERD_HOME:-$HOME/.openherd}"
+DEST="$BASE/runner"
 BIN="$HOME/.local/bin"
 OS=$(uname -s)
 GROUP_LATER=""
+# Whether new terminals find $BIN already; this script looks there first either way, for the
+# Docker it may set up and for openherd.
+PATH_BEFORE="$PATH"
+export PATH="$BIN:$PATH"
+
+# Docker for a Mac without it: Colima, a small Linux machine with Docker in it, which Lima runs on
+# macOS's own virtualization (no Homebrew, no password, no window); Docker's command, and its
+# builder. These versions, each file checked against its SHA-256 below.
+COLIMA=0.10.3
+LIMA=2.3.1
+DOCKER_CLI=29.10.2
+BUILDX=0.39.1
+MAC_DOCKER="$BASE/docker"
 
 say() { printf '%s\n' "$*"; }
 fail() { printf '%s\n' "$*" >&2; exit 1; }
@@ -60,13 +74,7 @@ pick_targets() {
 
 install_docker() {
     case "$OS" in
-        Darwin)
-            if has brew && ask "Docker is missing. Install it now with Homebrew? (Colima: free, no window, runs in the background)"; then
-                brew install colima docker || fail "Homebrew couldn't install Docker. Install Docker Desktop instead: https://www.docker.com/products/docker-desktop"
-                colima start --cpu 2 --memory 4 || fail "Colima didn't start: run \`colima start\`, then this again."
-            else
-                fail "Docker is missing. Install Docker Desktop (https://www.docker.com/products/docker-desktop), start it, then run this again."
-            fi ;;
+        Darwin) install_colima ;;
         Linux)
             ask "Docker is missing. Install it now with Docker's own script (get.docker.com; needs your password)?" \
                 || fail "Install Docker (https://docs.docker.com/engine/install/), then run this again."
@@ -75,6 +83,92 @@ install_docker() {
             add_to_group ;;
         *) fail "Docker is missing. Install Docker, start it, then run this again." ;;
     esac
+}
+
+# Downloads $1 to $2, and checks it against the SHA-256 $3.
+get_checked() {
+    curl -fsSL "$1" -o "$2" || fail "Couldn't download $1. Check your connection and try again."
+    [ "$(sha256 "$2")" = "$3" ] || fail "$1 doesn't match its checksum: the download broke. Run this again."
+}
+
+# This Mac's files: each one's name for this processor, and its SHA-256.
+mac_files() {
+    if [ "$cpu" = aarch64 ]; then
+        mac=arm64 docker_cpu=aarch64 go_cpu=arm64
+        colima_sum=980ad8bf61a4ca370243f4cb41401a61276dcd2c2502bee7b9b86f9250169f34
+        lima_sum=79d2b6c357cfd1c4a93ead440d7f545c5b5e159d1c2090c4a2b418cfa4198bc1
+        docker_sum=ea085271f99180b394de929d94f4962ee8d11c86bd18372ded0c5ae43f70ba72
+        buildx_sum=7a7f10602f0826d36b046e8db012b4cbfaa4ba56f9d2a5d374fe5bb7ae864fc4
+    else
+        mac=x86_64 docker_cpu=x86_64 go_cpu=amd64
+        colima_sum=3082737fe8a98afda11cba7d9a20b6e56fe80c6153464beda04bec630758770b
+        lima_sum=56a2c9f6a78267d333ebd48da3e254898dc5dce81eb16757e8908404de909baf
+        docker_sum=c22e2b06e490f85d75ebca197f8150ccd1c3477872a5c36abff7c91ae599f7a7
+        buildx_sum=52f6c18ba57d1d103aaaecd9c38087af124909c83aa8aa66fd6f130fc6c0619d
+    fi
+}
+
+# Starts Colima: as it was set up, or (the first time) with every processor and half the memory,
+# as Docker Desktop starts, its Linux seeing one folder of this Mac's: OpenHerd's state, where the
+# gate keeps its files. Not the programs beside it, which this Mac runs.
+start_colima() {
+    if colima list -j 2>/dev/null | grep -q '"name": *"default"'; then
+        colima start
+        return
+    fi
+    cpus=$(sysctl -n hw.ncpu)
+    gib=$(($(sysctl -n hw.memsize) / 2147483648)) # half, in GiB
+    [ "$gib" -ge 2 ] || gib=2
+    mkdir -p "$BASE/state"
+    say "Starting Docker with $cpus processors and $gib GB of memory, half this Mac's. The first start downloads its Linux and takes a few minutes…"
+    colima start --vm-type vz --cpus "$cpus" --memory "$gib" --disk 100 --mount "$BASE/state:w"
+}
+
+# Whether this Mac's Docker is Colima: the one the docker command is set to use, Colima or Docker
+# Desktop; else OpenHerd's own Colima, then Docker Desktop, then another Colima.
+mac_uses_colima() {
+    has colima || return 1
+    case "$(docker context show 2>/dev/null || true)" in
+        colima*) return 0 ;;
+        desktop-linux) [ ! -d /Applications/Docker.app ]; return ;;
+    esac
+    [ -x "$MAC_DOCKER/bin/colima" ] || [ ! -d /Applications/Docker.app ]
+}
+
+# Docker on a Mac that has none: Colima, Lima, Docker's command and its builder, in
+# $MAC_DOCKER, linked into $BIN.
+install_colima() {
+    major=$(sw_vers -productVersion 2>/dev/null | cut -d . -f 1)
+    [ "${major:-0}" -ge 13 ] \
+        || fail "Docker is missing. Install Docker Desktop (https://www.docker.com/products/docker-desktop), start it, then run this again."
+    ask "Docker is missing. Set it up now? (Colima: free, no window, runs in the background; about 500 MB to download)" \
+        || fail "Docker is missing. Run this again to set it up, or install Docker Desktop (https://www.docker.com/products/docker-desktop), start it, then run this again."
+    mac_files
+    gh=https://github.com
+    mkdir -p "$MAC_DOCKER"
+    get=$(mktemp -d "$MAC_DOCKER/.download.XXXXXX")
+    trap 'rm -rf "$get"' EXIT
+    trap 'exit 130' INT TERM
+    say "Downloading Docker (Colima $COLIMA, Lima $LIMA, Docker $DOCKER_CLI)…"
+    get_checked "$gh/abiosoft/colima/releases/download/v$COLIMA/colima-Darwin-$mac" "$get/colima" "$colima_sum"
+    get_checked "$gh/lima-vm/lima/releases/download/v$LIMA/lima-$LIMA-Darwin-$mac.tar.gz" "$get/lima.tgz" "$lima_sum"
+    get_checked "https://download.docker.com/mac/static/stable/$docker_cpu/docker-cli_$DOCKER_CLI.tgz" "$get/docker.tgz" "$docker_sum"
+    get_checked "$gh/docker/buildx/releases/download/v$BUILDX/buildx-v$BUILDX.darwin-$go_cpu" "$get/buildx" "$buildx_sum"
+    tar xzf "$get/lima.tgz" -C "$get" ./bin/limactl ./bin/lima ./share/lima \
+        && tar xzf "$get/docker.tgz" -C "$get" bin/docker \
+        || fail "Couldn't unpack Docker's files. Run this again."
+    rm -rf "$MAC_DOCKER/bin" "$MAC_DOCKER/share"
+    mv "$get/bin" "$get/share" "$MAC_DOCKER/"
+    mv "$get/colima" "$MAC_DOCKER/bin/colima"
+    plugins="${DOCKER_CONFIG:-$HOME/.docker}/cli-plugins"
+    mkdir -p "$plugins"
+    mv -f "$get/buildx" "$plugins/docker-buildx"
+    chmod 755 "$MAC_DOCKER/bin/colima" "$plugins/docker-buildx"
+    rm -rf "$get"
+    trap - EXIT INT TERM
+    mkdir -p "$BIN"
+    for p in colima lima limactl docker; do ln -sf "$MAC_DOCKER/bin/$p" "$BIN/$p"; done
+    start_colima || fail "Docker (Colima) didn't start. Run this again; if it still doesn't, \`colima start\` says why."
 }
 
 add_to_group() {
@@ -89,11 +183,12 @@ add_to_group() {
 start_docker() {
     case "$OS" in
         Darwin)
-            if [ -d /Applications/Docker.app ]; then
+            if mac_uses_colima; then
+                say "Starting Docker (Colima)…"
+                start_colima || true
+            elif [ -d /Applications/Docker.app ]; then
                 say "Starting Docker Desktop…"
                 open -a Docker
-            elif has colima; then
-                colima start --cpu 2 --memory 4 || true
             fi ;;
         Linux)
             if ask "Docker isn't running. Start it now (needs your password)?"; then
@@ -169,7 +264,7 @@ download() {
 }
 
 add_to_path() {
-    case ":$PATH:" in *":$BIN:"*) return 0 ;; esac
+    case ":$PATH_BEFORE:" in *":$BIN:"*) return 0 ;; esac
     shell="${SHELL:-}"
     line='export PATH="$HOME/.local/bin:$PATH"'
     case "${shell##*/}" in

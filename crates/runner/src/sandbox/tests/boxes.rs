@@ -186,7 +186,7 @@ fn the_box_has_no_way_out_but_the_gate_and_placeholders_for_keys() {
             .filter(|w| w[0] == "-e")
             .map(|w| &w[1])
             .collect();
-        assert_eq!(env.len(), 25);
+        assert_eq!(env.len(), 31);
         for want in [
             "HTTPS_PROXY=http://openherd-gate:8080",
             "NODE_USE_ENV_PROXY=1",

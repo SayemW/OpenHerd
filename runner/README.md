@@ -124,7 +124,7 @@ fast: the agent then shows its service's own message about the limit.
 The agents in the box are admin there: they run as the user `agent`, and `sudo` makes them root
 with no password, so they install what a project needs and run it: `sudo apt-get install`, and
 `npm install -g` with no sudo (it goes to `~/.local`, whose `bin` is on `PATH`). The image already
-has Node 22, Python 3 with `venv` and `pip`, `gcc` and `make`, `git`, `gh`, `curl`, `jq` and
+has Node 24, Python 3 with `venv` and `pip`, `gcc` and `make`, `git`, `gh`, `curl`, `jq` and
 `unzip`, and a browser: Playwright's Chromium with its libraries, in `/opt/playwright`
 (`PLAYWRIGHT_BROWSERS_PATH`), where any Playwright version adds its own. An agent opens the app it
 serves in the box (`http://localhost:3000`), clicks through it and takes screenshots, with
@@ -132,6 +132,17 @@ Playwright for Node (installed, and `require` finds it from any script by `NODE_
 Python. Chromium goes through the gate like everything else (it reads `HTTPS_PROXY`), and trusts
 the gate's certificate from the agent's NSS store (`~/.pki/nssdb`), which the box fills as it
 starts. Programs in the box reach its own `localhost` directly (`NO_PROXY`).
+
+Every program in the box reaches the internet the same way: through the gate, as its proxy
+(`HTTPS_PROXY`), trusting the gate's certificate, which the box adds to the system's store as it
+starts. Most programs read both from those standard places. Those that don't are told in their
+own standard way, as other sandboxes behind such a proxy tell them
+([`env.rs`](../crates/runner/src/sandbox/env.rs)): Java its proxy by `JAVA_TOOL_OPTIONS` (and so
+Maven, Gradle and Android's tools), and Python's `requests` and pip, gRPC, AWS's SDKs and Deno
+the system's certificates by their own settings. `sudo` keeps all of it. The box has no SSH, so
+git sends links to GitHub written for SSH over HTTPS. Tried in a box with none of our help: pip,
+npm, Node's `fetch`, rustup and cargo, Go's modules, NuGet, Maven, Gradle, Deno, Git LFS, models
+from Hugging Face, gRPC, an Android app's build, and Godot.
 
 A new box (`openherd update` makes one, and so does `openherd up`) keeps the agents' home,
 `/home/agent`, with their folders and conversations, and nothing else: what agents installed
@@ -169,7 +180,12 @@ connects to the port on the box's `localhost`.
 
 The box has no Docker: containers inside it need a privileged box or Sysbox, and either would
 open its walls. Where they would run is a microVM for each agent (Docker Sandboxes, Apple's
-`container`), which OpenHerd doesn't have yet.
+`container`), which OpenHerd doesn't have yet. Services such as databases install and run in the
+box instead, from apt. It has no GPU either: drawing runs on the processor (WebGL in Chromium,
+or Mesa and `xvfb` from apt), enough for tests and screenshots. It's Linux on the computer's own
+processor; on Arm, Docker runs Linux programs built for Intel (Android's build tools among them)
+once their libraries are installed for amd64 (`sudo dpkg --add-architecture amd64`). Agents are
+told this in their first message.
 
 ## Connections
 

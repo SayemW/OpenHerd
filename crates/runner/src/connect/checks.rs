@@ -2,28 +2,14 @@
 //! goes in and the variable that holds its placeholder, each checked before anything is kept.
 
 use crate::fail::stop;
+use crate::sandbox::box_env;
 
 /// The longest name a connection has.
 const LONGEST: usize = 40;
 
-/// Variables an API's placeholder can't take: the box's own.
-const TAKEN: [&str; 15] = [
-    "PATH",
-    "HOME",
-    "USER",
-    "SHELL",
-    "TERM",
-    "LANG",
-    "LC_ALL",
-    "GH_TOKEN",
-    "CLAUDE_CODE_OAUTH_TOKEN",
-    "COPILOT_GITHUB_TOKEN",
-    "NODE_EXTRA_CA_CERTS",
-    "NODE_OPTIONS",
-    "CODEX_CA_CERTIFICATE",
-    "OPENCODE_CONFIG",
-    "SSL_CERT_FILE",
-];
+/// Variables an API's placeholder can't take beside those the box sets
+/// ([`crate::sandbox::box_env`]): the shell's own.
+const SHELLS: [&str; 4] = ["PATH", "USER", "SHELL", "TERM"];
 
 /// Headers a key can't go in: they say how the request travels, not who sends it.
 const NOT_KEYS: [&str; 9] = [
@@ -119,7 +105,8 @@ pub(super) fn env(var: &str) -> anyhow::Result<String> {
         ));
     }
     let lower = var.to_ascii_lowercase();
-    if TAKEN.contains(&var) || var.starts_with("OPENHERD_") || lower.ends_with("_proxy") {
+    let taken = SHELLS.contains(&var) || box_env().iter().any(|(k, _)| *k == var);
+    if taken || var.starts_with("OPENHERD_") || lower.ends_with("_proxy") {
         return Err(stop!(
             "{var} is the box's own: give the API's key another variable, like OPENAI_API_KEY."
         ));
@@ -206,6 +193,10 @@ mod tests {
             "",
         ] {
             assert!(env(bad).is_err(), "{bad}");
+        }
+        // Every variable the box sets is its own, as it grows.
+        for (k, _) in box_env() {
+            assert!(env(k).is_err(), "{k}");
         }
     }
 

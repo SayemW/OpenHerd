@@ -1,7 +1,7 @@
 # The OpenHerd agent box: a fresh sandbox with the agent CLIs, a browser and build tools, where
 # the agents are admin (sudo) and nothing leaves but through the gate. The person's accounts and
 # keys stay outside, at the gate, which runs from this image too, in a container of its own.
-FROM node:22-bookworm-slim
+FROM node:24-bookworm-slim
 # OpenHerd's: `openherd update` removes what older builds of the box leave, by this label.
 LABEL openherd.box="1"
 
@@ -40,15 +40,23 @@ COPY grok-managed.toml /etc/grok/managed_config.toml
 COPY opencode.json /etc/opencode/opencode.json
 COPY tmux.conf /etc/tmux.conf
 RUN chmod 0644 /etc/grok/* /etc/opencode/* /etc/tmux.conf && chmod 0755 /etc/grok /etc/opencode
+# Git reaches GitHub over HTTPS, through the gate: the box has no SSH and no route for it. Links
+# written for SSH, as submodules' often are, go over HTTPS instead.
+RUN git config --system url."https://github.com/".insteadOf "git@github.com:" \
+ && git config --system --add url."https://github.com/".insteadOf "ssh://git@github.com/"
 
 # The agent: admin in the box with sudo, no password; its home holds only what we put there.
-# Commands under sudo keep the box's way out: the gate as their proxy, and its certificate.
+# Commands under sudo keep the box's way out, the gate as their proxy, and trust in its
+# certificate (`crates/runner/src/sandbox/env.rs`).
 RUN userdel -r node 2>/dev/null; useradd -m -u 1000 -s /bin/bash agent \
  && install -d -o agent -g agent /home/agent/openherd \
  && printf '%s\n' 'agent ALL=(ALL:ALL) NOPASSWD: ALL' \
       'Defaults env_keep += "HTTPS_PROXY HTTP_PROXY https_proxy http_proxy NO_PROXY no_proxy"' \
-      'Defaults env_keep += "NODE_EXTRA_CA_CERTS NODE_USE_ENV_PROXY NODE_OPTIONS SSL_CERT_FILE"' \
-      'Defaults env_keep += "CODEX_CA_CERTIFICATE PLAYWRIGHT_BROWSERS_PATH NODE_PATH"' \
+      'Defaults env_keep += "NODE_USE_ENV_PROXY JAVA_TOOL_OPTIONS"' \
+      'Defaults env_keep += "SSL_CERT_FILE NODE_EXTRA_CA_CERTS REQUESTS_CA_BUNDLE PIP_CERT"' \
+      'Defaults env_keep += "GRPC_DEFAULT_SSL_ROOTS_FILE_PATH AWS_CA_BUNDLE"' \
+      'Defaults env_keep += "CODEX_CA_CERTIFICATE HEX_CACERTS_PATH DENO_TLS_CA_STORE"' \
+      'Defaults env_keep += "PLAYWRIGHT_BROWSERS_PATH NODE_PATH"' \
       > /etc/sudoers.d/agent \
  && chmod 0440 /etc/sudoers.d/agent && visudo -cf /etc/sudoers.d/agent
 # The agents' own global packages need no sudo: `npm install -g` puts them in ~/.local, its

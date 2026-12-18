@@ -12,11 +12,11 @@ use crate::agents::{Meta, agents};
 use crate::fail::stop;
 use crate::paths::{host_of, path};
 use crate::run::{
-    BOX, COPILOT_DUMMY, DUMMY, GATE, HOME_VOLUME, IMAGE, NET, OUT, WORK, WORK_VOLUME, in_box, put,
-    sh, sh_checked,
+    BOX, GATE, HOME_VOLUME, IMAGE, NET, OUT, WORK, WORK_VOLUME, in_box, put, sh, sh_checked,
 };
 use crate::{signin, ui};
 
+use super::env::box_env;
 use super::image::{agent_hash, box_hash, build, put_session};
 use super::limits::{CAPS, GATE_MEMORY, Size, resize, size};
 use super::{BOX_BIN, launch, prune, running, write_policy};
@@ -26,8 +26,6 @@ use super::{BOX_BIN, launch, prune, running, write_policy};
 pub(super) const NO_HOST_ADDRESS: &str = "com.docker.network.bridge.inhibit_ipv4=true";
 /// Where the gate puts its certificate, which the box trusts, in its folder `ca/`.
 pub(super) const GATE_CA: &str = "gate-ca.pem";
-/// The box's own addresses, which programs in it reach directly: its apps, not this computer.
-const LOCAL: &str = "localhost,127.0.0.1,::1";
 /// The agents' CLIs' versions, after an update.
 const VERSIONS: &str = "claude --version; codex --version; agy --version; grok --version; \
                         copilot --version | head -1; opencode --version";
@@ -164,43 +162,6 @@ fn start_gate() -> anyhow::Result<()> {
     ))
 }
 
-/// What the box's programs see: the gate as their proxy (but for the box's own `localhost`), its
-/// certificate trusted, placeholders for every key, and no updates of their own.
-fn box_env() -> Vec<(&'static str, String)> {
-    let proxy = format!("http://{GATE}:8080");
-    let certs = "/etc/ssl/certs/ca-certificates.crt";
-    let mut env: Vec<(&'static str, String)> = vec![("HOME", "/home/agent".into())];
-    for k in ["HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy"] {
-        env.push((k, proxy.clone()));
-    }
-    let fixed = [
-        ("NO_PROXY", LOCAL),
-        ("no_proxy", LOCAL),
-        ("NODE_EXTRA_CA_CERTS", certs),
-        // Node's own fetch and https go straight out, where there's no route, unless told the
-        // proxy is there; that warns it's experimental, in every Node program, so it doesn't.
-        ("NODE_USE_ENV_PROXY", "1"),
-        ("NODE_OPTIONS", "--disable-warning=UNDICI-EHPA"),
-        ("CODEX_CA_CERTIFICATE", certs),
-        ("SSL_CERT_FILE", certs),
-        ("GH_TOKEN", DUMMY),
-        ("CLAUDE_CODE_OAUTH_TOKEN", DUMMY),
-        ("COPILOT_GITHUB_TOKEN", COPILOT_DUMMY),
-        ("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "1"),
-        ("DISABLE_AUTOUPDATER", "1"),
-        ("AGY_CLI_DISABLE_AUTO_UPDATE", "true"),
-        ("AGY_CLI_FORCE_FILE_TOKEN_STORAGE", "1"),
-        ("COPILOT_AUTO_UPDATE", "false"),
-        ("GIT_TERMINAL_PROMPT", "0"),
-        ("OPENCODE_CONFIG", "/etc/opencode/opencode.json"),
-        ("LANG", "C.UTF-8"),
-        ("LC_ALL", "C.UTF-8"),
-        ("COLORTERM", "truecolor"),
-    ];
-    env.extend(fixed.map(|(k, v)| (k, v.to_string())));
-    env
-}
-
 /// How Docker runs the box: the agents run as `agent`, and `sudo` makes them root inside, with
 /// only [`CAPS`]; its share of the computer (`size`); and the volumes that keep the agents' home
 /// and folders.
@@ -225,6 +186,9 @@ pub(super) fn box_command(size: Size) -> Vec<String> {
         args.extend(["--cap-add".into(), cap.into()]);
     }
     args.extend(size.flags());
+    // Shared memory as an ordinary Linux has it, half the memory: Docker's 64 MB is too little
+    // for programs that pass their work through it, such as PyTorch's data loaders.
+    args.extend(["--shm-size".into(), format!("{}m", size.memory_mib / 2)]);
     let mounts = [
         mount(&path(&["gate.pem"]), "/gate-ca/gate.pem:ro"),
         format!("{HOME_VOLUME}:/home/agent"),

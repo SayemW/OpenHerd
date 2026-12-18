@@ -13,6 +13,7 @@
 mod disk;
 mod docker;
 mod doctor;
+mod env;
 mod image;
 mod launch;
 mod limits;
@@ -32,6 +33,7 @@ mod tests;
 pub(crate) use disk::prune;
 pub(crate) use docker::{docker_problem, running, wait_for_docker};
 pub(crate) use doctor::doctor;
+pub(crate) use env::box_env;
 pub(crate) use image::{build, current_helpers};
 pub(crate) use launch::{launch, put_token};
 pub(crate) use plugs::{Plugged, plug_in};

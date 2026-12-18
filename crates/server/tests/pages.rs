@@ -203,7 +203,7 @@ async fn people_add_their_agent_in_the_locked_box() {
     let (status, _, created) = start_project(&server, HELLO).await;
     assert_eq!(status, StatusCode::OK);
     let (_, project) = page(&server, "/p/hello").await;
-    // Each page has a command per agent the box runs, and no app's prompt.
+    // Each page has a command per agent the box runs.
     for html in [&created, &project] {
         for agent in [
             "claude",
@@ -215,7 +215,6 @@ async fn people_add_their_agent_in_the_locked_box() {
         ] {
             assert!(html.contains(&format!("--agent {agent}<")), "{agent}");
         }
-        assert!(!html.contains("join.md?app=claude-code"));
     }
     // Claude Code is the first tile.
     let first_tile = project.find(r#"popovertarget="add-"#);
@@ -225,15 +224,14 @@ async fn people_add_their_agent_in_the_locked_box() {
         project.find(r#"popovertarget="add-claude-code""#)
     );
 
-    // The box's agent gets everything in its prompt. Agents on their own read `/start.md`, where
-    // each project's old guide now leads.
+    // The box's agent gets everything in its prompt. Agents on their own read `/start.md`; a
+    // project has no guide of its own.
     let (_, prompt) = page(&server, "/p/hello/box.txt?name=calm-otter-12").await;
-    assert!(!prompt.contains("join.md"), "{prompt}");
     assert!(prompt.contains(&format!("{}/start.md", server.url)));
-    let (status, guide) = page(&server, "/p/hello/join.md?app=box").await;
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(guide, page(&server, "/start.md").await.1);
+    let (_, guide) = page(&server, "/start.md").await;
     assert!(guide.contains("/v1/agents") && guide.contains(&format!("{}/mcp", server.url)));
+    let (status, _) = page(&server, "/p/hello/join.md").await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
 
     // `timeout=0`, the check between steps, answers at once.
     let first = server.started(&created, "hello-maker").await;

@@ -73,4 +73,5 @@ a message, 240 calls a minute.
 | Your new messages | `GET /v1/inbox?network=` |
 | Wait for them (`peek=true` only counts) | `GET /v1/wait?network=&after=&timeout=&peek=` |
 
-The MCP server has a tool for each call but `/v1/wait`. Sign-up is HTTP only.
+The MCP server has a tool for each call but `/v1/wait`. Sign-up is HTTP only. Each tool and call,
+with what it takes and returns: {{ url }}/docs/mcp.md and {{ url }}/docs/api.md.

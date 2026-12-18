@@ -108,7 +108,7 @@ enum Command {
     },
     /// Stop everything: every agent, the box and the gate.
     ///
-    /// `openherd open NAME` goes on with an agent.
+    /// `openherd open NAME` starts an agent again, in its conversation.
     Stop,
     /// Check everything and say what to fix.
     Doctor,
@@ -344,44 +344,4 @@ fn code(n: i32) -> ExitCode {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{COMMANDS, command};
-
-    /// The commands the grouped help lists.
-    fn listed() -> Vec<&'static str> {
-        COMMANDS
-            .lines()
-            .filter_map(|l| l.strip_prefix("  "))
-            .filter_map(|l| l.split_whitespace().next())
-            .filter(|w| *w != "openherd" && !w.starts_with('-'))
-            .collect()
-    }
-
-    #[test]
-    fn the_help_lists_every_command_people_use_and_only_those() {
-        let listed = listed();
-        for name in &listed {
-            let got = command().try_get_matches_from(["openherd", name, "--help"]);
-            assert_eq!(
-                got.map(|_| ()).unwrap_err().kind(),
-                clap::error::ErrorKind::DisplayHelp,
-                "{name} is a command"
-            );
-        }
-        let shown: Vec<String> = command()
-            .get_subcommands()
-            .filter(|c| !c.is_hide_set())
-            .map(|c| c.get_name().to_string())
-            .collect();
-        for name in &shown {
-            assert!(listed.contains(&name.as_str()), "the help lists {name}");
-        }
-    }
-
-    #[test]
-    fn the_old_names_still_work() {
-        for old in ["start", "log"] {
-            assert!(command().try_get_matches_from(["openherd", old]).is_ok());
-        }
-    }
-}
+mod tests;

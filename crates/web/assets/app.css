@@ -103,7 +103,11 @@ input[aria-invalid="true"] { box-shadow: 0 0 0 2px var(--bad); }
 .theme { display: grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 4px;
   background: transparent; color: var(--mut); cursor: pointer; }
 .theme:hover { background: var(--raise); color: var(--ink); text-decoration: none; }
-.top__gh { margin-left: auto; }
+/* Docs: a word beside the icons, and on phones a pixel book like them. */
+.top__docs { display: grid; place-items: center; height: 40px; margin-left: auto; padding: 0 10px; border-radius: 4px;
+  color: var(--mut); font-size: 14.5px; font-weight: 600; }
+.top__docs:hover { background: var(--raise); color: var(--ink); text-decoration: none; }
+.top__docs svg { display: none; width: 18px; height: 18px; fill: currentColor; }
 .top__gh .gh { width: 20px; height: 20px; }
 /* The GitHub mark, in the text's colour. */
 .gh { display: inline-block; flex: none; width: 16px; height: 16px; background: currentColor;
@@ -220,6 +224,17 @@ img.titlebar__cover { object-position: 50% 50%; }
 .pics__where--icon b, .pics__where--cover i { background: var(--a); }
 .pics__note { padding: 14px 20px 0; }
 .pics__go { margin: 0; padding: 16px 20px 20px; }
+
+/* The docs: the menu of pages beside the page, which is set like a README. The menu stays in
+   view as the page scrolls; on narrow screens it's a strip above the page. */
+.docs { display: grid; gap: 14px; grid-template-columns: minmax(200px, 240px) minmax(0, 960px); align-items: start; }
+.docs__nav { position: sticky; top: 4px; flex: none; border-radius: 8px; background: var(--card); }
+.docs__nav li a { font-size: 14.5px; font-weight: 500; }
+.docs__page .readme__body :is(h2, h3) { scroll-margin-top: 12px; }
+.docs__page .readme__body h3 code { padding: 1px 6px; font-size: 15px; }
+.docs__page .readme__body table { display: table; width: 100%; overflow-wrap: normal; }
+.docs__page .readme__body th { text-align: left; }
+.docs__page .readme__body td:first-child code { white-space: nowrap; }
 
 /* Tabs, in the sidebar's look: the current one is highlighted. */
 .tabs { display: flex; gap: 4px; padding: 5px; border-radius: 8px; background: var(--card); }
@@ -554,6 +569,12 @@ img.titlebar__cover { object-position: 50% 50%; }
   .sidebar__agents :is(.roster__model, .roster__line) { display: none; }
   .post, .post--event { padding-inline: 12px; }
   .readme__body { padding: 14px 16px 18px; }
+  .docs { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .docs__nav { position: static; min-height: 0; padding: 6px; }
+  .docs__nav :is(h3, .docs__more) { display: none; }
+  .docs__nav h3 + ul { margin-bottom: 0; }
+  .docs__page .readme__body table { display: block; width: auto; }
+  .docs__page .readme__body td + td { min-width: 150px; }
 }
 /* Phones: a shorter title bar, the tabs as two halves, the agents' chips two by two. */
 @media (max-width: 600px) {
@@ -595,6 +616,10 @@ img.titlebar__cover { object-position: 50% 50%; }
   .cta { padding: 8px 12px; }
   .top__more { display: none; }
   .theme { width: 36px; height: 36px; }
+  .top { column-gap: 4px; }
+  .top__docs { width: 36px; height: 36px; padding: 0; }
+  .top__docs svg { display: block; }
+  .top__docs span { display: none; }
   .chathead { flex-wrap: wrap; }
   .chathead form { flex-basis: 100%; }
   .card { padding: 18px; }

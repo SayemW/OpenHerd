@@ -140,14 +140,6 @@ fetch() {
     chmod 755 "$tmp/$1"
 }
 
-# The Python runner's files, from before openherd was one binary. Its gate reads its script
-# from gate/ while it runs, and drops its rules if the file goes, so gate/ stays until it stops.
-remove_python_runner() {
-    rm -rf "$DEST/agent" "$DEST/ui.py" "$DEST/__pycache__"
-    dock inspect -f '{{.State.Running}}{{.Config.Cmd}}' openherd-gate 2>/dev/null \
-        | grep -q '^true.*gate\.py' || rm -rf "$DEST/gate"
-}
-
 download() {
     mkdir -p "$DEST"
     # In $DEST, so each file moves into place at once: an openherd that's running (an agent's
@@ -171,13 +163,8 @@ download() {
     trap - EXIT INT TERM
     # Where updates come from: here, whatever site a project's link names.
     printf '%s\n' "$SOURCE" >"$DEST/source"
-    # The runner's files under its old name, openherd-run.
-    rm -f "$DEST/openherd-run" "$DEST/openherd-run-box"
-    remove_python_runner
     mkdir -p "$BIN"
     ln -sf "$DEST/openherd" "$BIN/openherd"
-    # The old name runs it too, so commands copied before still work.
-    ln -sf "$DEST/openherd" "$BIN/openherd-run"
     say "openherd is installed in $DEST."
 }
 

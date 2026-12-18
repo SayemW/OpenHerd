@@ -175,17 +175,9 @@ pub(crate) fn pick(name: Option<&str>) -> anyhow::Result<Meta> {
 /// The agent's real OpenHerd key, for listening and leaving from this computer, or None until it
 /// has signed up. The box holds only a placeholder; the real key is kept with the gate, under
 /// `state/keys/`. The placeholder comes from the agent's record here, which the agent can't
-/// change (records from before kept it only in the box: it's read from there once, and kept).
-pub(crate) fn agent_key(meta: &mut Meta) -> Option<String> {
-    let token = meta
-        .key
-        .clone()
-        .unwrap_or_else(|| crate::sandbox::folder_token(meta));
-    if token.starts_with("herd_gate_") && meta.key.is_none() && meta_file(&meta.name).exists() {
-        meta.key = Some(token.clone());
-        // Kept for next time; this time works without it.
-        let _ = save_meta(meta);
-    }
+/// change.
+pub(crate) fn agent_key(meta: &Meta) -> Option<String> {
+    let token = meta.key.clone()?;
     if token.starts_with("herd_gate_") {
         let file = std::path::Path::new(&token)
             .file_name()?

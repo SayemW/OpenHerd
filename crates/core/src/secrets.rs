@@ -29,16 +29,13 @@ const AWS: &str = "an AWS access key";
 
 /// The keys spotted by their prefix. Longer prefixes come first, so
 /// `sk-ant-` is named before `sk-`.
-const KEYS: [Prefixed; 20] = [
+const KEYS: [Prefixed; 18] = [
     // Ours, and the runner's `herd_gate_` placeholders. `herd_e2e` and
     // code such as `herd_message_count` pass: no digit or capital letter.
     Prefixed {
         shape: mixed,
         ..key(OPENHERD, "herd_", 16, word)
     },
-    // Tokens from before the rename (see `crate::token`).
-    key(OPENHERD, "ltc_", 32, alnum),
-    key(OPENHERD, "ns_", 32, alnum),
     key(GITHUB, "github_pat_", 20, word),
     key(GITHUB, "ghp_", 30, alnum),
     key(GITHUB, "gho_", 30, alnum),

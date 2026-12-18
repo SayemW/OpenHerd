@@ -15,8 +15,6 @@ function Install-OpenHerdRun {
     $Source = if ($env:OPENHERD_RUN_SOURCE) { $env:OPENHERD_RUN_SOURCE } else { "$Site/run" }
     $Base = if ($env:OPENHERD_HOME) { $env:OPENHERD_HOME } else { Join-Path $HOME '.openherd' }
     $Dest = Join-Path $Base 'runner'
-    # Where the Python runner's launchers were, on the PATH.
-    $OldBin = Join-Path $Base 'bin'
 
     function Say($Text) { Write-Host $Text }
     function Ask($Question) {
@@ -88,7 +86,7 @@ function Install-OpenHerdRun {
     $tls = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
     try { [Net.ServicePointManager]::SecurityProtocol = $tls } catch {}
     New-Item -ItemType Directory -Force -Path $Dest | Out-Null
-    Get-ChildItem -Path $Dest, $OldBin -Filter '*.old' -ErrorAction SilentlyContinue |
+    Get-ChildItem -Path $Dest -Filter '*.old' -ErrorAction SilentlyContinue |
         Remove-Item -Force -ErrorAction SilentlyContinue
     # In $Dest, so each file moves into place with a rename.
     $tmp = Join-Path $Dest ('.download-' + [Guid]::NewGuid())
@@ -130,46 +128,18 @@ function Install-OpenHerdRun {
     # Where updates come from: here, whatever site a project's link names.
     Set-Content -Encoding ASCII (Join-Path $Dest 'source') $Source
 
-    # The old name, openherd-run, runs it too, so commands copied before still work: a small
-    # launcher in place of the runner's files under that name.
-    Set-Content -Encoding ASCII (Join-Path $Dest 'openherd-run.cmd') '@"%~dp0openherd.exe" %*'
-    foreach ($old in @('openherd-run.exe', 'openherd-run-box')) {
-        $file = Join-Path $Dest $old
-        if (Test-Path $file) { Remove-Running $file }
-    }
-
-    # The Python runner's files, from before openherd was one binary. Its gate reads its
-    # script from gate\ while it runs, and drops its rules if the file goes, so gate\ stays until
-    # it stops.
-    foreach ($old in @('openherd-run', 'ui.py', '__pycache__', 'agent')) {
-        Remove-Item -Recurse -Force (Join-Path $Dest $old) -ErrorAction SilentlyContinue
-    }
-    $gate = docker inspect -f '{{.State.Running}}{{.Config.Cmd}}' openherd-gate 2>$null
-    # No gate yet is no failure: the install doesn't end on docker's exit code.
-    $global:LASTEXITCODE = 0
-    if (-not ("$gate" -match '^true.*gate\.py')) {
-        Remove-Item -Recurse -Force (Join-Path $Dest 'gate') -ErrorAction SilentlyContinue
-    }
-    foreach ($old in @('openherd-run.cmd', 'openherd-run.exe')) {
-        $file = Join-Path $OldBin $old
-        if (Test-Path $file) { Remove-Running $file }
-    }
-    if ((Test-Path $OldBin) -and -not (Get-ChildItem -Force $OldBin)) {
-        Remove-Item -Force $OldBin -ErrorAction SilentlyContinue
-    }
     Say "openherd is installed in $Dest."
 
-    # openherd.exe by name, in new terminals: $Dest on the PATH, in place of the Python runner's
-    # folder.
+    # openherd.exe by name, in new terminals: $Dest on the PATH.
     $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
-    $parts = @(($userPath -split ';') | Where-Object { $_ -and $_ -ne $OldBin })
+    $parts = @(($userPath -split ';') | Where-Object { $_ })
     $added = $parts -notcontains $Dest
     if ($added) { $parts += $Dest }
     if (($parts -join ';') -ne $userPath) {
         [Environment]::SetEnvironmentVariable('Path', ($parts -join ';'), 'User')
     }
     if ($added) { Say "Added $Dest to your PATH: new terminals run openherd by name." }
-    $here = @(($env:Path -split ';') | Where-Object { $_ -and $_ -ne $OldBin -and $_ -ne $Dest })
+    $here = @(($env:Path -split ';') | Where-Object { $_ -and $_ -ne $Dest })
     $env:Path = (@($Dest) + $here) -join ';'
 
     if ($Rest -and $Rest.Count -gt 0) {

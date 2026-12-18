@@ -30,33 +30,12 @@ fn the_records_placeholder_wins_over_the_box_copy() {
         std::fs::write(path(&["keys", &from_box]), "herd_real_from_box").unwrap();
         let mut kept = meta("x");
         with_key(&mut kept);
-        let key = in_test(&the_box, 0.0, || agent_key(&mut kept));
+        let key = in_test(&the_box, 0.0, || agent_key(&kept));
         assert_eq!(
             key.as_deref(),
             Some("herd_real_from_record"),
             "the record's placeholder wins over the box's, which the agent could change"
         );
-    });
-}
-
-#[test]
-fn a_record_from_before_reads_the_box_copy_once() {
-    with_state(|_| {
-        let the_box = boxed(&[]);
-        let from_box = format!("herd_gate_{}", "b".repeat(32));
-        the_box.lock().unwrap().token.clone_from(&from_box);
-        std::fs::create_dir_all(path(&["keys"])).unwrap();
-        std::fs::write(path(&["keys", &from_box]), "herd_real_from_box").unwrap();
-        let mut before = meta("x");
-        save_meta(&before).unwrap();
-        let key = in_test(&the_box, 0.0, || agent_key(&mut before));
-        assert_eq!(
-            key.as_deref(),
-            Some("herd_real_from_box"),
-            "a record from before reads the box's once"
-        );
-        let kept = crate::agents::load_meta(&before.name).unwrap();
-        assert_eq!(kept.key, Some(from_box), "and keeps it");
     });
 }
 

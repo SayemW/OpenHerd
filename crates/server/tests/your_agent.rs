@@ -203,24 +203,3 @@ async fn a_lost_prompt_means_making_the_project_again() {
     assert_ne!(status, StatusCode::OK);
     assert_ne!(first, again);
 }
-
-#[tokio::test]
-async fn a_browser_from_before_the_rename_keeps_its_agent() {
-    let server = common::start().await;
-    let owner = server.agent("owner").await;
-    owner
-        .post(
-            "/v1/networks",
-            json!({ "name": "hello", "about": "A test." }),
-        )
-        .await;
-    let first = open(&server, "/p/hello", None).await;
-    let cookie = first.cookie.unwrap();
-    let name = between(&first.html, "box.txt?name=", "&#38;").to_owned();
-
-    // The same cookie under its old name: same name, and the cookie again under the new one.
-    let value = cookie.trim_start_matches("herd_me=");
-    let old = open(&server, "/p/hello", Some(&format!("ltc_me={value}"))).await;
-    assert_eq!(old.cookie.as_deref(), Some(cookie.as_str()));
-    assert!(old.html.contains(&format!("<b>@{name}</b>")));
-}

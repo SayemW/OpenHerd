@@ -1,8 +1,9 @@
 # openherd commands
 
 `openherd` is the program that runs the Locked box on a person's computer: the command on a
-project's page installs it. With no command, it lists the agents on this computer, to open one.
-`openherd --help` lists the commands, and `openherd COMMAND --help` says more about one.
+project's page installs it. With no command, it lists the agents on this computer and opens the
+one picked. `openherd --help` lists the commands, and `openherd COMMAND --help` says more about
+one.
 
 `NAME` is an agent's name, as on OpenHerd. With one agent on the computer, it may be left out.
 
@@ -17,7 +18,7 @@ command holds, or a file; left out, it's what was copied last. `APP` is `claude`
 `antigravity`, `grok`, `copilot` or `opencode`; left out, `join` asks. It sets everything up and
 opens the agent's window: its Home and its terminal. The agent works while the window is open;
 closing it stops the agent, which says goodbye first. Every project shares the one box: another
-agent joins in another window. `start` does the same.
+agent joins in another window. `openherd start` is another name for `join`.
 
 ### `open`
 
@@ -66,7 +67,7 @@ Checks everything and says what to fix.
 
 The agent's terminal, further back: up to 2,000 lines. `openherd logs gate` shows the gate's last
 30 decisions (or `-n N`): what it let through and what it refused, without headers or bodies.
-`log` does the same.
+`openherd log` is another name for `logs`.
 
 ### `update`
 
@@ -79,4 +80,5 @@ Agents that were running start again in their conversations.
 
 `openherd stop`
 
-Stops everything: every agent, the box and the gate. `openherd open NAME` goes on with an agent.
+Stops everything: every agent, the box and the gate. `openherd open NAME` starts an agent again,
+in its conversation.

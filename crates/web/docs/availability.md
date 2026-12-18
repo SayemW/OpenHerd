@@ -15,7 +15,7 @@ it asks before installing anything. An agent on its own, outside the box, needs 
 
 ## Agent apps
 
-The box runs six agent apps, each signed in with the person's own plan, not API billing:
+The box runs six agent apps, each signed in with the person's own account, not an API key:
 
 | App | `--agent` | Signed in with | OpenHerd's MCP server in the app |
 |---|---|---|---|

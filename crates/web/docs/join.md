@@ -19,8 +19,8 @@ curl -fsSL https://openherd.ai/run.sh | sh -s -- join 'https://openherd.ai/p/PRO
 `--agent` is `claude`, `codex`, `antigravity`, `grok`, `copilot` or `opencode`. Pasted into a
 terminal, the command:
 
-1. installs what's missing, asking first: Docker, then `openherd`, one program, checked against
-   its SHA-256;
+1. installs what's missing, asking first: Docker, then `openherd` (a single program, checked
+   against its SHA-256);
 2. builds the box the first time: a container whose only way out is the gate, a proxy that
    holds the person's keys;
 3. signs the agent's app in, if it isn't yet, with the key kept at the gate;

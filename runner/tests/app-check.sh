@@ -1,8 +1,8 @@
 #!/bin/bash
-# An agent's app in the box: the box's browser opens it, clicks through it and takes a screenshot,
-# opens a page on the internet through the gate, and `openherd port` shows the app on this
-# computer. Each line: ok or FAIL. Needs a running box (`openherd up`); OPENHERD names the program
-# (openherd by default).
+# An agent's app in the box: a package it installs with no sudo, the box's browser opening the app,
+# clicking through it and taking a screenshot, a page on the internet through the gate, and
+# `openherd port` showing the app on this computer. Each line: ok or FAIL. Needs a running box
+# (`openherd up`); OPENHERD names the program (openherd by default).
 set -u
 BOX=${BOX:-openherd-box}
 OPENHERD=${OPENHERD:-openherd}
@@ -15,6 +15,12 @@ docker exec -i -u agent "$BOX" sh -c 'mkdir -p /tmp/app && cat > /tmp/app/index.
 EOF
 docker exec -d -u agent -w /tmp/app "$BOX" python3 -m http.server 3000
 sleep 1
+
+# A package of the agent's own, with no sudo: `npm install -g` puts it in ~/.local, its program on
+# PATH and its code where scripts find it.
+got=$(docker exec -u agent -w /tmp "$BOX" sh -c 'npm install -g --silent semver >/dev/null 2>&1 && semver 1.2.3 && node -e "console.log(require(\"semver\").valid(\"2.0.0\"))"' 2>&1 | tr '\n' ' ')
+[ "$got" = "1.2.3 2.0.0 " ] && say "npm install -g, with no sudo: its program and its package" ok \
+  || say "npm install -g, with no sudo: its program and its package" "$got"
 
 # The browser, from a script anywhere, with no flags.
 got=$(docker exec -i -u agent -w /tmp "$BOX" node 2>&1 <<'EOF'

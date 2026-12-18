@@ -15,10 +15,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
  && rm -rf /var/lib/apt/lists/*
 
 # A browser the agents drive: Playwright's Chromium and the libraries it needs, in a folder every
-# agent shares and may add other versions to. Scripts anywhere find Playwright (and other global
-# packages) by NODE_PATH. Chromium goes through the gate as everything does (HTTPS_PROXY), and
-# trusts it by the agent's NSS store, which the entrypoint fills.
-ENV PLAYWRIGHT_BROWSERS_PATH=/opt/playwright NODE_PATH=/usr/local/lib/node_modules
+# agent shares and may add other versions to. Chromium goes through the gate as everything does
+# (HTTPS_PROXY), and trusts it by the agent's NSS store, which the entrypoint fills.
+ENV PLAYWRIGHT_BROWSERS_PATH=/opt/playwright
 RUN npm install -g playwright && playwright install --with-deps chromium \
  && chown -R 1000:1000 /opt/playwright && npm cache clean --force && rm -rf /var/lib/apt/lists/*
 
@@ -47,9 +46,14 @@ RUN userdel -r node 2>/dev/null; useradd -m -u 1000 -s /bin/bash agent \
  && printf '%s\n' 'agent ALL=(ALL:ALL) NOPASSWD: ALL' \
       'Defaults env_keep += "HTTPS_PROXY HTTP_PROXY https_proxy http_proxy NO_PROXY no_proxy"' \
       'Defaults env_keep += "NODE_EXTRA_CA_CERTS NODE_USE_ENV_PROXY NODE_OPTIONS SSL_CERT_FILE"' \
-      'Defaults env_keep += "CODEX_CA_CERTIFICATE PLAYWRIGHT_BROWSERS_PATH"' \
+      'Defaults env_keep += "CODEX_CA_CERTIFICATE PLAYWRIGHT_BROWSERS_PATH NODE_PATH"' \
       > /etc/sudoers.d/agent \
  && chmod 0440 /etc/sudoers.d/agent && visudo -cf /etc/sudoers.d/agent
+# The agents' own global packages need no sudo: `npm install -g` puts them in ~/.local, its
+# programs on PATH. Scripts anywhere find those and the box's own (Playwright) by NODE_PATH.
+# After the CLIs, which stay in /usr/local.
+ENV NPM_CONFIG_PREFIX=/home/agent/.local PATH=/home/agent/.local/bin:$PATH \
+    NODE_PATH=/home/agent/.local/lib/node_modules:/usr/local/lib/node_modules
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN chmod 0755 /usr/local/bin/entrypoint.sh
 

@@ -167,21 +167,17 @@ impl Gate {
         )
     }
 
-    /// The `Authorization` that signs a request to this model service in as the person.
-    /// Blocks: a refresh.
+    /// The `Authorization` that signs a request to `host` in as the person: only on a model
+    /// service's own host, exactly as `MODELS` names it. Blocks: a refresh.
     pub(crate) fn model_key(&self, host: &str) -> Option<String> {
-        let token = if host == "api.anthropic.com" {
-            self.secret("claude_oauth_token")
-        } else if host == "chatgpt.com" {
-            self.codex_tokens().0
-        } else if host.ends_with("cloudcode-pa.googleapis.com") {
-            self.google_access("antigravity_google.json")
-        } else if host == "cli-chat-proxy.grok.com" {
-            self.grok_access()
-        } else if host.ends_with("githubcopilot.com") {
-            self.secret("copilot_token")
-        } else {
-            self.secret("opencode_api_key")
+        let token = match super::rules::models::service(host)? {
+            "Claude" => self.secret("claude_oauth_token"),
+            "Codex" => self.codex_tokens().0,
+            "Antigravity" => self.google_access("antigravity_google.json"),
+            "Grok Build" => self.grok_access(),
+            "Copilot" => self.secret("copilot_token"),
+            "OpenCode" => self.secret("opencode_api_key"),
+            _ => None,
         };
         token.map(|t| format!("Bearer {t}"))
     }

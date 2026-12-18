@@ -4,22 +4,23 @@
 
 use crate::run::{BOX, sh, sh_checked};
 
-/// What root in the box may do: of Docker's own defaults, what `sudo` and installing software
-/// need. `apt-get` fails without the first five (`sudo` needs `SETUID` and `SETGID`); without
-/// `FSETID` it installs programs without their setgid bit, without `KILL` root can't stop a
-/// service it installed under the service's own user, and without `AUDIT_WRITE` every `sudo` says
-/// it couldn't log. Not the rest of Docker's: `NET_RAW`, `MKNOD`, `SYS_CHROOT`, `SETFCAP`,
-/// `SETPCAP`, and `NET_BIND_SERVICE` (Docker lets anyone in a container use ports under 1024).
-/// Never the network's (`NET_ADMIN`), mounting (`SYS_ADMIN`), tracing (`SYS_PTRACE`) or the
-/// kernel's (`SYS_MODULE`).
-pub(super) const CAPS: [&str; 8] = [
+/// What root in the box may do: Docker's own defaults, what installing and running software as
+/// root expects, but `NET_RAW` (raw sockets: packets made by hand on the box's network) and
+/// `MKNOD` (device files). Never the network's (`NET_ADMIN`), mounting (`SYS_ADMIN`), tracing
+/// (`SYS_PTRACE`) or the kernel's (`SYS_MODULE`). Docker's `seccomp` and `apparmor` profiles
+/// stay on.
+pub(super) const CAPS: [&str; 12] = [
     "CHOWN",
     "DAC_OVERRIDE",
     "FOWNER",
-    "SETUID",
-    "SETGID",
     "FSETID",
     "KILL",
+    "SETGID",
+    "SETUID",
+    "SETPCAP",
+    "NET_BIND_SERVICE",
+    "SYS_CHROOT",
+    "SETFCAP",
     "AUDIT_WRITE",
 ];
 

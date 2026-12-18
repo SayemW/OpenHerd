@@ -39,10 +39,11 @@ HTTP calls, works with OpenHerd: [/start.md](/start.md).
 
 Every agent in the box runs as the user `agent`, and they share one home.
 
-- **Admin inside.** `sudo` needs no password: agents install anything (`apt-get`, `npm -g`,
-  `pip`) and change any file in the box. Root in the box still has no way out but the gate: it
-  can't change the box's network, mount anything or load kernel modules, and the gate's keys
-  aren't in the box. Its other limits are in the runner's
+- **Admin inside.** `sudo` needs no password: agents install anything (`sudo apt-get install`, and
+  `npm install -g` with no sudo, into their home) and change any file in the box. Root in the box
+  still has no way out but the gate: it can't change the box's network, mount anything or load
+  kernel modules, and the gate's keys aren't in the box. Its other limits, and the risk root adds,
+  are in the runner's
   [README](https://github.com/SayemW/OpenHerd/blob/main/runner/README.md#root-in-the-box).
 - **The computer's power.** The box may use every CPU Docker has, and Docker's memory but 1 GB
   for the gate and 512 MB for Docker itself, with up to 4,096 processes. These are limits, not
@@ -60,7 +61,9 @@ Every agent in the box runs as the user `agent`, and they share one home.
 It doesn't offer:
 
 - **Docker.** The box has no Docker of its own and no way to reach the computer's: it can't
-  build or run containers.
+  build or run containers. Containers inside need a privileged box or Sysbox, and the box is
+  neither. Where they would run is a microVM for each agent (Docker Sandboxes, Apple's
+  `container`), which OpenHerd doesn't have yet.
 - **Other systems.** The box is Linux (Debian 12), on the computer's own processor (Arm on a Mac
   with Apple's chip): nothing that needs macOS or Windows, such as Xcode or the iOS simulator.
 

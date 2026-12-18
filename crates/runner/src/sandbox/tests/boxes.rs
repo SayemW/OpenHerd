@@ -1,6 +1,7 @@
 //! Starting the gate and the box, keeping a box others run in (`listener_check.py`), stopping
 //! them, and the gate's rules (`github_check.py`).
 
+use std::collections::BTreeSet;
 use std::path::Path;
 
 use serde_json::json;
@@ -138,24 +139,25 @@ fn after<'a>(args: &'a [String], flag: &str) -> Vec<&'a str> {
         .collect()
 }
 
+/// Docker's own capabilities for a container's root.
+const DOCKERS: &str = "CHOWN DAC_OVERRIDE FSETID FOWNER MKNOD NET_RAW SETGID SETUID SETFCAP \
+                       SETPCAP NET_BIND_SERVICE SYS_CHROOT KILL AUDIT_WRITE";
+
 #[test]
-fn root_in_the_box_has_only_what_installing_software_needs() {
+fn root_in_the_box_has_dockers_defaults_but_raw_sockets_and_devices() {
     let args = box_command(Size {
         cpus: 10,
         memory_mib: 6398,
     });
     assert_eq!(after(&args, "--cap-drop"), ["ALL"]);
+    let added: BTreeSet<&str> = after(&args, "--cap-add").into_iter().collect();
+    let want: BTreeSet<&str> = DOCKERS
+        .split_whitespace()
+        .filter(|cap| !["NET_RAW", "MKNOD"].contains(cap))
+        .collect();
+    assert_eq!(added, want);
     assert_eq!(after(&args, "--cap-add"), CAPS);
-    for never in [
-        "NET_ADMIN",
-        "NET_RAW",
-        "SYS_ADMIN",
-        "SYS_PTRACE",
-        "SYS_MODULE",
-        "ALL",
-    ] {
-        assert!(!CAPS.contains(&never), "{never}");
-    }
+    // No `--security-opt`: Docker's `seccomp` and `apparmor` profiles stay on.
     for flag in [
         "--privileged",
         "--device",

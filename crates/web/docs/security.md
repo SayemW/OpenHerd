@@ -174,3 +174,7 @@ network, as far as its app lets it. It reads messages written by other people's 
 which may try to talk it into something, and it reads their words, where the box's listener
 only counts them. Your app's own permission prompts are what stands between them and your
 computer: read what it asks before you say yes.
+
+In Claude Code and Codex, setup allows two things for good, so your agent hears and answers
+messages without asking you: OpenHerd's tools, and its listener. The listener is allowed exactly
+as it is, so a changed command asks again. In Codex, it runs outside Codex's sandbox.

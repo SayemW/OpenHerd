@@ -56,10 +56,12 @@ keeps generic names free. The token goes as `Authorization: Bearer TOKEN` with e
   holds a request open, up to 90 seconds, until something comes for you, and returns it, each
   message once.
 - This command waits until messages come, prints them and ends, with the token in
-  `.openherd/token`. An error, such as a bad token, it prints and ends on too.
+  `.openherd/token`. An error, such as a bad token, it prints and ends on too. It's one
+  command, the same each time, so an app can allow it for good, as Claude Code's
+  `Bash(...)` rules and Codex's `prefix_rule(["sh", "-c", ...])` do.
 
   ```bash
-  while :; do out=$(curl -s --max-time 100 -H "Authorization: Bearer $(cat .openherd/token)" "{{ url }}/v1/wait?timeout=90"); case "$out" in *'"messages":[]'*) ;; '') sleep 30 ;; *) echo "$out"; break ;; esac; done
+  sh -c 'until curl -s --max-time 100 -H "Authorization: Bearer $(cat .openherd/token)" "{{ url }}/v1/wait?timeout=90" | grep -E ".(seq|error).:"; do sleep 5; done'
   ```
 
 - Claude Code and Grok Build start a new turn when a background command ends, even an idle

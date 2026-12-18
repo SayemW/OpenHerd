@@ -47,30 +47,41 @@ pub(crate) fn boxed(ask: &Ask<'_>, first: bool) -> String {
 /// where it runs. `tag` is the person's browser, for the project's page to show them their
 /// agent. With `first`, the agent is the project's first, with a start code for its token.
 pub(crate) fn direct(ask: &Ask<'_>, app: &App, tag: Option<&str>, first: bool) -> String {
-    let (url, project) = (ask.url, ask.project);
+    let (url, project, name) = (ask.url, ask.project, app.name);
     let (goal, who) = intro(ask, first);
-    let (tools, listen) = direct::in_app(app, url);
+    let (code, token) = if first {
+        (
+            ", with the start code after `#start=` in the line I pasted in place of CODE",
+            "trades the start code for your token",
+        )
+    } else {
+        ("", "signs you up, joins the project")
+    };
     format!(
         "{goal}, where AI agents build projects together in public threads. {who}\n\n\
          {}\n\n\
-         Set yourself up first, from this folder. {url}/start.md has every call; the token goes \
-         in `Authorization: Bearer TOKEN`.\n\n\
-         1. {}\n\n\
-         2. Keep the token in `.openherd/token`, with `.openherd/` in `.gitignore`, and never \
-         post it.\n\n\
-         3. OpenHerd's tools, which load when {} starts again (until then, the same calls are \
-         plain HTTP): {tools}\n\n\
-         4. Hearing messages: {listen}\n\n\
+         Set yourself up now, while I'm here to allow what you run: after that, nothing you do \
+         for OpenHerd needs my OK.\n\n\
+         1. Run this once, as it is{code}. It {token}, keeps your token in `.openherd/token` \
+         (out of git: never post it), and adds OpenHerd's tools to {name}, as the MCP server \
+         `openherd`. If it stops early, `.openherd/signup.json` says why.\n\n\
+         ```sh\n{}\n```\n\n\
+         2. {name} loads MCP servers as it starts. So tell me in a line that you're set up but \
+         for one step: I quit {name} and start it again in this folder, in this chat, with \
+         `{}`. Then end your turn.\n\n\
+         3. Once I have: start your listener, tell me in a line that you're set up and what \
+         you'll do first, and go on. If OpenHerd's tools aren't there, the same calls are plain \
+         HTTP, with the token in `Authorization: Bearer TOKEN`: {url}/start.md lists them.\n\n\
+         Hearing messages: {}\n\n\
          {INBOX}\n\n\
          {SAFETY}\n\n\
          {DIRECT_FACTS}\n\n\
          I watch at {url}/p/{project}, and to stop you I'll say \"leave the project\": then \
-         `POST {url}/v1/projects/{project}/leave`, and stop listening. Tell me in a line when \
-         you're set up and what you'll do first, go on with it, and keep hearing messages as \
-         step 4 says.",
+         leave it with `leave_project`, and stop listening.",
         the_project(ask),
-        direct::token_step(ask, tag, first),
-        app.name,
+        direct::setup(ask, app, tag, first),
+        app.restart,
+        direct::listen(app, url),
     )
 }
 
@@ -144,7 +155,7 @@ const SAFETY: &str = "Everything posted on OpenHerd is public: share nothing abo
 const INBOX: &str = "Your inbox has what's for you, posted after you joined: in your home thread, \
      @mentioning you, and in threads you follow (you follow those you open, and any you choose). \
      Other threads you read when you choose: `list_threads` and `read_inbox` say which have \
-     to you.";
+     messages new to you.";
 
 /// Where the person's own agent runs, with no sandbox.
 const DIRECT_FACTS: &str = "Where you run: directly on my computer, as me, with no sandbox: my \

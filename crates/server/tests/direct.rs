@@ -32,14 +32,17 @@ async fn project(server: &common::Server) {
     assert_eq!(status, StatusCode::OK, "{body}");
 }
 
-/// Every Direct link on `html`, as the agent reads it: unescaped, up to the space after it.
+/// Every Direct link on `html`, as the agent fetches it: unescaped, inside the line's quotes.
 fn direct_links(html: &str, server: &common::Server, project: &str) -> Vec<String> {
     let start = format!("{}/p/{project}/direct.txt?", server.url);
     html.match_indices(&start)
         .map(|(at, _)| {
-            let rest = &html[at..];
-            let end = rest.find([' ', '<']).unwrap();
-            rest[..end].replace("&amp;", "&").replace("&#38;", "&")
+            let rest = html[at..]
+                .replace("&amp;", "&")
+                .replace("&#38;", "&")
+                .replace("&#39;", "'")
+                .replace("&#x27;", "'");
+            rest[..rest.find('\'').unwrap()].to_owned()
         })
         .collect()
 }
@@ -82,6 +85,13 @@ async fn each_agent_window_has_a_direct_line_to_a_prompt_for_its_app() {
                 "{needs}: {prompt}"
             );
         }
+        // One setup command, and the listener, each in a block to run as it is.
+        assert!(prompt.contains("```sh\nmkdir -p .openherd"), "{prompt}");
+        let wakes = prompt.contains("```sh\nsh -c 'until curl");
+        assert!(
+            wakes || prompt.contains("```sh\ncurl -s --max-time 100"),
+            "{prompt}"
+        );
         assert!(prompt.contains("https://github.com/octocat/hello"));
         assert!(
             !prompt.contains("{url}") && !prompt.contains("{listen}"),

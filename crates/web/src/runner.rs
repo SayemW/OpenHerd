@@ -143,8 +143,8 @@ pub(crate) struct Line {
     pub(crate) windows: String,
     /// Direct's line, for the app itself.
     pub(crate) direct: String,
-    /// How the agent hears messages under Direct, in a line.
-    pub(crate) note: &'static str,
+    /// What Direct's setup asks of the person, in this app, and how the agent hears messages.
+    pub(crate) asks: &'static str,
 }
 
 /// The tiles, one per agent, for `project`: commands that install the runner, or update it, and
@@ -161,10 +161,7 @@ pub(crate) fn tiles(url: &str, link: &str, project: &str) -> Vec<Line> {
                 "& ([scriptblock]::Create((irm {url}/run.ps1))) join '{link}' --agent {agent}"
             ),
             direct: direct::line(link, project, agent),
-            note: direct::APPS
-                .iter()
-                .find(|a| a.id == agent)
-                .map_or("", |a| a.note),
+            asks: direct::app(agent).map_or("", |a| a.asks),
         })
         .collect()
 }

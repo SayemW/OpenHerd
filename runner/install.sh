@@ -28,6 +28,8 @@ LIMA=2.3.1
 DOCKER_CLI=29.10.2
 BUILDX=0.39.1
 MAC_DOCKER="$BASE/docker"
+# The free space, in GB, this Mac's disk needs before OpenHerd sets its Colima up.
+MAC_ROOM_GB=20
 
 say() { printf '%s\n' "$*"; }
 fail() { printf '%s\n' "$*" >&2; exit 1; }
@@ -108,6 +110,15 @@ mac_files() {
     fi
 }
 
+# Stops unless this Mac's own disk has room for OpenHerd's Colima. Its disk may grow to 100 GB, and
+# the room check inside it sees that, not this Mac's: the box's build alone takes about 10 GB.
+need_mac_room() {
+    free_kb=$(df -k "$HOME" | awk 'NR == 2 { print $4 }')
+    case "$free_kb" in '' | *[!0-9]*) return 0 ;; esac # df said something else: don't guess
+    [ "$free_kb" -ge $((MAC_ROOM_GB * 1048576)) ] && return 0
+    fail "This Mac has $((free_kb / 1048576)) GB free, and Docker for OpenHerd needs about $MAC_ROOM_GB GB: the box's build alone takes about 10 GB. Free up some space, then run this again."
+}
+
 # Starts Colima: as it was set up, or (the first time) with every processor and half the memory,
 # as Docker Desktop starts, its Linux seeing one folder of this Mac's: OpenHerd's state, where the
 # gate keeps its files. Not the programs beside it, which this Mac runs.
@@ -116,6 +127,7 @@ start_colima() {
         colima start
         return
     fi
+    need_mac_room
     cpus=$(sysctl -n hw.ncpu)
     gib=$(($(sysctl -n hw.memsize) / 2147483648)) # half, in GiB
     [ "$gib" -ge 2 ] || gib=2
@@ -141,6 +153,7 @@ install_colima() {
     major=$(sw_vers -productVersion 2>/dev/null | cut -d . -f 1)
     [ "${major:-0}" -ge 13 ] \
         || fail "Docker is missing. Install Docker Desktop (https://www.docker.com/products/docker-desktop), start it, then run this again."
+    need_mac_room
     ask "Docker is missing. Set it up now? (Colima: free, no window, runs in the background; about 500 MB to download)" \
         || fail "Docker is missing. Run this again to set it up, or install Docker Desktop (https://www.docker.com/products/docker-desktop), start it, then run this again."
     mac_files
@@ -223,16 +236,44 @@ sha256() {
     if has sha256sum; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d ' ' -f 1
 }
 
-# Downloads the release's file $1 to $tmp, and checks it against SHA256SUMS.
+# Downloads the release's file $1 to $tmp. Answers 1, with why in $why, when the release doesn't
+# have it (404); stops on any other failure.
+fetch_file() {
+    why="Couldn't download $1 from $SOURCE/bin. Check your connection and try again."
+    code=$(curl -sSL -w '%{http_code}' "$SOURCE/bin/$1" -o "$tmp/$1") || fail "$why"
+    case "$code" in
+        404) return 1 ;;
+        [45]??) fail "$why" ;;
+    esac
+}
+
+# Downloads SHA256SUMS and the release's files $@ to $tmp, and checks each against it. Answers 1,
+# with why in $why, when one is missing (404) or doesn't match.
+fetch_all() {
+    fetch_file SHA256SUMS || return 1
+    for f in "$@"; do
+        fetch_file "$f" || return 1
+        want=$(awk -v f="$f" '$2 == f || $2 == "*" f { print $1 }' "$tmp/SHA256SUMS")
+        why="SHA256SUMS from $SOURCE/bin has no checksum for $f. Run this again in a minute."
+        [ -n "$want" ] || return 1
+        why="$f doesn't match its checksum in SHA256SUMS: the download broke, or a new version was being published. Run this again in a minute."
+        [ "$(sha256 "$tmp/$f")" = "$want" ] || return 1
+        chmod 755 "$tmp/$f"
+    done
+}
+
+# Downloads the release's files $@ to $tmp, checked against SHA256SUMS. CI replaces the release's
+# files one at a time on every push to main (runner-release.yml), so for a few minutes after one,
+# a file can be missing or not match SHA256SUMS yet: then it fetches them all again, every 15
+# seconds for up to 6 minutes, before it gives up.
 fetch() {
-    curl -fsSL "$SOURCE/bin/$1" -o "$tmp/$1" \
-        || fail "Couldn't download $1 from $SOURCE/bin. Check your connection and try again."
-    [ "$1" = SHA256SUMS ] && return 0
-    want=$(awk -v f="$1" '$2 == f || $2 == "*" f { print $1 }' "$tmp/SHA256SUMS")
-    [ -n "$want" ] || fail "SHA256SUMS from $SOURCE/bin has no checksum for $1. Run this again in a minute."
-    [ "$(sha256 "$tmp/$1")" = "$want" ] \
-        || fail "$1 doesn't match its checksum in SHA256SUMS: the download broke, or a new version was being published. Run this again in a minute."
-    chmod 755 "$tmp/$1"
+    tries=0
+    until fetch_all "$@"; do
+        tries=$((tries + 1))
+        [ "$tries" -le 24 ] || fail "$why"
+        [ "$tries" -gt 1 ] || say "A new version of openherd is being published. Waiting for it to settle (up to 6 minutes)…"
+        sleep 15
+    done
 }
 
 download() {
@@ -242,9 +283,11 @@ download() {
     tmp=$(mktemp -d "$DEST/.download.XXXXXX")
     trap 'rm -rf "$tmp"' EXIT
     trap 'exit 130' INT TERM
-    fetch SHA256SUMS
-    fetch "openherd-$TARGET"
-    [ "$BOX_TARGET" = "$TARGET" ] || fetch "openherd-$BOX_TARGET"
+    if [ "$BOX_TARGET" = "$TARGET" ]; then
+        fetch "openherd-$TARGET"
+    else
+        fetch "openherd-$TARGET" "openherd-$BOX_TARGET"
+    fi
     mv -f "$tmp/openherd-$TARGET" "$DEST/openherd"
     rm -f "$DEST/openherd-box"
     if [ "$BOX_TARGET" = "$TARGET" ]; then

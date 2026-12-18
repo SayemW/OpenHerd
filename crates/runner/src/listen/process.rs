@@ -98,14 +98,17 @@ pub(crate) fn spawn_with(name: &str, runner: &Path) -> anyhow::Result<u32> {
 }
 
 /// Starts `program` with `args` on its own, as the agent's listener: in a process group of its
-/// own (on Windows, detached from this console), writing to `log/NAME-listen.log`.
+/// own (on Windows, detached from this console), writing to `log/NAME-listen.log` (started again
+/// past `LOG_MOST`, the one before kept).
 pub(crate) fn start_detached(name: &str, program: &Path, args: &[&str]) -> anyhow::Result<Child> {
     std::fs::create_dir_all(path(&["log"]))?;
     std::fs::create_dir_all(path(&["agents"]))?;
+    let file = path(&["log", &format!("{name}-listen.log")]);
+    crate::paths::rotate(&file, crate::paths::LOG_MOST);
     let log = std::fs::OpenOptions::new()
         .create(true)
         .append(true)
-        .open(path(&["log", &format!("{name}-listen.log")]))?;
+        .open(file)?;
     let mut cmd = Command::new(program);
     cmd.args(args)
         .stdin(Stdio::null())

@@ -185,10 +185,17 @@ fn come_back(mut meta: Meta) -> anyhow::Result<Meta> {
     Ok(meta)
 }
 
-/// `come_back`'s work: the box, joining the project again, and the agent's terminal.
+/// `come_back`'s work: the box, its OpenHerd key back at the gate and its placeholder in its
+/// folder (which may be new: a folder goes a while after its agent left), joining the project
+/// again, and the agent's terminal.
 fn rejoin(meta: &mut Meta) -> anyhow::Result<()> {
     let (name, project) = (meta.name.clone(), meta.project.clone());
     sandbox::ensure_up(meta)?;
+    crate::leaving::restore_key(meta)?;
+    if let Some(placeholder) = meta.key.clone().filter(|k| k.starts_with("herd_gate_")) {
+        sandbox::put_token(meta, &placeholder)?;
+    }
+    meta.tidied = false;
     let token = crate::agents::agent_key(meta).ok_or_else(|| {
         stop!(
             "{name} never signed up, so it can't join {project} again. On the project's page, pick \

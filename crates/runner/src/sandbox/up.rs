@@ -11,11 +11,14 @@ use serde_json::Value;
 use crate::agents::{Meta, agents};
 use crate::fail::stop;
 use crate::paths::{host_of, path};
-use crate::run::{BOX, COPILOT_DUMMY, DUMMY, GATE, IMAGE, NET, OUT, in_box, put, sh, sh_checked};
+use crate::run::{
+    BOX, COPILOT_DUMMY, DUMMY, GATE, HOME_VOLUME, IMAGE, NET, OUT, WORK, WORK_VOLUME, in_box, put,
+    sh, sh_checked,
+};
 use crate::{signin, ui};
 
 use super::image::{agent_hash, box_hash, build, put_session};
-use super::{BOX_BIN, launch, running, write_policy};
+use super::{BOX_BIN, launch, prune, running, write_policy};
 
 /// Where the gate puts its certificate, which the box trusts, in its folder `ca/`.
 pub(super) const GATE_CA: &str = "gate-ca.pem";
@@ -31,7 +34,7 @@ pub(crate) fn up(new: Option<&Meta>, fresh: bool) -> anyhow::Result<()> {
     private_dirs()?;
     let pol = write_policy(new)?;
     signin::save_keys(new)?;
-    build(fresh)?;
+    let built = build(fresh)?;
     ui::say("Starting the gate and the box…");
     down(true);
     start_gate()?;
@@ -45,7 +48,12 @@ pub(crate) fn up(new: Option<&Meta>, fresh: bool) -> anyhow::Result<()> {
         .get(0)
         .and_then(Value::as_str)
         .unwrap_or("openherd.ai");
-    wait_for_gate(site)
+    wait_for_gate(site)?;
+    if built {
+        prune(); // the box before this one is gone: what its build left can go
+    }
+    crate::leaving::tidy(new.map(|m| m.name.as_str()));
+    Ok(())
 }
 
 /// The folders only the gate reads (the person's sign-ins, the agents' keys): this user's only.
@@ -211,8 +219,8 @@ pub(super) fn box_command() -> Vec<String> {
     .to_vec();
     let mounts = [
         mount(&path(&["gate.pem"]), "/gate-ca/gate.pem:ro"),
-        "openherd-home:/home/agent".into(),
-        "openherd-work:/home/agent/openherd".into(),
+        format!("{HOME_VOLUME}:/home/agent"),
+        format!("{WORK_VOLUME}:{WORK}"),
     ];
     for m in mounts {
         args.extend(["-v".into(), m]);
@@ -299,6 +307,7 @@ pub(crate) fn ensure_up(meta: &Meta) -> anyhow::Result<()> {
     if outdated {
         put_session()?; // this runner's, which is newer than the box
     }
+    crate::leaving::tidy(Some(&meta.name));
     Ok(())
 }
 
@@ -332,7 +341,8 @@ pub(crate) fn restart() -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Rebuilds the box with the newest agent CLIs, restarting agents in their conversations.
+/// Rebuilds the box with the newest agent CLIs, restarting agents in their conversations, and
+/// removes what the build before left.
 pub(crate) fn update() -> anyhow::Result<()> {
     let was_up = running(BOX);
     build(true)?;
@@ -341,6 +351,7 @@ pub(crate) fn update() -> anyhow::Result<()> {
         restart()?;
         versions = in_box(&["sh", "-c", VERSIONS], None).stdout;
     }
+    prune();
     let versions = versions.trim_end();
     ui::say(&if versions.is_empty() {
         "The box has the newest agent CLIs.".to_string()

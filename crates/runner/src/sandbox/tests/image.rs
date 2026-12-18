@@ -1,10 +1,15 @@
 //! The box's image: its files, the hash that says which a box was built from
 //! (`windows_check.py`), building it, and this runner's program in a box built before.
 
+use std::cell::RefCell;
+use std::path::Path;
+use std::rc::Rc;
+
 use super::{failed, recording, starts};
 use crate::paths::with_state;
 use crate::run::{IMAGE, said, with_fake};
 use crate::sandbox::BOX_BIN;
+use crate::sandbox::disk::LABEL;
 use crate::sandbox::image::{FILES, agent_hash, build, hash_of, put_session, with_box_binary};
 
 /// One of the box's files.
@@ -49,26 +54,50 @@ fn the_terminals_bar_has_homes_tabs_and_closing_the_window_stops_the_agent() {
     assert!(!conf.contains("keeps running"));
 }
 
+/// What Docker builds the box from, as it was while Docker built it: each file's bytes, and
+/// the program's mode.
+type Context = Rc<RefCell<Vec<(String, Vec<u8>, u32)>>>;
+
+/// Keeps what's in `dir` when called.
+fn snapshot(dir: &Path, into: &Context) {
+    for entry in std::fs::read_dir(dir).unwrap().filter_map(Result::ok) {
+        let meta = entry.metadata().unwrap();
+        #[cfg(unix)]
+        let mode = std::os::unix::fs::PermissionsExt::mode(&meta.permissions()) & 0o777;
+        #[cfg(not(unix))]
+        let mode = u32::from(meta.permissions().readonly());
+        let name = entry.file_name().to_string_lossy().into_owned();
+        into.borrow_mut()
+            .push((name, std::fs::read(entry.path()).unwrap(), mode));
+    }
+}
+
 #[test]
 fn building_writes_the_files_and_the_program_and_labels_the_image() {
     with_state(|dir| {
         let binary = dir.join("made-up-box");
         std::fs::write(&binary, b"\x7fELF").unwrap();
-        let (ran, fake) = recording(|args| {
+        let context = dir.join("box");
+        let seen: Context = Rc::default();
+        let (keep, at) = (Rc::clone(&seen), context.clone());
+        let (ran, fake) = recording(move |args| {
+            if args[1] == "build" {
+                snapshot(&at, &keep);
+            }
             if args[1] == "image" {
                 said("old\n")
             } else {
                 said("")
             }
         });
-        with_box_binary(&binary, || with_fake(fake, || build(false))).unwrap();
-        let built = ran
+        let built = with_box_binary(&binary, || with_fake(fake, || build(false))).unwrap();
+        assert!(built, "it built one");
+        let args = ran
             .borrow()
             .iter()
             .find(|a| starts(a, &["docker", "build", "-q"]))
             .cloned()
             .unwrap();
-        let context = dir.join("box");
         let want = [
             "--label".to_string(),
             format!("openherd.hash={}", hash_of(Some(b"\x7fELF"))),
@@ -76,24 +105,29 @@ fn building_writes_the_files_and_the_program_and_labels_the_image() {
             IMAGE.into(),
             context.to_string_lossy().into_owned(),
         ];
-        assert_eq!(built[3..], want, "no newest CLIs asked for");
+        assert_eq!(args[3..], want, "no newest CLIs asked for");
+        let seen = seen.borrow();
+        let read = |name: &str| seen.iter().find(|(n, ..)| n == name).cloned().unwrap();
         for (name, text) in FILES {
-            assert_eq!(
-                std::fs::read_to_string(context.join(name)).unwrap(),
-                text.replace("\r\n", "\n")
-            );
+            assert_eq!(read(name).1, text.replace("\r\n", "\n").into_bytes());
         }
-        let program = context.join("openherd");
-        assert_eq!(std::fs::read(&program).unwrap(), b"\x7fELF");
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            assert_eq!(
-                std::fs::metadata(&program).unwrap().permissions().mode() & 0o777,
-                0o755
-            );
+        let (_, program, mode) = read("openherd");
+        assert_eq!(program, b"\x7fELF");
+        if cfg!(unix) {
+            assert_eq!(mode, 0o755);
         }
+        assert!(!context.exists(), "Docker has it: its copy here is gone");
     });
+}
+
+#[test]
+fn the_box_says_it_is_openherds_for_its_older_builds_to_be_found() {
+    let dockerfile = file("Dockerfile");
+    assert!(dockerfile.contains(&format!("LABEL {LABEL}=")));
+    assert!(
+        dockerfile.contains(&format!("COPY openherd {BOX_BIN}\n")),
+        "the step that marks its build cache as OpenHerd's"
+    );
 }
 
 #[test]

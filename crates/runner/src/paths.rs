@@ -69,6 +69,24 @@ pub(crate) fn write_private(file: &Path, text: &str) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// How large a log grows before it starts again: the one before is kept beside it ([`older`]).
+pub(crate) const LOG_MOST: u64 = 4 * 1024 * 1024;
+
+/// Where a log's last part is kept once it starts again: `requests.jsonl.1` for
+/// `requests.jsonl`.
+pub(crate) fn older(log: &Path) -> PathBuf {
+    let mut name = log.as_os_str().to_os_string();
+    name.push(".1");
+    PathBuf::from(name)
+}
+
+/// Starts `log` again if it has grown past `most`, keeping what it had as [`older`] (in place of
+/// the one before). Whether it did.
+pub(crate) fn rotate(log: &Path, most: u64) -> bool {
+    let big = std::fs::metadata(log).is_ok_and(|m| m.len() > most);
+    big && std::fs::rename(log, older(log)).is_ok()
+}
+
 /// A site's host, from its address: `https://openherd.ai/x` gives `openherd.ai`.
 pub(crate) fn host_of(site: &str) -> String {
     let rest = site
@@ -114,6 +132,24 @@ mod tests {
         assert_eq!(host_of("https://openherd.ai"), "openherd.ai");
         assert_eq!(host_of("http://localhost:8091/p/x"), "localhost:8091");
         assert_eq!(host_of("openherd.ai"), "openherd.ai");
+    }
+
+    #[test]
+    fn a_log_past_its_size_starts_again_keeping_one_before() {
+        with_state(|dir| {
+            let log = dir.join("x.log");
+            std::fs::write(&log, "first\n").unwrap();
+            assert!(!rotate(&log, 100), "a small log stays");
+            std::fs::write(&log, "a".repeat(101)).unwrap();
+            assert!(rotate(&log, 100) && !log.exists());
+            std::fs::write(&log, "b".repeat(101)).unwrap();
+            assert!(rotate(&log, 100));
+            assert_eq!(
+                std::fs::read_to_string(older(&log)).unwrap(),
+                "b".repeat(101)
+            );
+            assert_eq!(older(&log), dir.join("x.log.1"));
+        });
     }
 
     #[test]

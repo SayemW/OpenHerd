@@ -1,0 +1,244 @@
+name: Install on every kind of computer
+
+# openherd installed as people install it, on each kind of computer GitHub has: Macs with Apple's
+# chip and with Intel's, and Linux distributions (in containers) on Intel/AMD and Arm, each from a
+# copy of the release served on that machine. The checks are runner/tests/install-check.sh; Docker
+# is a stand-in there. On Linux with Docker (GitHub's Ubuntu has it), it goes on to build the box
+# and start the gate, with no account or key. Windows: runner-windows.yml.
+on:
+  pull_request:
+    paths:
+      - "crates/runner/**"
+      - "runner/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+      - ".github/workflows/install-matrix.yml"
+  push:
+    branches: [main]
+    paths:
+      - "crates/runner/**"
+      - "runner/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+      - ".github/workflows/install-matrix.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: install-matrix-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  # The release, as the installers fetch it here (runner/tests/serve-release.sh).
+  OPENHERD_RUN_SOURCE: http://127.0.0.1:8791
+
+jobs:
+  # One Mac of each kind: the account runs only a few Mac jobs at once, and the release
+  # (runner-release.yml) builds on Macs too.
+  mac:
+    name: Mac (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-26, cpu: aarch64 }
+          - { os: macos-15-intel, cpu: x86_64 }
+    env:
+      THIS: openherd-${{ matrix.cpu }}-apple-darwin
+      BOX: openherd-${{ matrix.cpu }}-unknown-linux-musl
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install toolchain from rust-toolchain.toml
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.os }}
+      - name: The runner's tests
+        run: cargo test --locked -p openherd-runner
+      - name: Build openherd
+        run: cargo build --locked -p openherd-runner
+      # The box's build is a stand-in: no box runs on GitHub's Macs, which have no Docker.
+      - name: Serve a release with this build, as the site does
+        run: sh runner/tests/serve-release.sh "$RUNNER_TEMP/release" 8791 "$THIS=target/debug/openherd" "$BOX=-"
+      - name: Install as people paste it, in zsh and in bash; and with no Docker
+        run: sh runner/tests/install-check.sh "$OPENHERD_RUN_SOURCE" "$RUNNER_TEMP/release" "$THIS" "$BOX" zsh bash
+      - name: The window stays open with the terminal as its input, as the installer runs it
+        run: sh runner/tests/window-check.sh target/debug/openherd
+
+  # The Linux build, static (musl), as the release has it: for Linux computers and for the box.
+  linux-build:
+    name: Build for Linux (${{ matrix.cpu }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      matrix:
+        include:
+          - { os: ubuntu-latest, cpu: x86_64 }
+          - { os: ubuntu-24.04-arm, cpu: aarch64 }
+    env:
+      TARGET: ${{ matrix.cpu }}-unknown-linux-musl
+      CC_x86_64_unknown_linux_musl: musl-gcc
+      CC_aarch64_unknown_linux_musl: musl-gcc
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install rustup if the machine has none
+        run: |
+          if ! command -v rustup >/dev/null; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain none --profile minimal
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          fi
+      - name: Install toolchain from rust-toolchain.toml, and the target
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          rustup target add "$TARGET"
+      - name: musl's C compiler
+        run: sudo apt-get update -qq && sudo apt-get install -y musl-tools
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ env.TARGET }}
+      - name: Build
+        run: |
+          cargo build --release --locked -p openherd-runner --bin openherd --target "$TARGET"
+          mkdir dist
+          cp "target/$TARGET/release/openherd" "dist/openherd-$TARGET"
+          "dist/openherd-$TARGET" --version
+      - uses: actions/upload-artifact@v4
+        with:
+          name: openherd-${{ env.TARGET }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 3
+
+  # Each distribution in a fresh container, from Docker's official images
+  # (runner/tests/pull-image.sh).
+  linux:
+    name: Linux (${{ matrix.image }}, ${{ matrix.cpu }})
+    needs: linux-build
+    runs-on: ${{ matrix.cpu == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        image:
+          - debian:stable-slim
+          - ubuntu:20.04
+          - ubuntu:22.04
+          - ubuntu:24.04
+          - ubuntu:26.04
+          - fedora:latest
+          - alpine:latest
+          - archlinux:latest
+          - amazonlinux:2023
+        cpu: [x86_64]
+        include:
+          - { image: debian:stable-slim, cpu: aarch64 }
+          - { image: ubuntu:24.04, cpu: aarch64 }
+          - { image: fedora:latest, cpu: aarch64 }
+          - { image: alpine:latest, cpu: aarch64 }
+          - { image: amazonlinux:2023, cpu: aarch64 }
+    env:
+      BUILD: openherd-${{ matrix.cpu }}-unknown-linux-musl
+      IMAGE: ${{ matrix.image }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ env.BUILD }}
+          path: build
+      - name: Serve a release with this build, as the site does
+        run: sh runner/tests/serve-release.sh "$RUNNER_TEMP/release" 8791 "$BUILD=build/$BUILD"
+      - name: Install as people paste it, in each shell the distribution has; and with no Docker
+        run: |
+          sh runner/tests/pull-image.sh "$IMAGE"
+          docker run --rm --network host -v "$PWD/runner:/runner:ro" -v "$RUNNER_TEMP/release:/release:ro" "$IMAGE" \
+            sh -c 'sh /runner/tests/linux-setup.sh && sh /runner/tests/install-check.sh "$0" /release "$1" "$1" sh bash zsh fish' \
+            "$OPENHERD_RUN_SOURCE" "$BUILD"
+
+  # Real Docker: the install, `openherd doctor`, and the box built and started behind its gate,
+  # with no account or key. Its agents' CLIs need sign-ins, and joining a project needs OpenHerd,
+  # so it stops there. Arm is the box Macs with Apple's chip run.
+  linux-docker:
+    name: Linux with Docker (${{ matrix.os }})
+    needs: linux-build
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, cpu: x86_64 }
+          - { os: ubuntu-24.04-arm, cpu: aarch64 }
+    env:
+      BUILD: openherd-${{ matrix.cpu }}-unknown-linux-musl
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ env.BUILD }}
+          path: build
+      - name: Serve a release with this build, as the site does
+        run: sh runner/tests/serve-release.sh "$RUNNER_TEMP/release" 8791 "$BUILD=build/$BUILD"
+      - name: Install as people paste it, in sh and bash (Docker a stand-in)
+        run: sh runner/tests/install-check.sh "$OPENHERD_RUN_SOURCE" "$RUNNER_TEMP/release" "$BUILD" "$BUILD" sh bash
+
+      - name: Install for real, with Docker
+        run: |
+          curl -fsSL "$OPENHERD_RUN_SOURCE/install.sh" | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: The window stays open with the terminal as its input, as the installer runs it
+        run: sh runner/tests/window-check.sh "$HOME/.openherd/runner/openherd"
+      - name: openherd doctor, before the box is built
+        run: |
+          openherd --version
+          code=0
+          openherd doctor || code=$?
+          # Its one ✗ is GitHub's sign-in, which needs an account.
+          [ "$code" -le 1 ]
+
+      - name: The box's base image
+        run: sh runner/tests/pull-image.sh node:22-bookworm-slim
+      # The site's /health tells the box the gate is up: here a public site that answers there,
+      # in place of OpenHerd's.
+      - name: Build the box and start the gate
+        run: time openherd up --site https://registry.npmjs.org
+
+      - name: The box has the agents' CLIs, and each starts
+        run: |
+          docker exec -u agent openherd-box sh -ec 'for cli in claude codex agy grok copilot opencode; do
+            printf "%s: " "$cli"; timeout 120 "$cli" --version </dev/null | head -n 1; done'
+      - name: The gate lets the box reach the internet, and nothing else
+        run: |
+          fails=0
+          # expect WHAT CODE CURL_ARGS...: the HTTP status the box gets.
+          expect() {
+            local what=$1 want=$2 got
+            shift 2
+            got=$(docker exec -u agent openherd-box curl -s -m 20 -o /dev/null -w '%{http_code}' "$@" || true)
+            if [ "$got" = "$want" ]; then echo "ok    $what ($got)"; else echo "FAIL  $what: $got, not $want"; fails=$((fails + 1)); fi
+          }
+          expect "a website, through the gate" 200 https://example.com
+          expect "a package registry, through the gate" 200 https://registry.npmjs.org/left-pad
+          expect "around the gate, there's no route" 000 --noproxy '*' -m 6 https://example.com
+          expect "this computer, by Docker's address for it" 403 http://172.17.0.1/
+          expect "localhost, through the gate" 403 http://localhost:8080/
+          expect "a private address" 403 http://10.0.0.1/
+          expect "the cloud's metadata" 403 http://169.254.169.254/metadata/instance
+          expect "a local name" 403 http://host.docker.internal/
+          [ "$fails" = 0 ]
+      - name: openherd doctor, with the box running
+        run: |
+          code=0
+          openherd doctor | tee doctor.txt || code=$?
+          # Every check passes but GitHub's sign-in, which needs an account.
+          [ "$code" -le 1 ] && [ "$(grep -c '^ *✗' doctor.txt)" -le 1 ]
+      - name: openherd status, then stop
+        run: |
+          openherd status
+          openherd stop
+          [ -z "$(docker ps -aq --filter name=openherd-)" ]

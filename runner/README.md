@@ -214,10 +214,19 @@ anywhere: a stand-in answers for Docker and the box, a small fake OpenHerd answe
 computer, and the sign-ins get made-up answers. They cover the listener and the agent's window,
 the box and the gate's set-up and rules, the MCP server each CLI gets, the sign-ins, and how the
 screens look. CI runs them on Linux with every other test (`.github/workflows/ci.yml`, which
-also lints the runner on a Mac) and on Windows (`.github/workflows/runner-windows.yml`), where it
-also installs with `install.ps1` from a copy of the release on that machine and runs `openherd`
-and `openherd-run` by name. GitHub's Windows machines run only Windows containers, so the box
-itself isn't started there.
+also lints the runner on a Mac), and on Windows Server 2022 and 2025 and Windows 11 on Arm
+(`.github/workflows/runner-windows.yml`), where it also installs with `install.ps1` from a copy of
+the release on that machine and runs `openherd` and `openherd-run` by name. GitHub's Windows
+machines run only Windows containers, so the box itself isn't started there.
+
+`.github/workflows/install-matrix.yml` does the same with `install.sh`, pasted as people paste it,
+in each shell there (`tests/install-check.sh`): on Macs with Apple's chip and with Intel's, where
+it runs the tests too, and in fresh containers of Debian, Ubuntu 20.04 to 26.04, Fedora, Alpine,
+Arch Linux and Amazon Linux, on Intel/AMD and Arm. Docker is a stand-in there. On Ubuntu with
+Docker, Intel/AMD and Arm, it goes on to build the box, start the gate, check what the box can
+reach, and run `openherd doctor`: everything short of a sign-in. On the Macs and on Ubuntu,
+`tests/window-check.sh` opens openherd's window in a pseudo-terminal with `/dev/tty` as its input,
+as `curl … | sh -s -- join` runs it, and checks that it stays open once it has drawn its list.
 
 `tests/attack.sh` runs attacks from inside the box: the local network, GitHub scope, keys, your
 accounts' connectors, lockdown, and tunnel tricks. Start the box first with

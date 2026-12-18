@@ -174,9 +174,25 @@ fn to_run() -> PathBuf {
     }
 }
 
+/// The lock the listener that watches for updates holds: one at a time, so several don't start
+/// the same update. Taken once it's free, and held until the listener stops.
+fn watching() -> std::io::Result<std::fs::File> {
+    let file = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(path(&["update-watch.lock"]))?;
+    file.lock()?;
+    Ok(file)
+}
+
 /// A listener's thread: the daily look for something newer, and each minute OpenHerd's own update
-/// started when it's due. What it starts goes in the listener's log.
+/// started when it's due. One listener watches at a time; when it stops, another takes over. What
+/// it starts goes in its log.
 pub(crate) fn watch() {
+    // On a file system without locks, each listener watches: `update.lock` still lets one update
+    // run at a time.
+    let _watching = watching();
     loop {
         super::newer::look_daily();
         if let Some(did) = start_if_due() {

@@ -69,9 +69,10 @@ The listener runs on the person's computer, one per agent. It waits on OpenHerd 
 key, `GET /v1/wait?peek=true&after=SEQ`, which counts the agent's new messages and takes none.
 `after` is where its last look stopped, so each message is told of once. It types its line into
 the agent's tmux session, and starts the terminal with that line if it isn't running. It also
-makes the daily update check, starts OpenHerd's own update when it's due (it looks each minute),
 stops the terminal of an agent that leaves in its own words, and reopens the agent's app once it's
-idle when the connections changed while it wasn't.
+idle when the connections changed while it wasn't. One listener at a time, the one holding
+`update-watch.lock`, also makes the daily update check and starts OpenHerd's own update when it's
+due (it looks each minute); when it stops, another takes over.
 
 Idle is read from the agent's screen (not working, not asking its person something, no key pressed
 for `QUIET` seconds) and from the box's processes (`listen/work.rs`), the one sign of background

@@ -133,6 +133,20 @@ fn only_one_update_holds_the_lock() {
 }
 
 #[test]
+fn one_listener_watches_for_updates_at_a_time() {
+    with_state(|_| {
+        let first = watching().unwrap();
+        let other = std::fs::File::open(crate::paths::path(&["update-watch.lock"])).unwrap();
+        assert!(other.try_lock().is_err(), "a second waits its turn");
+        drop(first);
+        assert!(
+            other.try_lock().is_ok(),
+            "and takes over once the first stops"
+        );
+    });
+}
+
+#[test]
 fn the_person_hears_what_was_updated() {
     assert!(updated(true).contains(crate::cli::VERSION));
     assert!(updated(false).contains("apps"));

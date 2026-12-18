@@ -175,7 +175,7 @@ steps. It removes nothing that isn't OpenHerd's: no other image, volume or build
 
 #### OpenHerd updates itself
 
-Once a day, while an agent runs, its listener looks for a newer OpenHerd (the site's
+Once a day, while an agent runs, a listener looks for a newer OpenHerd (the site's
 `SHA256SUMS`, which `update` reads too) and at the box's age: the agent apps in it update only
 with it, and most release every few days. When it finds a newer OpenHerd or apps a week old, or
 the box is older than the `openherd` installed, OpenHerd updates itself the way Claude Code does:

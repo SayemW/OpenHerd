@@ -7,7 +7,7 @@
 //! [`InBox`] lists).
 //!
 //! Ported from `runner/openherd-run` (Python): its "box and the gate" section, `launch`,
-//! `mcp_commands`, `folder_token`, `put_token`, `status_bar`, `restart`, `update`, `accounts`,
+//! `mcp_commands`, `folder_token`, `put_token`, `status_bar`, `restart`, `update`,
 //! `doctor`, and the box's own scripts (`SEED`, `SESSION`).
 
 mod docker;
@@ -27,7 +27,7 @@ pub(crate) use docker::{docker_problem, running, wait_for_docker};
 pub(crate) use doctor::doctor;
 pub(crate) use image::build;
 pub(crate) use launch::{folder_token, launch, put_token};
-pub(crate) use policy::{accounts, policy, write_policy};
+pub(crate) use policy::{policy, write_policy};
 pub(crate) use up::{down, ensure_up, up, update};
 
 /// Where this program is in the box, for Linux.

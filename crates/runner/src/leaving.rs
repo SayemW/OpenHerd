@@ -31,7 +31,7 @@ pub(crate) fn forget(meta: &Meta) -> anyhow::Result<()> {
     // Its listener may have filed it already.
     let _ = std::fs::rename(meta_file(&meta.name), left_file(&meta.name));
     if path(&["policy.json"]).exists() {
-        crate::sandbox::write_policy(None, None)?; // its repository closes, unless another agent works there
+        crate::sandbox::write_policy(None)?; // its repository closes, unless another agent works there
     }
     crate::signin::save_keys(None)
 }

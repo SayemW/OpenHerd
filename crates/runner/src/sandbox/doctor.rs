@@ -102,8 +102,7 @@ fn image_state(built_from: Option<&str>, these: &str) -> (bool, &'static str) {
     }
 }
 
-/// The person's sign-ins: GitHub's, whether their accounts' connectors are on, each CLI's, and
-/// how long Codex's lasts.
+/// The person's sign-ins: GitHub's, each CLI's, and how long Codex's lasts.
 fn sign_ins(c: &mut Checks) {
     let github = signin::github_login();
     let me = github
@@ -119,15 +118,6 @@ fn sign_ins(c: &mut Checks) {
         "GitHub isn't signed in: run `openherd login github`. Without it, your agent can't \
          push branches or open pull requests",
     );
-    let accounts = if super::policy::truthy(policy().get("accounts")) {
-        "on"
-    } else {
-        "off"
-    };
-    ui::say(&format!(
-        "  · Your accounts' connectors are {accounts} for your agents (`openherd accounts \
-         on|off`)"
-    ));
     for cli in &CLIS {
         let ok = signin::signed_in(cli.id);
         let extra = if cli.id == "opencode" && !signin::has_key("opencode") {

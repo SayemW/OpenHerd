@@ -1,8 +1,9 @@
 name: Runner on Windows
 
-# openherd on a real Windows machine: its tests, and the PowerShell installer with the openherd
-# command it installs (and openherd-run, its old name). GitHub's Windows machines run Windows
-# containers only, so the locked box itself isn't started here. Runs when the runner changes.
+# openherd on real Windows machines (Windows Server 2022 and 2025, and Windows 11 on Arm): its
+# tests, and the PowerShell installer with the openherd command it installs (and openherd-run, its
+# old name). GitHub's Windows machines run Windows containers only, so the locked box itself isn't
+# started here. Runs when the runner changes. Macs and Linux: install-matrix.yml.
 on:
   pull_request:
     paths:
@@ -34,13 +35,36 @@ env:
 
 jobs:
   windows:
-    runs-on: windows-latest
-    timeout-minutes: 30
+    name: Windows (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-2022, cpu: x86_64 }
+          - { os: windows-2025, cpu: x86_64 }
+          - { os: windows-11-arm, cpu: aarch64 }
+    env:
+      # The release's names for this computer's build, and the box's: the installer picks them
+      # by the processor.
+      THIS: openherd-${{ matrix.cpu }}-pc-windows-msvc.exe
+      BOX: openherd-${{ matrix.cpu }}-unknown-linux-musl
     steps:
       - uses: actions/checkout@v5
       - name: Install toolchain from rust-toolchain.toml
         run: rustup show active-toolchain || rustup toolchain install
+      # aws-lc builds its C parts for Windows on Arm with clang-cl, which comes with LLVM here.
+      - name: clang on the PATH
+        if: matrix.cpu == 'aarch64'
+        shell: pwsh
+        run: |
+          if (-not (Get-Command clang -ErrorAction SilentlyContinue) -and (Test-Path 'C:\Program Files\LLVM\bin')) {
+            'C:\Program Files\LLVM\bin' | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+          }
       - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.os }}
 
       - name: Build openherd
         run: cargo build --locked -p openherd-runner
@@ -55,8 +79,8 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force release\bin | Out-Null
           Copy-Item runner\install.ps1 release\
-          Copy-Item target\debug\openherd.exe release\bin\openherd-x86_64-pc-windows-msvc.exe
-          Set-Content -NoNewline -Encoding ASCII release\bin\openherd-x86_64-unknown-linux-musl 'a stand-in for the box''s build'
+          Copy-Item target\debug\openherd.exe "release\bin\$env:THIS"
+          Set-Content -NoNewline -Encoding ASCII "release\bin\$env:BOX" 'a stand-in for the box''s build'
           $files = Get-ChildItem release\bin -File
           $files | ForEach-Object {
             "$((Get-FileHash -Algorithm SHA256 $_.FullName).Hash.ToLower())  $($_.Name)"
@@ -119,7 +143,7 @@ jobs:
           OPENHERD_HOME: ${{ runner.temp }}\broken
         run: |
           $sums = Get-Content release\bin\SHA256SUMS
-          ($sums -replace '^[0-9a-f]{64}  (openherd-x86_64-pc)', ('0' * 64 + '  $1')) | Set-Content -Encoding ASCII release\bin\SHA256SUMS
+          ($sums -replace "^[0-9a-f]{64}  ($([regex]::Escape($env:THIS)))", ('0' * 64 + '  $1')) | Set-Content -Encoding ASCII release\bin\SHA256SUMS
           $out = & ([scriptblock]::Create((Get-Content runner\install.ps1 -Raw))) *>&1 | Out-String
           $sums | Set-Content -Encoding ASCII release\bin\SHA256SUMS
           $out

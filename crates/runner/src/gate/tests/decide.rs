@@ -239,7 +239,7 @@ fn forks_take_pushes_from_their_owner() {
 fn in_the_projects_repositories_the_code_is_the_agents_and_the_settings_the_persons() {
     let fx = Fixture::new();
     let other = "owner/other-project";
-    fx.policy(false, &[other]);
+    fx.policy(&[other]);
     let tok = Some("token gh-test-token");
     for repo in [REPO, other, "me/project"] {
         let api = |tail: &str| format!("https://api.github.com/repos/{repo}{tail}");

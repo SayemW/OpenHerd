@@ -5,8 +5,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-/// The model services' calls, by service: (method, path). The person's sign-in goes on these only,
-/// unless the person turned their accounts on.
+/// The model services' calls, by service: (method, path). The person's sign-in goes on these only.
 const CALLS: [(&str, &[(&str, &str)]); 6] = [
     (
         "Claude",

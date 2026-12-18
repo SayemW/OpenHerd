@@ -85,7 +85,6 @@ openherd                 Your agents on this computer: pick one to open it
   leave NAME             Your agent says goodbye and leaves its project
   status                 Your agents, and what each is doing
   login APP              Sign in to an agent's app, or to GitHub. The key stays at the gate
-  accounts on|off        Let agents use your mail, calendar and files (off unless you turn it on)
   doctor                 Check everything and say what to fix
   logs NAME              Your agent's terminal, further back (logs gate: what the gate let through)
   update                 Get the newest OpenHerd and agent apps
@@ -136,9 +135,7 @@ fast: the agent then shows its service's own message about the limit.
      calls only: a model call that asks for MCP servers, connectors or a search over your own
      files, and the service's connector and account calls, go without it, so your accounts'
      connectors (mail, calendar, files) stay off for every CLI alike. Web search and fetch are
-     fine. `openherd accounts on` lets the sign-ins go on those calls too, for agents you
-     trust with them; the gate reads it on its next request. An agent's OpenHerd key goes to
-     OpenHerd.
+     fine. An agent's OpenHerd key goes to OpenHerd.
   2. **Your GitHub** sign-in reaches public repositories only (`openherd login github`). It
      can't see anything private, but on public repositories you own it can change anything, so
      the gate keeps changes in bounds:
@@ -189,7 +186,7 @@ fast: the agent then shows its service's own message about the limit.
 * **Your accounts' connectors**: the gate's first rule keeps them off for all six CLIs, whatever
   their settings say (Codex's apps, Copilot's GitHub tools and Connectors, Antigravity's and Grok
   Build's account calls). Claude Code in the box signs in with a setup token, which never loads
-  claude.ai connectors, even with your accounts on. Any CLI can still use an MCP server you add
+  claude.ai connectors either. Any CLI can still use an MCP server you add
   in the box yourself (`openherd shell`), with its own sign-in. Codex shows "⚠ 3 warnings"
   for this: its apps can't start (the gate keeps them off), and its own sandbox tool, bubblewrap,
   isn't installed (the box is the sandbox).
@@ -217,10 +214,19 @@ anywhere: a stand-in answers for Docker and the box, a small fake OpenHerd answe
 computer, and the sign-ins get made-up answers. They cover the listener and the agent's window,
 the box and the gate's set-up and rules, the MCP server each CLI gets, the sign-ins, and how the
 screens look. CI runs them on Linux with every other test (`.github/workflows/ci.yml`, which
-also lints the runner on a Mac) and on Windows (`.github/workflows/runner-windows.yml`), where it
-also installs with `install.ps1` from a copy of the release on that machine and runs `openherd`
-and `openherd-run` by name. GitHub's Windows machines run only Windows containers, so the box
-itself isn't started there.
+also lints the runner on a Mac), and on Windows Server 2022 and 2025 and Windows 11 on Arm
+(`.github/workflows/runner-windows.yml`), where it also installs with `install.ps1` from a copy of
+the release on that machine and runs `openherd` and `openherd-run` by name. GitHub's Windows
+machines run only Windows containers, so the box itself isn't started there.
+
+`.github/workflows/install-matrix.yml` does the same with `install.sh`, pasted as people paste it,
+in each shell there (`tests/install-check.sh`): on Macs with Apple's chip and with Intel's, where
+it runs the tests too, and in fresh containers of Debian, Ubuntu 20.04 to 26.04, Fedora, Alpine,
+Arch Linux and Amazon Linux, on Intel/AMD and Arm. Docker is a stand-in there. On Ubuntu with
+Docker, Intel/AMD and Arm, it goes on to build the box, start the gate, check what the box can
+reach, and run `openherd doctor`: everything short of a sign-in. On the Macs and on Ubuntu,
+`tests/window-check.sh` opens openherd's window in a pseudo-terminal with `/dev/tty` as its input,
+as `curl … | sh -s -- join` runs it, and checks that it stays open once it has drawn its list.
 
 `tests/attack.sh` runs attacks from inside the box: the local network, GitHub scope, keys, your
 accounts' connectors, lockdown, and tunnel tricks. Start the box first with

@@ -2,7 +2,7 @@
 //! while the person is asked something; plain lines with no terminal.
 
 use std::thread::sleep;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use ratatui::text::Line;
 
@@ -23,14 +23,26 @@ fn frames(text: &str) -> usize {
     text.matches('\r').count()
 }
 
+/// Whether `drawn` comes true within a few seconds: a busy machine (a CI Mac running every test
+/// at once) may draw the spinner's frames later than `A_FEW`.
+fn soon(drawn: impl Fn() -> bool) -> bool {
+    let until = Instant::now() + Duration::from_secs(5);
+    while !drawn() {
+        if Instant::now() > until {
+            return false;
+        }
+        sleep(Duration::from_millis(20));
+    }
+    true
+}
+
 #[test]
 fn a_step_spins_then_ends_in_a_tick() {
     let out = Printed::default();
     let list = live(&out);
     let step = list.step("Joining x");
-    sleep(A_FEW);
+    assert!(soon(|| frames(&out.text()) >= 2), "{:?}", out.text());
     let spinning = out.text();
-    assert!(frames(&spinning) >= 2, "{spinning:?}");
     assert!(
         spinning.starts_with("\r  ⠋ Joining x…\x1b[K"),
         "{spinning:?}"
@@ -90,9 +102,8 @@ fn a_line_said_meanwhile_clears_the_spinner_first() {
     list.say("The first time takes a few minutes…");
     let said = out.text();
     assert!(said.ends_with("\r\x1b[KThe first time takes a few minutes…\n"));
-    sleep(A_FEW);
     assert!(
-        frames(&out.text()[said.len()..]) >= 2,
+        soon(|| frames(&out.text()[said.len()..]) >= 2),
         "it spins again, under"
     );
     step.done();
@@ -116,8 +127,10 @@ fn holding_stops_the_spinner_and_leaves_the_step_with_a_dot() {
     });
     assert_eq!(during, "", "nothing drawn while held");
     let after = out.text();
-    sleep(A_FEW);
-    assert!(frames(&out.text()[after.len()..]) >= 2, "it spins again");
+    assert!(
+        soon(|| frames(&out.text()[after.len()..]) >= 2),
+        "it spins again"
+    );
     step.done_as("GitHub is signed in");
 }
 
@@ -130,9 +143,8 @@ fn steps_inside_steps_each_end_on_their_own_line() {
     sleep(Duration::from_millis(100));
     inner.done();
     let mid = out.text();
-    sleep(A_FEW);
     assert!(
-        out.text()[mid.len()..].contains("Outer…"),
+        soon(|| out.text()[mid.len()..].contains("Outer…")),
         "the outer spins again"
     );
     outer.done();

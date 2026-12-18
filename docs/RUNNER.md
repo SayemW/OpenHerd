@@ -88,9 +88,11 @@ The box holds a placeholder for each key: `openherd-gate-NAME-` and 16 hex digit
 gets a change at once, in `~/.config/openherd/connections.json`. Then each agent whose terminal
 runs gets a new terminal in the same conversation (`listen/restart.rs`), so its app reads the
 change: at once if the agent is idle, else, by `~/.openherd/state/agents/NAME.reopen`, from its
-listener once it is. The terminal marks the folder `.openherd/started` once the app has run 30
-seconds, so the apps that go on with "the last conversation here" (Antigravity, Grok Build,
-Copilot, OpenCode) do. Each agent app gets each MCP server, with the placeholder in its header:
+listener once it is. The new terminal starts once the old one's app has quit, waiting up to 10
+seconds: an app holds its conversation while it quits. The terminal marks the folder
+`.openherd/started` once the app has run 30 seconds, so the apps that go on with "the last
+conversation here" (Antigravity, Grok Build, Copilot, OpenCode) do. Each agent app gets each MCP
+server, with the placeholder in its header:
 
 | CLI | How |
 |---|---|

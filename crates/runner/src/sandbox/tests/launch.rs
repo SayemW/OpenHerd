@@ -280,3 +280,37 @@ fn a_relaunch_stops_the_old_terminal_once_the_new_one_is_ready() {
         assert!(!crate::listen::reopen_file(&me.name).exists());
     });
 }
+
+#[test]
+fn a_relaunch_starts_the_new_terminal_once_the_old_ones_cli_has_quit() {
+    with_state(|_| {
+        let me = agent("quick-otter-12", "antigravity");
+        save_meta(&me).unwrap();
+        let checks = std::cell::Cell::new(0);
+        let (ran, fake) = recording(move |args| match args.get(5..).unwrap_or_default() {
+            ["tmux", "display", ..] => said("41\n"),
+            ["pgrep", "-P", "41"] => said("42\n"),
+            ["ps", "-p", "42"] => {
+                checks.set(checks.get() + 1);
+                if checks.get() < 3 {
+                    said("")
+                } else {
+                    failed("")
+                }
+            }
+            _ => said(""),
+        });
+        with_fake(fake, || relaunch(&me)).unwrap();
+        let cmds = box_cmds(&ran);
+        let all = |words: &[&str]| -> Vec<usize> {
+            (0..cmds.len())
+                .filter(|&i| starts(&cmds[i].1, words))
+                .collect()
+        };
+        let kill = all(&["tmux", "kill-session"]);
+        let looks = all(&["ps", "-p", "42"]);
+        let new = all(&["tmux", "-u", "new-session"]);
+        assert_eq!(looks.len(), 3, "{cmds:?}");
+        assert!(kill[0] < looks[0] && looks[2] < new[0], "{cmds:?}");
+    });
+}

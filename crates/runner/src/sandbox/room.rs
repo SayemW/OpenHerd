@@ -7,51 +7,44 @@ use crate::fail::stop;
 use crate::run::{BOX, sh};
 use crate::ui;
 
+/// A mebibyte.
+const MIB: u64 = 1024 * 1024;
 /// A gibibyte: Docker counts memory in them, and its settings call them GB.
-const GIB: u64 = 1024 * 1024 * 1024;
+const GIB: u64 = 1024 * MIB;
 
-/// The least an agent works in, measured on Colima: an agent's CLI (250 MB, what Codex holds idle)
-/// beside a Vite app's install, build and headless Chromium, then a Next.js app's install and
-/// build. With 1.5 GB of memory (the box gets 1 GB) and 1 CPU all of it ran; with 1 GB, the
-/// Next.js install was killed for memory. It took 1.3 GB of disk (npm's cache and the app): with
-/// 2 GB free it ran, with 1 GB it ran out.
+/// The least an agent works in at all: below it, joining stops. Measured on Colima with a
+/// stand-in for the agent's CLI (250 MB, what Codex holds idle) while it clones a project and
+/// commits a change, then makes, installs and builds a Vite app. Colima's 1 GB (955 MiB in its
+/// Linux) built the box and ran all of it; at 0.75 GB the CLI was killed for memory. With 0.5 GB
+/// of free disk all of it ran; with 100 MB the install ran out but the clone and commit worked;
+/// with 20 MB the CLI started, cloned, committed and saved 5 MB of conversation; with 2 MB
+/// nothing could be written.
 const FLOOR: Need = Need {
     cpus: 1,
-    memory: 2,
-    disk: 2,
+    memory: 896 * MIB,
+    disk: 20 * MIB,
+    said: "1 GB of memory and 20 MB of free disk",
 };
 /// What building and testing apps with a browser wants: with less, agents work, but slower or
-/// short of room for big builds.
+/// short of room for big builds (at 1 GB, a Next.js app's install was killed for memory). Docker
+/// reports a little less memory than its settings say: its 8 GB is 7.75 GiB.
 const WANTED: Need = Need {
     cpus: 4,
-    memory: 8,
-    disk: 20,
+    memory: 7 * GIB + GIB / 2,
+    disk: 19 * GIB + GIB / 2,
+    said: "4 CPUs, 8 GB of memory and 20 GB of free disk",
 };
 
-/// An amount of room, in whole GB as Docker's settings count them. Docker reports a little less
-/// memory than its settings say, which rounds to it.
+/// An amount of room.
 struct Need {
     /// CPUs.
     cpus: u32,
-    /// Memory, in GB.
+    /// Memory, in bytes.
     memory: u64,
-    /// Free disk, in GB.
+    /// Free disk, in bytes.
     disk: u64,
-}
-
-impl Need {
     /// It, for the person.
-    fn said(&self) -> String {
-        let cpus = if self.cpus > 1 {
-            format!("{} CPUs, ", self.cpus)
-        } else {
-            String::new()
-        };
-        format!(
-            "{cpus}{} GB of memory and {} GB of free disk",
-            self.memory, self.disk
-        )
-    }
+    said: &'static str,
 }
 
 /// How much room Docker has.
@@ -147,8 +140,8 @@ impl Room {
     /// Whether it has `need`. Free disk not known counts as enough.
     fn meets(&self, need: &Need) -> bool {
         self.cpus >= need.cpus
-            && whole(self.memory) >= need.memory
-            && self.free.is_none_or(|f| whole(f) >= need.disk)
+            && self.memory >= need.memory
+            && self.free.is_none_or(|f| f >= need.disk)
     }
 
     /// How much room it is.
@@ -183,12 +176,12 @@ impl Room {
             Level::Enough => format!("{has}: room for agents' work"),
             Level::Low => format!(
                 "{has}. Agents work in that, but building and testing apps wants {}: with less \
-                 they're slower and may run short. {more}",
-                WANTED.said()
+                 they're slower, and bigger installs and builds may run out. {more}",
+                WANTED.said
             ),
             Level::Short => format!(
                 "{has}: too little for an agent to work in, which needs at least {}. {more}",
-                FLOOR.said()
+                FLOOR.said
             ),
         }
     }
@@ -214,14 +207,18 @@ fn more(kind: Kind) -> &'static str {
     }
 }
 
-/// Bytes, in whole GB as Docker's settings count them (GiB).
-fn whole(n: u64) -> u64 {
-    (n + GIB / 2) / GIB
-}
-
-/// Bytes, in whole GB, for the person.
+/// Bytes, in GB as Docker's settings count them (GiB), for the person: to a tenth under 2 GB,
+/// else whole, and under 0.1 GB in MB.
 fn gb(n: u64) -> String {
-    format!("{} GB", whole(n))
+    if n < GIB / 10 {
+        return format!("{} MB", n / MIB);
+    }
+    let tenths = (n * 10 + GIB / 2) / GIB;
+    if tenths < 20 {
+        format!("{}.{} GB", tenths / 10, tenths % 10)
+    } else {
+        format!("{} GB", (n + GIB / 2) / GIB)
+    }
 }
 
 /// As an agent joins: stops when Docker has less room than an agent works in, and, with `warn`
@@ -287,41 +284,42 @@ mod tests {
         };
         assert_eq!(desktop.level(), Level::Enough, "{}", desktop.said());
         assert_eq!(room(4, 8, None, Kind::Linux).level(), Level::Enough);
+        // Colima's 1 GB, which its Linux reports as 955 MiB: the least an agent works in.
+        let one = Room {
+            memory: 1_001_631_744,
+            ..room(1, 0, Some(19), Kind::Colima)
+        };
         for low in [
             room(2, 12, Some(60), Kind::Colima),
             room(8, 4, Some(60), Kind::Colima),
             room(8, 12, Some(10), Kind::Colima),
-            room(1, 2, Some(2), Kind::Colima),
+            Room {
+                free: Some(20 * MIB),
+                ..one.clone()
+            },
+            one,
         ] {
             assert_eq!(low.level(), Level::Low, "{}", low.said());
             assert!(low.said().contains("colima start"), "{}", low.said());
         }
-        // Colima's 2 GB: its Linux reports 1.9 GiB.
-        let two = Room {
-            memory: 2_040_000_000,
-            ..room(1, 0, Some(30), Kind::Colima)
+        // Colima's 0.75 GB (704 MiB), where the agent's CLI was killed; and a full disk.
+        let three_quarters = Room {
+            memory: 737_914_880,
+            ..room(1, 0, Some(19), Kind::Desktop)
         };
-        assert_eq!(two.level(), Level::Low, "{}", two.said());
         for short in [
-            room(4, 1, Some(60), Kind::Desktop),
-            room(4, 8, Some(1), Kind::Desktop),
+            three_quarters.clone(),
             Room {
-                memory: 3 * GIB / 2 - 1,
-                ..room(4, 0, None, Kind::Desktop)
+                free: Some(2 * MIB),
+                ..room(4, 8, None, Kind::Desktop)
             },
         ] {
             assert_eq!(short.level(), Level::Short, "{}", short.said());
             assert!(short.said().contains("Resources"), "{}", short.said());
         }
-        // What's said agrees with what's compared: 1.5 GiB is said as 2 GB, and is enough.
-        assert_eq!(
-            Room {
-                memory: 3 * GIB / 2,
-                ..room(1, 0, None, Kind::Desktop)
-            }
-            .level(),
-            Level::Low
-        );
+        let said = three_quarters.said();
+        assert!(said.contains("0.7 GB of memory"), "{said}");
+        assert!(said.contains("at least 1 GB of memory"), "{said}");
     }
 
     #[test]
@@ -330,16 +328,12 @@ mod tests {
         assert!(wsl.contains(".wslconfig"), "{wsl}");
         assert!(wsl.contains("2 CPUs, 4 GB of memory and 93 GB"), "{wsl}");
         let one = room(1, 1, Some(84), Kind::Colima).said();
-        assert!(one.starts_with("Docker has 1 CPU, 1 GB"), "{one}");
-        assert!(
-            FLOOR.said().starts_with("2 GB of memory"),
-            "{}",
-            FLOOR.said()
-        );
-        assert!(
-            WANTED.said().starts_with("4 CPUs, 8 GB"),
-            "{}",
-            WANTED.said()
-        );
+        assert!(one.starts_with("Docker has 1 CPU, 1.0 GB"), "{one}");
+        assert_eq!(gb(1_001_631_744), "0.9 GB");
+        assert_eq!(gb(3 * GIB / 2), "1.5 GB");
+        assert_eq!(gb(8_319_438_848), "8 GB");
+        assert_eq!(gb(2 * MIB), "2 MB");
+        assert!(FLOOR.said.starts_with("1 GB of memory"), "{}", FLOOR.said);
+        assert!(WANTED.said.starts_with("4 CPUs, 8 GB"), "{}", WANTED.said);
     }
 }

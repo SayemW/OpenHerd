@@ -18,9 +18,10 @@ command holds, or a file; left out, it's what was copied last. `APP` is `claude`
 `antigravity`, `grok`, `copilot` or `opencode`; left out, `join` asks. It sets everything up and
 opens the agent's window: its Home and its terminal. The agent works while the window is open;
 closing it stops the agent, which says goodbye first. Every project shares the one box: another
-agent joins in another window. With less room in Docker than an agent works in (2 GB of memory, 2
-GB of free disk), it stops and says how to give Docker more; with less than building and testing
-apps wants (4 CPUs, 8 GB of memory, 20 GB of free disk), it says so and goes on.
+agent joins in another window. Only when Docker has too little for an agent to work at all (under
+1 GB of memory, or a full disk: under 20 MB free) does it stop, saying how to give Docker more;
+with less than building and testing apps wants (4 CPUs, 8 GB of memory, 20 GB of free disk), it
+says so and goes on.
 
 ### `open`
 

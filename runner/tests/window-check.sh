@@ -16,11 +16,12 @@ printf '{"name":"window-check","agent":"claude","project":"window-check","site":
 
 # In the pseudo-terminal: a size, then openherd in the shell's place, its pid written down.
 run="echo \$\$ >'$dir/pid'; stty rows 30 cols 100; exec '$openherd' </dev/tty"
-# The pseudo-terminal's own input (a pipe from sleep) stays open meanwhile.
+# The pseudo-terminal's own input (a pipe from sleep) stays open meanwhile; sleep holds none of
+# this script's output, so whatever reads it isn't kept waiting.
 if [ "$(uname -s)" = Darwin ]; then
-    sleep 60 | script -q /dev/null sh -c "$run" >"$dir/screen" 2>&1 &
+    sleep 60 2>/dev/null | script -q /dev/null sh -c "$run" >"$dir/screen" 2>&1 &
 else
-    sleep 60 | script -qec "$run" /dev/null >"$dir/screen" 2>&1 &
+    sleep 60 2>/dev/null | script -qec "$run" /dev/null >"$dir/screen" 2>&1 &
 fi
 # A program built moments ago may take a while to start the first time (macOS checks it).
 i=0

@@ -288,8 +288,9 @@ pub(crate) fn ensure_up(meta: &Meta) -> anyhow::Result<()> {
     }
     if outdated {
         ui::say(
-            "A newer box is ready. Your other agents are running in this one, so it stays: \
-             `openherd update` builds the new one, and restarts them in their conversations.",
+            "This openherd comes with a newer box. Your other agents are running in this one, so \
+             it stays: `openherd update` builds the new one, and restarts them in their \
+             conversations.",
         );
     }
     write_policy(Some(meta))?;

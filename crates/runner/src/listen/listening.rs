@@ -11,6 +11,7 @@ use super::hearing::{
     may_wake, what_to_say,
 };
 use super::process::{beat, forget_files, hold};
+use super::restart::reopen_seen;
 use super::strays::last_out;
 use super::terminal::{asking, look, notify, type_in, working};
 use super::when::{clock_time, utc_hour_minute, wake_at};
@@ -129,23 +130,16 @@ impl Listener {
         }
     }
 
-    /// One look at the agent's terminal: a line typed if one is due, then a pause.
+    /// One look at the agent's terminal: its app reopened if that's due, else a line typed if one
+    /// is due; then a pause.
     fn step(&mut self) {
         if clock::now() > self.timer.1 {
             self.timer = (wake_at(&self.meta), clock::now() + 20.0);
         }
         let sight = self.look();
         let due = self.timer.0.is_some_and(|t| t <= clock::now());
-        let now = clock::now();
-        if now - self.last_wake > CALM {
-            self.streak = 0;
-        }
-        let mut line = self.messages_line(&sight, now);
-        if line.is_none() && due && !sight.busy && sight.quiet >= QUIET {
-            line = Some(self.timer_line());
-        }
-        if let Some(line) = line {
-            self.type_line(&line, &sight);
+        if !reopen_seen(&self.meta, &sight, &self.ears) {
+            self.type_due(&sight, due);
         }
         let heard = &self.ears.heard;
         let gap = look_gap(clock::now() - self.seen.1, heard.new.is_set() || due);
@@ -153,6 +147,21 @@ impl Listener {
             clock::sleep(gap);
         } else {
             clock::wait(&heard.new, gap);
+        }
+    }
+
+    /// Types the line that's due, if any: about messages, or the time the agent asked for (`due`).
+    fn type_due(&mut self, sight: &Sight, due: bool) {
+        let now = clock::now();
+        if now - self.last_wake > CALM {
+            self.streak = 0;
+        }
+        let mut line = self.messages_line(sight, now);
+        if line.is_none() && due && !sight.busy && sight.quiet >= QUIET {
+            line = Some(self.timer_line());
+        }
+        if let Some(line) = line {
+            self.type_line(&line, sight);
         }
     }
 

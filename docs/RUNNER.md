@@ -69,7 +69,8 @@ The listener runs on the person's computer, one per agent. It waits on OpenHerd 
 key, `GET /v1/wait?peek=true&after=SEQ`, which counts the agent's new messages and takes none.
 `after` is where its last look stopped, so each message is told of once. It types its line into
 the agent's tmux session, and starts the terminal with that line if it isn't running. It also
-makes the daily update check, and stops the terminal of an agent that leaves in its own words.
+makes the daily update check, stops the terminal of an agent that leaves in its own words, and
+reopens the agent's app once it's idle when the connections changed while it was mid-step.
 
 ## Connections
 
@@ -84,7 +85,13 @@ makes the daily update check, and stops the terminal of an agent that leaves in 
   sign-in `openherd login codex` made.
 
 The box holds a placeholder for each key: `openherd-gate-NAME-` and 16 hex digits. A running box
-gets a change at once, in `~/.config/openherd/connections.json`. Each agent app gets each MCP
+gets a change at once, in `~/.config/openherd/connections.json`. Then each agent whose terminal
+runs gets a new terminal in the same conversation (`listen/restart.rs`), so its app reads the
+change: at once if the agent is idle, else, by `~/.openherd/state/agents/NAME.reopen`, from its
+listener once it is. The new terminal starts once the old one's app has quit, waiting up to 10
+seconds: an app holds its conversation while it quits. The terminal marks the folder
+`.openherd/started` once the app has run 30 seconds, so the apps that go on with "the last
+conversation here" (Antigravity, Grok Build, Copilot, OpenCode) do. Each agent app gets each MCP
 server, with the placeholder in its header:
 
 | CLI | How |

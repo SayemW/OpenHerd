@@ -8,6 +8,7 @@ mod commands;
 mod hearing;
 mod listening;
 mod process;
+mod restart;
 mod stub;
 mod window;
 

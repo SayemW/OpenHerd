@@ -228,6 +228,40 @@ fn a_closed_window_has_the_agent_say_goodbye_and_leave() {
     });
 }
 
+/// A change to the box's connections that found the agent mid-step: its listener reopens its app
+/// once it's idle, once, and types nothing meanwhile.
+#[test]
+fn a_reopen_that_waits_happens_once_the_agent_is_idle() {
+    with_state(|_| {
+        let stub = Stub::start();
+        let agent = meta(&stub.site);
+        let asked = crate::listen::reopen_file(&agent.name);
+        std::fs::create_dir_all(asked.parent().unwrap()).unwrap();
+        std::fs::write(&asked, "").unwrap();
+        let the_box = boxed(&[("quick-otter-12", BUSY)]);
+        listen_until(&the_box, &agent, 3, |_| {});
+        assert!(
+            the_box
+                .lock()
+                .unwrap()
+                .ran_with(&["kill-session"])
+                .is_empty()
+        );
+        assert!(asked.exists(), "it waits");
+        let the_box = boxed(&[("quick-otter-12", IDLE)]);
+        let notes = listen_until(&the_box, &agent, 5, |_| {});
+        let the_box = the_box.lock().unwrap();
+        assert_eq!(the_box.ran_with(&["tmux", "kill-session"]).len(), 1);
+        assert_eq!(the_box.ran_with(&["tmux", "new-session"]).len(), 1);
+        assert!(the_box.typed().is_empty() && !asked.exists());
+        assert!(
+            notes
+                .iter()
+                .any(|n| n.starts_with("reopened quick-otter-12's app"))
+        );
+    });
+}
+
 #[test]
 fn a_terminal_reads_as_it_shows() {
     with_state(|_| {

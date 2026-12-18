@@ -15,6 +15,7 @@ pub(super) fn seed(home: &Path, agent: &str, folder: &str, url: &str) -> anyhow:
         "claude" => claude(home, folder),
         "codex" => codex(home, folder),
         "copilot" => copilot(home, folder),
+        "antigravity" => antigravity(home, folder),
         "opencode" if !url.is_empty() => opencode(home, url),
         _ => Ok(()),
     }
@@ -103,19 +104,37 @@ fn codex(home: &Path, folder: &str) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Copilot: the folder trusted, in its `config.json` (its settings are left alone).
-fn copilot(home: &Path, folder: &str) -> anyhow::Result<()> {
-    let file = home.join(".copilot").join("config.json");
-    let mut d = load(&file);
-    let mut trusted = match d.remove("trustedFolders") {
+/// `folder` in the list at `key` in `file`, a JSON object, once: the rest of it as it was.
+fn trust(file: &Path, key: &str, folder: &str) -> anyhow::Result<()> {
+    let mut d = load(file);
+    let mut trusted = match d.remove(key) {
         Some(Value::Array(list)) => list,
         _ => Vec::new(),
     };
     if !trusted.iter().any(|f| f.as_str() == Some(folder)) {
         trusted.push(json!(folder));
     }
-    d.insert("trustedFolders".into(), Value::Array(trusted));
-    save(&file, d, true)
+    d.insert(key.into(), Value::Array(trusted));
+    save(file, d, true)
+}
+
+/// Copilot: the folder trusted, in its `config.json` (its settings are left alone).
+fn copilot(home: &Path, folder: &str) -> anyhow::Result<()> {
+    trust(
+        &home.join(".copilot").join("config.json"),
+        "trustedFolders",
+        folder,
+    )
+}
+
+/// Antigravity: the folder trusted, in its `settings.json`, so it doesn't ask "Do you trust the
+/// contents of this project?" (`--dangerously-skip-permissions` doesn't answer that).
+fn antigravity(home: &Path, folder: &str) -> anyhow::Result<()> {
+    let file = home
+        .join(".gemini")
+        .join("antigravity-cli")
+        .join("settings.json");
+    trust(&file, "trustedWorkspaces", folder)
 }
 
 /// `OpenCode`: OpenHerd's MCP server, with the key from `OPENHERD_TOKEN`.

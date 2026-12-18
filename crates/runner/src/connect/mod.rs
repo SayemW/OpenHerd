@@ -8,7 +8,8 @@
 //! refresh token and refreshing the access token itself. An MCP server goes in every agent app;
 //! an API (`--env VAR`) puts its placeholder in `VAR` in every agent's terminal, for the agents'
 //! own programs (a local MCP server, say). `openherd connections` lists them, and
-//! `openherd disconnect` takes one away.
+//! `openherd disconnect` takes one away. Either way, each agent that runs is reopened in its
+//! conversation, so its app reads the change: at once if it's idle, else once it is.
 
 mod callback;
 mod checks;
@@ -28,6 +29,8 @@ use probe::{Answer, Challenge, probe};
 use store::{Plug, Secret, SignIn};
 
 use crate::fail::stop;
+use crate::listen::Reopened;
+use crate::sandbox::Plugged;
 use crate::ui;
 
 /// What the person asked `openherd connect` for.
@@ -78,9 +81,13 @@ pub(crate) fn connect(wanted: &Wanted) -> anyhow::Result<()> {
         )
     })?;
     crate::signin::private_dirs()?;
+    // As the box had it already (connected again with no sign-in, say), no app needs reopening.
+    let changed = store::plugs().get(&got.plug.name) != Some(&got.plug);
     store::keep(&got.plug, got.secret.as_ref())?;
     let in_box = to_box(None);
-    ui::say(&words::connected(&got, &in_box));
+    ui::say(&words::connected(&got));
+    let reopened = if changed { reopen(&in_box) } else { None };
+    ui::say(&words::boxed(&in_box, reopened.as_ref(), "gets it"));
     Ok(())
 }
 
@@ -97,13 +104,25 @@ pub(crate) fn disconnect(name: &str) -> anyhow::Result<()> {
         ));
     };
     let in_box = to_box(None);
-    ui::say(&words::disconnected(&gone, &in_box));
+    ui::say(&words::disconnected(&gone));
+    let reopened = reopen(&in_box);
+    ui::say(&words::boxed(&in_box, reopened.as_ref(), "loses it"));
     Ok(())
+}
+
+/// Once the box has taken the connections, reopens the app of every agent that runs, in its
+/// conversation, so it reads them: which were reopened, and which wait to be idle. None when the
+/// box didn't take them.
+fn reopen(in_box: &Plugged) -> Option<Reopened> {
+    (*in_box == Plugged::Done).then(|| {
+        ui::say("Reopening the agents that run, each in its same conversation…");
+        crate::listen::reopen_all()
+    })
 }
 
 /// Gives the running box the connections: in every agent app (or only `cli`, an agent CLI's
 /// id), and their variables for every agent's terminal.
-pub(crate) fn to_box(cli: Option<&str>) -> crate::sandbox::Plugged {
+pub(crate) fn to_box(cli: Option<&str>) -> Plugged {
     crate::sandbox::plug_in(&store::plugs_json(), cli)
 }
 

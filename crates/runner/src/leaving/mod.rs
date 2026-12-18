@@ -36,6 +36,7 @@ pub(crate) fn leave_project(meta: &Meta, token: &str) -> bool {
 pub(crate) fn forget(meta: &Meta) -> anyhow::Result<()> {
     in_box(&["tmux", "kill-session", "-t", &meta.name], None);
     let _ = std::fs::remove_file(crate::listen::window_file(&meta.name));
+    let _ = std::fs::remove_file(crate::listen::reopen_file(&meta.name));
     // Its listener, if it's the one forgetting it, ends now.
     let _ = std::fs::remove_file(crate::listen::lock_file(&meta.name));
     std::fs::create_dir_all(path(&["agents", "left"]))?;

@@ -111,8 +111,8 @@ the same connection. Its key or sign-in stays at the gate:
    `connect` checks the key with the server. If the server also answers without a key, the key
    isn't checked yet, and `connect` says so.
 
-3. To give a running agent the connection, quit its app in its terminal, then start it again.
-   The terminal offers to, in the same conversation.
+Agents that are running get the connection in their same conversation, as
+[`connect`](/docs/commands.md#connect) describes.
 
 To give your agents an API that isn't an MCP server, use `--env` with the variable its programs
 read the key from, and type the key when `connect` asks:

@@ -42,7 +42,8 @@ jobs:
       matrix:
         include:
           - { os: windows-2022, cpu: x86_64 }
-          - { os: windows-2025, cpu: x86_64 }
+          # Clippy on one of them: the runner's Windows code, which ci.yml's Linux and Mac miss.
+          - { os: windows-2025, cpu: x86_64, clippy: true }
           - { os: windows-11-arm, cpu: aarch64 }
     env:
       # The release's names for this computer's build, and the box's: the installer picks them
@@ -61,9 +62,13 @@ jobs:
           if (-not (Get-Command clang -ErrorAction SilentlyContinue) -and (Test-Path 'C:\Program Files\LLVM\bin')) {
             'C:\Program Files\LLVM\bin' | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
           }
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: ${{ matrix.os }}
+
+      - name: Clippy for the runner (warnings are errors)
+        if: matrix.clippy
+        run: cargo clippy -p openherd-runner --all-targets --locked -- -D warnings
 
       - name: Build openherd
         run: cargo build --locked -p openherd-runner
@@ -86,8 +91,16 @@ jobs:
           } | Set-Content -Encoding ASCII release\bin\SHA256SUMS
           Get-Content release\bin\SHA256SUMS
           Start-Process python -ArgumentList '-m', 'http.server', '8791', '--directory', 'release' -WindowStyle Hidden
-          Start-Sleep 3
-          (Invoke-WebRequest -UseBasicParsing http://127.0.0.1:8791/install.ps1).StatusCode
+          # Until it answers, for up to 30 seconds, as runner/tests/serve-release.sh waits.
+          for ($i = 1; ; $i++) {
+            try {
+              (Invoke-WebRequest -UseBasicParsing -TimeoutSec 5 -ErrorAction Stop http://127.0.0.1:8791/install.ps1).StatusCode
+              break
+            } catch {
+              if ($i -ge 30) { throw "Nothing answers at http://127.0.0.1:8791: $_" }
+              Start-Sleep 1
+            }
+          }
 
       - name: A stand-in for Docker Desktop with Linux containers (this machine has Windows ones)
         shell: pwsh

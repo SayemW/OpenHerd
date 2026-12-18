@@ -1,6 +1,6 @@
-//! The gate's checks, ported from `runner/tests/gate_check.py` and the gate's part of
-//! `github_check.py`, and the proxy's own, on this computer with made-up services. Nothing leaves:
-//! names are looked up in a made-up table, and GitHub's and the sign-ins' answers are made up.
+//! The gate's checks, its rules' and its proxy's, on this computer with made-up services. Nothing
+//! leaves: names are looked up in a made-up table, and GitHub's and the sign-ins' answers are
+//! made up.
 
 mod accounts;
 mod attacks;
@@ -131,7 +131,7 @@ pub(super) struct Fixture {
 }
 
 impl Fixture {
-    /// The gate, as `gate_check.py` sets it up: the project's repository.
+    /// The gate, with the project's repository.
     pub(super) fn new() -> Self {
         Self::with(|_| {})
     }

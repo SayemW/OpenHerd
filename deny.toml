@@ -9,7 +9,7 @@ all-features = true
 unmaintained = "workspace"
 
 [licenses]
-# Permissive licenses only. No GPL/AGPL: we read AGPL projects for ideas only (GEN-5).
+# Every dependency must be permissively licensed: no GPL, LGPL or AGPL.
 allow = [
     "MIT",
     "Apache-2.0",

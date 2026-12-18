@@ -74,6 +74,8 @@ impl Rig {
         if head.lines().next().is_some_and(|l| l.contains(" 200")) {
             return Ok(tcp);
         }
+        // The gate keeps the connection open after its answer: closing this side closes it too.
+        tcp.shutdown().await.unwrap();
         Err(head + &read_all(&mut tcp).await)
     }
 
@@ -170,23 +172,35 @@ pub(super) fn get(method: &str, url: &str, body: &[u8]) -> Request<Full<Bytes>> 
         .unwrap()
 }
 
-/// Writes `bytes`, then reads what comes back until the connection closes or goes quiet.
+/// Writes `bytes`, then reads what comes back until the connection closes.
 pub(super) async fn raw<IO: AsyncRead + AsyncWrite + Unpin>(io: &mut IO, bytes: &[u8]) -> String {
     io.write_all(bytes).await.unwrap();
     read_all(io).await
 }
 
-/// What comes back until the connection closes or is quiet for a second.
+/// Writes `bytes` and closes this side (a service may answer until then), then reads to the end.
+pub(super) async fn raw_then_close<IO>(io: &mut IO, bytes: &[u8]) -> String
+where
+    IO: AsyncRead + AsyncWrite + Unpin,
+{
+    io.write_all(bytes).await.unwrap();
+    io.shutdown().await.unwrap();
+    read_all(io).await
+}
+
+/// What comes back until the connection closes, which it must within ten seconds.
 async fn read_all<IO: AsyncRead + Unpin>(io: &mut IO) -> String {
     let mut out = Vec::new();
-    let mut buf = [0u8; 4096];
-    while let Ok(Ok(n)) = tokio::time::timeout(Duration::from_secs(1), io.read(&mut buf)).await {
-        if n == 0 {
-            break;
+    let read = async {
+        let mut buf = [0u8; 4096];
+        while let Ok(n @ 1..) = io.read(&mut buf).await {
+            out.extend_from_slice(&buf[..n]);
         }
-        out.extend_from_slice(&buf[..n]);
-    }
-    String::from_utf8_lossy(&out).into_owned()
+    };
+    let closed = tokio::time::timeout(Duration::from_secs(10), read).await;
+    let got = String::from_utf8_lossy(&out).into_owned();
+    assert!(closed.is_ok(), "the connection stayed open: {got}");
+    got
 }
 
 fn said(body: &[u8]) -> Value {
@@ -268,7 +282,7 @@ async fn plain_http_through_the_proxy() {
     let mut tcp = TcpStream::connect(rig.proxy).await.unwrap();
     let got = raw(
         &mut tcp,
-        b"CONNECT svc.example HTTP/1.1\r\nHost: svc.example\r\n\r\n",
+        b"CONNECT svc.example HTTP/1.1\r\nHost: svc.example\r\nConnection: close\r\n\r\n",
     )
     .await;
     assert!(

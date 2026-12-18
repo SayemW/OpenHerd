@@ -1,6 +1,6 @@
-//! `github_check.py`, the gate's part: with the person's GitHub sign-in an agent reads anything;
-//! changes code only in the projects' repositories and the person's own forks; elsewhere only
-//! talks; and changes no repository's settings anywhere.
+//! GitHub at the gate: with the person's GitHub sign-in an agent reads anything; changes code
+//! only in the projects' repositories and the person's own forks; elsewhere only talks; and
+//! changes no repository's settings anywhere.
 
 use serde_json::json;
 
@@ -86,7 +86,7 @@ const NOT_OURS: [Check; 16] = [
     ("a push asked for in a second service value", "GET", "https://github.com/octocat/hello-world.git/info/refs?service=git-upload-pack&service=git-receive-pack", "", "", "refused"),
 ];
 
-/// The gate as `github_check.py` sets it up: the login written as GitHub gives it.
+/// The gate with the person's GitHub sign-in: the login written as GitHub gives it.
 pub(super) fn fixture() -> Fixture {
     let fx = Fixture::new();
     let login = json!({"key": "gh-test-token", "login": "Me", "client_id": "test-app"});
@@ -94,8 +94,8 @@ pub(super) fn fixture() -> Fixture {
     fx
 }
 
-/// Runs checks as `github_check.py` does: the box's placeholder on each; `keyed`: allowed with
-/// the person's key, `unkeyed`: allowed without it. `{name}` in a check is `name`.
+/// Runs `checks` with the box's placeholder on each; `keyed`: allowed with the person's key,
+/// `unkeyed`: allowed without it. `{name}` in a check is `name`.
 pub(super) fn run(fx: &Fixture, checks: &[Check], name: &str) {
     for &(what, method, url, body, _, want) in checks {
         let what = format!("{name} {what}");

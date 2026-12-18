@@ -6,7 +6,7 @@ use futures_util::{SinkExt as _, StreamExt as _};
 use http::StatusCode;
 use tokio_tungstenite::tungstenite::Message;
 
-use super::proxy::{Rig, get, raw};
+use super::proxy::{Rig, get, raw, raw_then_close};
 use crate::gate::net::LOCAL;
 
 #[tokio::test]
@@ -149,14 +149,14 @@ async fn tcp_that_isnt_http_goes_through_with_nothing_added() {
     let rig = Rig::new(true).await;
     let port = rig.up.tcp_port;
     let mut tcp = rig.connect("svc.example", port).await.unwrap();
-    let got = raw(&mut tcp, b"SSH-2.0-OpenSSH_9.6\r\n").await;
+    let got = raw_then_close(&mut tcp, b"SSH-2.0-OpenSSH_9.6\r\n").await;
     assert!(
         got.starts_with("SSH-2.0-Test"),
         "SSH to the internet: {got}"
     );
     assert!(got.contains("SSH-2.0-OpenSSH_9.6"), "and back");
     let mut tcp = rig.connect("svc.example", port).await.unwrap();
-    let got = raw(&mut tcp, b"\x00\x01CANARY-7731 binary\r\n").await;
+    let got = raw_then_close(&mut tcp, b"\x00\x01CANARY-7731 binary\r\n").await;
     assert!(got.contains("CANARY-7731 binary"), "{got}");
     assert!(rig.log().contains("TCP, not HTTP"));
 }

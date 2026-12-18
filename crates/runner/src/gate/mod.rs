@@ -7,9 +7,8 @@
 //! (`policy.json`), its certificate (`ca/`), its log (`log/requests.jsonl`) and the agents'
 //! OpenHerd keys (`keys/`), and `/secrets` the person's sign-ins.
 //!
-//! Ported from `runner/gate/gate.py` (a mitmproxy addon, Python). The decisions are plain
-//! functions (`rules`); the proxy (`proxy`) reads the box's requests, asks them, and carries out
-//! what they say.
+//! The decisions are plain functions (`rules`); the proxy (`proxy`) reads the box's requests,
+//! asks them, and carries out what they say.
 
 mod ca;
 mod codex;

@@ -1,5 +1,4 @@
-//! What runs in the box: the box's settings (`SEED` in `mcp_check.py`), in a made-up home, and
-//! the agent's terminal (`SESSION`).
+//! What runs in the box: the box's settings, in a made-up home, and the agent's terminal.
 
 use std::path::Path;
 

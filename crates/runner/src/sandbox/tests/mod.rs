@@ -1,8 +1,5 @@
 //! The box and the gate, with no Docker and nothing sent anywhere: a stand-in answers for every
 //! program, and each test has a state folder of its own.
-//!
-//! Ported from `runner/tests/mcp_check.py`, and the box's and Docker's parts of
-//! `windows_check.py`, `listener_check.py` and `github_check.py`.
 
 mod boxes;
 mod disk;

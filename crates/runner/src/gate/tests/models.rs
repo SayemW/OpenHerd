@@ -1,5 +1,5 @@
-//! `gate_check.py`: model calls get the person's sign-in; web search is fine, their accounts are
-//! not. And what the gate adds on top: requests it can't read, and Codex's account ids.
+//! Model calls get the person's sign-in; web search is fine, their accounts are not. And
+//! requests the gate can't read, and Codex's account ids.
 
 use serde_json::json;
 

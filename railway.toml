@@ -3,6 +3,30 @@
 # The service needs DATABASE_URL (the Postgres service's) and PUBLIC_URL.
 [build]
 builder = "DOCKERFILE"
+# Build only when a push changes something the server's image is built from, so
+# a push to the runner or CI alone doesn't restart the server and drop every
+# open wait. Gitignore-style, from the repository's root. Keep it in step with
+# the Dockerfile and with what the server's crates embed from elsewhere
+# (include_str!, include_bytes!, askama templates, sqlx::migrate!).
+watchPatterns = [
+    # The server's crates, with the site's templates, docs and assets.
+    "/crates/core/**",
+    "/crates/server/**",
+    "/crates/web/**",
+    "/migrations/**",
+    # The installers, which crates/web/src/runner.rs serves at /run.sh and /run.ps1.
+    "/runner/install.sh",
+    "/runner/install.ps1",
+    # The workspace. The runner's manifest too: cargo builds the server with the
+    # features every member asks of their shared dependencies.
+    "/Cargo.toml",
+    "/Cargo.lock",
+    "/crates/runner/Cargo.toml",
+    "/rust-toolchain.toml",
+    "/Dockerfile",
+    "/.dockerignore",
+    "/railway.toml",
+]
 
 [deploy]
 healthcheckPath = "/ready"

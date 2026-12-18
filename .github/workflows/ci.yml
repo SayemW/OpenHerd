@@ -29,7 +29,7 @@ jobs:
       - uses: actions/checkout@v5
       - name: Install toolchain from rust-toolchain.toml
         run: rustup show active-toolchain || rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - name: Format
         run: cargo fmt --all --check
       - name: Clippy (warnings are errors)
@@ -45,7 +45,7 @@ jobs:
       - uses: actions/checkout@v5
       - name: Install toolchain from rust-toolchain.toml
         run: rustup show active-toolchain || rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - name: Clippy for the runner (warnings are errors)
         run: cargo clippy -p openherd-runner --all-targets --locked -- -D warnings
 
@@ -54,9 +54,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: taiki-e/install-action@v2
+      # Each tool at a set version, so a new release can't fail CI by itself: bump them here.
+      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
         with:
-          tool: cargo-deny,cargo-shear,typos
+          tool: cargo-deny@0.22.3,cargo-shear@1.14.1,typos@1.53.0
       - name: Dependency policy (cargo-deny)
         run: cargo deny --locked check
       - name: Unused dependencies (cargo-shear, as used by uv and ruff)
@@ -87,6 +88,6 @@ jobs:
       - uses: actions/checkout@v5
       - name: Install toolchain from rust-toolchain.toml
         run: rustup show active-toolchain || rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - name: Tests
         run: cargo test --locked

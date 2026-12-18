@@ -2,9 +2,8 @@
 //! (the agent's page, with tabs at the bottom: F1 Home, F2 its CLI). Drawn with ratatui and
 //! crossterm, so it works the same on macOS, Linux and Windows.
 //!
-//! Ported from `runner/ui.py` (Python, commit a0369db), the design the owner approved. Nothing
-//! here talks to Docker or OpenHerd: the runner passes in what to show, and acts on what the
-//! person picks.
+//! Nothing here talks to Docker or OpenHerd: the runner passes in what to show, and acts on what
+//! the person picks.
 //!
 //! Lines with colors are ratatui's [`Line`]s, made with [`paint`], [`bold`] and [`strong`].
 //! Every line for the person goes through [`say`] (or [`say_lines`]), so the checklist's
@@ -174,7 +173,7 @@ pub(crate) enum State {
     Working(Option<String>),
     /// It waits for messages; when it last heard, if known.
     Waiting(Option<String>),
-    /// Its CLI asks its person this. Home says its CLI asks something, as the Python did.
+    /// Its CLI asks its person this. Home says only that its CLI asks something.
     Asking(String),
     /// Its terminal stopped.
     Stopped,

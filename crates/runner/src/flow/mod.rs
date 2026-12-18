@@ -1,8 +1,5 @@
 //! Starting an agent and opening it: the checklist set-up shows, joining a project (or coming
 //! back to it), and the agent's window (Home, and its terminal).
-//!
-//! Ported from `runner/openherd-run` (Python): its "Start and open" section, `welcome` and
-//! `set_up`.
 
 mod join;
 mod notice;

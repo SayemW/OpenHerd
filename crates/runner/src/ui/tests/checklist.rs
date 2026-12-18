@@ -68,7 +68,7 @@ fn a_step_dropped_without_being_done_ends_in_a_cross() {
     let list = live(&out);
     {
         let _step = list.step("Checking Docker");
-        sleep(Duration::from_millis(100));
+        assert!(soon(|| frames(&out.text()) >= 1), "it spins");
     }
     assert!(out.text().ends_with("\r\x1b[K  ✗ Checking Docker\n"));
 }
@@ -79,7 +79,7 @@ fn the_marks_are_colored_where_colors_show() {
     let list = Checklist::new(Box::new(out.clone()), true, Look::Full);
     list.step("a").done();
     let b = list.step("b");
-    sleep(Duration::from_millis(100));
+    assert!(soon(|| out.text().contains(" b…")), "b spins");
     drop(b);
     let text = out.text();
     assert!(
@@ -98,7 +98,7 @@ fn a_line_said_meanwhile_clears_the_spinner_first() {
     let out = Printed::default();
     let list = live(&out);
     let step = list.step("Building");
-    sleep(Duration::from_millis(100));
+    assert!(soon(|| frames(&out.text()) >= 1), "it spins");
     list.say("The first time takes a few minutes…");
     let said = out.text();
     assert!(said.ends_with("\r\x1b[KThe first time takes a few minutes…\n"));
@@ -114,7 +114,7 @@ fn holding_stops_the_spinner_and_leaves_the_step_with_a_dot() {
     let out = Printed::default();
     let list = live(&out);
     let step = list.step("Checking GitHub");
-    sleep(Duration::from_millis(100));
+    assert!(soon(|| frames(&out.text()) >= 1), "it spins");
     let during = list.hold(|| {
         let before = out.text();
         assert!(
@@ -160,7 +160,7 @@ fn with_no_terminal_it_prints_plain_lines() {
     assert_eq!(out.text(), "", "no spinner");
     step.done_as("Docker is running");
     list.say("a line");
-    // As the Python: a step that stops the run says nothing; the error does.
+    // A step that stops the run says nothing; the error does.
     drop(list.step("Joining x"));
     list.hold(|| ());
     assert_eq!(out.text(), "  ✓ Docker is running\na line\n");

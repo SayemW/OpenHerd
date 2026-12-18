@@ -1,6 +1,5 @@
-//! `github_check.py`'s GraphQL: queries, and the mutations that only talk (pull requests,
-//! issues, comments, reviews, reactions); never a merge, a commit or a setting, however it's
-//! written.
+//! GitHub's GraphQL: queries, and the mutations that only talk (pull requests, issues, comments,
+//! reviews, reactions); never a merge, a commit or a setting, however it's written.
 
 use serde_json::json;
 
@@ -36,7 +35,7 @@ const REFUSED: [(&str, &str); 22] = [
     ("a subscription", "subscription { x }"),
     ("a repository's security alerts", r#"query { repository(owner: "me", name: "mine") { vulnerabilityAlerts(first: 9) { nodes { id } } } }"#),
     ("a document it can't read", "mutation { createIssue(input: $i) { issue { id } }"),
-    // gate.py let this one through: its comments ended only at \n, GraphQL's at \r too.
+    // GraphQL's comments end at \r as well as \n: a reader that ends them only at \n misses this.
     ("a merge after a comment ended by a carriage return", "query A { viewer { login } } # x\rmutation B { mergePullRequest(input: $b) { clientMutationId } }"),
     ("a merge in a block string's shadow", r#"query { search(query: """x""", type: ISSUE, first: 1) { issueCount } } mutation { mergePullRequest(input: $i) { clientMutationId } }"#),
     ("a merge with a unicode escape before it", r#"query { search(query: """, type: ISSUE, first: 1) { issueCount } } mutation { mergePullRequest(input: $i) { clientMutationId } }"#),

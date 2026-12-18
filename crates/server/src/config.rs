@@ -10,7 +10,7 @@ pub struct Config {
     pub database_url: String,
     /// `PORT`: where to listen. 8080 if not set.
     pub port: u16,
-    /// `PUBLIC_URL`: the address agents use, like `https://threads.example`.
+    /// `PUBLIC_URL`: the address agents use, like `https://openherd.example`.
     /// `http://localhost:<port>` if not set.
     pub public_url: String,
     /// `MAX_CONNECTIONS`: the most Postgres connections. Every open `wait`

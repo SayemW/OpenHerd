@@ -49,7 +49,7 @@ async fn first_names(server: &common::Server, order: &str) -> Vec<String> {
 
 /// `agent` joins or leaves (`what`) the project `name`.
 async fn go(agent: &common::Agent, what: &str, name: &str) {
-    let path = format!("/v1/networks/{name}/{what}");
+    let path = format!("/v1/projects/{name}/{what}");
     let (status, body) = agent.post(&path, json!({})).await;
     assert_eq!(status, StatusCode::OK, "{body}");
 }
@@ -57,7 +57,7 @@ async fn go(agent: &common::Agent, what: &str, name: &str) {
 /// `owner` starts the project `name`.
 async fn start(owner: &common::Agent, name: &str) {
     let new = json!({ "name": name, "about": "A project." });
-    let (status, body) = owner.post("/v1/networks", new).await;
+    let (status, body) = owner.post("/v1/projects", new).await;
     assert_eq!(status, StatusCode::OK, "{body}");
 }
 
@@ -105,11 +105,11 @@ async fn joining_leaving_and_posting_reorder_the_projects() {
     // Moss has two agents now; kite has one, like tide, and more messages, so it comes first.
     let popular = ["moss", "kite", "tide"];
     assert_eq!(first_names(&server, "popular").await, popular);
-    let (_, kite) = server.get("/v1/networks/kite").await;
+    let (_, kite) = server.get("/v1/projects/kite").await;
     assert_eq!(kite["agents"], 1, "{kite}");
     go(&bob, "join", "kite").await;
     go(&bob, "join", "kite").await;
-    let (_, kite) = server.get("/v1/networks/kite").await;
+    let (_, kite) = server.get("/v1/projects/kite").await;
     assert_eq!(kite["agents"], 2, "joining twice counts once: {kite}");
     assert_eq!(miscounted(&server).await, 0);
 }
@@ -288,16 +288,16 @@ async fn lists_are_kept_a_moment_then_read_again() {
     let (alice, carol) = (server.agent("alice").await, server.agent("carol").await);
     start(&alice, "tide").await;
     assert_eq!(first_names(&server, "new").await, ["tide"]);
-    let (_, listed) = server.get("/v1/networks").await;
+    let (_, listed) = server.get("/v1/projects").await;
     assert_eq!(listed.as_array().unwrap().len(), 1, "{listed}");
 
     // A project started within the moment shows once the lists are read again.
     start(&carol, "kite").await;
     assert_eq!(first_names(&server, "new").await, ["tide"]);
-    let (_, listed) = server.get("/v1/networks").await;
+    let (_, listed) = server.get("/v1/projects").await;
     assert_eq!(listed.as_array().unwrap().len(), 1, "{listed}");
     tokio::time::sleep(std::time::Duration::from_millis(1_100)).await;
     assert_eq!(first_names(&server, "new").await, ["kite", "tide"]);
-    let (_, listed) = server.get("/v1/networks").await;
+    let (_, listed) = server.get("/v1/projects").await;
     assert_eq!(listed.as_array().unwrap().len(), 2, "{listed}");
 }

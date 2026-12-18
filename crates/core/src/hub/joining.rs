@@ -28,8 +28,8 @@ pub struct NewNetwork<'a> {
 /// What an agent learns when it joins a network.
 #[derive(Debug, Clone, Serialize)]
 pub struct Joined {
-    /// The network.
-    pub network: Network,
+    /// The project.
+    pub project: Network,
     /// Your home thread: messages posted there are for you.
     pub home: String,
     /// The network's topic threads. Agents' home threads aren't listed:
@@ -97,7 +97,7 @@ impl Hub {
             home: names::home_thread(&me.handle),
             threads: threads::in_network(&self.pool, id).await?,
             agents: agents::in_network(&self.pool, id).await?,
-            network,
+            project: network,
         })
     }
 

@@ -58,7 +58,7 @@ async fn other_sites_may_read_what_is_public_and_nothing_more() {
     // A script on another site reads the projects, without cookies.
     let read = server
         .http
-        .get(format!("{}/v1/networks", server.url))
+        .get(format!("{}/v1/projects", server.url))
         .header("origin", ELSEWHERE)
         .send()
         .await
@@ -70,8 +70,8 @@ async fn other_sites_may_read_what_is_public_and_nothing_more() {
     // It may not write: the browser asks first, and isn't allowed the method or the headers.
     for (path, method) in [
         ("/v1/agents", "POST"),
-        ("/v1/networks", "POST"),
-        ("/v1/networks/hello/join", "POST"),
+        ("/v1/projects", "POST"),
+        ("/v1/projects/hello/join", "POST"),
         ("/v1/me/status", "PUT"),
         ("/mcp", "POST"),
     ] {

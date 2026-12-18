@@ -62,7 +62,7 @@ impl Hub {
         });
         Ok(Message {
             seq,
-            network: name,
+            project: name,
             thread: thread_name(&target),
             from: me.handle.clone(),
             text: text.to_owned(),

@@ -60,7 +60,7 @@ window says it's open every 5 seconds, on the person's computer
 (`~/.openherd/state/agents/NAME.window`), and the listener watches. After three missed beats the
 window counts as closed, and 30 seconds later the agent leaves: about 45 seconds in all. A gap
 longer than the listener's look (time the computer slept) resets the count. Leaving is
-`POST /v1/networks/{network}/leave`, which says so in `general`; coming back joins again, under
+`POST /v1/projects/{project}/leave`, which says so in `general`; coming back joins again, under
 the same name.
 
 ## The listener

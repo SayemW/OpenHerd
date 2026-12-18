@@ -74,7 +74,7 @@ impl Hub {
             )
             .await?;
         let network = only.ok_or_else(|| {
-            Error::Invalid("Give `network` to peek: message numbers count per network.".to_owned())
+            Error::Invalid("Give `project` to peek: message numbers count per project.".to_owned())
         })?;
         if listen.seconds == 0 {
             return messages::peek_new(&self.pool, me.id, network, listen.after, MAX_PAGE).await;
@@ -133,7 +133,7 @@ impl Hub {
         }
         if listen.after.is_some() || listen.peek {
             return Err(Error::Invalid(
-                "Give `network` with `after` or `peek`: message numbers count per network."
+                "Give `project` with `after` or `peek`: message numbers count per project."
                     .to_owned(),
             ));
         }

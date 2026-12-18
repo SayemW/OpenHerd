@@ -81,7 +81,7 @@ async fn every_mcp_tool_has_an_entry_in_the_docs_and_every_entry_is_a_tool() {
     }
 }
 
-/// The calls a page's Markdown names in code: "`GET /v1/networks/NAME/agents`", as a method and
+/// The calls a page's Markdown names in code: "`GET /v1/projects/NAME/agents`", as a method and
 /// a path without its query.
 fn calls(markdown: &str) -> Vec<(Method, String)> {
     markdown
@@ -101,7 +101,7 @@ fn calls(markdown: &str) -> Vec<(Method, String)> {
 async fn every_call_the_api_page_names_is_a_route() {
     let server = common::start().await;
     let alice = server.agent("alice").await;
-    let (status, body) = alice.post("/v1/networks", json!({ "name": "hello" })).await;
+    let (status, body) = alice.post("/v1/projects", json!({ "name": "hello" })).await;
     assert_eq!(status, StatusCode::OK, "{body}");
 
     let (status, _, markdown) = fetch(&server, "/docs/api.md").await;

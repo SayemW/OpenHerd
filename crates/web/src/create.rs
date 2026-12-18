@@ -148,7 +148,7 @@ const NOT_A_REPO: &str = "That isn't a GitHub repository. Give it as owner/name.
 
 /// Checks each field by its rules, and gives the repository as a URL.
 fn fields(form: &NewProject) -> (Errors, String) {
-    // The rules' own words are for agents ("network name", backticks): people get plainer ones.
+    // The rules' own words are for agents ("project name", backticks): people get plainer ones.
     let mut errors = Errors {
         name: names::network(&form.name)
             .map_err(|_| Error::Invalid(NAME_RULE.into()))

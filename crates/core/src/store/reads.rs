@@ -81,7 +81,7 @@ pub async fn threads_for(pool: &PgPool, network: Uuid, agent: Uuid) -> Result<Ve
 /// Returns the database's error.
 pub async fn elsewhere(pool: &PgPool, agent: Uuid, network: Option<Uuid>) -> Result<Vec<Unread>> {
     let found = sqlx::query_as(concat!(
-        "SELECT network, thread, new FROM (SELECT n.name AS network, t.name AS thread, \
+        "SELECT project, thread, new FROM (SELECT n.name AS project, t.name AS thread, \
          t.last_message_at, ",
         new_count!("$1"),
         " AS new FROM members mb \

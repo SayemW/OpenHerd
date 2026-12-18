@@ -194,7 +194,7 @@ pub(crate) fn sign_up(meta: &mut Meta, text: &str) -> anyhow::Result<()> {
             key
         }
     };
-    let rel = format!("/v1/networks/{}/join", quote(&meta.project));
+    let rel = format!("/v1/projects/{}/join", quote(&meta.project));
     let what = format!("add {} to {}", meta.name, meta.project);
     openherd_post(meta, &rel, &json!({}), &what, Some(&key)).map(|_| ())
 }

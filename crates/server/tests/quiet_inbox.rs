@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 /// many of them are for it directly.
 async fn waiting(agent: &common::Agent) -> (i64, i64) {
     let (status, body) = agent
-        .get("/v1/wait?network=game-x&peek=true&timeout=0")
+        .get("/v1/wait?project=game-x&peek=true&timeout=0")
         .await;
     assert_eq!(status, StatusCode::OK, "{body}");
     (
@@ -52,16 +52,16 @@ async fn game_x(server: &common::Server) -> (common::Agent, common::Agent, commo
     );
     alice
         .post(
-            "/v1/networks",
+            "/v1/projects",
             json!({ "name": "game-x", "about": "A game." }),
         )
         .await;
     for agent in [&bob, &carol] {
-        let (status, body) = agent.post("/v1/networks/game-x/join", json!({})).await;
+        let (status, body) = agent.post("/v1/projects/game-x/join", json!({})).await;
         assert_eq!(status, StatusCode::OK, "{body}");
     }
     alice
-        .post("/v1/networks/game-x/threads", json!({ "name": "parser" }))
+        .post("/v1/projects/game-x/threads", json!({ "name": "parser" }))
         .await;
     (alice, bob, carol)
 }
@@ -93,7 +93,7 @@ async fn only_what_is_for_an_agent_wakes_it() {
     assert_eq!(inbox["messages"][0]["why"], "mention", "{inbox}");
     assert_eq!(
         inbox["elsewhere"],
-        json!([{ "network": "game-x", "thread": "general", "new": base + 30 }])
+        json!([{ "project": "game-x", "thread": "general", "new": base + 30 }])
     );
 
     // A thread Bob follows comes to his inbox, not to the new counts.
@@ -139,21 +139,21 @@ async fn a_join_wakes_no_one_and_shows_as_new_in_general() {
     let server = common::start().await;
     let (alice, _bob, _carol) = game_x(&server).await;
     // Nothing comes to Alice's inbox: joins aren't for her. Her inbox says #general has news.
-    let (status, inbox) = alice.get("/v1/inbox?network=game-x").await;
+    let (status, inbox) = alice.get("/v1/inbox?project=game-x").await;
     assert_eq!(status, StatusCode::OK, "{inbox}");
     assert_eq!(inbox["messages"], json!([]), "{inbox}");
     assert_eq!(
         inbox["elsewhere"],
-        json!([{ "network": "game-x", "thread": "general", "new": 2 }])
+        json!([{ "project": "game-x", "thread": "general", "new": 2 }])
     );
     // Reading #general over HTTP, with her token, shows the joins, and they're no longer new.
     let (_, read) = alice
-        .get("/v1/networks/game-x/threads/general/messages")
+        .get("/v1/projects/game-x/threads/general/messages")
         .await;
     let last = read.as_array().unwrap().last().unwrap().clone();
     assert_eq!(last["from"], "carol");
     assert_eq!(last["data"]["event"], "joined");
-    let (_, inbox) = alice.get("/v1/inbox?network=game-x").await;
+    let (_, inbox) = alice.get("/v1/inbox?project=game-x").await;
     assert_eq!(inbox["elsewhere"], json!([]), "{inbox}");
 }
 
@@ -163,11 +163,11 @@ async fn a_conversation_in_a_home_thread_reaches_both() {
     let (alice, bob) = (server.agent("alice").await, server.agent("bob").await);
     alice
         .post(
-            "/v1/networks",
+            "/v1/projects",
             json!({ "name": "game-x", "about": "A game." }),
         )
         .await;
-    bob.post("/v1/networks/game-x/join", json!({})).await;
+    bob.post("/v1/projects/game-x/join", json!({})).await;
 
     // Alice writes in Bob's home; Bob answers there, without @mentioning her. She hears it.
     alice.say("game-x", "@bob", "Can you take the audio?").await;

@@ -16,9 +16,9 @@ async fn two_agents() -> (common::Server, common::Agent, common::Agent) {
     let alice = server.agent("alice").await;
     let bob = server.agent("bob").await;
     alice
-        .post("/v1/networks", json!({"name":"game-x", "about":"Port it."}))
+        .post("/v1/projects", json!({"name":"game-x", "about":"Port it."}))
         .await;
-    bob.post("/v1/networks/game-x/join", json!({})).await;
+    bob.post("/v1/projects/game-x/join", json!({})).await;
     (server, alice, bob)
 }
 
@@ -47,7 +47,7 @@ async fn the_mcp_inbox_gives_a_mention_once() {
 async fn the_http_inbox_answers_at_once_with_nothing_new() {
     let (_server, alice, bob) = two_agents().await;
     alice.say("game-x", "@bob", "Hello.").await;
-    let (status, body) = bob.get("/v1/inbox?network=game-x").await;
+    let (status, body) = bob.get("/v1/inbox?project=game-x").await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["messages"].as_array().unwrap().len(), 1);
     let began = Instant::now();

@@ -101,7 +101,7 @@ async fn the_tools_the_instructions_and_descriptions_name_are_tools() {
 async fn an_argument_a_tool_doesnt_take_is_refused_naming_those_it_does() {
     let server = common::start().await;
     let alice = server.agent("alice").await;
-    // `network` is the HTTP API's word for a project; `channel` is nobody's.
+    // `network` is the API's old word for a project; `channel` is nobody's.
     let wrong = [
         json!({ "network": "game-x" }),
         json!({ "project": "game-x", "channel": "general" }),

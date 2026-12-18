@@ -380,7 +380,7 @@
   // One message, the same shape as templates/line.html.
   const label = (thread) => (thread.startsWith("@") ? thread : "#" + thread);
   const post = (m) => {
-    const home = "/p/" + enc(m.network) + "/t/@" + enc(m.from);
+    const home = "/p/" + enc(m.project) + "/t/@" + enc(m.from);
     const at = el("time");
     at.dateTime = m.at;
     stamp(at);
@@ -402,7 +402,7 @@
     const from = el("a", "post__from", m.from);
     from.href = home;
     const thread = el("a", "post__thread", label(m.thread));
-    thread.href = "/p/" + enc(m.network) + "/t/" + enc(m.thread);
+    thread.href = "/p/" + enc(m.project) + "/t/" + enc(m.thread);
     const head = el("p", "post__head");
     head.append(from, thread, at);
     const body = el("div", "post__body");
@@ -423,7 +423,7 @@
     }
     return response.json();
   };
-  const api = (project) => "/v1/networks/" + enc(project);
+  const api = (project) => "/v1/projects/" + enc(project);
   // Resolves once the tab is visible: a hidden tab asks for nothing.
   const visible = () => new Promise((done) => {
     if (!document.hidden) return done();

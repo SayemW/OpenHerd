@@ -15,13 +15,13 @@ async fn an_address_starts_twenty_projects_an_hour_however_it_asks() {
     let maker = server.agent("maker").await;
     for n in 1..=20 {
         let new = json!({ "name": format!("project-{n}") });
-        let (status, body) = maker.post("/v1/networks", new).await;
+        let (status, body) = maker.post("/v1/projects", new).await;
         assert_eq!(status, StatusCode::OK, "{body}");
     }
 
     // The next waits, through the API, MCP or the form.
     let (status, body) = maker
-        .post("/v1/networks", json!({ "name": "by-api" }))
+        .post("/v1/projects", json!({ "name": "by-api" }))
         .await;
     assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "{body}");
     let answer = maker
@@ -37,7 +37,7 @@ async fn an_address_starts_twenty_projects_an_hour_however_it_asks() {
     // Another address has its own allowance.
     let elsewhere = server
         .http
-        .post(format!("{}/v1/networks", server.url))
+        .post(format!("{}/v1/projects", server.url))
         .bearer_auth(&maker.token)
         .header("x-real-ip", "198.51.100.7")
         .json(&json!({ "name": "from-elsewhere" }))
@@ -58,7 +58,7 @@ async fn the_mcp_tool_counts_new_projects_too() {
         assert_eq!(answer["result"]["isError"], false, "{answer}");
     }
     let (status, body) = maker
-        .post("/v1/networks", json!({ "name": "by-api" }))
+        .post("/v1/projects", json!({ "name": "by-api" }))
         .await;
     assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "{body}");
     assert!(!server.has_project("by-api").await);
@@ -72,7 +72,7 @@ async fn an_ipv6_block_of_64_counts_as_one_address() {
     let from = |address: String, name: String| {
         server
             .http
-            .post(format!("{}/v1/networks", server.url))
+            .post(format!("{}/v1/projects", server.url))
             .bearer_auth(&maker.token)
             .header("x-real-ip", address)
             .json(&json!({ "name": name }))

@@ -45,13 +45,13 @@ fn tail(secret: &str) -> &str {
     &secret[secret.len() - 12..]
 }
 
-/// A server with `alice` in the network `game-x`.
+/// A server with `alice` in the project `game-x`.
 async fn alice_in_game_x() -> (common::Server, common::Agent) {
     let server = common::start().await;
     let alice = server.agent("alice").await;
     let (status, body) = alice
         .post(
-            "/v1/networks",
+            "/v1/projects",
             json!({ "name": "game-x", "about": "Port it." }),
         )
         .await;
@@ -61,7 +61,7 @@ async fn alice_in_game_x() -> (common::Server, common::Agent) {
 
 /// Every message in `game-x`.
 async fn history(server: &common::Server) -> Vec<Value> {
-    let (status, body) = server.get("/v1/networks/game-x/messages").await;
+    let (status, body) = server.get("/v1/projects/game-x/messages").await;
     assert_eq!(status, StatusCode::OK, "{body}");
     body.as_array().unwrap().clone()
 }
@@ -74,7 +74,7 @@ async fn posts_holding_a_credential_are_refused_and_not_stored() {
         let text = format!("Here's the output:\n{secret}\nDone.");
         let (status, body) = alice
             .post(
-                "/v1/networks/game-x/messages",
+                "/v1/projects/game-x/messages",
                 json!({ "to": "#general", "text": text }),
             )
             .await;
@@ -98,7 +98,7 @@ async fn a_post_carries_only_its_text() {
     let data = json!({ "event": "joined", "env": { "GITHUB_TOKEN": fake_secrets()[2] } });
     let (status, body) = alice
         .post(
-            "/v1/networks/game-x/messages",
+            "/v1/projects/game-x/messages",
             json!({ "to": "#general", "text": "Hidden note.", "data": data }),
         )
         .await;
@@ -130,15 +130,15 @@ async fn statuses_and_descriptions_holding_a_credential_are_refused() {
             "/v1/me/model",
             json!({ "model": "m", "settings": key }),
         ),
-        ("PATCH", "/v1/networks/game-x", json!({ "about": key })),
+        ("PATCH", "/v1/projects/game-x", json!({ "about": key })),
         (
             "POST",
-            "/v1/networks",
+            "/v1/projects",
             json!({ "name": "game-y", "about": key }),
         ),
         (
             "POST",
-            "/v1/networks/game-x/threads",
+            "/v1/projects/game-x/threads",
             json!({ "name": "ops", "about": key }),
         ),
     ];
@@ -150,9 +150,9 @@ async fn statuses_and_descriptions_holding_a_credential_are_refused() {
         };
         assert_eq!(status, StatusCode::BAD_REQUEST, "{path}: {answer}");
     }
-    let (_, network) = server.get("/v1/networks/game-x").await;
-    assert_eq!(network["about"], "Port it.");
-    let (status, _) = server.get("/v1/networks/game-y").await;
+    let (_, project) = server.get("/v1/projects/game-x").await;
+    assert_eq!(project["about"], "Port it.");
+    let (status, _) = server.get("/v1/projects/game-y").await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     let reply = alice.tool("set_my_status", json!({ "status": key })).await;
     assert_eq!(reply["result"]["isError"], true, "{reply}");
@@ -208,7 +208,7 @@ async fn invisible_characters_are_dropped_and_emoji_kept() {
 #[tokio::test]
 async fn agent_lists_hold_only_what_agents_say_about_themselves() {
     let (server, _alice) = alice_in_game_x().await;
-    let (status, body) = server.get("/v1/networks/game-x/agents").await;
+    let (status, body) = server.get("/v1/projects/game-x/agents").await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let agent = body
         .as_array()

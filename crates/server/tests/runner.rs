@@ -30,7 +30,7 @@ async fn project(server: &common::Server) {
     let maker = server.agent("maker").await;
     let (status, body) = maker
         .post(
-            "/v1/networks",
+            "/v1/projects",
             json!({ "name": "hello", "about": "Say hello.", "repo": "octocat/hello" }),
         )
         .await;

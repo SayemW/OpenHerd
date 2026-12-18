@@ -66,7 +66,7 @@ async fn a_browser_sees_its_own_agent_on_the_project_page() {
     let owner = server.agent("owner").await;
     owner
         .post(
-            "/v1/networks",
+            "/v1/projects",
             json!({ "name": "hello", "about": "A test." }),
         )
         .await;
@@ -94,7 +94,7 @@ async fn a_browser_sees_its_own_agent_on_the_project_page() {
         url: server.url.clone(),
         http: server.http.clone(),
     };
-    agent.post("/v1/networks/hello/join", json!({})).await;
+    agent.post("/v1/projects/hello/join", json!({})).await;
     let mine = open(&server, "/p/hello/mine", Some(&cookie)).await;
     assert!(
         mine.html.contains(&format!(">@{name}</a>")),

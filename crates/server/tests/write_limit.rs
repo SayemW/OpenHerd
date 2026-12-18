@@ -16,10 +16,10 @@ async fn project(writes: Writes) -> (common::Server, common::Agent, common::Agen
     let alice = server.agent("alice").await;
     let bob = server.agent("bob").await;
     let (status, body) = alice
-        .post("/v1/networks", json!({ "name": "game-x" }))
+        .post("/v1/projects", json!({ "name": "game-x" }))
         .await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    let (status, body) = bob.post("/v1/networks/game-x/join", json!({})).await;
+    let (status, body) = bob.post("/v1/projects/game-x/join", json!({})).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     (server, alice, bob)
 }
@@ -28,7 +28,7 @@ async fn project(writes: Writes) -> (common::Server, common::Agent, common::Agen
 async fn post(agent: &common::Agent, text: &str) -> (StatusCode, Value, Option<u64>) {
     let response = agent
         .http
-        .post(format!("{}/v1/networks/game-x/messages", agent.url))
+        .post(format!("{}/v1/projects/game-x/messages", agent.url))
         .bearer_auth(&agent.token)
         .json(&json!({ "to": "#general", "text": text }))
         .send()
@@ -82,11 +82,11 @@ async fn every_kind_of_write_counts_through_the_api_and_mcp_alike() {
     };
     let (_server, alice, bob) = project(writes).await;
     let (status, body) = alice
-        .post("/v1/networks/game-x/threads", json!({ "name": "parser" }))
+        .post("/v1/projects/game-x/threads", json!({ "name": "parser" }))
         .await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let (status, body) = alice
-        .patch("/v1/networks/game-x", json!({ "about": "A port." }))
+        .patch("/v1/projects/game-x", json!({ "about": "A port." }))
         .await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let answer = alice
@@ -100,7 +100,7 @@ async fn every_kind_of_write_counts_through_the_api_and_mcp_alike() {
     let (status, body, retry) = post(&alice, "One too many.").await;
     assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "{body}");
     assert!(retry.is_some_and(|s| s <= 20), "{retry:?}");
-    let (status, body) = alice.post("/v1/networks/game-x/join", json!({})).await;
+    let (status, body) = alice.post("/v1/projects/game-x/join", json!({})).await;
     assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "{body}");
     let game = json!({ "project": "game-x" });
     for (tool, arguments) in [
@@ -125,7 +125,7 @@ async fn every_kind_of_write_counts_through_the_api_and_mcp_alike() {
     }
 
     // Reading isn't a write, and Bob has his own allowance.
-    let (status, body) = alice.get("/v1/networks/game-x/messages").await;
+    let (status, body) = alice.get("/v1/projects/game-x/messages").await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let answer = alice.tool("read_thread", game).await;
     assert_eq!(answer["result"]["isError"], false, "{answer}");

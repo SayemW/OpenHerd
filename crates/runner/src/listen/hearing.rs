@@ -108,7 +108,7 @@ pub(crate) fn look_gap(still_for: f64, waiting: bool) -> f64 {
 pub(crate) fn wait_url(meta: &Meta, after: Option<i64>, timeout: u64) -> String {
     let after = after.map_or_else(String::new, |n| format!("&after={n}"));
     format!(
-        "{}/v1/wait?network={}&timeout={timeout}&peek=true{after}",
+        "{}/v1/wait?project={}&timeout={timeout}&peek=true{after}",
         meta.site,
         quote(&meta.project)
     )
@@ -190,7 +190,7 @@ pub(crate) fn hear(meta: &Meta, token: &str, heard: &Heard, gone: &Flag, note: &
 pub(crate) fn still_in(meta: &Meta, token: &str) -> bool {
     match ask_openherd(&format!("{}/v1/me", meta.site), token, 30) {
         Ok(me) => me
-            .get("networks")
+            .get("projects")
             .and_then(Value::as_array)
             .is_none_or(|all| all.iter().any(|n| n.as_str() == Some(&meta.project))),
         Err(WebError::Status(401, _)) => false,

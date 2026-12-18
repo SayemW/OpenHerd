@@ -216,7 +216,7 @@ fn a_closed_window_has_the_agent_say_goodbye_and_leave() {
         assert_eq!(the_box.lock().unwrap().typed(), ["Leave the project."]);
         assert!(
             stub.paths()
-                .contains(&"POST /v1/networks/p/leave".to_string())
+                .contains(&"POST /v1/projects/p/leave".to_string())
         );
         assert!(left_file(&agent.name).exists() && !meta_file(&agent.name).exists());
         assert!(!window_file(&agent.name).exists());

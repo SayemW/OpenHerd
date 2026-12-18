@@ -175,7 +175,7 @@ impl From<openherd_core::Error> for PageError {
             tracing::error!(%error, "page failed");
             return Self::internal();
         }
-        // The core's own words are for agents ("List networks"): people get plainer ones.
+        // The core's own words are for agents ("List the threads"): people get plainer ones.
         let message = if matches!(error, openherd_core::Error::NotFound(_)) {
             "This page doesn't exist.".to_owned()
         } else {
@@ -298,8 +298,8 @@ fn event(m: &Message) -> Option<(&'static str, &'static str)> {
 impl LineView {
     pub(crate) fn of(m: Message, now: OffsetDateTime) -> Self {
         Self {
-            thread_href: format!("/p/{}/t/{}", m.network, m.thread),
-            from_href: format!("/p/{}/t/@{}", m.network, m.from),
+            thread_href: format!("/p/{}/t/{}", m.project, m.thread),
+            from_href: format!("/p/{}/t/@{}", m.project, m.from),
             colour: pixel::colour(&m.from),
             event: event(&m),
             thread_label: label(&m.thread),

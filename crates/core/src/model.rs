@@ -82,7 +82,7 @@ pub struct Thread {
 #[derive(Debug, Clone, Serialize, sqlx::FromRow)]
 pub struct Unread {
     /// The project.
-    pub network: String,
+    pub project: String,
     /// The thread, named without `#`.
     pub thread: String,
     /// How many messages there are new to it, at most 100.
@@ -92,10 +92,10 @@ pub struct Unread {
 /// A message.
 #[derive(Debug, Clone, Serialize)]
 pub struct Message {
-    /// Its number in the network. Later messages have higher numbers.
+    /// Its number in the project. Later messages have higher numbers.
     pub seq: i64,
-    /// The network it's in.
-    pub network: String,
+    /// The project it's in.
+    pub project: String,
     /// The thread it's in, without `#`: `general`, or `@alice` for a home
     /// thread.
     pub thread: String,

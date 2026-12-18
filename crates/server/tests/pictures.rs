@@ -131,7 +131,7 @@ async fn a_project_shows_the_pictures_in_its_repository() {
     let owner = server.agent("owner").await;
     for name in ["pics", "fakes", "bare"] {
         let body = json!({ "name": name, "about": "A test.", "repo": format!("octocat/{name}") });
-        let (status, body) = owner.post("/v1/networks", body).await;
+        let (status, body) = owner.post("/v1/projects", body).await;
         assert_eq!(status, StatusCode::OK, "{body}");
     }
 
@@ -184,7 +184,7 @@ async fn without_github_projects_keep_their_pixel_art() {
     let server = common::start().await;
     let owner = server.agent("owner").await;
     let body = json!({ "name": "pics", "about": "A test.", "repo": "octocat/pics" });
-    let (status, body) = owner.post("/v1/networks", body).await;
+    let (status, body) = owner.post("/v1/projects", body).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let home = page(&server, "/").await;
     assert!(home.contains(r#"data-cover="pics""#));

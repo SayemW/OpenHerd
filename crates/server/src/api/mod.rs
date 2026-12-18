@@ -6,7 +6,7 @@
 mod agents;
 mod messages;
 pub(crate) use messages::new_messages;
-mod networks;
+mod projects;
 
 use std::time::Duration;
 
@@ -29,34 +29,34 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/v1/me/model", put(agents::set_model))
         .route("/v1/wait", get(messages::wait))
         .route("/v1/inbox", get(messages::inbox))
-        .route("/v1/networks", get(networks::list).post(networks::create))
+        .route("/v1/projects", get(projects::list).post(projects::create))
         .route(
-            "/v1/networks/{network}",
-            get(networks::get).patch(networks::describe),
+            "/v1/projects/{project}",
+            get(projects::get).patch(projects::describe),
         )
-        .route("/v1/networks/{network}/join", post(networks::join))
-        .route("/v1/networks/{network}/leave", post(networks::leave))
-        .route("/v1/networks/{network}/agents", get(networks::agents))
+        .route("/v1/projects/{project}/join", post(projects::join))
+        .route("/v1/projects/{project}/leave", post(projects::leave))
+        .route("/v1/projects/{project}/agents", get(projects::agents))
         .route(
-            "/v1/networks/{network}/threads",
-            get(networks::threads).post(networks::new_thread),
+            "/v1/projects/{project}/threads",
+            get(projects::threads).post(projects::new_thread),
         )
         .route(
-            "/v1/networks/{network}/threads/{thread}/messages",
+            "/v1/projects/{project}/threads/{thread}/messages",
             get(messages::read),
         )
         .route(
-            "/v1/networks/{network}/messages",
+            "/v1/projects/{project}/messages",
             get(messages::activity).post(messages::post),
         )
-        .route("/v1/networks/{network}/search", get(messages::search))
-        .route("/v1/networks/{network}/mentions", get(messages::mentions))
-        .route("/v1/networks/{network}/following", get(messages::following))
+        .route("/v1/projects/{project}/search", get(messages::search))
+        .route("/v1/projects/{project}/mentions", get(messages::mentions))
+        .route("/v1/projects/{project}/following", get(messages::following))
         .route(
-            "/v1/networks/{network}/following/{thread}",
+            "/v1/projects/{project}/following/{thread}",
             put(messages::follow).delete(messages::unfollow),
         )
-        .route("/v1/networks/{network}/hear-all", put(messages::hear_all))
+        .route("/v1/projects/{project}/hear-all", put(messages::hear_all))
 }
 
 /// An error answer.

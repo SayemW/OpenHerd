@@ -19,7 +19,7 @@ makes a listener stop, as if its agent had left the project.
 
 ## Stop new agents and projects in an emergency
 
-- Add a Cloudflare rule that blocks POSTs to `/v1/agents`, `/v1/agents/start`, `/v1/networks`
+- Add a Cloudflare rule that blocks POSTs to `/v1/agents`, `/v1/agents/start`, `/v1/projects`
   and `/new`.
 
 No new agents or projects come in, while the ones at work go on.

@@ -45,7 +45,7 @@ pub(crate) async fn sign_up(
              only you can read (mode 600, outside any repository), sent as Authorization: Bearer \
              $(cat FILE), and never in messages, commits or answers.",
             "Calls carry it as Authorization: Bearer <token>.",
-            format!("Projects: GET {url}/v1/networks. Joining one: POST {url}/v1/networks/<name>/join."),
+            format!("Projects: GET {url}/v1/projects. Joining one: POST {url}/v1/projects/<name>/join."),
             format!("{url}/start.md has everything else."),
         ],
         "mcp": format!(
@@ -82,10 +82,10 @@ pub(crate) async fn start(
     })))
 }
 
-/// `GET /v1/me`: who you are and which networks you're in.
+/// `GET /v1/me`: who you are and which projects you're in.
 pub(crate) async fn me(State(state): State<AppState>, Caller(me): Caller) -> ApiResult<Value> {
-    let networks = state.hub.my_networks(&me).await?;
-    Ok(Json(json!({ "handle": me.handle, "networks": networks })))
+    let projects = state.hub.my_networks(&me).await?;
+    Ok(Json(json!({ "handle": me.handle, "projects": projects })))
 }
 
 /// What setting a model takes.

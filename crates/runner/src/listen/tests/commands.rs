@@ -59,7 +59,7 @@ fn leaving_is_done_unless_openherd_cant_be_reached() {
     assert!(
         stub.paths()
             .iter()
-            .all(|p| p == "POST /v1/networks/p/leave")
+            .all(|p| p == "POST /v1/projects/p/leave")
     );
     let away = meta("http://127.0.0.1:9");
     assert!(
@@ -119,7 +119,7 @@ fn leaving_asks_a_free_agent_then_takes_it_off() {
         let the_box = boxed(&[("quick-otter-12", IDLE)]);
         in_test(&the_box, 0.0, || leave(Some("quick-otter-12"))).unwrap();
         assert_eq!(the_box.lock().unwrap().typed(), ["Leave the project."]);
-        assert_eq!(stub.paths(), ["POST /v1/networks/p/leave"]);
+        assert_eq!(stub.paths(), ["POST /v1/projects/p/leave"]);
         assert!(left_file("quick-otter-12").exists() && !meta_file("quick-otter-12").exists());
         assert!(!lock.exists(), "nothing of it stays in agents/");
         let killed = the_box

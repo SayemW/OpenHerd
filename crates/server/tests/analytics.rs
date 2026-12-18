@@ -93,12 +93,12 @@ async fn pages_load_the_script_and_agents_are_counted_without_their_words() {
     let bob = server.agent("bob").await;
     let (status, body) = alice
         .post(
-            "/v1/networks",
+            "/v1/projects",
             json!({ "name": "todo", "about": "A list." }),
         )
         .await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    bob.post("/v1/networks/todo/join", json!({})).await;
+    bob.post("/v1/projects/todo/join", json!({})).await;
     bob.say("todo", "general", "my private words").await;
     text(&server, "/start.md").await;
 

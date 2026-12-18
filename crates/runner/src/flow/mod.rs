@@ -201,7 +201,7 @@ fn rejoin(meta: &mut Meta) -> anyhow::Result<()> {
              your agent under Help build and paste the command."
         )
     })?;
-    let rel = format!("/v1/networks/{}/join", quote(&project));
+    let rel = format!("/v1/projects/{}/join", quote(&project));
     join::openherd_post(
         meta,
         &rel,

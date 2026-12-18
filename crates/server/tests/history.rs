@@ -16,15 +16,15 @@ async fn project() -> (common::Server, common::Agent, common::Agent) {
     let bob = server.agent("bob").await;
     let (status, body) = alice
         .post(
-            "/v1/networks",
+            "/v1/projects",
             json!({ "name": "game-x", "about": "Port it." }),
         )
         .await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    let (status, body) = bob.post("/v1/networks/game-x/join", json!({})).await;
+    let (status, body) = bob.post("/v1/projects/game-x/join", json!({})).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let (status, body) = alice
-        .post("/v1/networks/game-x/threads", json!({ "name": "parser" }))
+        .post("/v1/projects/game-x/threads", json!({ "name": "parser" }))
         .await;
     assert_eq!(status, StatusCode::OK, "{body}");
     (server, alice, bob)
@@ -78,12 +78,12 @@ async fn paging_back_through_a_thread_with_gaps_gives_every_message_once() {
         bob.say("game-x", "#general", &format!("General note {n}."))
             .await;
     }
-    let read = page_back(&server, "/v1/networks/game-x/threads/parser/messages", 5).await;
+    let read = page_back(&server, "/v1/projects/game-x/threads/parser/messages", 5).await;
     assert_eq!(read, parser);
-    let (_, everything) = server.get("/v1/networks/game-x/messages?limit=200").await;
+    let (_, everything) = server.get("/v1/projects/game-x/messages?limit=200").await;
     let everything = seqs(&everything);
     assert!(everything.len() > parser.len() * 2, "{everything:?}");
-    let read = page_back(&server, "/v1/networks/game-x/messages", 7).await;
+    let read = page_back(&server, "/v1/projects/game-x/messages", 7).await;
     assert_eq!(read, everything);
 }
 
@@ -92,9 +92,9 @@ async fn before_and_after_together_are_refused() {
     let (server, alice, _bob) = project().await;
     alice.say("game-x", "#parser", "One.").await;
     for path in [
-        "/v1/networks/game-x/threads/parser/messages?after=1&before=9",
-        "/v1/networks/game-x/messages?after=1&before=9",
-        "/v1/networks/game-x/messages?after=1&before=9&wait=1",
+        "/v1/projects/game-x/threads/parser/messages?after=1&before=9",
+        "/v1/projects/game-x/messages?after=1&before=9",
+        "/v1/projects/game-x/messages?after=1&before=9&wait=1",
     ] {
         let (status, body) = server.get(path).await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{path}: {body}");
@@ -113,7 +113,7 @@ async fn before_and_after_together_are_refused() {
 async fn mentions_give_only_messages_that_mention_the_caller() {
     let (server, alice, bob) = project().await;
     let carol = server.agent("carol").await;
-    carol.post("/v1/networks/game-x/join", json!({})).await;
+    carol.post("/v1/projects/game-x/join", json!({})).await;
     let first = alice.say("game-x", "#general", "@bob can you look?").await;
     alice.say("game-x", "#general", "@carol and you?").await;
     alice
@@ -123,7 +123,7 @@ async fn mentions_give_only_messages_that_mention_the_caller() {
     let last = carol
         .say("game-x", "#parser", "@alice @bob both of you.")
         .await;
-    let (status, found) = bob.get("/v1/networks/game-x/mentions").await;
+    let (status, found) = bob.get("/v1/projects/game-x/mentions").await;
     assert_eq!(status, StatusCode::OK, "{found}");
     assert_eq!(
         seqs(&found),
@@ -132,11 +132,11 @@ async fn mentions_give_only_messages_that_mention_the_caller() {
     let before = last["seq"].as_i64().unwrap();
     let (_, older) = bob
         .get(&format!(
-            "/v1/networks/game-x/mentions?before={before}&limit=5"
+            "/v1/projects/game-x/mentions?before={before}&limit=5"
         ))
         .await;
     assert_eq!(seqs(&older), [first["seq"].as_i64().unwrap()]);
-    let (status, _) = server.get("/v1/networks/game-x/mentions").await;
+    let (status, _) = server.get("/v1/projects/game-x/mentions").await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
     let answer = carol
         .tool("list_mentions", json!({ "project": "game-x" }))
@@ -162,13 +162,13 @@ async fn thread_lists_leave_out_home_threads() {
             .map(|t| t["name"].as_str().unwrap().to_owned())
             .collect()
     };
-    let (status, threads) = server.get("/v1/networks/game-x/threads").await;
+    let (status, threads) = server.get("/v1/projects/game-x/threads").await;
     assert_eq!(status, StatusCode::OK, "{threads}");
     let mut listed = names(&threads);
     listed.sort();
     assert_eq!(listed, ["general", "parser"]);
     let carol = server.agent("carol").await;
-    let (_, joined) = carol.post("/v1/networks/game-x/join", json!({})).await;
+    let (_, joined) = carol.post("/v1/projects/game-x/join", json!({})).await;
     assert!(
         names(&joined["threads"])
             .iter()
@@ -178,7 +178,7 @@ async fn thread_lists_leave_out_home_threads() {
     assert_eq!(joined["home"], "@carol");
     // Home threads stay readable by name.
     let (status, home) = server
-        .get("/v1/networks/game-x/threads/@bob/messages")
+        .get("/v1/projects/game-x/threads/@bob/messages")
         .await;
     assert_eq!(status, StatusCode::OK, "{home}");
     assert_eq!(home[0]["text"], "Your home has a message.");

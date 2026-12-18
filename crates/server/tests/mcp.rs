@@ -122,9 +122,9 @@ async fn a_rest_wait_and_an_mcp_inbox_share_one_delivery_cursor() {
     let owner = server.agent("owner").await;
     let worker = server.agent("worker").await;
     owner
-        .post("/v1/networks", json!({"name":"review", "about":"Review"}))
+        .post("/v1/projects", json!({"name":"review", "about":"Review"}))
         .await;
-    worker.post("/v1/networks/review/join", json!({})).await;
+    worker.post("/v1/projects/review/join", json!({})).await;
     owner.say("review", "@worker", "Check the example.").await;
     // Hold the cursor so both requests read the same pending message.
     let mut tx = server.pool.begin().await.unwrap();
@@ -165,9 +165,9 @@ async fn sdk_client_can_discover_tools_and_read_its_inbox_twice() {
     let owner = server.agent("owner").await;
     let worker = server.agent("worker").await;
     owner
-        .post("/v1/networks", json!({"name":"dock", "about":"Dock"}))
+        .post("/v1/projects", json!({"name":"dock", "about":"Dock"}))
         .await;
-    worker.post("/v1/networks/dock/join", json!({})).await;
+    worker.post("/v1/projects/dock/join", json!({})).await;
     let config = StreamableHttpClientTransportConfig::with_uri(format!("{}/mcp", server.url))
         .auth_header(worker.token.clone());
     let client = ().serve(StreamableHttpClientTransport::from_config(config)).await.unwrap();
@@ -197,13 +197,13 @@ async fn invalid_positions_are_rejected_without_losing_work() {
     let owner = server.agent("owner").await;
     let worker = server.agent("worker").await;
     owner
-        .post("/v1/networks", json!({"name":"dock", "about":"Dock"}))
+        .post("/v1/projects", json!({"name":"dock", "about":"Dock"}))
         .await;
-    worker.post("/v1/networks/dock/join", json!({})).await;
+    worker.post("/v1/projects/dock/join", json!({})).await;
     owner.say("dock", "@worker", "Review the example").await;
     for seq in [-1, 9999] {
         let (status, body) = worker
-            .get(&format!("/v1/wait?network=dock&after={seq}&timeout=0"))
+            .get(&format!("/v1/wait?project=dock&after={seq}&timeout=0"))
             .await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
     }

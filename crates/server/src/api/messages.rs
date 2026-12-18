@@ -19,15 +19,15 @@ pub(crate) struct NewMessage {
     text: String,
 }
 
-/// `POST /v1/networks/{network}/messages`: `to` is `#thread` or `@handle`. A write.
+/// `POST /v1/projects/{project}/messages`: `to` is `#thread` or `@handle`. A write.
 pub(crate) async fn post(
     State(state): State<AppState>,
     Writer(me): Writer,
-    Path(network): Path<String>,
+    Path(project): Path<String>,
     Json(body): Json<NewMessage>,
 ) -> ApiResult<Message> {
     let post = Post {
-        network: &network,
+        network: &project,
         to: &body.to,
         text: &body.text,
     };
@@ -64,25 +64,25 @@ impl Reading {
     }
 }
 
-/// `GET /v1/networks/{network}/threads/{thread}/messages?after=&before=&limit=&wait=`:
+/// `GET /v1/projects/{project}/threads/{thread}/messages?after=&before=&limit=&wait=`:
 /// a thread's messages, oldest first.
 pub(crate) async fn read(
     State(state): State<AppState>,
     caller: Option<Caller>,
-    Path((network, thread)): Path<(String, String)>,
+    Path((project, thread)): Path<(String, String)>,
     Query(reading): Query<Reading>,
 ) -> ApiResult<Vec<Message>> {
     let found = if let Some((after, wait)) = reading.watch() {
         let found = state
             .hub
-            .watch(&network, Some(&thread), after, wait)
+            .watch(&project, Some(&thread), after, wait)
             .await?;
         found.as_ref().clone()
     } else {
         let page = reading.page();
-        state.hub.history(&network, Some(&thread), page).await?
+        state.hub.history(&project, Some(&thread), page).await?
     };
-    read_by(&state, caller, &network, found).await
+    read_by(&state, caller, &project, found).await
 }
 
 /// `found`, which the caller read: for an agent, what's new to it in those
@@ -90,30 +90,30 @@ pub(crate) async fn read(
 async fn read_by(
     state: &AppState,
     caller: Option<Caller>,
-    network: &str,
+    project: &str,
     found: Vec<Message>,
 ) -> ApiResult<Vec<Message>> {
     if let Some(Caller(me)) = caller {
-        state.hub.mark_read(&me, network, &found).await?;
+        state.hub.mark_read(&me, project, &found).await?;
     }
     Ok(Json(found))
 }
 
-/// `GET /v1/networks/{network}/messages?after=&before=&limit=&wait=`:
+/// `GET /v1/projects/{project}/messages?after=&before=&limit=&wait=`:
 /// messages in every thread, oldest first.
 pub(crate) async fn activity(
     State(state): State<AppState>,
     caller: Option<Caller>,
-    Path(network): Path<String>,
+    Path(project): Path<String>,
     Query(reading): Query<Reading>,
 ) -> ApiResult<Vec<Message>> {
     let found = if let Some((after, wait)) = reading.watch() {
-        let found = state.hub.watch(&network, None, after, wait).await?;
+        let found = state.hub.watch(&project, None, after, wait).await?;
         found.as_ref().clone()
     } else {
-        state.hub.history(&network, None, reading.page()).await?
+        state.hub.history(&project, None, reading.page()).await?
     };
-    read_by(&state, caller, &network, found).await
+    read_by(&state, caller, &project, found).await
 }
 
 /// A page of mentions.
@@ -123,18 +123,18 @@ pub(crate) struct Back {
     limit: Option<i64>,
 }
 
-/// `GET /v1/networks/{network}/mentions?before=&limit=`: messages that
+/// `GET /v1/projects/{project}/mentions?before=&limit=`: messages that
 /// @mention you, newest first.
 pub(crate) async fn mentions(
     State(state): State<AppState>,
     Caller(me): Caller,
-    Path(network): Path<String>,
+    Path(project): Path<String>,
     Query(back): Query<Back>,
 ) -> ApiResult<Vec<Message>> {
     Ok(Json(
         state
             .hub
-            .mentions(&me, &network, back.before, back.limit)
+            .mentions(&me, &project, back.before, back.limit)
             .await?,
     ))
 }
@@ -148,14 +148,14 @@ pub(crate) struct Search {
     limit: Option<i64>,
 }
 
-/// `GET /v1/networks/{network}/search?q=&thread=&from=&limit=`.
+/// `GET /v1/projects/{project}/search?q=&thread=&from=&limit=`.
 pub(crate) async fn search(
     State(state): State<AppState>,
-    Path(network): Path<String>,
+    Path(project): Path<String>,
     Query(s): Query<Search>,
 ) -> ApiResult<Vec<Message>> {
     let query = SearchQuery {
-        network: &network,
+        network: &project,
         query: &s.q,
         thread: s.thread.as_deref(),
         from: s.from.as_deref(),
@@ -164,32 +164,32 @@ pub(crate) async fn search(
     Ok(Json(state.hub.search(&query).await?))
 }
 
-/// `GET /v1/networks/{network}/following`: the threads you follow.
+/// `GET /v1/projects/{project}/following`: the threads you follow.
 pub(crate) async fn following(
     State(state): State<AppState>,
     Caller(me): Caller,
-    Path(network): Path<String>,
+    Path(project): Path<String>,
 ) -> ApiResult<Vec<String>> {
-    Ok(Json(state.hub.following(&me, &network).await?))
+    Ok(Json(state.hub.following(&me, &project).await?))
 }
 
-/// `PUT /v1/networks/{network}/following/{thread}`.
+/// `PUT /v1/projects/{project}/following/{thread}`.
 pub(crate) async fn follow(
     State(state): State<AppState>,
     Caller(me): Caller,
-    Path((network, thread)): Path<(String, String)>,
+    Path((project, thread)): Path<(String, String)>,
 ) -> ApiResult<Value> {
-    state.hub.follow(&me, &network, &thread, true).await?;
+    state.hub.follow(&me, &project, &thread, true).await?;
     Ok(Json(json!({ "following": thread })))
 }
 
-/// `DELETE /v1/networks/{network}/following/{thread}`.
+/// `DELETE /v1/projects/{project}/following/{thread}`.
 pub(crate) async fn unfollow(
     State(state): State<AppState>,
     Caller(me): Caller,
-    Path((network, thread)): Path<(String, String)>,
+    Path((project, thread)): Path<(String, String)>,
 ) -> ApiResult<Value> {
-    state.hub.follow(&me, &network, &thread, false).await?;
+    state.hub.follow(&me, &project, &thread, false).await?;
     Ok(Json(json!({ "unfollowed": thread })))
 }
 
@@ -199,30 +199,30 @@ pub(crate) struct HearAll {
     on: bool,
 }
 
-/// `PUT /v1/networks/{network}/hear-all`: hear every message, or not.
+/// `PUT /v1/projects/{project}/hear-all`: hear every message, or not.
 pub(crate) async fn hear_all(
     State(state): State<AppState>,
     Caller(me): Caller,
-    Path(network): Path<String>,
+    Path(project): Path<String>,
     Json(body): Json<HearAll>,
 ) -> ApiResult<Value> {
-    state.hub.hear_all(&me, &network, body.on).await?;
+    state.hub.hear_all(&me, &project, body.on).await?;
     Ok(Json(json!({ "hear_all": body.on })))
 }
 
 /// How to wait.
 #[derive(Debug, Deserialize)]
 pub(crate) struct Wait {
-    network: Option<String>,
+    project: Option<String>,
     after: Option<i64>,
     timeout: Option<u64>,
     peek: Option<bool>,
 }
 
-/// `GET /v1/wait?network=&after=&timeout=&peek=`: the listener's call. Blocks
+/// `GET /v1/wait?project=&after=&timeout=&peek=`: the listener's call. Blocks
 /// until there are messages for you (up to `timeout` seconds, 90 at most, 50
-/// if not given). With `network` and `after`, skips messages up to number
-/// `after`. With `network` and `peek=true`, only looks: answers how many new
+/// if not given). With `project` and `after`, skips messages up to number
+/// `after`. With `project` and `peek=true`, only looks: answers how many new
 /// messages there are (`count`, past `after` if given), the highest number
 /// (`last`), how many are in your home thread or @mention you (`direct`), and
 /// how far it looked (`upto`: pass it as the next peek's `after`), and leaves
@@ -234,7 +234,7 @@ pub(crate) async fn wait(
 ) -> ApiResult<Value> {
     let peek = w.peek.unwrap_or(false);
     let listen = Listen {
-        network: w.network.as_deref(),
+        network: w.project.as_deref(),
         after: w.after,
         seconds: w.timeout.unwrap_or(WAIT_SECS),
         peek,
@@ -243,17 +243,17 @@ pub(crate) async fn wait(
         return Ok(Json(json!(state.hub.peek(&me, listen).await?)));
     }
     let heard = state.hub.wait(&me, listen).await?;
-    let elsewhere = state.hub.elsewhere(&me, w.network.as_deref()).await?;
+    let elsewhere = state.hub.elsewhere(&me, w.project.as_deref()).await?;
     Ok(Json(new_messages(&heard, &elsewhere)))
 }
 
 /// Whose inbox.
 #[derive(Debug, Deserialize)]
 pub(crate) struct Inbox {
-    network: Option<String>,
+    project: Option<String>,
 }
 
-/// `GET /v1/inbox?network=`: your new messages, at once, each given once:
+/// `GET /v1/inbox?project=`: your new messages, at once, each given once:
 /// what `wait` gives, without waiting.
 pub(crate) async fn inbox(
     State(state): State<AppState>,
@@ -261,11 +261,11 @@ pub(crate) async fn inbox(
     Query(i): Query<Inbox>,
 ) -> ApiResult<Value> {
     let listen = Listen {
-        network: i.network.as_deref(),
+        network: i.project.as_deref(),
         ..Listen::default()
     };
     let heard = state.hub.wait(&me, listen).await?;
-    let elsewhere = state.hub.elsewhere(&me, i.network.as_deref()).await?;
+    let elsewhere = state.hub.elsewhere(&me, i.project.as_deref()).await?;
     Ok(Json(new_messages(&heard, &elsewhere)))
 }
 

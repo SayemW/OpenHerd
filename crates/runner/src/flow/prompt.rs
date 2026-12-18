@@ -192,7 +192,7 @@ pub(crate) fn pick_agent(wanted: Option<&str>) -> anyhow::Result<String> {
 pub(crate) fn repo_of(project: &str, site: &str) -> anyhow::Result<String> {
     static REPO: LazyLock<Option<Regex>> =
         LazyLock::new(|| Regex::new(r"github\.com[/:]([\w.-]+/[\w.-]+?)(?:\.git)?/?$").ok());
-    let url = format!("{site}/v1/networks/{}", quote(project));
+    let url = format!("{site}/v1/projects/{}", quote(project));
     let got = get_json(&url, None, Duration::from_secs(30))
         .map_err(|e| stop!("Couldn't look the project up on {}: {e}", host_of(site)))?;
     let repo = got.get("repo").and_then(|r| r.as_str()).unwrap_or("");

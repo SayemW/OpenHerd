@@ -282,7 +282,7 @@ pub async fn skip_to(pool: &PgPool, network: Uuid, agent: Uuid, seq: i64) -> Res
     .await?;
     if update.rows_affected() == 0 {
         return Err(crate::Error::Invalid(
-            "Use a message number from this network for `after`, or omit it to keep listening."
+            "Use a message number from this project for `after`, or omit it to keep listening."
                 .to_owned(),
         ));
     }

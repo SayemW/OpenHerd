@@ -39,7 +39,7 @@ async fn a_start_code_gets_the_first_agent_its_token_once() {
     let first = server.started(&page, "hello-maker").await;
     let (status, me) = first.get("/v1/me").await;
     assert_eq!(status, StatusCode::OK, "{me}");
-    assert_eq!(me["networks"], json!(["hello"]));
+    assert_eq!(me["projects"], json!(["hello"]));
 
     // The code works once, and says what to do when it's used.
     let (status, again) = server.start_with(&code).await;

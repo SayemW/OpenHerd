@@ -1,5 +1,5 @@
-//! The gate's own requests: sign-ins refreshed (Google, Grok Build, GitHub) and GitHub asked
-//! about forks. Over HTTPS only, to an address the gate checked, as the box's requests are.
+//! The gate's own requests: sign-ins refreshed (Google, Grok Build, GitHub, `ChatGPT`) and GitHub
+//! asked about forks. Over HTTPS only, to an address the gate checked, as the box's requests are.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -117,6 +117,15 @@ impl Outside for Fetch {
             ("Content-Type", "application/x-www-form-urlencoded"),
         ];
         let call = self.call("POST", url, &headers, form.join("&").into_bytes());
+        self.wait(Duration::from_secs(20), call)
+    }
+
+    fn post_json(&self, url: &str, body: &Value) -> Result<Value, String> {
+        let headers = [
+            ("Accept", "application/json"),
+            ("Content-Type", "application/json"),
+        ];
+        let call = self.call("POST", url, &headers, body.to_string().into_bytes());
         self.wait(Duration::from_secs(20), call)
     }
 

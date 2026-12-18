@@ -190,7 +190,7 @@ pub(crate) fn refreshed(name: &str) -> String {
 
 /// Writes `text` to `file` whole, readable by this user only: written beside it, then put in its
 /// place, so the gate reads the old file or the new one, never half of one.
-fn save(file: &Path, text: &str) -> anyhow::Result<()> {
+pub(crate) fn save(file: &Path, text: &str) -> anyhow::Result<()> {
     let dir = file.parent().unwrap_or_else(|| Path::new("."));
     std::fs::create_dir_all(dir)?;
     let name = file.file_name().map_or_else(

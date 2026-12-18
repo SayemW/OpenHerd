@@ -19,6 +19,8 @@ use crate::paths::{LOG_MOST, rotate};
 pub(crate) trait Outside: Send + Sync {
     /// POSTs a form to `url` and reads the JSON answer. Blocks.
     fn post_form(&self, url: &str, fields: &[(&str, &str)]) -> Result<Value, String>;
+    /// POSTs JSON to `url` and reads the JSON answer (`ChatGPT` refreshes its sign-ins so). Blocks.
+    fn post_json(&self, url: &str, body: &Value) -> Result<Value, String>;
     /// GETs JSON from `url` with these headers. Blocks.
     fn get_json(&self, url: &str, headers: &[(&str, &str)]) -> Result<Value, String>;
 }

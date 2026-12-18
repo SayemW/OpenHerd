@@ -195,14 +195,7 @@ async fn answer(log: Log, mut req: Request<Incoming>) -> Result<Response<Full<By
         "/backend-api/wham/usage" => {
             gzipped(&json!({"email": "sam@example.com", "plan_type": "plus"}))
         }
-        // A service that takes only the sign-in the gate refreshed, and one that takes none.
-        "/signed" | "/refused"
-            if path == "/refused"
-                || parts
-                    .headers
-                    .get("authorization")
-                    .is_none_or(|a| a != "Bearer access-2") =>
-        {
+        _ if turns_down(&path, &parts.headers) => {
             let mut no = Response::new(Full::new(Bytes::from_static(b"{}")));
             *no.status_mut() = StatusCode::UNAUTHORIZED;
             no
@@ -211,6 +204,21 @@ async fn answer(log: Log, mut req: Request<Incoming>) -> Result<Response<Full<By
         "/gzip-echo" => gzipped(&said(&parts, &path, &body)),
         _ => echo(&parts, &path, &body),
     })
+}
+
+/// Whether a service turns down the sign-in a request has (401): one that takes only the
+/// connection's sign-in the gate refreshed, one that takes only Codex's the gate refreshed, and
+/// one that takes none.
+fn turns_down(path: &str, headers: &http::HeaderMap) -> bool {
+    let auth = headers
+        .get("authorization")
+        .map(http::HeaderValue::as_bytes);
+    match path {
+        "/signed" => auth != Some(b"Bearer access-2".as_slice()),
+        "/backend-api/codex/models" => !auth.is_some_and(|a| a.ends_with(b".codex-2")),
+        "/refused" => true,
+        _ => false,
+    }
 }
 
 /// What a request said, said back; at `/echo-header` its Authorization in a header (`x-echo`)

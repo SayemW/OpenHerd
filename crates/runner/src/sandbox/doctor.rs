@@ -8,6 +8,7 @@ use crate::agents::{CLIS, agents};
 use crate::fail::said;
 use crate::paths::now;
 use crate::run::{BOX, GATE, NET, OUT, in_box, sh};
+use crate::signin::CodexFrom;
 use crate::{listen, signin, ui};
 
 use super::image::{box_binary, hash_of, image_hash};
@@ -147,16 +148,30 @@ fn sign_ins(c: &mut Checks) {
         };
         Checks::note(ok, &format!("{}: {state}", cli.name));
     }
-    if let Some(exp) = signin::codex_expiry() {
-        let good = exp > now();
-        // Whole seconds are all a day needs.
-        #[allow(clippy::cast_possible_truncation)]
-        let exp = exp as i64;
-        c.check(
-            good,
-            &format!("Codex sign-in is good until {}", day(exp)),
-            "Your Codex sign-in has expired: use Codex on this computer once (or `codex login`)",
-        );
+    if let Some((exp, from)) = signin::codex_expiry() {
+        codex_check(c, exp, from);
+    }
+}
+
+/// What doctor says of the person's own Codex sign-in once it expired: their Codex refreshes it.
+pub(super) const CODEX_OWN_EXPIRED: &str =
+    "Your Codex sign-in has expired: use Codex on this computer once (or `codex login`)";
+
+/// What doctor says of the sign-in `openherd login codex` made once its access token expired:
+/// the gate refreshes it, so that's no problem unless the refresh fails.
+pub(super) const CODEX_LOGIN_EXPIRED: &str = "Your Codex sign-in (`openherd login codex`) has \
+     expired: the gate refreshes it at Codex's next call. If Codex still can't sign in, run \
+     `openherd login codex` again";
+
+/// How long Codex's sign-in lasts (`exp`), and what to do once it ended, for where it comes from.
+pub(super) fn codex_check(c: &mut Checks, exp: f64, from: CodexFrom) {
+    let good = exp > now();
+    // Whole seconds are all a day needs.
+    #[allow(clippy::cast_possible_truncation)]
+    let until = format!("Codex sign-in is good until {}", day(exp as i64));
+    match from {
+        CodexFrom::Own => c.check(good, &until, CODEX_OWN_EXPIRED),
+        CodexFrom::Login => Checks::note(good, if good { &until } else { CODEX_LOGIN_EXPIRED }),
     }
 }
 

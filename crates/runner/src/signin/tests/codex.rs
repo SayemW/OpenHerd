@@ -2,6 +2,7 @@
 
 use serde_json::{Value, json};
 
+use super::super::CodexFrom::{Login, Own};
 use super::super::codex::{b64url, codex_expiry, dummy_codex_auth, jwt_claims};
 use super::{no_programs, no_services, offline, put};
 use crate::run::DUMMY;
@@ -95,8 +96,18 @@ fn codexs_sign_in_says_when_it_expires() {
         );
         assert_eq!(
             codex_expiry(),
-            Some(1_900_000_000.0),
+            Some((1_900_000_000.0, Login)),
             "the one `login codex` made"
+        );
+        put(
+            dir,
+            "keys/codex_login.json",
+            &sign_in(&json!({"exp": 1_950_000_000})),
+        );
+        assert_eq!(
+            codex_expiry(),
+            Some((1_950_000_000.0, Login)),
+            "as the gate last refreshed it"
         );
         put(
             dir,
@@ -105,7 +116,7 @@ fn codexs_sign_in_says_when_it_expires() {
         );
         assert_eq!(
             codex_expiry(),
-            Some(0.0),
+            Some((0.0, Own)),
             "Codex's own comes first, unreadable"
         );
     });

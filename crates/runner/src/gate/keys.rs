@@ -1,19 +1,19 @@
 //! The person's keys, which only the gate holds: their sign-ins in `/secrets`, and in
 //! `/gate/keys` the agents' OpenHerd keys and the sign-ins the gate refreshed itself. Sign-ins
-//! that expire are refreshed here near their end, so the box only ever holds placeholders.
+//! that expire are refreshed here near their end (Codex's in `codex`), so the box only ever holds
+//! placeholders.
 
 use std::io::{self, Write as _};
 use std::path::Path;
 use std::sync::PoisonError;
 
-use base64::Engine as _;
 use serde_json::{Map, Value};
 
 use super::state::Gate;
 use crate::paths::now;
 
 /// A JSON object read from a file.
-type Object = Map<String, Value>;
+pub(super) type Object = Map<String, Value>;
 
 /// Codex's placeholder account ids in the box, and the claims of the real sign-in they stand for.
 pub(crate) const FAKE_IDS: [(&str, &str); 3] = [
@@ -35,7 +35,7 @@ pub(super) fn json_file(dir: &Path, name: &str) -> Option<Object> {
 }
 
 /// A string field, if it's a non-empty string.
-fn text<'a>(object: &'a Object, key: &str) -> Option<&'a str> {
+pub(super) fn text<'a>(object: &'a Object, key: &str) -> Option<&'a str> {
     object
         .get(key)
         .and_then(Value::as_str)
@@ -156,23 +156,12 @@ impl Gate {
         Some(token)
     }
 
-    /// Codex's sign-in: its access token, and the `ChatGPT` account it's for.
-    pub(crate) fn codex_tokens(&self) -> (Option<String>, Option<String>) {
-        let tokens = json_file(&self.secrets, "codex_auth.json")
-            .and_then(|auth| auth.get("tokens").and_then(Value::as_object).cloned())
-            .unwrap_or_default();
-        (
-            text(&tokens, "access_token").map(str::to_string),
-            text(&tokens, "account_id").map(str::to_string),
-        )
-    }
-
     /// The `Authorization` that signs a request to `host` in as the person: only on a model
     /// service's own host, exactly as `MODELS` names it. Blocks: a refresh.
     pub(crate) fn model_key(&self, host: &str) -> Option<String> {
         let token = match super::rules::models::service(host)? {
             "Claude" => self.secret("claude_oauth_token"),
-            "Codex" => self.codex_tokens().0,
+            "Codex" => self.codex_access(),
             "Antigravity" => self.google_access("antigravity_google.json"),
             "Grok Build" => self.grok_access(),
             "Copilot" => self.secret("copilot_token"),
@@ -206,15 +195,7 @@ impl Gate {
         let Some(token) = self.codex_tokens().0 else {
             return Vec::new();
         };
-        let claims = token
-            .split('.')
-            .nth(1)
-            .and_then(|part| {
-                base64::engine::general_purpose::URL_SAFE_NO_PAD_INDIFFERENT
-                    .decode(part)
-                    .ok()
-            })
-            .and_then(|raw| serde_json::from_slice::<Value>(&raw).ok());
+        let claims = super::codex::claims(&token);
         let Some(auth) = claims
             .as_ref()
             .and_then(|c| c.get("https://api.openai.com/auth"))

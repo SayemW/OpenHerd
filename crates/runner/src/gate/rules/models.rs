@@ -71,25 +71,36 @@ pub(crate) fn call(gate: &Gate, p: &Patterns, req: &mut Req, path: &str) -> Verd
     let key = gate.model_key(&host);
     if key.is_none() && name != "OpenCode" {
         // OpenCode's free models need no key.
-        let word = SIGN_IN
-            .iter()
-            .find(|(n, _)| *n == name)
-            .map_or("", |(_, w)| *w);
-        return Verdict::Refuse(format!(
-            "the gate has no {name} sign-in: run `openherd login {word}`"
-        ));
+        return Verdict::Refuse(no_sign_in(gate, name));
     }
     if let Some(key) = key {
         req.remove_header("x-api-key");
         req.set_header("authorization", &key);
     }
     if host == "chatgpt.com" {
+        if gate.refreshes_codex() {
+            // A 401 to it refreshes it, and the request goes again: `proxy::forward`.
+            req.connection = Some(crate::signin::CODEX_LOGIN.to_string());
+        }
         if let Some(account) = gate.codex_tokens().1 {
             req.set_header("chatgpt-account-id", &account);
         }
         person::put_real_ids(req, &gate.real_ids());
     }
     Verdict::Allow(format!("{name} model call"))
+}
+
+/// Why a model call can't have the person's sign-in: the gate has none, or Codex's ended and
+/// `ChatGPT` didn't refresh it.
+fn no_sign_in(gate: &Gate, name: &str) -> String {
+    if name == "Codex" && gate.codex_tokens().0.is_some() {
+        return crate::gate::codex::ENDED.to_string();
+    }
+    let word = SIGN_IN
+        .iter()
+        .find(|(n, _)| *n == name)
+        .map_or("", |(_, w)| *w);
+    format!("the gate has no {name} sign-in: run `openherd login {word}`")
 }
 
 /// A model request that asks the service to use the person's account: its connectors (MCP

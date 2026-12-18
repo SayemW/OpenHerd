@@ -93,6 +93,25 @@ fn codexs_sign_in_is_copied_for_the_gate_readable_by_this_user_only() {
     });
 }
 
+/// The sign-in `openherd login codex` made isn't copied: the gate reads it where it is and
+/// refreshes it, and a copy would come before (and be older than) what it refreshed. A copy of
+/// another sign-in goes, so the gate reads this one.
+#[test]
+fn codexs_sign_in_from_openherd_login_is_left_where_the_gate_refreshes_it() {
+    offline(no_programs(), no_services(), |dir| {
+        let auth = r#"{"tokens": {"access_token": "a.b.c"}}"#;
+        put(dir, "home/.codex/auth.json", auth);
+        save_keys(None).unwrap();
+        let copy = path(&["secrets", CODEX_AUTH]);
+        assert!(copy.exists(), "their own Codex's: copied");
+        std::fs::remove_file(dir.join("home/.codex/auth.json")).unwrap();
+        put(dir, "secrets/codex_login.json", auth);
+        save_keys(None).unwrap();
+        assert!(!copy.exists(), "`openherd login codex`'s: not copied");
+        assert!(signed_in("codex"));
+    });
+}
+
 #[test]
 fn each_cli_is_signed_in_once_its_sign_in_is_kept() {
     offline(no_programs(), no_services(), |dir| {

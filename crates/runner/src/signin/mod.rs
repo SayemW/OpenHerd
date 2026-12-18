@@ -25,7 +25,7 @@ use std::path::{Path, PathBuf};
 use serde_json::Value;
 
 // What the runner's other parts call.
-pub(crate) use codex::codex_expiry;
+pub(crate) use codex::{CodexFrom, codex_expiry};
 pub(crate) use github::github_login;
 pub(crate) use keys::{
     box_sign_ins, has_key, private_dirs, real_keys, save_keys, sign_in_message, signed_in,
@@ -38,10 +38,12 @@ pub(crate) const AGY_LOGIN: &str = "antigravity_google.json";
 pub(crate) const GROK_LOGIN: &str = "grok_login.json";
 /// GitHub's sign-in at the gate, with OpenHerd's app.
 pub(crate) const GITHUB_LOGIN: &str = "github_login.json";
-/// Codex's sign-in as the gate reads it: a copy of the person's.
+/// Codex's sign-in as the gate reads it: a copy of the person's own Codex sign-in, which the gate
+/// uses as it is (their Codex refreshes it).
 pub(crate) const CODEX_AUTH: &str = "codex_auth.json";
-/// Codex's sign-in that `openherd login codex` made.
-const CODEX_LOGIN: &str = "codex_login.json";
+/// Codex's sign-in that `openherd login codex` made, which the gate refreshes itself, keeping
+/// what it refreshed in `keys/` under the same name.
+pub(crate) const CODEX_LOGIN: &str = "codex_login.json";
 /// Copilot's sign-in that `openherd login copilot` made.
 const COPILOT_LOGIN: &str = "copilot_login";
 /// Copilot's key as the gate reads it, while an agent here runs Copilot.

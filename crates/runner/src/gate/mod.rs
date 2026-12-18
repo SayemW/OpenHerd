@@ -12,6 +12,7 @@
 //! what they say.
 
 mod ca;
+mod codex;
 mod connections;
 mod fetch;
 mod json;

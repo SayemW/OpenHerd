@@ -4,6 +4,7 @@
 
 mod accounts;
 mod attacks;
+mod codex;
 mod connections;
 mod decide;
 mod echoes;
@@ -91,6 +92,15 @@ impl Outside for Made {
             return Ok(
                 json!({"access_token": "gh-test-token-2", "refresh_token": "refresh-2", "expires_in": 28800}),
             );
+        }
+        Err("no network in the gate's checks".into())
+    }
+
+    fn post_json(&self, url: &str, body: &Value) -> Result<Value, String> {
+        let sent = Some(body.to_string());
+        self.asked.lock().unwrap().push((url.to_string(), sent));
+        if url == codex::TOKEN_URL {
+            return codex::refreshed(body);
         }
         Err("no network in the gate's checks".into())
     }

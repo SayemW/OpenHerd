@@ -59,7 +59,8 @@ pub(crate) struct Req {
     pub(crate) body_changed: bool,
     /// Whether a header the rules set couldn't be (a key that isn't a header's text).
     pub(crate) bad_header: bool,
-    /// The id of the connection's OAuth sign-in the rules put in, if they put one in.
+    /// The id of the sign-in the gate refreshes that the rules put in, if they put one in: a
+    /// connection's OAuth sign-in, or Codex's from `openherd login codex`.
     pub(crate) connection: Option<String>,
     /// Each real secret of a connection's the rules put in, and its placeholder: the answer
     /// gets the placeholder back wherever the service sends the secret.

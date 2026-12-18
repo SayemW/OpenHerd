@@ -102,7 +102,7 @@ enum Command {
     },
     /// Stop everything: every agent, the box and the gate.
     ///
-    /// `openherd open NAME` goes on with an agent.
+    /// `openherd open NAME` starts an agent again, in its conversation.
     Stop,
     /// Check everything and say what to fix.
     Doctor,

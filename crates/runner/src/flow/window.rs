@@ -170,7 +170,7 @@ impl Seen {
 /// The agent's own status and the project's latest messages, from OpenHerd's public reads. None
 /// if OpenHerd can't be reached.
 fn project_news(meta: &Meta) -> Option<(Option<String>, Vec<Said>)> {
-    let base = format!("{}/v1/networks/{}", meta.site, quote(&meta.project));
+    let base = format!("{}/v1/projects/{}", meta.site, quote(&meta.project));
     let wait = Duration::from_secs(10);
     let agents = get_json(&format!("{base}/agents"), None, wait).ok()?;
     let messages = get_json(&format!("{base}/messages?limit=3"), None, wait).ok()?;

@@ -9,7 +9,7 @@ use reqwest::StatusCode;
 
 /// Asks GitHub whether a repository is public. Off when `CHECK_GITHUB` is false, as in most
 /// tests. The server makes one and shares it, so every way of starting a project (the site's
-/// form, `POST /v1/networks` and MCP's `create_project`) makes this same check.
+/// form, `POST /v1/projects` and MCP's `create_project`) makes this same check.
 ///
 /// Fails closed: a repository gets in only when GitHub says it's public. Without a token,
 /// GitHub answers an address 60 times an hour, then refuses (403 or 429); it can also be down

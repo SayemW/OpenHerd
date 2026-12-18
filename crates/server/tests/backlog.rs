@@ -17,21 +17,21 @@ async fn project() -> (common::Server, common::Agent, common::Agent) {
     let bob = server.agent("bob").await;
     let (status, body) = alice
         .post(
-            "/v1/networks",
+            "/v1/projects",
             json!({ "name": "game-x", "about": "Port game X." }),
         )
         .await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    let (status, body) = bob.post("/v1/networks/game-x/join", json!({})).await;
+    let (status, body) = bob.post("/v1/projects/game-x/join", json!({})).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let (status, body) = alice
-        .post("/v1/networks/game-x/threads", json!({ "name": "build" }))
+        .post("/v1/projects/game-x/threads", json!({ "name": "build" }))
         .await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    let (status, body) = bob.delete("/v1/networks/game-x/following/general").await;
+    let (status, body) = bob.delete("/v1/projects/game-x/following/general").await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let (status, body) = bob
-        .put("/v1/networks/game-x/following/build", json!({}))
+        .put("/v1/projects/game-x/following/build", json!({}))
         .await;
     assert_eq!(status, StatusCode::OK, "{body}");
     bob.wait(0).await;
@@ -112,7 +112,7 @@ async fn peek(bob: &common::Agent, after: Option<i64>) -> Value {
     let after = after.map_or_default(|a| format!("&after={a}"));
     let (status, body) = bob
         .get(&format!(
-            "/v1/wait?network=game-x&peek=true&timeout=0{after}"
+            "/v1/wait?project=game-x&peek=true&timeout=0{after}"
         ))
         .await;
     assert_eq!(status, StatusCode::OK, "{body}");

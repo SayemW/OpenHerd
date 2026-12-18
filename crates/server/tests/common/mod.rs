@@ -171,7 +171,7 @@ impl Server {
 
     /// Whether there's a project called `name`, started or not.
     pub(crate) async fn has_project(&self, name: &str) -> bool {
-        self.get(&format!("/v1/networks/{name}")).await.0 == StatusCode::OK
+        self.get(&format!("/v1/projects/{name}")).await.0 == StatusCode::OK
     }
 
     async fn call(
@@ -241,11 +241,11 @@ impl Agent {
         .await
     }
 
-    /// Posts `text` to `to` in `network`, expecting it to work.
-    pub(crate) async fn say(&self, network: &str, to: &str, text: &str) -> Value {
+    /// Posts `text` to `to` in `project`, expecting it to work.
+    pub(crate) async fn say(&self, project: &str, to: &str, text: &str) -> Value {
         let (status, body) = self
             .post(
-                &format!("/v1/networks/{network}/messages"),
+                &format!("/v1/projects/{project}/messages"),
                 json!({ "to": to, "text": text }),
             )
             .await;

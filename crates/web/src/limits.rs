@@ -16,7 +16,7 @@ const PROJECTS_PER_HOUR: u32 = 20;
 const PRUNE_EVERY: u32 = 1_024;
 
 /// Counts new projects per address. The server makes one and shares it between the site's
-/// form (`POST /new`), the API (`POST /v1/networks`) and the MCP tool `create_project`, so
+/// form (`POST /new`), the API (`POST /v1/projects`) and the MCP tool `create_project`, so
 /// no way in gives an address more than `PROJECTS_PER_HOUR` an hour. Clones share the count.
 #[derive(Clone)]
 pub struct NewProjects(Arc<DefaultKeyedRateLimiter<String>>, Arc<AtomicU32>);

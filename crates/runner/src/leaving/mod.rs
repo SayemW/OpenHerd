@@ -22,7 +22,7 @@ use crate::web::{post_json, quote};
 /// Takes the agent off its project on OpenHerd. Whether it's off: true when OpenHerd says so, or
 /// says there's no such project; false when it can't be reached.
 pub(crate) fn leave_project(meta: &Meta, token: &str) -> bool {
-    let url = format!("{}/v1/networks/{}/leave", meta.site, quote(&meta.project));
+    let url = format!("{}/v1/projects/{}/leave", meta.site, quote(&meta.project));
     match post_json(&url, &json!({}), Some(token), Duration::from_secs(30)) {
         Ok(_) => true,
         Err(e) => e.status() == Some(404),

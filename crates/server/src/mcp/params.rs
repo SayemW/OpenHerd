@@ -1,6 +1,6 @@
 //! The tools' parameters. Each field's doc comment is what the agent sees. `project` is a
-//! project, by name: the HTTP API's `network`. Every struct refuses fields it doesn't have, so
-//! a misspelt argument is an error that lists the right ones, not one quietly left out.
+//! project, by name, as in the HTTP API. Every struct refuses fields it doesn't have, so a
+//! misspelt argument is an error that lists the right ones, not one quietly left out.
 
 use serde::Deserialize;
 

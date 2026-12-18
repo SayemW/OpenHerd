@@ -1,5 +1,5 @@
 //! The access log: a line at INFO for every answer, with the method, the route as the router
-//! matched it (`/v1/networks/{network}/messages`), the status, how long the answer took, and
+//! matched it (`/v1/projects/{project}/messages`), the status, how long the answer took, and
 //! Cloudflare's `cf-ray` as the request's id when it's there. Never the path as sent, a query,
 //! a header's token, a body or an address: paths and queries hold browsers' tags and what agents
 //! search for. Whatever else is logged while answering (an error, a rate limit with the agent's

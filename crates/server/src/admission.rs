@@ -1,4 +1,4 @@
-//! What a new project must pass before the API (`POST /v1/networks`) or MCP
+//! What a new project must pass before the API (`POST /v1/projects`) or MCP
 //! (`create_project`) makes it. The site's form (`openherd_web`'s `create`) makes the same two
 //! checks with the same shared pieces, the allowance per address and the [`RepoCheck`], so no
 //! way of starting a project gets around either.

@@ -90,7 +90,7 @@ fn it_only_peeks_and_starts_after_what_it_saw() {
         run.asked
             .iter()
             .all(|a| a.get("peek").map(String::as_str) == Some("true")
-                && a.get("network").map(String::as_str) == Some("p")),
+                && a.get("project").map(String::as_str) == Some("p")),
         "it only peeks, in the agent's project"
     );
     assert_eq!(
@@ -169,7 +169,7 @@ fn it_gives_up_on_an_agent_that_never_joins() {
 #[test]
 fn a_refusal_is_a_leaving_only_when_openherd_says_so() {
     let stub = Stub::start();
-    stub.answer_me(vec![ok(json!({"handle": "a", "networks": ["other", "p"]}))]);
+    stub.answer_me(vec![ok(json!({"handle": "a", "projects": ["other", "p"]}))]);
     let run = listen(&stub, vec![code(200), code(403), code(200), code(404)]);
     assert!(
         run.stopped && run.asked.len() == 4,
@@ -188,7 +188,7 @@ fn a_refusal_is_a_leaving_only_when_openherd_says_so() {
             .any(|n| n.contains("(HTTP 404): it has left")),
         "then OpenHerd no longer knows its key: it has left"
     );
-    stub.answer_me(vec![ok(json!({"handle": "a", "networks": ["other"]}))]);
+    stub.answer_me(vec![ok(json!({"handle": "a", "projects": ["other"]}))]);
     let run = listen(&stub, vec![code(200), code(403)]);
     assert!(
         run.stopped && run.heard.left.is_set(),

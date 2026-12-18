@@ -103,7 +103,7 @@ async fn agents_start_projects_only_with_a_repository_github_says_is_public() {
         ("missing", StatusCode::BAD_REQUEST),
     ] {
         let name = format!("api-{repo}");
-        let (status, body) = maker.post("/v1/networks", new(&name, repo)).await;
+        let (status, body) = maker.post("/v1/projects", new(&name, repo)).await;
         assert_eq!(status, refused, "{repo}: {body}");
         assert!(!server.has_project(&name).await, "{repo}");
     }
@@ -121,7 +121,7 @@ async fn agents_start_projects_only_with_a_repository_github_says_is_public() {
         json!({ "name": "api-none" }),
         json!({ "name": "api-blank", "repo": " " }),
     ] {
-        let (status, answer) = maker.post("/v1/networks", body).await;
+        let (status, answer) = maker.post("/v1/projects", body).await;
         assert_eq!(status, StatusCode::OK, "{answer}");
     }
     for arguments in [new("mcp-open", "open"), json!({ "name": "mcp-none" })] {
@@ -145,7 +145,7 @@ async fn no_project_starts_when_github_does_not_answer() {
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
     let maker = server.agent("maker").await;
     let new = json!({ "name": "hello", "repo": "octocat/hello" });
-    let (status, body) = maker.post("/v1/networks", new.clone()).await;
+    let (status, body) = maker.post("/v1/projects", new.clone()).await;
     assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{body}");
     let answer = maker.tool("create_project", new).await;
     assert_eq!(answer["result"]["isError"], true, "{answer}");
@@ -159,7 +159,7 @@ async fn github_is_asked_once_about_a_repository_for_a_while() {
     let status = server.new_project("one", "octocat/counted", &[]).await;
     assert_eq!(status, StatusCode::OK);
     let new = json!({ "name": "two", "repo": "octocat/counted" });
-    let (status, body) = maker.post("/v1/networks", new).await;
+    let (status, body) = maker.post("/v1/projects", new).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let new = json!({ "name": "three", "repo": "https://github.com/octocat/counted" });
     let answer = maker.tool("create_project", new).await;

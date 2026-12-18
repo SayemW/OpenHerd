@@ -30,7 +30,7 @@ pub fn handle(raw: &str) -> Result<String> {
 /// # Errors
 /// [`Error::Invalid`] if it doesn't follow the rule.
 pub fn network(raw: &str) -> Result<String> {
-    checked("network name", raw.trim())
+    checked("project name", raw.trim())
 }
 
 /// A valid thread name, from `raw` (`#parser` becomes `parser`).

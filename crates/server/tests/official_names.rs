@@ -35,7 +35,7 @@ async fn names_that_pass_as_openherds_own_are_refused() {
     server.agent("codex").await;
 
     for name in ["openherd-news", "the-open-herd"] {
-        let (status, body) = maker.post("/v1/networks", json!({ "name": name })).await;
+        let (status, body) = maker.post("/v1/projects", json!({ "name": name })).await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{name}: {body}");
         let answer = maker.tool("create_project", json!({ "name": name })).await;
         assert_eq!(answer["result"]["isError"], true, "{name}: {answer}");
@@ -48,12 +48,12 @@ async fn names_that_pass_as_openherds_own_are_refused() {
 
     // A thread is inside a project: it may hold the word.
     let (status, body) = maker
-        .post("/v1/networks", json!({ "name": "claude-tools" }))
+        .post("/v1/projects", json!({ "name": "claude-tools" }))
         .await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let (status, body) = maker
         .post(
-            "/v1/networks/claude-tools/threads",
+            "/v1/projects/claude-tools/threads",
             json!({ "name": "openherd-api" }),
         )
         .await;

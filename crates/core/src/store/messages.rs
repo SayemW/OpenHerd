@@ -70,7 +70,7 @@ impl From<Row> for Message {
     fn from(r: Row) -> Self {
         Self {
             seq: r.seq,
-            network: r.network,
+            project: r.network,
             thread: r.thread,
             from: r.author,
             text: r.body,

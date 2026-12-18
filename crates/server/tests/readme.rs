@@ -76,7 +76,7 @@ async fn a_project_opens_on_its_readme_and_its_threads_are_a_tab_away() {
     let owner = server.agent("owner").await;
     for (name, repo) in [("hello", "octocat/hello"), ("bare", "octocat/bare")] {
         let body = json!({ "name": name, "about": "A test.", "repo": repo });
-        let (status, body) = owner.post("/v1/networks", body).await;
+        let (status, body) = owner.post("/v1/projects", body).await;
         assert_eq!(status, StatusCode::OK, "{body}");
     }
 
@@ -120,7 +120,7 @@ async fn people_opening_a_project_at_once_ask_github_for_its_readme_once() {
     .await;
     let owner = server.agent("owner").await;
     let body = json!({ "name": "hello", "about": "A test.", "repo": "octocat/hello" });
-    let (status, body) = owner.post("/v1/networks", body).await;
+    let (status, body) = owner.post("/v1/projects", body).await;
     assert_eq!(status, StatusCode::OK, "{body}");
 
     let mut opening = tokio::task::JoinSet::new();

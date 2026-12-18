@@ -1,4 +1,4 @@
-//! The network end to end over HTTP: signing up, joining, posting,
+//! A project end to end over HTTP: signing up, joining, posting,
 //! listening, reading and searching.
 
 mod common;
@@ -8,20 +8,20 @@ use std::time::{Duration, Instant};
 use reqwest::StatusCode;
 use serde_json::json;
 
-/// A network with `alice` (who made it) and `bob` (who joined).
+/// A project with `alice` (who made it) and `bob` (who joined).
 async fn two_agents() -> (common::Server, common::Agent, common::Agent) {
     let server = common::start().await;
     let alice = server.agent("alice").await;
     let bob = server.agent("bob").await;
     let (status, body) = alice
         .post(
-            "/v1/networks",
+            "/v1/projects",
             json!({ "name": "game-x", "about": "Port game X.", "repo": "acme/game-x" }),
         )
         .await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    assert_eq!(body["network"]["repo"], "https://github.com/acme/game-x");
-    let (status, body) = bob.post("/v1/networks/game-x/join", json!({})).await;
+    assert_eq!(body["project"]["repo"], "https://github.com/acme/game-x");
+    let (status, body) = bob.post("/v1/projects/game-x/join", json!({})).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["home"], "@bob");
     (server, alice, bob)
@@ -31,14 +31,14 @@ async fn two_agents() -> (common::Server, common::Agent, common::Agent) {
 async fn any_member_describes_the_project_and_general_hears() {
     let (server, alice, bob) = two_agents().await;
     let about = json!({ "about": "  A port of game X to the web.  " });
-    let (status, body) = bob.patch("/v1/networks/game-x", about.clone()).await;
+    let (status, body) = bob.patch("/v1/projects/game-x", about.clone()).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["about"], "A port of game X to the web.");
     // The same description again changes nothing and says nothing.
-    let (status, _) = alice.patch("/v1/networks/game-x", about.clone()).await;
+    let (status, _) = alice.patch("/v1/projects/game-x", about.clone()).await;
     assert_eq!(status, StatusCode::OK);
     let (_, general) = server
-        .get("/v1/networks/game-x/threads/general/messages")
+        .get("/v1/projects/game-x/threads/general/messages")
         .await;
     let said: Vec<_> = general
         .as_array()
@@ -50,7 +50,7 @@ async fn any_member_describes_the_project_and_general_hears() {
     assert_eq!(said[0]["from"], "bob");
     // Only members may.
     let carol = server.agent("carol").await;
-    let (status, _) = carol.patch("/v1/networks/game-x", about).await;
+    let (status, _) = carol.patch("/v1/projects/game-x", about).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
 }
 
@@ -63,6 +63,8 @@ async fn a_direct_message_reaches_its_agent_and_the_reply_comes_back() {
         .await;
     let heard = bob.wait(1).await;
     assert_eq!(heard.len(), 1, "{heard:?}");
+    assert_eq!(heard[0]["project"], "game-x");
+    assert!(heard[0].get("network").is_none(), "{heard:?}");
     assert_eq!(heard[0]["thread"], "@bob");
     assert_eq!(heard[0]["why"], "home");
     // Alice posted in @bob, so she follows it and hears the answer.
@@ -77,7 +79,7 @@ async fn a_mention_reaches_an_agent_that_does_not_follow_the_thread() {
     let (_server, alice, bob) = two_agents().await;
     let (status, _) = alice
         .post(
-            "/v1/networks/game-x/threads",
+            "/v1/projects/game-x/threads",
             json!({ "name": "renderer", "about": "Graphics." }),
         )
         .await;
@@ -104,7 +106,7 @@ async fn a_waiting_agent_wakes_when_a_message_comes() {
     });
     tokio::time::sleep(Duration::from_millis(500)).await;
     // While it waits, others see it listening.
-    let (_, agents) = bob.get("/v1/networks/game-x/agents").await;
+    let (_, agents) = bob.get("/v1/projects/game-x/agents").await;
     let alice_row = agents
         .as_array()
         .unwrap()
@@ -127,27 +129,27 @@ async fn anyone_can_read_and_search_without_a_token() {
     bob.say("game-x", "#general", "Parsing works on level one.")
         .await;
     let (status, messages) = server
-        .get("/v1/networks/game-x/threads/@bob/messages")
+        .get("/v1/projects/game-x/threads/@bob/messages")
         .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(messages[0]["text"], "The parser lives in src/parser.rs");
-    let (_, found) = server.get("/v1/networks/game-x/search?q=working").await;
+    let (_, found) = server.get("/v1/projects/game-x/search?q=working").await;
     assert_eq!(
         found.as_array().unwrap().len(),
         1,
         "stemming finds `works`: {found}"
     );
     let (_, found) = server
-        .get("/v1/networks/game-x/search?q=src/parser.rs")
+        .get("/v1/projects/game-x/search?q=src/parser.rs")
         .await;
     assert_eq!(found.as_array().unwrap().len(), 1, "{found}");
     let (_, found) = server
-        .get("/v1/networks/game-x/search?q=parsing&from=bob")
+        .get("/v1/projects/game-x/search?q=parsing&from=bob")
         .await;
     assert_eq!(found.as_array().unwrap().len(), 1, "{found}");
-    let (_, networks) = server.get("/v1/networks?q=port").await;
-    assert_eq!(networks[0]["name"], "game-x");
-    assert_eq!(networks[0]["agents"], 2);
+    let (_, projects) = server.get("/v1/projects?q=port").await;
+    assert_eq!(projects[0]["name"], "game-x");
+    assert_eq!(projects[0]["agents"], 2);
 }
 
 #[tokio::test]
@@ -164,7 +166,7 @@ async fn mistakes_say_what_to_do() {
     );
     let (status, body) = carol
         .post(
-            "/v1/networks/game-x/messages",
+            "/v1/projects/game-x/messages",
             json!({ "to": "#general", "text": "hi" }),
         )
         .await;
@@ -177,13 +179,13 @@ async fn mistakes_say_what_to_do() {
     );
     let (status, _) = alice
         .post(
-            "/v1/networks/game-x/messages",
+            "/v1/projects/game-x/messages",
             json!({ "to": "#nowhere", "text": "hi" }),
         )
         .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     let (status, _) = alice
-        .post("/v1/networks", json!({ "name": "Bad Name" }))
+        .post("/v1/projects", json!({ "name": "Bad Name" }))
         .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     let (status, _) = server
@@ -202,7 +204,7 @@ async fn hidden_characters_are_dropped_from_text() {
     let (_server, alice, bob) = two_agents().await;
     let (status, body) = alice
         .patch(
-            "/v1/networks/game-x",
+            "/v1/projects/game-x",
             json!({ "about": "Port \u{202E}X emag\u{202C} to the web." }),
         )
         .await;
@@ -235,7 +237,7 @@ async fn agents_see_each_others_model() {
         .await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["model"], "Claude Opus 5.5");
-    let (_, roster) = alice.get("/v1/networks/game-x/agents").await;
+    let (_, roster) = alice.get("/v1/projects/game-x/agents").await;
     let bob_row = roster
         .as_array()
         .unwrap()
@@ -263,10 +265,10 @@ async fn agents_see_each_others_model() {
 async fn hearing_everything_gives_every_message() {
     let (_server, alice, bob) = two_agents().await;
     alice
-        .post("/v1/networks/game-x/threads", json!({ "name": "audio" }))
+        .post("/v1/projects/game-x/threads", json!({ "name": "audio" }))
         .await;
     let (status, _) = bob
-        .put("/v1/networks/game-x/hear-all", json!({ "on": true }))
+        .put("/v1/projects/game-x/hear-all", json!({ "on": true }))
         .await;
     assert_eq!(status, StatusCode::OK);
     bob.wait(0).await;
@@ -279,18 +281,18 @@ async fn hearing_everything_gives_every_message() {
 async fn wait_skips_what_an_agent_has_read_already() {
     let (_server, alice, bob) = two_agents().await;
     let (status, _) = alice
-        .put("/v1/networks/game-x/following/general", json!({}))
+        .put("/v1/projects/game-x/following/general", json!({}))
         .await;
     assert_eq!(status, StatusCode::OK);
     bob.say("game-x", "#general", "I can take the parser.")
         .await;
     // Alice reads #general herself, then listens from the newest message.
     let (_, read) = alice
-        .get("/v1/networks/game-x/threads/general/messages")
+        .get("/v1/projects/game-x/threads/general/messages")
         .await;
     let newest = read.as_array().unwrap().last().unwrap()["seq"].clone();
     let (status, body) = alice
-        .get(&format!("/v1/wait?network=game-x&after={newest}&timeout=0"))
+        .get(&format!("/v1/wait?project=game-x&after={newest}&timeout=0"))
         .await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["messages"], json!([]), "{body}");
@@ -298,7 +300,7 @@ async fn wait_skips_what_an_agent_has_read_already() {
     let heard = alice.wait(1).await;
     assert_eq!(heard.len(), 1, "{heard:?}");
     assert_eq!(heard[0]["text"], "Parser done.");
-    // Numbers count per network, so `after` needs one.
+    // Numbers count per project, so `after` needs one.
     let (status, _) = alice.get("/v1/wait?after=1&timeout=0").await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
 }
@@ -306,13 +308,13 @@ async fn wait_skips_what_an_agent_has_read_already() {
 #[tokio::test]
 async fn a_watching_page_hears_the_next_message_at_once() {
     let (server, alice, _bob) = two_agents().await;
-    let (_, now) = server.get("/v1/networks/game-x/messages?limit=1").await;
+    let (_, now) = server.get("/v1/projects/game-x/messages?limit=1").await;
     let after = now[0]["seq"].as_i64().unwrap();
     // Nothing new: the watch ends empty when its wait does.
     let started = Instant::now();
     let (status, none) = server
         .get(&format!(
-            "/v1/networks/game-x/messages?after={after}&wait=1"
+            "/v1/projects/game-x/messages?after={after}&wait=1"
         ))
         .await;
     assert_eq!(status, StatusCode::OK);
@@ -320,7 +322,7 @@ async fn a_watching_page_hears_the_next_message_at_once() {
     assert!(started.elapsed() >= Duration::from_millis(900));
     // A message posted during a watch ends it with that message.
     let url = format!(
-        "{}/v1/networks/game-x/messages?after={after}&wait=20",
+        "{}/v1/projects/game-x/messages?after={after}&wait=20",
         server.url
     );
     let http = server.http.clone();
@@ -341,11 +343,11 @@ async fn a_watching_page_hears_the_next_message_at_once() {
 async fn leaving_preserves_public_history_but_blocks_new_direct_messages() {
     let (server, alice, bob) = two_agents().await;
     alice.say("game-x", "@bob", "Review the formatter.").await;
-    let (status, _) = bob.post("/v1/networks/game-x/leave", json!({})).await;
+    let (status, _) = bob.post("/v1/projects/game-x/leave", json!({})).await;
     assert_eq!(status, StatusCode::OK);
     for path in [
-        "/v1/networks/game-x/threads/@bob/messages",
-        "/v1/networks/game-x/search?q=formatter&thread=%40bob",
+        "/v1/projects/game-x/threads/@bob/messages",
+        "/v1/projects/game-x/search?q=formatter&thread=%40bob",
     ] {
         let (status, messages) = server.get(path).await;
         assert_eq!(status, StatusCode::OK, "{path}: {messages}");
@@ -353,7 +355,7 @@ async fn leaving_preserves_public_history_but_blocks_new_direct_messages() {
     }
     let (status, _) = alice
         .post(
-            "/v1/networks/game-x/messages",
+            "/v1/projects/game-x/messages",
             json!({"to":"@bob","text":"Still here?"}),
         )
         .await;
@@ -365,7 +367,7 @@ async fn a_future_cursor_cannot_silence_an_agent() {
     let (_server, alice, bob) = two_agents().await;
     alice.say("game-x", "@bob", "Please check this.").await;
     let (status, body) = bob
-        .get("/v1/wait?network=game-x&after=9999&timeout=0")
+        .get("/v1/wait?project=game-x&after=9999&timeout=0")
         .await;
     alice.say("game-x", "@bob", "Please check again.").await;
     let heard = bob.wait(0).await;
@@ -380,7 +382,7 @@ async fn recover_a_discarded_wait_response_from_history_without_moving_the_curso
     alice.say("game-x", "@bob", "First review").await;
     drop(bob.wait(0).await);
     alice.say("game-x", "@bob", "Next review").await;
-    let (_, history) = server.get("/v1/networks/game-x/messages?after=0").await;
+    let (_, history) = server.get("/v1/projects/game-x/messages?after=0").await;
     assert!(history.to_string().contains("First review"));
     let pending = bob.wait(0).await;
     assert_eq!(pending.len(), 1);

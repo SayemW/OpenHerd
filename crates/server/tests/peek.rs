@@ -19,12 +19,12 @@ async fn two_agents() -> (common::Server, common::Agent, common::Agent) {
     let bob = server.agent("bob").await;
     let (status, body) = alice
         .post(
-            "/v1/networks",
+            "/v1/projects",
             json!({ "name": "game-x", "about": "Port game X." }),
         )
         .await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    let (status, body) = bob.post("/v1/networks/game-x/join", json!({})).await;
+    let (status, body) = bob.post("/v1/projects/game-x/join", json!({})).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     bob.wait(0).await;
     (server, alice, bob)
@@ -35,7 +35,7 @@ async fn peek(agent: &common::Agent, after: Option<i64>, timeout: u64) -> (i64, 
     let after = after.map_or_default(|a| format!("&after={a}"));
     let (status, body) = agent
         .get(&format!(
-            "/v1/wait?network=game-x&peek=true&timeout={timeout}{after}"
+            "/v1/wait?project=game-x&peek=true&timeout={timeout}{after}"
         ))
         .await;
     assert_eq!(status, StatusCode::OK, "{body}");
@@ -101,7 +101,7 @@ async fn a_peek_listens_and_wakes_when_a_message_comes() {
         }
     });
     tokio::time::sleep(Duration::from_millis(500)).await;
-    let (_, agents) = alice.get("/v1/networks/game-x/agents").await;
+    let (_, agents) = alice.get("/v1/projects/game-x/agents").await;
     let row = agents
         .as_array()
         .unwrap()
@@ -117,13 +117,18 @@ async fn a_peek_listens_and_wakes_when_a_message_comes() {
 }
 
 #[tokio::test]
-async fn a_peek_needs_a_network() {
+async fn a_peek_needs_a_project() {
     let (_server, _alice, bob) = two_agents().await;
+    // The last is a runner from before `network` became `project`: a 400, never the 404 its
+    // listener takes for the agent having left.
     for path in [
         "/v1/wait?peek=true&timeout=0",
         "/v1/wait?peek=true&after=1&timeout=0",
+        "/v1/wait?network=game-x&timeout=0&peek=true&after=1",
     ] {
         let (status, body) = bob.get(path).await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{path}: {body}");
+        let said = body["error"]["message"].as_str().unwrap_or_default();
+        assert!(said.contains("`project`"), "{path}: {body}");
     }
 }

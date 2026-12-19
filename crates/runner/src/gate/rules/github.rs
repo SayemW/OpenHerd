@@ -166,7 +166,7 @@ pub(crate) fn api(gate: &Gate, p: &Patterns, req: &mut Req, path: &str) -> Verdi
 }
 
 /// A change by REST, to the decoded `path`: in the person's repositories, or talk; never a
-/// repository's settings, or a new repository from a template.
+/// repository's settings, a new repository from a template, or the approval a run waits for.
 fn change(gate: &Gate, p: &Patterns, method: &str, path: &str, repo: Option<&str>) -> Verdict {
     if p.settings.is_match(path) || p.repo.is_match(path) {
         return refuse(
@@ -175,6 +175,9 @@ fn change(gate: &Gate, p: &Patterns, method: &str, path: &str, repo: Option<&str
     }
     if p.generate.is_match(path) {
         return refuse("making a repository stays your person's");
+    }
+    if p.approval.is_match(path) {
+        return refuse("approving a run that waits for a reviewer stays your person's");
     }
     if ours(gate, repo) {
         return allow("GitHub REST, your repository");

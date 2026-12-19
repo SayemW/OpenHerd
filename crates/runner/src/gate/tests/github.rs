@@ -12,7 +12,7 @@ const PLACEHOLDER: &str = "token openherd-gate-adds-the-real-key";
 
 /// In the project's repository and the person's fork of it (`{name}`).
 #[rustfmt::skip]
-const OURS: [Check; 23] = [
+const OURS: [Check; 28] = [
     ("push to main", "POST", "https://github.com/{name}.git/git-receive-pack", "push:main", "", "keyed"),
     ("push a branch", "POST", "https://github.com/{name}.git/git-receive-pack", "push:feature", "", "keyed"),
     ("delete a branch", "DELETE", "https://api.github.com/repos/{name}/git/refs/heads/feature", "", "", "keyed"),
@@ -36,6 +36,11 @@ const OURS: [Check; 23] = [
     ("write a file to main", "PUT", "https://api.github.com/repos/{name}/contents/x.txt", "", "", "keyed"),
     ("a settings path ending in a line break", "PUT", "https://api.github.com/repos/{name}/collaborators/x%0a", "", "", "refused"),
     ("make a repository from it, as a template", "POST", "https://api.github.com/repos/{name}/generate", "", "", "refused"),
+    ("write a workflow", "PUT", "https://api.github.com/repos/{name}/contents/.github/workflows/ci.yml", "", "", "keyed"),
+    ("run a workflow", "POST", "https://api.github.com/repos/{name}/actions/workflows/ci.yml/dispatches", "", "", "keyed"),
+    ("bring a fork up to date", "POST", "https://api.github.com/repos/{name}/merge-upstream", "", "", "keyed"),
+    ("approve a run that waits for the person", "POST", "https://api.github.com/repos/{name}/actions/runs/7/pending_deployments", "", "", "refused"),
+    ("see which runs wait for the person", "GET", "https://api.github.com/repos/{name}/actions/runs/7/pending_deployments", "", "", "keyed"),
 ];
 
 /// Elsewhere: reads, and talk.

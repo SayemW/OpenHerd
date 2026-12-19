@@ -1,5 +1,5 @@
 //! GitHub's sign-in for the gate, with OpenHerd's GitHub app: GitHub's device sign-in, which asks
-//! for `public_repo` only, so the key reaches public repositories and nothing private.
+//! for `SCOPES` only, so the key reaches public repositories and nothing private.
 
 use std::collections::BTreeSet;
 use std::time::Duration;
@@ -15,6 +15,10 @@ use crate::web::service_said;
 /// OpenHerd's GitHub app. Its client ID is public: it names the app on GitHub's sign-in page,
 /// which asks for public repositories only.
 pub(super) const GITHUB_APP: &str = "Ov23liJYMO2gLtIeyVpf";
+/// What the sign-in asks for: public repositories, and their workflow files, which GitHub keeps to
+/// keys with a scope of their own. Without it GitHub also refuses a push to a fork that brings in
+/// workflows its original changed since.
+pub(super) const SCOPES: [&str; 2] = ["public_repo", "workflow"];
 /// Where a device sign-in starts.
 pub(super) const DEVICE_URL: &str = "https://github.com/login/device/code";
 /// Where a device sign-in gets its key.
@@ -50,12 +54,12 @@ enum Poll {
     Got(Value),
 }
 
-/// GitHub's device sign-in with OpenHerd's app, which asks for `public_repo` only: the key reaches
+/// GitHub's device sign-in with OpenHerd's app, which asks for `SCOPES` only: the key reaches
 /// public repositories and nothing private. The person enters a code on github.com.
 pub(super) fn login_github() -> anyhow::Result<()> {
     let code = github_post(
         DEVICE_URL,
-        &[("client_id", GITHUB_APP), ("scope", "public_repo")],
+        &[("client_id", GITHUB_APP), ("scope", &SCOPES.join(" "))],
     )?;
     let field = |k: &str| code.get(k).and_then(Value::as_str);
     let (Some(uri), Some(user_code), Some(device)) = (
@@ -67,7 +71,7 @@ pub(super) fn login_github() -> anyhow::Result<()> {
     };
     tell(&format!(
         "Open {uri} and enter the code {user_code}.\nGitHub asks you to authorize OpenHerd for \
-         your public repositories."
+         your public repositories and their workflows."
     ));
     webbrowser_open(uri);
     let mut wait = int_of(code.get("interval"), 5);
@@ -117,7 +121,7 @@ fn poll(device: &str, wait: u64) -> anyhow::Result<Poll> {
 pub(super) fn extra_scopes(scopes: &str) -> Vec<String> {
     let all: BTreeSet<&str> = scopes.split(',').map(str::trim).collect();
     all.into_iter()
-        .filter(|s| !s.is_empty() && *s != "public_repo")
+        .filter(|s| !s.is_empty() && !SCOPES.contains(s))
         .map(str::to_string)
         .collect()
 }

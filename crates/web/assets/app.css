@@ -503,8 +503,6 @@ img.titlebar__cover { object-position: 50% 50%; }
 .risk__instead { margin: 5px 0 0; padding: 0; border: 0; background: none; color: var(--link); font: 600 14px var(--font);
   cursor: pointer; }
 .risk__instead:hover { text-decoration: underline; }
-/* Direct's prompt is long: it scrolls in its box. */
-.prompt--long { max-height: 190px; overflow: auto; overscroll-behavior: contain; }
 /* The projects' orders, on the home page: a little larger. */
 .topline .seg a { padding: 5px 14px; font-size: 14px; }
 /* The command, with its copy button in the corner: the text wraps around it. Without the script
@@ -512,6 +510,13 @@ img.titlebar__cover { object-position: 50% 50%; }
 .add__cmd { display: flow-root; }
 .add__cmd .prompt { margin: 0; padding: 12px 14px; }
 .add__cmd:not([hidden]) + .add__cmd { margin-top: 14px; }
+/* Direct's prompt is long: it scrolls in its box, beside its copy button, which stays in the
+   corner, clear of the scrollbar. */
+.add__cmd--long { position: relative; }
+.add__cmd--long .copy { right: 14px; }
+.add__cmd--long .copy:hover { background: var(--sel); }
+.add__cmd--long .prompt { max-height: 190px; padding-right: 56px; overflow: auto; overscroll-behavior: contain;
+  scrollbar-width: thin; }
 .add__cmd ~ .warn { margin-top: 8px; }
 .add__os { margin: 0 0 6px; color: var(--mut); font-size: 12.5px; font-weight: 600; }
 .add__cmd .copy-status:not(.is-hint) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0);

@@ -24,6 +24,9 @@ pub(crate) struct Cli {
     /// What it says once its usage has run out, as patterns (any case, a space for any blank
     /// space): its own words, read from its terminal (`listen::spent`).
     pub(crate) spent: &'static [&'static str],
+    /// The key that closes the menu it shows then (to upgrade, say), and picks nothing: None if
+    /// it shows none, or its key hasn't been seen to work.
+    pub(crate) close_menu: Option<&'static str>,
 }
 
 /// Every CLI the box runs.
@@ -37,6 +40,7 @@ pub(crate) const CLIS: [Cli; 6] = [
             r"you've hit your (?:\w+ )*limit",
             r"you're out of (?:extra usage|usage credits)",
         ],
+        close_menu: None,
     },
     Cli {
         id: "codex",
@@ -44,6 +48,7 @@ pub(crate) const CLIS: [Cli; 6] = [
         program: "codex",
         busy: &["esc to interrupt"],
         spent: &[r"you've hit your usage limit"],
+        close_menu: None,
     },
     Cli {
         id: "antigravity",
@@ -55,13 +60,19 @@ pub(crate) const CLIS: [Cli; 6] = [
             r"quota limit reached",
             r"individual quota reached",
         ],
+        close_menu: None,
     },
     Cli {
         id: "grok",
         name: "Grok Build",
         program: "grok",
         busy: &["[stop]", "waiting for response"],
-        spent: &[r"used all the included free usage", r"free-usage-exhausted"],
+        spent: &[
+            r"used all the included free usage",
+            r"free-usage-exhausted",
+            r"you hit your free usage limit",
+        ],
+        close_menu: Some("X"),
     },
     Cli {
         id: "copilot",
@@ -70,6 +81,7 @@ pub(crate) const CLIS: [Cli; 6] = [
         busy: &["ctrl+c interrupt"],
         // Its words for a quota that ran out haven't been seen yet.
         spent: &[],
+        close_menu: None,
     },
     Cli {
         id: "opencode",
@@ -77,6 +89,7 @@ pub(crate) const CLIS: [Cli; 6] = [
         program: "opencode",
         busy: &["esc interrupt", "esc to interrupt"],
         spent: &[r"free usage exceeded", r"free usage limit reached"],
+        close_menu: None,
     },
 ];
 

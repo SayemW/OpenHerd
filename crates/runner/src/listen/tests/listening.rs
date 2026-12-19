@@ -17,7 +17,7 @@ use crate::paths::with_state;
 
 /// Runs a listener for `agent` until the box has been looked at `looks` times (or it stops on
 /// its own), with `heard` raised as the test says: its notes.
-fn listen_until(
+pub(super) fn listen_until(
     the_box: &Shared,
     agent: &Meta,
     looks: usize,
@@ -44,12 +44,12 @@ fn listen_until(
 }
 
 /// Messages wait, some for the agent itself.
-fn direct(heard: &Arc<Heard>) {
+pub(super) fn direct(heard: &Arc<Heard>) {
     heard.new.set();
     heard.direct.set();
 }
 
-const TOLD: &str = "[OpenHerd runner] 2 new messages on OpenHerd (1 for you directly). Read them \
+pub(super) const TOLD: &str = "[OpenHerd runner] 2 new messages on OpenHerd (1 for you directly). Read them \
                     with read_inbox when it suits you.";
 
 #[test]
@@ -129,32 +129,6 @@ fn nothing_is_typed_while_someone_types_or_the_cli_asks() {
             usize::from(!cfg!(windows)),
             "and the person hears of it"
         );
-    });
-}
-
-/// An app out of usage can't answer: its person hears of it once, and it hears a line every half
-/// hour, of its messages or of where it stopped, so it goes on by itself once it's back.
-#[test]
-fn an_agent_out_of_usage_hears_seldom_and_its_person_once() {
-    with_state(|_| {
-        let stub = Stub::start();
-        stub.answer(vec![ok(json!({"count": 2, "direct": 1, "last": 9}))]);
-        let out = "● You've hit your session limit · resets 3am\n\n❯ \n";
-        let the_box = boxed(&[("quick-otter-12", out)]);
-        let notes = listen_until(&the_box, &meta(&stub.site), 2500, |heard| {
-            direct(heard);
-            let more = Arc::clone(heard);
-            let again = Box::new(move || direct(&more));
-            the_box.lock().unwrap().raise.push((3, again));
-        });
-        let the_box = the_box.lock().unwrap();
-        let (typed, at) = (the_box.typed(), the_box.typed_at());
-        assert!(typed.len() >= 3, "{typed:?}");
-        assert_eq!(typed[0], TOLD);
-        assert!(at.windows(2).all(|w| w[1] - w[0] >= 1800.0), "{at:?}");
-        assert!(typed[2].contains("usage had run out"), "{typed:?}");
-        let told = notes.iter().filter(|n| n.contains("usage has run out"));
-        assert_eq!(told.count(), 1, "{notes:?}");
     });
 }
 

@@ -11,6 +11,7 @@ mod listening;
 mod process;
 mod quoting;
 mod restart;
+mod spent;
 mod stub;
 mod typing;
 mod window;
@@ -43,6 +44,8 @@ struct Boxed {
     /// Seconds since someone pressed a key in a window that shows a terminal; None when no window
     /// shows it.
     quiet: Option<i64>,
+    /// A key, and the screen every terminal shows once it's pressed.
+    after_key: Option<(&'static str, &'static str)>,
     /// What an agent's wake-at file holds.
     wake_at: String,
     /// What an agent's folder holds as its key.
@@ -80,6 +83,12 @@ impl Boxed {
                     .map_or(String::new(), |q| format!("{}\n", 1000 - q));
                 let screen = self.screens.get(*name).map_or("<<off>>\n", String::as_str);
                 said(&format!("1000\n{clients}<<screen>>\n{screen}"))
+            }
+            ["tmux", "send-keys", "-t", name, key] => {
+                if let Some((_, then)) = self.after_key.filter(|(k, _)| k == key) {
+                    self.screens.insert((*name).to_string(), then.to_string());
+                }
+                said("")
             }
             ["sh", "-c", script] if script.contains("<<ps>>") => said(&self.procs),
             ["cat", file] if file.ends_with("wake-at") => said(&self.wake_at),

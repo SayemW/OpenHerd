@@ -9,7 +9,7 @@ use super::{KEY, PLACEHOLDER, URL};
 use crate::paths::with_state;
 use crate::sandbox::InBox;
 use crate::sandbox::seed::seed;
-use crate::sandbox::session::{Cfg, codex_id, command, key};
+use crate::sandbox::session::{Cfg, codex_id, command, drops_line, key};
 
 const FOLDER: &str = "/home/agent/openherd/x";
 
@@ -143,6 +143,19 @@ fn copilot_starts_with_our_server_and_the_agents_own_placeholder() {
 
 /// Copilot's own GitHub MCP server works on the person's account through Copilot's service,
 /// which the gate refuses: Copilot starts without it, so it shows no failure.
+/// `--continue` takes the last conversation of any agent whose folder holds the same repository.
+#[test]
+fn copilot_always_starts_in_its_own_conversation() {
+    with_state(|dir| {
+        let cfg = session(dir, "copilot", PLACEHOLDER);
+        for _ in 0..2 {
+            let cmd = command(&cfg, dir, Some("hi"));
+            assert_eq!(cmd[cmd.len() - 3..], ["--session-id=s1", "-i", "hi"]);
+            std::fs::write(Path::new(&cfg.folder).join(".openherd/started"), "").unwrap();
+        }
+    });
+}
+
 #[test]
 fn copilot_starts_without_its_own_mcp_servers() {
     with_state(|dir| {
@@ -260,14 +273,6 @@ fn the_others_go_on_once_they_ran_in_the_folder() {
             command(&cfg, dir, Some("hi")),
             ["agy", "--dangerously-skip-permissions", "-c", "-i", "hi"]
         );
-        cfg.agent = "copilot".into();
-        let copilot = command(&cfg, dir, Some("hi"));
-        assert_eq!(copilot[copilot.len() - 3..], ["--continue", "-i", "hi"]);
-        cfg.agent = "opencode".into();
-        assert_eq!(
-            command(&cfg, dir, Some("hi")),
-            ["opencode", "--auto", "--continue", "--prompt", "hi"]
-        );
     });
 }
 
@@ -282,11 +287,22 @@ fn opencode_goes_on_once_it_ran_in_the_folder() {
         std::fs::create_dir_all(&data).unwrap();
         std::fs::write(data.join("opencode.db"), "another agent's").unwrap();
         assert_eq!(command(&cfg, dir, None), ["opencode", "--auto"]);
+        assert_eq!(
+            command(&cfg, dir, Some("hi")),
+            ["opencode", "--auto", "--prompt", "hi"]
+        );
+        assert!(!drops_line(&cfg));
         std::fs::write(Path::new(&cfg.folder).join(".openherd/started"), "").unwrap();
         assert_eq!(
             command(&cfg, dir, None),
             ["opencode", "--auto", "--continue"]
         );
+        // It ignores `--prompt` there, so its terminal types the line.
+        assert_eq!(
+            command(&cfg, dir, Some("hi")),
+            ["opencode", "--auto", "--continue"]
+        );
+        assert!(drops_line(&cfg));
     });
 }
 

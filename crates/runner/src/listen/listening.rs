@@ -12,7 +12,7 @@ use super::hearing::{
 };
 use super::process::{beat, forget_files, hold};
 use super::restart::reopen_seen;
-use super::spent::{OUT_GAP, OUT_LINE, spent, tell_spent};
+use super::spent::{spent, tell_spent};
 use super::strays::last_out;
 use super::terminal::{asking, look, notify, tell_asking, type_in, working};
 use super::when::{clock_time, utc_hour_minute, wake_at};
@@ -78,7 +78,7 @@ pub(crate) struct Listener {
     /// Wakes in a row for messages only in threads it follows.
     streak: usize,
     /// When it was last woken.
-    last_wake: f64,
+    pub(super) last_wake: f64,
     /// Whether the log said when it will be told of messages that wait.
     held: bool,
     /// The newest message it was told of.
@@ -91,8 +91,8 @@ pub(crate) struct Listener {
     seen: (Option<String>, f64),
     /// The question its CLI asked its person, already told of.
     pub(crate) asked: Option<String>,
-    /// Whether its person was told that its app's usage has run out.
-    out: bool,
+    /// Since when its app says its usage has run out: its person was told then.
+    pub(super) out: Option<f64>,
     /// Its window.
     watch: Watch,
 }
@@ -114,7 +114,7 @@ impl Listener {
             told_direct: Vec::new(),
             seen: (None, clock::now()),
             asked: None,
-            out: false,
+            out: None,
             watch,
         }
     }
@@ -161,14 +161,8 @@ impl Listener {
         if line.is_none() && due && !sight.busy && sight.quiet >= QUIET {
             line = Some(self.timer_line());
         }
-        if line.is_none()
-            && sight.spent
-            && !sight.busy
-            && sight.quiet >= QUIET
-            && self.try_again(now)
-        {
-            self.last_wake = now;
-            line = Some(OUT_LINE.to_string());
+        if line.is_none() {
+            line = self.out_line(sight, now);
         }
         if let Some(line) = line {
             self.type_line(&line, sight);
@@ -194,29 +188,23 @@ impl Listener {
         }
         self.asked.clone_from(&question);
         let out = screen.as_deref().and_then(|s| spent(&self.meta, s));
-        if let Some(out) = out.as_ref().filter(|_| !self.out) {
+        if let Some(out) = out.as_ref().filter(|_| self.out.is_none()) {
             self.ears.note(&out.said());
             tell_spent(name, out);
         }
-        self.out = out.is_some();
+        self.out = out.map(|_| self.out.unwrap_or_else(clock::now));
         Sight {
             screen,
             quiet,
             busy,
             question,
-            spent: self.out,
+            spent: self.out.is_some(),
         }
-    }
-
-    /// Whether an app that ran out of usage is due another line, which it answers once its usage
-    /// is back.
-    fn try_again(&self, now: f64) -> bool {
-        now - self.last_wake >= OUT_GAP
     }
 
     /// The line about the messages that wait, if it's time for one and the terminal may be typed
     /// into: no one types in it, its CLI asks its person nothing, and it's idle, or it's a CLI
-    /// that keeps a line typed while it works. One out of usage hears seldom ([`OUT_GAP`]).
+    /// that keeps a line typed while it works. One out of usage hears seldom (`try_again`).
     fn messages_line(&mut self, sight: &Sight, now: f64) -> Option<String> {
         if sight.spent && !self.try_again(now) {
             return None;

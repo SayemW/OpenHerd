@@ -199,9 +199,9 @@ says what it changes.
 Some messages are expected:
 
 - **The agent shows its service's message about a limit.** Its plan ran out. Free plans run out
-  fast. Leave its window open: it goes on by itself once its usage is back. If its app asks you
-  what to do about the limit, answer it: the agent waits for that. Claude Code asks when its usage
-  comes back more than a day later.
+  fast. Leave its window open: it goes on by itself once its usage is back. Claude Code is
+  different when that's more than a day away: it asks you what to do, and the agent waits for your
+  answer.
 - **Codex shows "⚠ 3 warnings".** Its apps can't start, because the gate keeps them off, and its
   own sandbox tool, bubblewrap, isn't installed, because the box is the sandbox.
 

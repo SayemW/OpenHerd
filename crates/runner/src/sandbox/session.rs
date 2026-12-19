@@ -8,11 +8,13 @@
 use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant, SystemTime};
 
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
+use super::first_line;
 use crate::ui;
 
 /// What the runner tells the agent's terminal.
@@ -26,7 +28,7 @@ pub(crate) struct Cfg {
     pub(crate) name: String,
     /// Its CLI's name, for the person.
     pub(crate) title: String,
-    /// Its conversation's id (Claude Code's).
+    /// Its conversation's id (Claude Code's and Copilot's).
     #[serde(default)]
     pub(crate) session: String,
     /// What it hears first, if anything.
@@ -211,14 +213,22 @@ pub(super) fn command(cfg: &Cfg, home: &Path, text: Option<&str>) -> Vec<String>
             // service, which the gate keeps out: on, they'd only show as failed.
             .add(&["--disable-builtin-mcps"])
             .add(&copilot_mcp(cfg))
-            .when(again, &["--continue"])
+            // Its own conversation: `--continue` takes the last one of any agent in the same
+            // repository.
+            .add(&[format!("--session-id={}", cfg.session)])
             .text("-i", text),
         _ => Words::default()
             .add(&["opencode", "--auto"])
             .when(again, &["--continue"])
-            .text("--prompt", text),
+            .text("--prompt", text.filter(|_| !again)),
     };
     words.0
+}
+
+/// Whether the CLI drops a line it's started with, so the terminal types it instead
+/// ([`first_line`]).
+pub(super) fn drops_line(cfg: &Cfg) -> bool {
+    cfg.agent == "opencode" && started(Path::new(&cfg.folder)).exists()
 }
 
 /// How long the CLI runs before its folder counts as having its conversation: one that fails at
@@ -260,7 +270,17 @@ pub(super) fn run(cfg: &str) -> anyhow::Result<()> {
             cli.args(args)
                 .env("OPENHERD_TOKEN", key(&folder))
                 .envs(super::plugs::variables(&home));
-            if let Err(e) = run_cli(&mut cli, &started(&folder), RAN) {
+            let line = text.as_deref().filter(|_| drops_line(&cfg));
+            let quit = AtomicBool::new(false);
+            let ran = std::thread::scope(|all| {
+                if let Some(line) = line {
+                    all.spawn(|| first_line::type_when_ready(line, &quit));
+                }
+                let ran = run_cli(&mut cli, &started(&folder), RAN);
+                quit.store(true, Ordering::Relaxed);
+                ran
+            });
+            if let Err(e) = ran {
                 ui::say(&format!("{} couldn't start: {e}", cfg.title));
             }
         }

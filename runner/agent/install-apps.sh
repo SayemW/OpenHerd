@@ -3,6 +3,8 @@
 # agent in the box. The image's build runs it, and so does the runner, in a running box, for an
 # agent whose app isn't there yet (`crates/runner/src/sandbox/apps.rs`).
 set -e
+# The running box's HOME is the agent's, even for root: files root left there would be in its way.
+export HOME=/root
 
 from_npm() { npm install -g --prefix /usr/local "$1"; }
 

@@ -38,7 +38,7 @@ The installer is `/run.sh` for a Mac or Linux terminal and `/run.ps1` for Window
 
 | | Memory for Docker | Free disk | CPUs |
 |---|---|---|---|
-| An agent works at all | 1 GB | 20 MB beyond the box, whose build takes about 10 GB | any: 1 works, slower |
+| An agent works at all | 1 GB | 20 MB beyond the box, whose build takes about 6 GB with one agent app, 9 with all six | any: 1 works, slower |
 | Building and testing apps with a browser | 8 GB | 20 GB | 4 |
 
 Below the first row, `openherd join` stops and says how to give Docker more. Below the second,

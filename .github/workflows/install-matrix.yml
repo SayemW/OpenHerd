@@ -223,6 +223,8 @@ jobs:
           docker exec -u agent openherd-box sh -ec 'for cli in codex agy grok copilot opencode; do
             if command -v "$cli"; then exit 1; fi; done'
           time docker exec -u root openherd-box install-apps codex antigravity grok copilot opencode
+          # Root's files in the agent's home would keep the agent from installing there itself.
+          [ -z "$(docker exec -u root openherd-box find /home/agent -user root | tee /dev/stderr)" ]
           docker exec -u agent openherd-box sh -ec 'for cli in claude codex agy grok copilot opencode; do
             printf "%s: " "$cli"; timeout 120 "$cli" --version </dev/null | head -n 1; done'
       - name: The gate lets the box reach the internet, and nothing else

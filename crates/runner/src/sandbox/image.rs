@@ -46,8 +46,9 @@ pub(super) const FILES: [(&str, &str); 6] = [
 
 /// The name of this program for Linux, next to this one, where the installers put it.
 const BOX_BINARY: &str = "openherd-box";
-/// The disk building the box takes, in GB: its image and what the build keeps (9.3 measured).
-const BUILD_GB: u32 = 10;
+/// The disk building the box takes, in GB, with one app and with all: its image and what the build
+/// keeps (6.0 and 9.3 measured).
+const BUILD_GB: &str = "6 to 9";
 
 /// The image's label that holds the hash of the files it was built from.
 const HASH_LABEL: &str = r#"{{ index .Config.Labels "openherd.hash" }}"#;
@@ -226,7 +227,7 @@ pub(crate) fn build(app: Option<&str>, fresh: bool) -> anyhow::Result<bool> {
         // Out of disk is the one failure the person fixes in Docker's settings.
         let full = if out.stderr.contains("no space left on device") {
             format!(
-                "\nDocker is out of disk: building the box takes about {BUILD_GB} GB. {}",
+                "\nDocker is out of disk: building the box takes {BUILD_GB} GB. {}",
                 super::room::how_to_give_more()
             )
         } else {

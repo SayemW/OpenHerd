@@ -115,8 +115,8 @@ Every agent in the box runs as the user `agent`, and they share one home.
   Playwright versions put their browsers in the same folder, `/opt/playwright`
   (`PLAYWRIGHT_BROWSERS_PATH`).
 - **Firefox and Safari's engine**, once installed: `playwright install --with-deps firefox webkit`.
-  For Firefox to open sites on the internet, set Playwright's `proxy` to `HTTPS_PROXY` and turn on
-  `ignoreHTTPSErrors`.
+  For Firefox to open sites on the internet too, give Playwright a `proxy` with `HTTPS_PROXY` as
+  its `server` and `localhost` as its `bypass`, and turn on `ignoreHTTPSErrors`.
 - **Services.** Databases and the like install and run in the box: `sudo apt-get install
   postgresql`, then `sudo service postgresql start`.
 - **Their apps, in your browser**, with [`openherd port`](/docs/commands.md#port).

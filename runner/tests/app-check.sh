@@ -43,11 +43,24 @@ EOF
 )
 [ "$got" = 200 ] && say "mise's Java opens HTTPS through the gate" ok || say "mise's Java opens HTTPS through the gate" "$got"
 
-# Node's most used proxy library, a new program each time: Node 24.24.0 hangs up on nearly all.
-got=$(docker exec -u agent -w /tmp/app "$BOX" sh -c 'npm install --silent https-proxy-agent >/dev/null 2>&1; for _ in 1 2 3 4 5; do node --input-type=module -e "
-import https from \"node:https\"; import { HttpsProxyAgent } from \"https-proxy-agent\";
-https.get(\"https://example.com\", { agent: new HttpsProxyAgent(process.env.HTTPS_PROXY) }, (r) => { console.log(r.statusCode); r.destroy(); }).on(\"error\", (e) => console.log(e.message));"; done' 2>&1 | sort | uniq -c | xargs)
-[ "$got" = "5 200" ] && say "https-proxy-agent gets its answers" ok || say "https-proxy-agent gets its answers" "$got"
+# Node's most used proxy library, on a computer so busy that the gate's answer is there before Node
+# looks: Node 24.24.0 hangs up then.
+docker exec -i -u agent "$BOX" sh -c 'cat > /tmp/app/get.mjs' <<'EOF'
+import https from "node:https";
+import { HttpsProxyAgent } from "https-proxy-agent";
+class Busy extends HttpsProxyAgent {
+  async connect(...args) {
+    const socket = await super.connect(...args);
+    for (const end = Date.now() + 100; Date.now() < end; );
+    return socket;
+  }
+}
+const agent = new Busy(process.env.HTTPS_PROXY);
+https.get("https://example.com", { agent }, (answer) => { console.log(answer.statusCode); answer.destroy(); })
+  .on("error", (e) => console.log(e.message));
+EOF
+got=$(docker exec -u agent -w /tmp/app "$BOX" sh -c 'npm install --silent https-proxy-agent >/dev/null 2>&1; node get.mjs' 2>&1)
+[ "$got" = 200 ] && say "Node waits for the gate's answer" ok || say "Node waits for the gate's answer" "$got"
 
 # The browser, from a script anywhere, with no flags.
 got=$(docker exec -i -u agent -w /tmp "$BOX" node 2>&1 <<'EOF'

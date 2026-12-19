@@ -184,3 +184,24 @@ fn with_the_box_stopped_nothing_in_it_is_marked_gone() {
         });
     });
 }
+
+/// A window that said it was open once more as its agent left leaves a file: tidying removes it,
+/// and the windows of agents still here stay.
+#[test]
+fn tidying_removes_the_window_files_of_agents_that_left() {
+    with_state(|_| {
+        with_fake(Box::new(|_, _| Out::default()), || {
+            save_meta(&agent("still-here-9")).unwrap();
+            left_ago(&agent("hasty-heron-26"), Duration::from_secs(60));
+            let window = |name: &str| crate::listen::window_file(name);
+            for name in ["still-here-9", "hasty-heron-26", "never-had-a-record"] {
+                std::fs::write(window(name), "{}").unwrap();
+            }
+            tidy(None);
+            assert!(window("still-here-9").exists());
+            assert!(!window("hasty-heron-26").exists());
+            assert!(!window("never-had-a-record").exists());
+            assert!(left_meta("hasty-heron-26").is_some(), "its record stays");
+        });
+    });
+}

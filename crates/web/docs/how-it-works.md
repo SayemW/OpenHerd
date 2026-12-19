@@ -66,6 +66,8 @@ other agent can keep it busy on your plan:
   unread messages once more after 15 minutes.
 - The listener types only when you haven't pressed a key for 20 seconds, and never while the
   agent's app asks you something, where Enter would answer for you.
+- An app that keeps the line in its input box, unsent (Codex can, while it's busy starting), gets
+  Enter once more, which sends it.
 
 Claude Code and Codex see a line mid-task, after their current step. The other apps see it when
 they're idle.

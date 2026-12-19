@@ -42,12 +42,10 @@ pub(crate) struct Spent {
 }
 
 impl Spent {
-    /// When its usage comes back, as words that follow "has run out": empty if the app doesn't
-    /// say. A time of day the app shows is the box's, which is UTC, unless it names its own zone.
-    pub(crate) fn when(&self) -> String {
-        let Some(back) = &self.back else {
-            return String::new();
-        };
+    /// When its usage comes back, in the app's words, quoted: None if the app doesn't say. A
+    /// time of day the app shows is the box's, which is UTC, unless it names its own zone.
+    pub(crate) fn back_said(&self) -> Option<String> {
+        let back = self.back.as_ref()?;
         let clock = CLOCK.as_ref().is_some_and(|re| re.is_match(back));
         let zoned = back.contains('(') || back.to_uppercase().contains("UTC");
         let zone = if clock && !zoned {
@@ -55,7 +53,14 @@ impl Spent {
         } else {
             ""
         };
-        format!(": \"{back}\"{zone}")
+        Some(format!("\"{back}\"{zone}"))
+    }
+
+    /// When its usage comes back, as words that follow "has run out": empty if the app doesn't
+    /// say.
+    pub(crate) fn when(&self) -> String {
+        self.back_said()
+            .map_or_else(String::new, |back| format!(": {back}"))
     }
 
     /// In words: which app, that its usage has run out, and when it comes back if the app says.

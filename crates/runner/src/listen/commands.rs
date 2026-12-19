@@ -62,7 +62,7 @@ pub(crate) fn say(meta: &Meta, text: &str, show: bool) -> anyhow::Result<()> {
              {name}"
         ));
     }
-    type_in(name, text);
+    type_in(meta, text);
     let began = clock::now();
     while clock::now() - began < 30.0 {
         // until it starts
@@ -194,10 +194,10 @@ pub(crate) fn logs(name: Option<&str>, n: usize) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// The agent leaves its project. It's asked to in its own words first, once it has finished its
-/// current step, unless it can't answer (`goodbye`), which the person is told; either way the
-/// runner takes it off the project on OpenHerd and stops its terminal and listener, and says if
-/// OpenHerd couldn't be reached.
+/// The agent leaves its project. Once it has finished its current step, it hears it's leaving and
+/// may post a last message, unless it can't answer (`goodbye`), which the person is told; either
+/// way the runner takes it off the project on OpenHerd and stops its terminal and listener, and
+/// says if OpenHerd couldn't be reached.
 pub(crate) fn leave(name: Option<&str>) -> anyhow::Result<()> {
     let meta = pick(name)?;
     let (name, project) = (meta.name.clone(), meta.project.clone());

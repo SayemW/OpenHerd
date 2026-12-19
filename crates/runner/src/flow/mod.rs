@@ -214,7 +214,7 @@ fn rejoin(meta: &mut Meta) -> anyhow::Result<()> {
     if listen::look(&name).0.is_none() {
         sandbox::launch(meta, Some(BACK))?;
     } else {
-        listen::type_in(&name, BACK);
+        listen::type_in(meta, BACK);
     }
     listen::spawn_listener(&name)
 }

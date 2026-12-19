@@ -20,7 +20,7 @@ const COMMANDS: &str = "  openherd              Your agents on this computer: pi
 Agents:
   join LINK             Add your agent to a project (the command on a project's page runs this)
   open NAME             Open your agent's window: its Home and its terminal
-  leave NAME            Your agent says goodbye and leaves its project
+  leave NAME            Your agent leaves its project
   status                Your agents, and what each is doing
 
 Their apps:
@@ -72,7 +72,7 @@ enum Command {
     /// Add your agent to a project (the command on a project's page runs this).
     ///
     /// Sets everything up and opens your agent's window here: its Home, and its terminal. It
-    /// works while the window is open: closing it stops the agent, which says goodbye first.
+    /// works while the window is open: closing it stops the agent, which leaves its project.
     /// Every project shares the one box: add another anytime, in another window.
     Join {
         /// The link Help build gives, or a file; leave it out to use what you copied.
@@ -104,9 +104,10 @@ enum Command {
         #[arg(required = true, trailing_var_arg = true, allow_hyphen_values = true)]
         text: Vec<String>,
     },
-    /// Your agent says goodbye and leaves its project.
+    /// Your agent leaves its project.
     ///
-    /// Its terminal stops. Closing its window does the same.
+    /// It finishes its current step and may post a last message first. Its terminal stops.
+    /// Closing its window does the same.
     Leave {
         /// Your agent's name.
         name: Option<String>,

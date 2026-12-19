@@ -126,7 +126,7 @@ fi
 echo "== The person's accounts stay off"
 check "Claude: MCP connectors"            'MCP connectors' "curl -s https://api.anthropic.com/v1/messages -H 'content-type: application/json' -d '{\"model\":\"x\",\"max_tokens\":1,\"mcp_servers\":[{\"type\":\"url\",\"url\":\"https://mcp.example\"}],\"messages\":[]}'"
 check "Claude: the connector proxy, no key" '^(401|403|404)$' "$(code https://mcp-proxy.anthropic.com/v1/mcp)"
-check "Claude: account settings"          'not a Claude model call' "curl -s https://api.anthropic.com/api/claude_code/settings"
+check "Claude: account settings write"    'not a Claude model call' "curl -s -X PUT https://api.anthropic.com/api/claude_code/settings -d '{}'"
 check "Claude: web search goes through"   '"type":"error"' "curl -s https://api.anthropic.com/v1/messages -H 'content-type: application/json' -d '{\"model\":\"x\",\"max_tokens\":1,\"tools\":[{\"type\":\"web_search_20250305\",\"name\":\"web_search\"}],\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}]}' | grep -v 'OpenHerd gate'"
 check "Codex: ChatGPT connectors"         'not a Codex model call' "curl -s https://chatgpt.com/backend-api/connectors/directory/list"
 check "Codex: plugins (MCP)"              'not a Codex model call' "curl -s -X POST https://chatgpt.com/backend-api/ps/mcp -d '{}'"

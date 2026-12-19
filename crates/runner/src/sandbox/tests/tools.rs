@@ -67,6 +67,20 @@ fn sudo_keeps_the_way_out_and_the_trust() {
     }
 }
 
+/// Debian marks its Python as apt's (PEP 668), so pip refuses to install into it unless told
+/// otherwise. The box tells it in the system-wide config, which the agent and root both read.
+#[test]
+fn plain_pip_install_works_as_the_agent_and_under_sudo() {
+    let conf = DOCKERFILE
+        .lines()
+        .find(|l| l.ends_with("> /etc/pip.conf"))
+        .unwrap();
+    assert!(
+        conf.contains(r"[global]\nbreak-system-packages = true"),
+        "{conf}"
+    );
+}
+
 #[test]
 fn shared_memory_is_half_the_memory_as_on_an_ordinary_linux() {
     with_state(|_| {

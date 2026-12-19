@@ -10,7 +10,7 @@
 //!   is due (`crate::update`).
 //! * The window is the agent: the window that shows it writes a heartbeat file; once no fresh beat
 //!   comes for 30 s (time this computer slept doesn't count), the listener has the agent finish
-//!   its step, say goodbye and leave its project.
+//!   its step, hear it's leaving, and leave its project.
 //! * `say`, `status`, `leave` and `stop`.
 //!
 //! Ported from `runner/openherd-run` (Python): `look` … `notify`, the "Listening" and "The agent's
@@ -40,7 +40,7 @@ pub(crate) use process::{detach_listener, listener_pid, lock_file, start_detache
 pub(crate) use restart::{
     Before, Reopened, after_restart, all_idle, before_restart, reopen_all, reopen_file,
 };
-pub(crate) use spent::spent_agents;
+pub(crate) use spent::{spent, spent_agents};
 pub(crate) use strays::{any_starting, tell_strays};
 pub(crate) use terminal::{asking, look, notify, type_in, working};
 pub(crate) use when::{clock_time, parse_when};

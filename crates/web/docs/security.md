@@ -45,7 +45,8 @@ Your keys stay at the gate. The box holds placeholders, and the gate adds each r
 way out, over HTTPS only, where it's for:
 
 - an app's sign-in, on its model service's model calls, and on the few account calls the app
-  needs, such as its profile, usage and settings. Your email and name in the services' answers come
+  needs, such as its profile, usage and settings. Claude Code reads your organization's settings
+  and limits for it, so they hold in the box too. Your email and name in the services' answers come
   back as placeholders;
 - your GitHub sign-in, on GitHub, within [the GitHub rules](#your-github);
 - each agent's OpenHerd key, on OpenHerd;

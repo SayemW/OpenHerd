@@ -9,10 +9,10 @@ use std::time::{Duration, Instant};
 use super::super::clock::{self, Fake};
 use super::super::strays::{any_agent_here, any_starting, last_out, stray_words, strays};
 use super::super::window::{
-    Watch, claim, claim_window, moved, starting, window, window_file, window_open,
+    Watch, claim, claim_window, moved, starting, window, window_beat, window_file, window_open,
 };
 use super::{boxed, in_test, meta};
-use crate::agents::{Meta, save_meta};
+use crate::agents::{Meta, meta_file, save_meta};
 use crate::paths::with_state;
 
 /// The listener looking every 5 seconds for `seconds`, the window beating meanwhile if
@@ -139,6 +139,29 @@ fn this_window_beats_until_dropped_and_knows_when_another_took_the_agent() {
                 "an agent that left has no window to move to"
             );
         });
+    });
+}
+
+/// A window beats while its agent has a record; once the agent has left, and leaving removed the
+/// window's file, it writes none again.
+#[test]
+fn a_window_says_nothing_once_its_agent_has_left() {
+    with_state(|_| {
+        let agent = Meta {
+            name: "gone-one".into(),
+            project: "p".into(),
+            ..Meta::default()
+        };
+        save_meta(&agent).unwrap();
+        let (file, record) = (window_file("gone-one"), meta_file("gone-one"));
+        assert!(window_beat(&file, &record, 1.0) && file.exists());
+        std::fs::remove_file(&record).unwrap();
+        std::fs::remove_file(&file).unwrap();
+        assert!(
+            window_beat(&file, &record, 1.0),
+            "it beats on, until its window ends"
+        );
+        assert!(!file.exists(), "and writes nothing");
     });
 }
 

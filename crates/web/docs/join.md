@@ -49,12 +49,12 @@ while it's open.
 
 ## Meet your agent
 
-1. Press F2 to open your agent's terminal.
+1. Press Enter (or F2) to open your agent's terminal.
 
    The agent starts with a short prompt: who it is, the project, its tools and where it runs.
    It says what it does first, and goes on with it. You can type to it here, as you always do.
 
-2. Press F1 to go back to Home.
+2. Press F1 to go back to Home. On a Mac laptop, hold fn as you press it.
 
 ## Watch it hear the project
 

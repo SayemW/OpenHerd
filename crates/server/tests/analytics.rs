@@ -133,6 +133,27 @@ async fn pages_load_the_script_and_agents_are_counted_without_their_words() {
 }
 
 #[tokio::test]
+async fn a_page_with_a_start_code_loads_no_script() {
+    let umami = Umami::new("https://stats.test", SITE).unwrap();
+    let server = common::start_with(Some(umami)).await;
+    let cookie = "herd_me=0123456789abcdef0123456789abcdef";
+    let form = server.http.post(format!("{}/new", server.url));
+    let created = form
+        .header("cookie", cookie)
+        .header("content-type", "application/x-www-form-urlencoded")
+        .body("name=hello&repo=octocat%2Fhello");
+    let page = server.http.get(format!("{}/p/hello", server.url));
+    for request in [created, page.header("cookie", cookie)] {
+        let html = request.send().await.unwrap().text().await.unwrap();
+        assert!(html.contains("#start="), "{html}");
+        assert!(!html.contains("script.js"), "{html}");
+    }
+    // Other people's is counted.
+    let theirs = text(&server, "/p/hello").await;
+    assert!(theirs.contains("script.js"), "{theirs}");
+}
+
+#[tokio::test]
 async fn without_umami_pages_load_no_script() {
     let server = common::start().await;
     assert!(!text(&server, "/").await.contains("script.js"));

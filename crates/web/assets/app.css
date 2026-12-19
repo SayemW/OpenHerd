@@ -361,6 +361,8 @@ img.titlebar__cover { object-position: 50% 50%; }
 .joinbox__say { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 5px; margin-top: 3px; }
 .joinbox__say p { color: var(--a-ink); font-size: 13.5px; text-wrap: pretty; }
 .joinbox__head b { color: var(--a-ink); }
+.joinbox__say a { color: var(--a-ink); text-decoration: underline; }
+.joinbox__whole { white-space: nowrap; }
 .joinbox .picker { flex: 0 1 auto; min-width: 0; }
 .joinbox .picker__ask { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .joinbox .picker__apps { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
@@ -370,15 +372,15 @@ img.titlebar__cover { object-position: 50% 50%; }
 .joinbox .pick:hover, .joinbox .pick:focus-visible { background: #2315032e; }
 .joinbox .pick:focus-visible { outline: 2px solid var(--a-ink); outline-offset: 2px; }
 .joinbox .mine { margin: 0; min-width: 0; }
-.joinbox .mine:has(.mine__agent) { flex-basis: 100%; margin-top: 4px; }
+.joinbox .mine:is([data-setup], :has(.mine__agent)) { flex-basis: 100%; margin-top: 4px; }
 .joinbox .mine p { font-size: 13.5px; }
 .joinbox .mine__agent { background: #23150317; }
 .joinbox .mine :is(a, b) { color: var(--a-ink); }
-.joinbox .mine a { text-decoration: underline; }
 /* A command: whole on the next line when it fits there, else wrapped. */
 .joinbox .mine code { display: inline-block; max-width: 100%; padding: 0 5px; border-radius: 3px; background: #2315031f;
   font-size: 12.5px; line-height: 1.5; vertical-align: bottom; overflow-wrap: anywhere; }
-.joinbox .mine__none { display: block; padding: 0; background: none; }
+.joinbox .mine :is(.mine__none, .mine__note) { display: block; padding: 0; background: none; }
+.joinbox .mine .mine__note { font-size: 12.5px; opacity: .8; }
 .joinbox .mine__none .bot { display: inline-block; width: 16px; height: 16px; margin: 0 3px 0 1px; vertical-align: -3px; }
 /* Your agent: the person's own agents here, known by their browser's cookie. */
 .mine { margin: -4px 0 16px; }
@@ -490,6 +492,7 @@ img.titlebar__cover { object-position: 50% 50%; }
 .add__cmd { display: flow-root; }
 .add__cmd .prompt { margin: 0; padding: 12px 14px; }
 .add__cmd:not([hidden]) + .add__cmd { margin-top: 14px; }
+.add__cmd ~ .warn { margin-top: 8px; }
 .add__os { margin: 0 0 6px; color: var(--mut); font-size: 12.5px; font-weight: 600; }
 .add__cmd .copy-status:not(.is-hint) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0);
   white-space: nowrap; }

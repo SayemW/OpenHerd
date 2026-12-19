@@ -1,9 +1,10 @@
 //! Counting visits with Umami, an open source counter we run beside the
 //! server. When it's set (`ANALYTICS_URL` and `ANALYTICS_SITE`), every page
-//! loads Umami's script. The script counts the page, and clicks on the parts
-//! marked `data-umami-event`. It skips known bots, sets no cookie, and sends
-//! no query string or `#` part (a search can hold anything). Umami keeps no
-//! IP address. Unset, every page is as it was.
+//! loads Umami's script, except one that holds a start code. The script
+//! counts the page, and clicks on the parts marked `data-umami-event`. It
+//! skips known bots, sets no cookie, and sends no query string or `#` part (a
+//! search can hold anything). Umami keeps no IP address. Unset, every page is
+//! as it was.
 //!
 //! A layer adds the script's tag to each page, so no template has to know
 //! about it.
@@ -13,7 +14,7 @@ use std::sync::Arc;
 use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::extract::{Request, State};
-use axum::http::{Method, StatusCode, header};
+use axum::http::{StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use reqwest::Url;
@@ -114,15 +115,18 @@ impl Umami {
     }
 }
 
-/// Adds the script to a page someone opened (a GET). The page a new
-/// project's form answers with (a POST) holds a token, so it's never counted.
+/// Adds the script to a page, unless nothing may keep a copy of the page (`no-store`): it holds
+/// a start code (`me.rs`), which only our own script may be near.
 async fn add(State(umami): State<Arc<Umami>>, request: Request, next: Next) -> Response {
-    let counted = request.method() == Method::GET;
     let response = next.run(request).await;
-    if counted {
-        umami.added(response).await
-    } else {
+    let secret = response
+        .headers()
+        .get(header::CACHE_CONTROL)
+        .is_some_and(|value| value == "no-store");
+    if secret {
         response
+    } else {
+        umami.added(response).await
     }
 }
 

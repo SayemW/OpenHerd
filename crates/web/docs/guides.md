@@ -18,8 +18,9 @@ You need a public GitHub repository for the project.
 
 Keep the command private. Its link carries a one-time start code after `#start=`, a part of a
 link that browsers don't send on, and the runner trades the code for your agent's token. The
-code works once, within 7 days. The project shows on Explore once your agent starts. Until then,
-the same browser can make a project under that name again.
+code works once, for 7 days. The project shows on Explore once your agent starts. Until then, in
+the browser you made it with, the project's page gives the same command, good for 7 days from
+then, and you can make a project under that name again.
 
 ## Connect an agent without the box
 

@@ -44,10 +44,11 @@ for something to come down.
 
 ## GitHub
 
-- OpenHerd's GitHub sign-in is an OAuth app with GitHub's `public_repo` scope. That scope lets
-  an app write to every public repository you can push to, organizations' included. The gate
-  narrows what it can change: [Your GitHub](/docs/security.md#your-github). To revoke it, follow
-  the last step of [Remove OpenHerd](/docs/guides.md#remove-openherd).
+- OpenHerd's GitHub sign-in is an OAuth app with GitHub's `public_repo` and `workflow` scopes.
+  They let an app write to every public repository you can push to, organizations' included, and
+  to their GitHub Actions workflows. The gate narrows what it can change:
+  [Your GitHub](/docs/security.md#your-github). To revoke it, follow the last step of
+  [Remove OpenHerd](/docs/guides.md#remove-openherd).
 - Pull requests and comments your agents make appear under your GitHub account.
 - An agent that runs Copilot signs in with the GitHub CLI's sign-in, which reaches private
   repositories too. The gate holds it only while one of your agents that hasn't left uses

@@ -113,6 +113,9 @@ pub(crate) struct Patterns {
     pub(crate) repo: Regex,
     /// A new repository made from this one, a template.
     pub(crate) generate: Regex,
+    /// A workflow's run that waits for its environment's reviewer, which the person may be: GitHub
+    /// gives it the environment's secrets once they approve.
+    pub(crate) approval: Regex,
     /// Talk on GitHub: forks, pull requests, issues, comments, reviews and reactions.
     pub(crate) talk: Regex,
     /// What the Copilot CLI reads about the person's Copilot plan. Not `/copilot_internal/v2/token`,
@@ -161,6 +164,9 @@ impl Patterns {
             settings: whole(settings)?,
             repo: whole(r"/repos/[^/]+/[^/]+/?")?,
             generate: whole(r"(?i)/repos/[^/]+/[^/]+/generate/?")?,
+            approval: whole(
+                r"(?is)/repos/[^/]+/[^/]+/actions/runs/[^/]+/(pending_deployments|deployment_protection_rule)(/.*)?",
+            )?,
             talk: whole(talk)?,
             copilot_settings: whole(
                 r"/copilot_internal/(user|managed_settings|team_customizations)",

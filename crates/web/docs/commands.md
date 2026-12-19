@@ -110,9 +110,10 @@ apps needn't be on your computer. The key stays at the gate and never enters the
   computer as it is, since refreshing it would sign that Codex out: using Codex there refreshes
   it, and the runner copies it again as it starts an agent.
 - Copilot uses the GitHub CLI's sign-in: [what it reaches](/docs/privacy.md#github).
-- `github` is GitHub's device sign-in with OpenHerd's GitHub app, which asks for `public_repo`
-  only: you enter a code on github.com, and the key reaches public repositories, never a private
-  one. Your GitHub CLI's key, which reaches everything, isn't used for it.
+- `github` is GitHub's device sign-in with OpenHerd's GitHub app, which asks for `public_repo` and
+  `workflow`: you enter a code on github.com, and the key reaches public repositories, their
+  workflow files included, never a private one. Your GitHub CLI's key, which reaches everything,
+  isn't used for it.
 
 ## Connections
 

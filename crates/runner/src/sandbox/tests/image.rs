@@ -110,6 +110,7 @@ fn building_writes_the_files_and_the_program_and_labels_the_image() {
             "--build-arg=APPS=codex".to_string(),
             format!("--label=openherd.hash={}", hash_of(Some(b"\x7fELF"))),
             "--label=openherd.apps=codex".into(),
+            "--label=openherd.update=old".into(),
             format!("--label={LABEL}=1"),
             format!("--tag={IMAGE}"),
             context.to_string_lossy().into_owned(),
@@ -204,13 +205,16 @@ fn a_new_image_waits_for_the_box_to_start_again_from_when_docker_built_it() {
         Box::new(move |args: &[&str], _: Option<&str>| match args {
             ["docker", "inspect", ..] => said(running),
             ["docker", "image", "inspect", ..] => {
-                said("sha256:new 2026-12-18T21:27:06.651603256Z\n")
+                said("2026-12-18T21:27:06.651603256Z files2 update2\n")
             }
             _ => failed(""),
         })
     };
-    let since = with_fake(image("sha256:old\n"), waiting_since).unwrap();
-    assert!((since - 1_797_629_226.65).abs() < 0.01, "{since}");
-    assert_eq!(with_fake(image("sha256:new\n"), waiting_since), None);
+    for older in ["files1 update2\n", "files2 update1\n"] {
+        let since = with_fake(image(older), waiting_since).unwrap();
+        assert!((since - 1_797_629_226.65).abs() < 0.01, "{since}");
+    }
+    // Also when the image was built since for another app, which the box got itself.
+    assert_eq!(with_fake(image("files2 update2\n"), waiting_since), None);
     assert_eq!(with_fake(Box::new(|_, _| failed("")), waiting_since), None);
 }

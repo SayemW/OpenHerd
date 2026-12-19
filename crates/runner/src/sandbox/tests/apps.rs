@@ -29,7 +29,7 @@ fn the_box_gets_the_apps_the_agents_here_run() {
 #[test]
 fn an_app_the_running_box_lacks_is_installed_there_once() {
     let (ran, fake) = recording(|args| match args {
-        [.., "test", "-x", "/usr/local/bin/agy"] => failed(""),
+        [.., "test", "-e", "/opt/apps/antigravity"] => failed(""),
         _ => said(""),
     });
     with_fake(fake, || {
@@ -60,4 +60,5 @@ fn the_installer_knows_every_app() {
     for app in CLIS {
         assert!(script.contains(&format!("\n    {})", app.id)), "{}", app.id);
     }
+    assert!(script.contains("marks=/opt/apps\n"), "where `has` looks");
 }

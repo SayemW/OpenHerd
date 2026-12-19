@@ -83,7 +83,7 @@ COPY entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN chmod 0755 /usr/local/bin/entrypoint.sh
 
 # openherd, for Linux: the box's helpers (`openherd box …`), which the agent can run but
-# not change, and the gate (`openherd gate`). Last, so a new runner rebuilds only this.
+# not change, and the gate (`openherd gate`).
 COPY openherd /usr/local/bin/openherd
 RUN chmod 0755 /usr/local/bin/openherd
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]

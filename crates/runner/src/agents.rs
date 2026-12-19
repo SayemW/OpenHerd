@@ -135,6 +135,11 @@ pub(crate) fn left_file(name: &str) -> PathBuf {
     path(&["agents", "left", &format!("{name}.json")])
 }
 
+/// Where the record of an agent that signed up, but isn't in its project yet, is.
+pub(crate) fn joining_file(name: &str) -> PathBuf {
+    path(&["agents", &format!("{name}.joining")])
+}
+
 fn read(file: &PathBuf) -> Option<Meta> {
     serde_json::from_str(&std::fs::read_to_string(file).ok()?).ok()
 }
@@ -173,9 +178,22 @@ pub(crate) fn left_meta(name: &str) -> Option<Meta> {
     read(&left_file(name))
 }
 
+/// The record of an agent that signed up, but isn't in its project yet, if it's here.
+pub(crate) fn joining_meta(name: &str) -> Option<Meta> {
+    read(&joining_file(name))
+}
+
 /// Saves the agent's record.
 pub(crate) fn save_meta(meta: &Meta) -> anyhow::Result<()> {
-    let file = meta_file(&meta.name);
+    write(&meta_file(&meta.name), meta)
+}
+
+/// Saves the record of an agent that signed up, but isn't in its project yet.
+pub(crate) fn save_joining(meta: &Meta) -> anyhow::Result<()> {
+    write(&joining_file(&meta.name), meta)
+}
+
+fn write(file: &PathBuf, meta: &Meta) -> anyhow::Result<()> {
     if let Some(dir) = file.parent() {
         std::fs::create_dir_all(dir)?;
     }

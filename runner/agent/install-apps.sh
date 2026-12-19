@@ -3,13 +3,21 @@
 # agent in the box. The image's build runs it, and so does the runner, in a running box, for an
 # agent whose app isn't there yet (`crates/runner/src/sandbox/apps.rs`).
 set -e
-# The running box's HOME is the agent's, even for root: files root left there would be in its way.
-export HOME=/root
+# The running box's HOME and PATH are the agent's, even for root: files root left there would be in
+# its way, and its own Node isn't the one to install with.
+export HOME=/root PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+# One at a time: two agents may join with the same new app. An app that's whole has its mark here,
+# which the runner looks for.
+marks=/opt/apps
+mkdir -p "$marks"
+exec 9>"$marks/.lock"
+flock 9
 
 # Between its tries npm waits up to a minute: with no internet, the person would wait for nothing.
 from_npm() { npm install -g --prefix /usr/local --fetch-retry-maxtimeout 10000 "$1"; }
 
 for app in "$@"; do
+  [ ! -e "$marks/$app" ] || continue
   case $app in
     claude) from_npm @anthropic-ai/claude-code ;;
     codex) from_npm @openai/codex ;;
@@ -27,5 +35,6 @@ for app in "$@"; do
     opencode) from_npm opencode-ai ;;
     *) echo "install-apps: no app called $app" >&2; exit 1 ;;
   esac
+  touch "$marks/$app"
 done
 npm cache clean --force

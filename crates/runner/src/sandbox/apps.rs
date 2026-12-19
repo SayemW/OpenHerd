@@ -12,6 +12,14 @@ use super::image::labelled;
 /// The image's label that names its apps, by their ids.
 const APPS_LABEL: &str = r#"{{ index .Config.Labels "openherd.apps" }}"#;
 
+/// Where the installer marks each app that's whole, by its id (`install-apps.sh`).
+const MARKS: &str = "/opt/apps";
+
+/// The command that tells whether the box has the app, run in the box.
+pub(super) fn has(app: &Cli) -> [String; 3] {
+    ["test".into(), "-e".into(), format!("{MARKS}/{}", app.id)]
+}
+
 /// The apps the box's image has.
 pub(super) fn built() -> Vec<&'static Cli> {
     let label = labelled(&["docker", "image", "inspect", "-f", APPS_LABEL, IMAGE]);
@@ -53,8 +61,7 @@ pub(super) fn put_in(meta: &Meta) -> anyhow::Result<()> {
     let Some(app) = cli(&meta.agent) else {
         return Ok(());
     };
-    let program = format!("/usr/local/bin/{}", app.program);
-    if in_box(&["test", "-x", &program], None).ok() {
+    if in_box(&has(app).each_ref().map(String::as_str), None).ok() {
         return Ok(());
     }
     let step = ui::step(&format!("Adding {} to the box", app.name));

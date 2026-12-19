@@ -54,6 +54,34 @@ async fn this_computer_and_its_network_stay_out() {
 }
 
 #[tokio::test]
+async fn git_shows_why_a_push_is_refused() {
+    let rig = Rig::new(true).await;
+    let here = rig.fx.dir.join("clone");
+    std::fs::create_dir(&here).unwrap();
+    let git = |args: &[&str]| {
+        let mut git = tokio::process::Command::new("git");
+        git.current_dir(&here)
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("GIT_CONFIG_GLOBAL", here.join("none"))
+            .env("GIT_TERMINAL_PROMPT", "0")
+            .env("HTTPS_PROXY", format!("http://{}", rig.proxy))
+            .env("NO_PROXY", "")
+            .args(["-c", "http.sslVerify=false"])
+            .args(args);
+        git
+    };
+    assert!(git(&["init", "-q"]).status().await.unwrap().success());
+    let push = ["push", "https://github.com/octocat/hello", ":refs/heads/x"];
+    let out = git(&push).output().await.unwrap();
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert!(!out.status.success());
+    assert!(
+        said.contains("remote: ") && said.contains("pushes go only to "),
+        "{said}"
+    );
+}
+
+#[tokio::test]
 async fn a_name_that_turns_local_after_its_tunnel_opened_is_refused() {
     let rig = Rig::new(false).await;
     let port = rig.up.tls_port;

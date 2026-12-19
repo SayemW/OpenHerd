@@ -1,21 +1,34 @@
 # The OpenHerd agent box: a fresh sandbox with the agent CLIs, a browser and build tools, where
 # the agents are admin (sudo) and nothing leaves but through the gate. The person's accounts and
 # keys stay outside, at the gate, which runs from this image too, in a container of its own.
-FROM node:24-bookworm-slim
+
+# Node 24.24.0 drops HTTPS requests that a proxy answers fast, as the gate does ("socket hang up",
+# https://github.com/nodejs/node/issues/68144). Back to `node:24` once a release has the fix.
+FROM node:24.23.0-bookworm-slim
 # OpenHerd's: `openherd update` removes what older builds of the box leave, by this label.
 LABEL openherd.box="1"
 
-# Tools for the agents' own work: Python with venv and pip, a C toolchain, unzip; sudo; and NSS's
-# certutil, which puts the gate's certificate in the browser's store as the box starts; tzdata, for
-# the person's time zone (TZ).
+# Tools for the agents' own work: Python with venv and pip, a C toolchain, small everyday ones, and
+# mise, which installs other languages when an agent needs one; sudo; tzdata, for the person's time
+# zone (TZ); and what puts the gate's certificate in the browser's store and Java's as the box
+# starts (NSS's certutil, p11-kit).
 RUN apt-get update && apt-get install -y --no-install-recommends \
       ca-certificates curl git jq python3 python3-pip python3-venv build-essential unzip \
-      procps util-linux dnsutils less tmux sudo libnss3-tools tzdata \
+      cmake ninja-build pkg-config ripgrep fd-find sqlite3 git-lfs wget rsync zip file nano vim-tiny \
+      procps util-linux dnsutils less tmux sudo libnss3-tools p11-kit tzdata \
  && install -d -m 0755 /etc/apt/keyrings \
  && curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg -o /etc/apt/keyrings/githubcli.gpg \
  && echo "deb [signed-by=/etc/apt/keyrings/githubcli.gpg] https://cli.github.com/packages stable main" > /etc/apt/sources.list.d/github-cli.list \
- && apt-get update && apt-get install -y --no-install-recommends gh \
- && rm -rf /var/lib/apt/lists/*
+ && curl -fsSL https://mise.jdx.dev/gpg-key.pub -o /etc/apt/keyrings/mise.asc \
+ && echo "deb [signed-by=/etc/apt/keyrings/mise.asc] https://mise.jdx.dev/deb stable main" > /etc/apt/sources.list.d/mise.list \
+ && apt-get update && apt-get install -y --no-install-recommends gh mise \
+ && rm -rf /var/lib/apt/lists/* \
+ && ln -s /usr/bin/fdfind /usr/local/bin/fd && git lfs install --system
+# Plain `pip install` works, as the agent (into ~/.local) and under sudo: the box is the agents'
+# to change, so Debian's rule that keeps pip off the system's Python (PEP 668) is off.
+RUN printf '[global]\nbreak-system-packages = true\n' > /etc/pip.conf
+# What most Node and Python projects build and test with.
+RUN npm install -g pnpm && npm cache clean --force && pip install --no-cache-dir uv ruff pytest
 
 # A browser the agents drive: Playwright's Chromium and the libraries it needs, in a folder every
 # agent shares and may add other versions to. Chromium goes through the gate as everything does
@@ -45,9 +58,6 @@ RUN chmod 0644 /etc/grok/* /etc/opencode/* /etc/tmux.conf && chmod 0755 /etc/gro
 # written for SSH, as submodules' often are, go over HTTPS instead.
 RUN git config --system url."https://github.com/".insteadOf "git@github.com:" \
  && git config --system --add url."https://github.com/".insteadOf "ssh://git@github.com/"
-# Plain `pip install` works, as the agent (into ~/.local) and under sudo: the box is the agents'
-# to change, so Debian's rule that keeps pip off the system's Python (PEP 668) is off.
-RUN printf '[global]\nbreak-system-packages = true\n' > /etc/pip.conf
 
 # The agent: admin in the box with sudo, no password; its home holds only what we put there.
 # Commands under sudo keep the box's way out, the gate as their proxy, and trust in its
@@ -65,8 +75,11 @@ RUN userdel -r node 2>/dev/null; useradd -m -u 1000 -s /bin/bash agent \
  && chmod 0440 /etc/sudoers.d/agent && visudo -cf /etc/sudoers.d/agent
 # The agents' own global packages need no sudo: `npm install -g` puts them in ~/.local, its
 # programs on PATH. Scripts anywhere find those and the box's own (Playwright) by NODE_PATH.
-# After the CLIs, which stay in /usr/local.
-ENV NPM_CONFIG_PREFIX=/home/agent/.local PATH=/home/agent/.local/bin:$PATH \
+# What mise installs is in the home too, on PATH by its shims; also in a login shell, which sets
+# PATH anew. After the CLIs, which stay in /usr/local.
+RUN echo 'PATH=/home/agent/.local/share/mise/shims:$PATH' > /etc/profile.d/mise.sh
+ENV NPM_CONFIG_PREFIX=/home/agent/.local \
+    PATH=/home/agent/.local/bin:/home/agent/.local/share/mise/shims:$PATH \
     NODE_PATH=/home/agent/.local/lib/node_modules:/usr/local/lib/node_modules
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN chmod 0755 /usr/local/bin/entrypoint.sh

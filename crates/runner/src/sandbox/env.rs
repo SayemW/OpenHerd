@@ -32,11 +32,12 @@ pub(super) const TRUST: [(&str, &str); 9] = [
 /// The way out: the gate, but for the box's own `localhost`.
 pub(super) fn way_out() -> Vec<(&'static str, String)> {
     let proxy = format!("http://{GATE}:8080");
-    // Java (Maven, Gradle, Android's tools) reads no proxy from the environment. Its
-    // certificates are the system's when it comes from apt (`ca-certificates-java`).
+    // Java (Maven, Gradle, Android's tools) reads no proxy from the environment, and trusts a
+    // store of its own: the box makes one from the system's as it starts (`entrypoint.sh`).
     let java = format!(
         "-Dhttp.proxyHost={GATE} -Dhttp.proxyPort=8080 -Dhttps.proxyHost={GATE} \
-         -Dhttps.proxyPort=8080 -Dhttp.nonProxyHosts=localhost|127.*|[::1]"
+         -Dhttps.proxyPort=8080 -Dhttp.nonProxyHosts=localhost|127.*|[::1] \
+         -Djavax.net.ssl.trustStore=/etc/ssl/java-cacerts"
     );
     let mut env = Vec::from(
         ["HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy"].map(|k| (k, proxy.clone())),

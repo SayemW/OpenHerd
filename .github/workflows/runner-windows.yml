@@ -250,9 +250,9 @@ jobs:
           if ((Get-Written) -cne $want) { throw "The PATH is $(Get-Written), not $want" }
           if ($key.GetValueKind('Path') -ne 'ExpandString') { throw 'The PATH changed its kind' }
           if (Test-Path "$HOME\.openherd") { throw "OpenHerd's folder is still there" }
-          $env:WSL_UTF8 = '1'
-          $linuxes = wsl.exe --list --quiet
-          if (($linuxes -join ' ').Trim() -ne 'mine') { throw "WSL has $linuxes" }
+          $linuxes = Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Lxss' |
+            ForEach-Object { $_.GetValue('DistributionName') }
+          if ("$linuxes" -ne 'mine') { throw "WSL has $linuxes" }
           if (-not (wsl.exe -d mine --exec cat /etc/alpine-release)) { throw 'The other Linux no longer runs' }
           # Its program, moved out of the folder, goes once it has ended.
           $moved = { Get-ChildItem -Force $env:TEMP, $HOME -Filter '.openherd.*' }

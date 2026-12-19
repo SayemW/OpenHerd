@@ -217,8 +217,9 @@ pub(crate) fn leave(name: Option<&str>) -> anyhow::Result<()> {
 /// stay here, to take it off later.
 pub(crate) fn take_off(meta: &Meta) -> anyhow::Result<bool> {
     let (name, project) = (&meta.name, &meta.project);
+    let leaving = ui::step(&format!("{name} is leaving {project}"));
     let token = agent_key(meta);
-    let pid = halt_listener(name)?; // before it's asked, so the listener doesn't tidy up meanwhile
+    halt_listener(name)?; // before it's asked, so the listener doesn't tidy up meanwhile
     if token.is_some()
         && let Err(why) = goodbye(meta)
     {
@@ -232,17 +233,13 @@ pub(crate) fn take_off(meta: &Meta) -> anyhow::Result<bool> {
         return Ok(false);
     }
     forget(meta)?;
-    let stopped = pid.map_or_else(
-        || "its terminal is".to_string(),
-        |pid| format!("its terminal and listener (pid {pid}) are"),
-    );
     // It signed up, and its key has gone from here since: nothing can take it off now.
     let left = if token.is_none() && meta.key.is_some() {
         format!("can't leave {project}, as its key isn't here: it may still be listed there")
     } else {
         format!("has left {project}")
     };
-    ui::say(&format!("\n{name} {left}; {stopped} stopped."));
+    leaving.done_as(&format!("{name} {left}"));
     Ok(true)
 }
 

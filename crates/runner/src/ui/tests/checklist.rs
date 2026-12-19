@@ -8,7 +8,7 @@ use ratatui::text::Line;
 
 use super::Printed;
 use crate::ui::look::{Look, strong};
-use crate::ui::steps::{Checklist, took};
+use crate::ui::steps::{Checklist, took, turning};
 
 /// A checklist on a terminal, printing to `out`.
 fn live(out: &Printed) -> Checklist {
@@ -260,4 +260,20 @@ fn an_agents_lines_are_quoted_to_fit() {
         format!("  │ {}", "─".repeat(100)),
         "a rule is cut, not wrapped"
     );
+}
+
+/// A line wider than the terminal would wrap, and leave a copy behind at every tick.
+#[test]
+fn the_spinners_line_fits_the_terminal() {
+    let text = "Removing what older builds of the box left in Docker";
+    let at = |secs, cols| turning(text, 0, Duration::from_secs(secs), cols);
+    assert_eq!(at(10, 80).to_string(), format!("  ⠋ {text}… 10s"));
+    for cols in [12, 37, 60, 61] {
+        for secs in [0, 9, 10, 75] {
+            let line = at(secs, cols);
+            assert!(line.width() < cols, "{cols} columns: {line}");
+            assert!(line.to_string().contains('…'), "{line}");
+        }
+    }
+    assert!(at(10, 60).to_string().ends_with("… 10s"), "the time stays");
 }

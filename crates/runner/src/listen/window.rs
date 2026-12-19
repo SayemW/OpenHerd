@@ -13,6 +13,7 @@ use serde_json::{Map, Value, json};
 
 use super::clock::{self, seconds};
 use super::hearing::LOOK_SELDOM;
+use crate::agents::meta_file;
 use crate::paths::path;
 
 /// Seconds between a window's "still open".
@@ -83,6 +84,12 @@ pub(crate) struct Window {
     beating: Option<JoinHandle<()>>,
 }
 
+/// One beat of the window opened at `since`: it says, in `file`, that it's open, while the
+/// agent's `record` is there. False once a later window took the agent.
+pub(crate) fn window_beat(file: &Path, record: &Path, since: f64) -> bool {
+    !record.exists() || claim(file, since)
+}
+
 /// Whether a window opened later than `since` (when this one opened) took the agent. One opened
 /// earlier may still write, in the moment it reads: then this one takes it back at its next beat.
 pub(crate) fn moved(name: &str, since: f64) -> bool {
@@ -102,6 +109,8 @@ impl Drop for Window {
 
 /// Makes this window the agent's: a window opened later takes it from an earlier one. It says
 /// it's open every `WINDOW_BEAT` seconds, until it's dropped or a later window takes the agent.
+/// Once the agent has left, and its record is gone, it says nothing (`window_beat`): leaving
+/// removed the file, which a beat would write again.
 pub(crate) fn claim_window(name: &str) -> anyhow::Result<Window> {
     let file = window_file(name);
     if let Some(dir) = file.parent() {
@@ -110,12 +119,12 @@ pub(crate) fn claim_window(name: &str) -> anyhow::Result<Window> {
     let since = clock::now();
     claim(&file, since);
     let (stop, stopped) = channel::<()>();
-    let beat_file = file;
+    let (beat_file, record) = (file, meta_file(name));
     let time = clock::current();
     let beating = std::thread::spawn(move || {
         clock::on(time, || {
             while let Err(RecvTimeoutError::Timeout) = stopped.recv_timeout(seconds(WINDOW_BEAT)) {
-                if !claim(&beat_file, since) {
+                if !window_beat(&beat_file, &record, since) {
                     break;
                 }
             }

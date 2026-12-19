@@ -1,7 +1,7 @@
 //! What agents that left their project leave behind, tidied each time the runner starts the box
-//! or finds it running: no daemon. Their OpenHerd keys go from the gate (`withdraw_key`), and
-//! once they've been gone `KEEP`, their folders and conversations in the box and their
-//! listeners' logs. Their records stay, and so do their keys beside them: one may come back,
+//! or finds it running: no daemon. Their windows' files go, their OpenHerd keys go from the gate
+//! (`withdraw_key`), and once they've been gone `KEEP`, their folders and conversations in the
+//! box and their listeners' logs. Their records stay, and so do their keys beside them: one may come back,
 //! in a new conversation once its old one is gone.
 
 use std::path::PathBuf;
@@ -50,9 +50,26 @@ fn due(meta: &Meta, when: SystemTime, back: Option<&str>) -> bool {
         && !meta_file(&meta.name).exists()
 }
 
+/// Removes the windows' files of agents with no record here: they left, and their window may
+/// have said it was open once more as they went.
+fn stray_windows() {
+    let Ok(entries) = std::fs::read_dir(path(&["agents"])) else {
+        return;
+    };
+    for file in entries.filter_map(Result::ok).map(|e| e.path()) {
+        if file.extension().is_some_and(|x| x == "window")
+            && let Some(name) = file.file_stem().and_then(|n| n.to_str())
+            && !meta_file(name).exists()
+        {
+            let _ = std::fs::remove_file(&file);
+        }
+    }
+}
+
 /// Tidies up after the agents that left their project, but `back`, which is joining it again.
 /// Best effort: what can't be done now is done next time.
 pub(crate) fn tidy(back: Option<&str>) {
+    stray_windows();
     let left = left_agents();
     for (meta, _) in &left {
         if Some(meta.name.as_str()) != back {

@@ -121,7 +121,7 @@ apps needn't be on your computer. The key stays at the gate and never enters the
 
 `openherd connect NAME [URL] [--key] [--header HEADER] [--env VAR]`
 
-Gives every agent in the box an MCP server at `URL`: every agent app has it, under `NAME`. With
+Gives every agent in the box an MCP server at `URL`: every agent app there has it, under `NAME`. With
 `--env VAR`, `URL` is an API instead, and every agent's terminal has `VAR`, set to a placeholder
 for the key. `connect` asks the server how it signs in: with none, nothing is kept; with OAuth,
 the sign-in opens in your browser; with `--key`, you type the key on your computer, hidden.

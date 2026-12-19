@@ -11,7 +11,9 @@ pub(crate) use welcome::welcome;
 
 use serde_json::json;
 
-use crate::agents::{Meta, cli, cli_name, left_file, left_meta, meta_file, pick, save_meta};
+use crate::agents::{
+    Meta, cli, cli_name, joining_file, left_file, left_meta, meta_file, pick, save_meta,
+};
 use crate::fail::stop;
 use crate::paths::{host_of, now, tty};
 use crate::ui::{Line, Span};
@@ -163,6 +165,7 @@ fn join_project(src: Option<&str>, text: &str, meta: &mut Meta) -> anyhow::Resul
     }
     let first = join::for_the_box(text, meta)?; // may give the folder a placeholder: before it's saved
     save_meta(meta)?;
+    let _ = std::fs::remove_file(joining_file(&meta.name));
     step.done_as(&format!("Joined {project}"));
     Ok(first)
 }

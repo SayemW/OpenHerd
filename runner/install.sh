@@ -28,9 +28,9 @@ LIMA=2.3.1
 DOCKER_CLI=29.10.2
 BUILDX=0.39.1
 MAC_DOCKER="$BASE/docker"
-# Free space on this Mac's disk, in GB, when OpenHerd sets its Colima up: under the first the
-# box's build can't fit, so it stops; under the second it says so, and goes on. df doesn't count
-# the space macOS can purge, which it frees when it's needed.
+# Free space on this Mac's disk, in GB, when OpenHerd sets its Colima up: under the first, its
+# Linux and the box (about 8 GB) barely fit, so it stops; under the second it says so, and goes on.
+# df doesn't count the space macOS can purge, which it frees when it's needed.
 MAC_ROOM_MIN_GB=10
 MAC_ROOM_GB=20
 ROOM_SAID=""
@@ -116,13 +116,13 @@ mac_files() {
 
 # Stops unless this Mac's own disk has room for OpenHerd's Colima, and says so (once) if it's
 # short of what the box grows to. Colima's disk may grow to 100 GB, and the room check inside it
-# sees that, not this Mac's: the box's build alone takes about 10 GB.
+# sees that, not this Mac's.
 need_mac_room() {
     free_kb=$(df -k "$HOME" | awk 'NR == 2 { print $4 }')
     case "$free_kb" in '' | *[!0-9]*) return 0 ;; esac # df said something else: don't guess
     free_gb=$((free_kb / 1048576))
     [ "$free_kb" -ge $((MAC_ROOM_MIN_GB * 1048576)) ] \
-        || fail "This Mac has $free_gb GB free, and Docker for OpenHerd needs at least $MAC_ROOM_MIN_GB GB: the box's build alone takes about that. Free up some space, then run this again."
+        || fail "This Mac has $free_gb GB free, and Docker for OpenHerd needs at least $MAC_ROOM_MIN_GB GB: its Linux and the box take about 8. Free up some space, then run this again."
     if [ "$free_kb" -lt $((MAC_ROOM_GB * 1048576)) ] && [ -z "$ROOM_SAID" ]; then
         ROOM_SAID=1
         say "This Mac has $free_gb GB free, and the box needs about $MAC_ROOM_GB GB as it grows. Going on: macOS frees purgeable space when it's needed."

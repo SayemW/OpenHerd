@@ -43,6 +43,9 @@ fn java_is_told_the_gate_and_the_rest_the_systems_certificates() {
         "-Dhttp.proxyPort=8080",
         "-Dhttps.proxyHost=openherd-gate",
         "-Dhttps.proxyPort=8080",
+        // Maven 3.9 and later ones, which heed those only when told to.
+        "-Daether.connector.http.useSystemProperties=true",
+        "-Daether.transport.apache.useSystemProperties=true",
     ] {
         assert!(options.contains(&want), "{java}");
     }

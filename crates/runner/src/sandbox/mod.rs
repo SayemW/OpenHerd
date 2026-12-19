@@ -6,6 +6,7 @@
 //! runs from it (`openherd gate`), and so do the box's helpers (`openherd box …`, which
 //! [`InBox`] lists).
 
+mod apps;
 mod disk;
 mod docker;
 mod doctor;

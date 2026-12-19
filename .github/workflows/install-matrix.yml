@@ -215,11 +215,16 @@ jobs:
 
       # The site's /health tells the box the gate is up: here a public site that answers there,
       # in place of OpenHerd's.
-      - name: Build the box and start the gate
-        run: time openherd up --site https://registry.npmjs.org
+      - name: Build the box with one agent's app, and start the gate
+        run: time openherd up --site https://registry.npmjs.org --agent claude
 
-      - name: The box has the agents' CLIs, and each starts
+      - name: The box has that app only, the others go into it as it runs, and each starts
         run: |
+          docker exec -u agent openherd-box sh -ec 'for cli in codex agy grok copilot opencode; do
+            if command -v "$cli"; then exit 1; fi; done'
+          time docker exec -u root openherd-box install-apps codex antigravity grok copilot opencode
+          # Root's files in the agent's home would keep the agent from installing there itself.
+          [ -z "$(docker exec -u root openherd-box find /home/agent -user root | tee /dev/stderr)" ]
           docker exec -u agent openherd-box sh -ec 'for cli in claude codex agy grok copilot opencode; do
             printf "%s: " "$cli"; timeout 120 "$cli" --version </dev/null | head -n 1; done'
       - name: The gate lets the box reach the internet, and nothing else

@@ -7,22 +7,15 @@ use crate::ui::{self, Step, took};
 
 /// The box's parts, in the order they're built: words that only the steps that start one have, and
 /// what it is. A step with none of them belongs to the part before it.
-pub(super) const PARTS: [(&[&str], &str); 6] = [
+pub(super) const PARTS: [(&[&str], &str); 5] = [
     (&["FROM "], "Linux, with Node.js"),
     (
         &["build-essential", "npm install -g pnpm"],
         "Git, Python, C and everyday tools",
     ),
     (&["playwright install"], "A browser for the agents"),
-    (
-        &["@anthropic-ai/claude-code"],
-        "Claude Code, Codex and the other agent apps",
-    ),
-    (&["antigravity.google"], "Antigravity"),
-    (
-        &["copilot --version", "COPY ", "exporting to"],
-        "Putting the box together",
-    ),
+    (&["install-apps"], "Your agents' apps"),
+    (&["COPY ", "exporting to"], "Putting the box together"),
 ];
 /// What Docker still had from an earlier build passes faster than this, and isn't shown.
 const SHOWN_FROM: Duration = Duration::from_secs(1);

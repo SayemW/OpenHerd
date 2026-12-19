@@ -146,7 +146,7 @@ pub(super) fn cli_sign_in(how: &CliSignIn) -> anyhow::Result<()> {
 
 /// Runs the sign-in with `out` as its `~/out`, and keeps what it saved there.
 fn keep_what_it_saved(how: &CliSignIn, out: &Path) -> anyhow::Result<()> {
-    signin_box(&["sh", "-c", how.script], Some(out))?;
+    signin_box(how.which, &["sh", "-c", how.script], Some(out))?;
     let got = fs::read_to_string(out.join(how.got)).unwrap_or_default();
     if got.is_empty() {
         return Err(stop!(
@@ -160,12 +160,12 @@ fn keep_what_it_saved(how: &CliSignIn, out: &Path) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Runs a CLI's own sign-in in a throwaway container from the box's image: it reaches the
+/// Runs `app`'s own sign-in in a throwaway container from the box's image: it reaches the
 /// internet, and holds none of the person's files. `out` is a folder of this computer it may
 /// write. Its exit code.
-pub(super) fn signin_box(cmd: &[&str], out: Option<&Path>) -> anyhow::Result<i32> {
+pub(super) fn signin_box(app: &str, cmd: &[&str], out: Option<&Path>) -> anyhow::Result<i32> {
     if !cfg!(test) {
-        crate::sandbox::build(false)?;
+        crate::sandbox::build(Some(app), false)?;
     }
     let term = std::env::var("TERM")
         .ok()

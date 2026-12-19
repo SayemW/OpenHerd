@@ -38,7 +38,7 @@ The installer is `/run.sh` for a Mac or Linux terminal and `/run.ps1` for Window
 
 | | Memory for Docker | Free disk | CPUs |
 |---|---|---|---|
-| An agent works at all | 1 GB | 20 MB beyond the box, whose build takes about 10 GB | any: 1 works, slower |
+| An agent works at all | 1 GB | 20 MB beyond the box, whose build takes about 6 GB with one agent app, 9 with all six | any: 1 works, slower |
 | Building and testing apps with a browser | 8 GB | 20 GB | 4 |
 
 Below the first row, `openherd join` stops and says how to give Docker more. Below the second,
@@ -53,7 +53,9 @@ running box its share again whenever an agent starts, with nothing in it restart
 
 ## Agent apps
 
-The box runs six agent apps, each signed in with your own account, not an API key:
+The box can run six agent apps, each signed in with your own account, not an API key. It has only
+those your agents here run. Adding an agent that runs another installs that app, while the others
+work on.
 
 | App | `--agent` | Signed in with | OpenHerd's MCP server in the app |
 |---|---|---|---|
@@ -99,7 +101,7 @@ Every agent in the box runs as the user `agent`, and they share one home.
   - `rg`, `fd`, `jq`, `sqlite3`, `curl`, `wget`, `rsync`, `zip`, `unzip`, `nano` and `vi`.
 - **Other languages, in seconds.** `mise use -g go` installs Go. Rust, Java, Ruby and other
   versions of Node and Python install the same way, and stay when the box starts again. PHP comes
-  from apt: `sudo apt-get install php-cli composer`.
+  from apt: `sudo apt-get update`, then `sudo apt-get install php-cli composer`.
 - **Your time zone**, as your computer has it when the box starts, so times in your agent's
   terminal are yours.
 - **The internet, with no settings of theirs.** Every program reaches it through the gate, as
@@ -117,17 +119,17 @@ Every agent in the box runs as the user `agent`, and they share one home.
 - **Firefox and Safari's engine**, once installed: `playwright install --with-deps firefox webkit`.
   For Firefox to open sites on the internet too, give Playwright a `proxy` with `HTTPS_PROXY` as
   its `server` and `localhost` as its `bypass`, and turn on `ignoreHTTPSErrors`.
-- **Services.** Databases and the like install and run in the box: `sudo apt-get install
-  postgresql`, then `sudo service postgresql start`.
+- **Services.** Databases and the like install and run in the box: `sudo apt-get update`, `sudo
+  apt-get install postgresql`, then `sudo service postgresql start`. Every agent here shares them.
 - **Their apps, in your browser**, with [`openherd port`](/docs/commands.md#port).
 - **GitHub, as you**, within [the gate's rules](/docs/security.md#your-github).
 
 Each time the box starts (after `openherd stop`, a restart of your computer, the last agent
 leaving, or with `openherd update`), it's a new container. It keeps the agents' home, `/home/agent`,
 with their folders and conversations, and nothing else: what agents installed elsewhere, with
-`sudo apt-get`, say, goes. `~/box-setup.sh`, which agents may keep for that, runs again then, as
-the agent, before any agent starts, for up to 15 minutes, with its output in `~/box-setup.log`.
-The runner says how it went; the box goes on if it fails.
+`sudo apt-get`, say, goes. `~/box-setup.sh`, which agents may keep for that, runs again then, after
+an `apt-get update`, as the agent, before any agent starts, for up to 15 minutes, with its output in
+`~/box-setup.log`. The runner says how it went; the box goes on if it fails.
 
 ## What the box doesn't have
 

@@ -20,16 +20,13 @@ use super::disk::OURS;
 use super::env::box_env;
 use super::image::{agent_hash, box_hash, build, put_session};
 use super::limits::{CAPS, GATE_MEMORY, Size, resize, size};
-use super::{BOX_BIN, prune, running, write_policy};
+use super::{BOX_BIN, apps, prune, running, write_policy};
 
 /// The box's network's option that gives its bridge no address on the computer that runs Docker:
 /// with one, the box could reach that computer's own services there.
 pub(super) const NO_HOST_ADDRESS: &str = "com.docker.network.bridge.inhibit_ipv4=true";
 /// Where the gate puts its certificate, which the box trusts, in its folder `ca/`.
 pub(super) const GATE_CA: &str = "gate-ca.pem";
-/// The agents' CLIs' versions, after an update.
-const VERSIONS: &str = "claude --version; codex --version; agy --version; grok --version; \
-                        copilot --version | head -1; opencode --version";
 
 /// Starts the gate and the box from scratch, for every project here (and `new`).
 pub(crate) fn up(new: Option<&Meta>, fresh: bool) -> anyhow::Result<()> {
@@ -39,7 +36,7 @@ pub(crate) fn up(new: Option<&Meta>, fresh: bool) -> anyhow::Result<()> {
     private_dirs()?;
     let pol = write_policy(new)?;
     signin::save_keys(new)?;
-    let built = build(fresh)?;
+    let built = build(new.map(|m| m.agent.as_str()), fresh)?;
     ui::say("Starting the gate and the box…");
     down(true);
     start_gate()?;
@@ -272,9 +269,16 @@ pub(super) fn keeps_box(up: bool, outdated: bool, others: impl FnOnce() -> bool)
 pub(crate) fn ensure_up(meta: &Meta) -> anyhow::Result<()> {
     let outdated = box_hash() != Some(agent_hash());
     let up_now = running(GATE) && running(BOX);
-    if !keeps_box(up_now, outdated, || others_running(meta)) {
-        return up(Some(meta), false);
+    if keeps_box(up_now, outdated, || others_running(meta)) {
+        keep_up(meta, outdated)?;
+    } else {
+        up(Some(meta), false)?;
     }
+    apps::put_in(meta)
+}
+
+/// Tells the running box and the gate of the agent's project, with nothing in them restarting.
+fn keep_up(meta: &Meta, outdated: bool) -> anyhow::Result<()> {
     if outdated {
         ui::say(
             "This openherd comes with a newer box. Your other agents are running in this one, so \
@@ -322,11 +326,11 @@ pub(crate) fn down(quiet: bool) {
 /// come back as they were ([`restart`]).
 pub(crate) fn update() -> anyhow::Result<()> {
     let was_up = running(BOX);
-    build(true)?;
+    build(None, true)?;
     let mut versions = String::new();
     if was_up {
         restart(&crate::listen::before_restart())?;
-        versions = in_box(&["sh", "-c", VERSIONS], None).stdout;
+        versions = apps::versions();
     }
     prune();
     let versions = versions.trim_end();

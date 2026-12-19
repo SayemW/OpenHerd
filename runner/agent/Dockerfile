@@ -27,6 +27,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # Plain `pip install` works, as the agent (into ~/.local) and under sudo: the box is the agents'
 # to change, so Debian's rule that keeps pip off the system's Python (PEP 668) is off.
 RUN printf '[global]\nbreak-system-packages = true\n' > /etc/pip.conf
+# Agents here install at the same time: one waits for the other, as `apt` does for a person.
+RUN echo 'DPkg::Lock::Timeout "300";' > /etc/apt/apt.conf.d/90openherd
 # What most Node and Python projects build and test with.
 RUN npm install -g pnpm && npm cache clean --force && pip install --no-cache-dir uv ruff pytest
 
@@ -37,17 +39,13 @@ ENV PLAYWRIGHT_BROWSERS_PATH=/opt/playwright
 RUN npm install -g playwright && playwright install --with-deps chromium \
  && chown -R 1000:1000 /opt/playwright && npm cache clean --force && rm -rf /var/lib/apt/lists/*
 
-# `openherd update` changes FRESH to fetch the newest versions.
-ARG FRESH=0
-RUN : "$FRESH" && npm install -g @anthropic-ai/claude-code @openai/codex @github/copilot \
-      @xai-official/grok opencode-ai \
- && npm cache clean --force
-# Antigravity CLI comes from Google's own installer.
-RUN : "$FRESH" && curl -fsSL https://antigravity.google/cli/install.sh | bash -s -- --dir /usr/local/bin
-# Copilot unpacks its runtime on first run: once here, for the agent (uid 1000), who keeps its
-# locks there too.
+# The agents' apps: only those that agents on this computer run. FRESH is new in every build, which
+# gets their newest versions.
 ENV COPILOT_CACHE_HOME=/opt/copilot
-RUN copilot --version && chown -R 1000:1000 /opt/copilot
+COPY install-apps.sh /usr/local/bin/install-apps
+ARG APPS
+ARG FRESH
+RUN : "$FRESH" && chmod 0755 /usr/local/bin/install-apps && install-apps $APPS
 
 # Defaults the agent may change in its own config.
 COPY grok-managed.toml /etc/grok/managed_config.toml
@@ -85,7 +83,7 @@ COPY entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN chmod 0755 /usr/local/bin/entrypoint.sh
 
 # openherd, for Linux: the box's helpers (`openherd box …`), which the agent can run but
-# not change, and the gate (`openherd gate`). Last, so a new runner rebuilds only this.
+# not change, and the gate (`openherd gate`).
 COPY openherd /usr/local/bin/openherd
 RUN chmod 0755 /usr/local/bin/openherd
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]

@@ -9,7 +9,10 @@ use crate::ui::{self, Step, took};
 /// what it is. A step with none of them belongs to the part before it.
 pub(super) const PARTS: [(&[&str], &str); 6] = [
     (&["FROM "], "Linux, with Node.js"),
-    (&["build-essential"], "Git, Python and a C compiler"),
+    (
+        &["build-essential", "npm install -g pnpm"],
+        "Git, Python, C and everyday tools",
+    ),
     (&["playwright install"], "A browser for the agents"),
     (
         &["@anthropic-ai/claude-code"],

@@ -1,7 +1,7 @@
 #!/bin/bash
-# An agent's app in the box: packages it installs with npm and pip, the box's browser opening the
-# app, clicking through it and taking a screenshot, a page on the internet through the gate, and
-# `openherd port` showing the app on this computer. Each line: ok or FAIL. Needs a running box
+# An agent's app in the box: packages it installs with npm and pip, languages with mise, the box's
+# browser opening the app, clicking through it and taking a screenshot, a page on the internet
+# through the gate, and `openherd port` showing the app on this computer. Each line: ok or FAIL. Needs a running box
 # (`openherd up`); OPENHERD names the program (openherd by default).
 set -u
 BOX=${BOX:-openherd-box}
@@ -31,6 +31,23 @@ for as in "" "sudo "; do
     *) say "${as}pip install" "$got" ;;
   esac
 done
+
+# Languages by mise: on PATH at once, in a login shell too. A Java that isn't apt's trusts the gate.
+got=$(docker exec -u agent -w /tmp "$BOX" sh -c 'mise use -g go java >/dev/null 2>&1; go env GOOS; bash -lc "go env GOOS"' 2>&1 | tr '\n' ' ')
+[ "$got" = "linux linux " ] && say "mise installs Go, on PATH in any shell" ok || say "mise installs Go, on PATH in any shell" "$got"
+got=$(docker exec -i -u agent -w /tmp/app "$BOX" sh -c 'cat > Get.java && java Get.java 2>&1 | tail -1' <<'EOF'
+import java.net.*;
+class Get { public static void main(String[] a) throws Exception {
+  System.out.println(((HttpURLConnection) new URI("https://example.com").toURL().openConnection()).getResponseCode()); } }
+EOF
+)
+[ "$got" = 200 ] && say "mise's Java opens HTTPS through the gate" ok || say "mise's Java opens HTTPS through the gate" "$got"
+
+# Node's most used proxy library, a new program each time: Node 24.24.0 hangs up on nearly all.
+got=$(docker exec -u agent -w /tmp/app "$BOX" sh -c 'npm install --silent https-proxy-agent >/dev/null 2>&1; for _ in 1 2 3 4 5; do node --input-type=module -e "
+import https from \"node:https\"; import { HttpsProxyAgent } from \"https-proxy-agent\";
+https.get(\"https://example.com\", { agent: new HttpsProxyAgent(process.env.HTTPS_PROXY) }, (r) => { console.log(r.statusCode); r.destroy(); }).on(\"error\", (e) => console.log(e.message));"; done' 2>&1 | sort | uniq -c | xargs)
+[ "$got" = "5 200" ] && say "https-proxy-agent gets its answers" ok || say "https-proxy-agent gets its answers" "$got"
 
 # The browser, from a script anywhere, with no flags.
 got=$(docker exec -i -u agent -w /tmp "$BOX" node 2>&1 <<'EOF'

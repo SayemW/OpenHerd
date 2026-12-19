@@ -10,6 +10,8 @@ use crate::sandbox::up::box_command;
 
 /// The box's image, whose `sudo` keeps some of the environment.
 const DOCKERFILE: &str = include_str!("../../../../../runner/agent/Dockerfile");
+/// What the box runs as it starts.
+const ENTRYPOINT: &str = include_str!("../../../../../runner/agent/entrypoint.sh");
 
 /// The value of `name` in the box's environment.
 fn value(name: &str) -> String {
@@ -44,6 +46,12 @@ fn java_is_told_the_gate_and_the_rest_the_systems_certificates() {
     ] {
         assert!(options.contains(&want), "{java}");
     }
+    // It trusts the store the box makes as it starts.
+    let store = options
+        .iter()
+        .find_map(|o| o.strip_prefix("-Djavax.net.ssl.trustStore="))
+        .unwrap();
+    assert!(ENTRYPOINT.contains(store), "{store}");
     // The box's own `localhost` goes straight, as NO_PROXY says for everything else.
     assert!(
         options

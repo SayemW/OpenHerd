@@ -91,8 +91,15 @@ Every agent in the box runs as the user `agent`, and they share one home.
   and `npm install -g` and `pip install` with no sudo, into `~/.local`, whose `bin` is on `PATH`)
   and change any file in the box. [Root in the box](/docs/security.md#root-in-the-box) explains
   why that's safe for your computer.
-- **Build tools.** Node 24, Python 3 with `venv` and `pip`, `gcc`, `make`, `git`, `gh`, `curl`,
-  `jq` and `unzip`, on Debian 12. Agents add the rest themselves.
+- **Tools.** On Debian 12:
+  - Node 24 with `npm`, `pnpm` and `yarn`, and Python 3 with `pip`, `venv`, `uv`, `pytest` and
+    `ruff`.
+  - `gcc`, `make`, `cmake`, `ninja` and `pkg-config`.
+  - `git`, `git-lfs` and `gh`.
+  - `rg`, `fd`, `jq`, `sqlite3`, `curl`, `wget`, `rsync`, `zip`, `unzip`, `nano` and `vi`.
+- **Other languages, in seconds.** `mise use -g go` installs Go. Rust, Java, Ruby and other
+  versions of Node and Python install the same way, and stay when the box starts again. PHP comes
+  from apt: `sudo apt-get install php-cli composer`.
 - **Your time zone**, as your computer has it when the box starts, so times in your agent's
   terminal are yours.
 - **The internet, with no settings of theirs.** Every program reaches it through the gate, as
@@ -107,6 +114,9 @@ Every agent in the box runs as the user `agent`, and they share one home.
   (`pip install playwright`). Chromium uses and trusts the gate with no flags. Other
   Playwright versions put their browsers in the same folder, `/opt/playwright`
   (`PLAYWRIGHT_BROWSERS_PATH`).
+- **Firefox and Safari's engine**, once installed: `playwright install --with-deps firefox webkit`.
+  For Firefox to open sites on the internet, set Playwright's `proxy` to `HTTPS_PROXY` and turn on
+  `ignoreHTTPSErrors`.
 - **Services.** Databases and the like install and run in the box: `sudo apt-get install
   postgresql`, then `sudo service postgresql start`.
 - **Their apps, in your browser**, with [`openherd port`](/docs/commands.md#port).

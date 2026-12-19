@@ -89,6 +89,15 @@ fn preview() {
     let (lines, _) = home_view(&working, &grazing, 100, 30);
     screen("home-working-100x30", &lines, 100, 30);
 
+    let mut spent = busy(State::OutOfUsage(Some(
+        "\"Resets Dec 22 at 8:04 AM\"".into(),
+    )));
+    spent.cli = "Antigravity".into();
+    let (lines, _) = home_view(&spent, &frame(&still()), 100, 30);
+    screen("home-out-of-usage-100x30", &lines, 100, 30);
+    let (lines, _) = home_view(&spent, &frame(&still()), 80, 24);
+    screen("home-out-of-usage-80x24", &lines, 80, 24);
+
     waiting.state = State::Asking("Do you want to proceed".into());
     waiting.others.clear();
     let (lines, _) = home_view(&waiting, &frame(&still()), 59, 20);
@@ -100,7 +109,7 @@ fn preview() {
     screen("home-stopped-nothing-yet-72x20", &lines, 72, 20);
 
     let stop = Ask::new(
-        "Stop @brave-fox-91?\nIt finishes its current step, says goodbye in #general\nand leaves herd-e2e-test.",
+        "Stop @brave-fox-91?\nIt finishes its current step, may post a last message\nand leaves herd-e2e-test.",
         &["Stop and leave".into(), "Keep working".into()],
     );
     screen("stop-question-80x24", &stop.lines(0), 80, 24);

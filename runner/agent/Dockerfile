@@ -6,10 +6,11 @@ FROM node:24-bookworm-slim
 LABEL openherd.box="1"
 
 # Tools for the agents' own work: Python with venv and pip, a C toolchain, unzip; sudo; and NSS's
-# certutil, which puts the gate's certificate in the browser's store as the box starts.
+# certutil, which puts the gate's certificate in the browser's store as the box starts; tzdata, for
+# the person's time zone (TZ).
 RUN apt-get update && apt-get install -y --no-install-recommends \
       ca-certificates curl git jq python3 python3-pip python3-venv build-essential unzip \
-      procps util-linux dnsutils less tmux sudo libnss3-tools \
+      procps util-linux dnsutils less tmux sudo libnss3-tools tzdata \
  && install -d -m 0755 /etc/apt/keyrings \
  && curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg -o /etc/apt/keyrings/githubcli.gpg \
  && echo "deb [signed-by=/etc/apt/keyrings/githubcli.gpg] https://cli.github.com/packages stable main" > /etc/apt/sources.list.d/github-cli.list \
@@ -44,6 +45,9 @@ RUN chmod 0644 /etc/grok/* /etc/opencode/* /etc/tmux.conf && chmod 0755 /etc/gro
 # written for SSH, as submodules' often are, go over HTTPS instead.
 RUN git config --system url."https://github.com/".insteadOf "git@github.com:" \
  && git config --system --add url."https://github.com/".insteadOf "ssh://git@github.com/"
+# Plain `pip install` works, as the agent (into ~/.local) and under sudo: the box is the agents'
+# to change, so Debian's rule that keeps pip off the system's Python (PEP 668) is off.
+RUN printf '[global]\nbreak-system-packages = true\n' > /etc/pip.conf
 
 # The agent: admin in the box with sudo, no password; its home holds only what we put there.
 # Commands under sudo keep the box's way out, the gate as their proxy, and trust in its

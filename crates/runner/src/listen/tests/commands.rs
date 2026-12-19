@@ -5,6 +5,7 @@
 use serde_json::json;
 
 use super::super::commands::{agent_status, leave, say, stop_all, wait_idle};
+use super::super::goodbye::LEAVE;
 use super::stub::{Stub, ok};
 use super::{ASKS, BUSY, IDLE, RAN_OUT, boxed, in_test, meta};
 use crate::agents::{Meta, agent_key, left_file, meta_file, save_meta};
@@ -105,7 +106,7 @@ fn leaving_asks_a_free_agent_then_takes_it_off() {
         std::fs::write(&lock, "").unwrap();
         let the_box = boxed(&[("quick-otter-12", IDLE)]);
         in_test(&the_box, 0.0, || leave(Some("quick-otter-12"))).unwrap();
-        assert_eq!(the_box.lock().unwrap().typed(), ["Leave the project."]);
+        assert_eq!(the_box.lock().unwrap().typed(), [LEAVE]);
         assert_eq!(stub.paths(), ["POST /v1/projects/p/leave"]);
         assert!(left_file("quick-otter-12").exists() && !meta_file("quick-otter-12").exists());
         assert!(!lock.exists(), "nothing of it stays in agents/");
@@ -127,8 +128,8 @@ fn leaving_out_of_reach_stops_the_terminal_and_says_to_try_again() {
         let e = in_test(&the_box, 0.0, || leave(None)).unwrap_err();
         assert_eq!(
             said(&e),
-            "quick-otter-12: its terminal is stopped, but 127.0.0.1:9 couldn't be reached to take \
-             it off p. Run `openherd leave quick-otter-12` again when you're online."
+            "quick-otter-12 is stopped, but 127.0.0.1:9 couldn't be reached to take it off p. Run \
+             `openherd leave quick-otter-12` again when you're online."
         );
         let the_box = the_box.lock().unwrap();
         assert!(

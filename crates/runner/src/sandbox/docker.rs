@@ -13,14 +13,18 @@ const DOCKER_START: Duration = Duration::from_secs(180);
 /// How often to ask whether it runs yet.
 const DOCKER_LOOK: Duration = Duration::from_secs(3);
 
+/// Whether Docker is on this computer: OpenHerd's own in WSL, or a `docker` command.
+pub(crate) fn installed() -> bool {
+    crate::engine::ours() || on_path("docker")
+}
+
 /// What's wrong with Docker here, for the person, or None.
 pub(crate) fn docker_problem() -> Option<String> {
     let info = sh(&["docker", "info"]);
     if info.ok() {
         return None;
     }
-    let host = Host::here();
-    problem(host == Host::Wsl || on_path("docker"), &info, host)
+    problem(installed(), &info, Host::here())
 }
 
 /// Where Docker runs, for what to say about it.
@@ -150,7 +154,7 @@ fn our_docker() -> PathBuf {
 
 /// The PATH for what starts Docker: OpenHerd's own Colima's folder first, where its Lima is, when
 /// there is one.
-fn starter_path() -> Option<std::ffi::OsString> {
+pub(crate) fn starter_path() -> Option<std::ffi::OsString> {
     let ours = our_docker();
     if !ours.is_dir() {
         return None;

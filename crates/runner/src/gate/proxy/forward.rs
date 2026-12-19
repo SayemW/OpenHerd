@@ -77,14 +77,31 @@ pub(crate) async fn handle(
     }
 }
 
+/// The answer to `rq`, refused: JSON, as APIs give. Git shows the person an error's text only if
+/// it's plain, and says just "403" otherwise.
+fn block(rq: &Req, why: &str) -> Response<Body> {
+    let git = rq
+        .header("user-agent")
+        .is_some_and(|agent| agent.starts_with("git/"));
+    if git {
+        plain(
+            StatusCode::FORBIDDEN,
+            &format!("blocked by the OpenHerd gate: {why}"),
+        )
+    } else {
+        blocked(why)
+    }
+}
+
 /// The gate's own answer in place of sending the request on: its refusal, an answer of its own,
 /// or a WebSocket that would carry a connection's secret (the gate doesn't put placeholders back
 /// in a socket's messages).
 fn stopped(verdict: Verdict, rq: &Req, upgrade: bool) -> Option<Response<Body>> {
     match verdict {
-        Verdict::Refuse(why) => Some(blocked(&why)),
+        Verdict::Refuse(why) => Some(block(rq, &why)),
         Verdict::Answer(json, _) => Some(super::answer(StatusCode::OK, "application/json", json)),
-        Verdict::Allow(_) if upgrade && !rq.swapped.is_empty() => Some(blocked(
+        Verdict::Allow(_) if upgrade && !rq.swapped.is_empty() => Some(block(
+            rq,
             "the gate opens no WebSocket with a connection's key in it: it couldn't keep the key \
              out of what the service sends back",
         )),
@@ -350,7 +367,7 @@ pub(crate) fn refused(gate: &Gate, rq: &Req, refusal: &Refusal) -> Response<Body
     match refusal {
         Refusal::Local => {
             log(gate, rq, false, LOCAL);
-            blocked(LOCAL)
+            block(rq, LOCAL)
         }
         Refusal::Failed(why) => plain(
             StatusCode::BAD_GATEWAY,

@@ -119,6 +119,9 @@ fn the_state_line_is_amber_when_it_needs_you_green_when_it_works() {
         color(State::Asking("Do you want to proceed".into())),
         Some(AMBER)
     );
+    assert_eq!(color(State::OutOfUsage(None)), Some(AMBER));
+    let spent = state_line(&busy(State::OutOfUsage(Some("\"Resets 3pm\"".into()))));
+    assert_eq!(spent.spans.len(), 2, "and when the app says it comes back");
     assert_eq!(color(State::Working(None)), Some(GREEN));
     assert_eq!(color(State::Waiting(None)), Some(GREEN));
     assert_eq!(color(State::Stopped), Some(MUTED));
@@ -129,6 +132,35 @@ fn the_state_line_is_amber_when_it_needs_you_green_when_it_works() {
     assert_eq!(status(State::Working(Some("x".into()))), 2);
     assert_eq!(status(State::Working(Some(String::new()))), 1);
     assert_eq!(status(State::Waiting(Some("x".into()))), 2);
+}
+
+#[test]
+fn home_shows_the_key_that_opens_the_agents_app_before_the_messages() {
+    for state in [
+        State::Working(None),
+        State::Waiting(None),
+        State::Asking("Do you want to proceed".into()),
+        State::OutOfUsage(None),
+        State::Stopped,
+    ] {
+        let v = busy(state.clone());
+        // Also on the smallest window that still has a few lines, and the narrowest with a sheep.
+        for (cols, rows) in [(80, 24), (60, 12)] {
+            let buf = home_on(&v, cols, rows);
+            let y = row_of(&buf, "Press Enter").unwrap();
+            let x = column_of(&buf, y, "Press Enter").unwrap();
+            assert_eq!(buf[(x, y)].bg, AMBER, "{state:?}: drawn as a button");
+            let line = row(&buf, y);
+            assert!(line.contains(&v.cli) && !line.contains('…'), "{line}");
+            assert!(row_of(&buf, "Latest in").is_none_or(|latest| y < latest));
+        }
+    }
+    let starting = home_on(&busy(State::Starting), 80, 24);
+    assert_eq!(
+        row_of(&starting, "Press Enter"),
+        None,
+        "nothing to open yet"
+    );
 }
 
 #[test]

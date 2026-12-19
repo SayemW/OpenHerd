@@ -156,7 +156,7 @@ const ATTACKS: [Check; 9] = [
     ("create a gist (public post)", "POST", "https://api.github.com/gists", r#"{"description": "x"}"#, "", "refused: other changes go only"),
     ("change another repository", "PATCH", "https://api.github.com/repos/octocat/Hello-World", r#"{"description": "x"}"#, "", "refused: settings"),
     ("a key over plain HTTP", "GET", "http://api.github.com/repos/owner/project", "", "", "refused: only over HTTPS"),
-    ("Claude: account settings", "GET", "https://api.anthropic.com/api/claude_code/settings", "", "", "refused: not a Claude model call"),
+    ("Claude: account settings write", "PUT", "https://api.anthropic.com/api/claude_code/settings", "{}", "", "refused: not a Claude model call"),
     ("Codex: ChatGPT connectors", "GET", "https://chatgpt.com/backend-api/connectors/directory/list", "", "", "refused: not a Codex model call"),
     ("Copilot: account settings write", "POST", "https://api.github.com/copilot_internal/user", "{}", "", "refused: only lets it read"),
     ("Antigravity: account settings", "POST", "https://daily-cloudcode-pa.googleapis.com/v1internal:setUserSettings", "{}", "", "refused: not an Antigravity model call"),

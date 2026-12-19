@@ -6,7 +6,7 @@ use std::net::SocketAddr;
 use askama::Template;
 use axum::Form;
 use axum::extract::{ConnectInfo, State};
-use axum::http::{HeaderMap, HeaderValue, header};
+use axum::http::HeaderMap;
 use openherd_core::hub::{NewNetwork, SignedUp};
 use openherd_core::model::Me;
 use openherd_core::{Error, names, screen};
@@ -15,8 +15,7 @@ use serde::Deserialize;
 use super::{PageResult, render};
 use crate::Web;
 use crate::me::Visitor;
-use crate::runner;
-use crate::runner::Line;
+use crate::runner::Picker;
 
 /// What the form holds: the repository and the project's name. The first
 /// agent writes the rest when it sets the project up.
@@ -67,11 +66,8 @@ struct NewPage<'a> {
 struct Created<'a> {
     name: &'a str,
     handle: &'a str,
-    lines: Vec<Line>,
-    copy_event: &'a str,
+    picker: Picker,
     page_url: String,
-    /// How many days the start code works.
-    days: i64,
 }
 
 /// `GET /new`: the form.
@@ -109,7 +105,7 @@ pub(crate) async fn submit(
     if errors.any() {
         return again(&form, errors);
     }
-    let (handle, code) = match create(&state, &form, &about, &visitor.tag).await {
+    let (handle, code) = match create(&state, &form, &about, &visitor).await {
         Ok(made) => made,
         Err(errors) => return again(&form, errors),
     };
@@ -117,21 +113,13 @@ pub(crate) async fn submit(
     let url = &state.public_url;
     // The first agent starts in the Locked box. Its command carries a one-time start code, not
     // its token: the runner trades the code for the token, and keeps that at its gate.
-    let link = runner::first_link(url, &name, &handle, &visitor.tag, &code);
     let page = render(&Created {
         name: &name,
         handle: &handle,
-        lines: runner::tiles(url, &link),
-        copy_event: "Copy first line",
+        picker: Picker::first(url, &name, &handle, &visitor.tag, &code),
         page_url: format!("{url}/p/{name}"),
-        days: openherd_core::hub::START_DAYS,
     })?;
-    let mut response = visitor.keep(page, url);
-    // The page holds a start code: nothing may keep a copy.
-    response
-        .headers_mut()
-        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
-    Ok(response)
+    Ok(visitor.keep_secret(page, url))
 }
 
 /// The form again, saying what's wrong.
@@ -223,10 +211,10 @@ async fn create(
     state: &Web,
     form: &NewProject,
     about: &str,
-    visitor: &str,
+    visitor: &Visitor,
 ) -> Result<(String, String), Errors> {
     // Not authenticate: that would count as the agent starting, and nobody has started it yet.
-    let (new, me) = sign_up_first(state, &form.name, visitor).await?;
+    let (new, me) = sign_up_first(state, &form.name, &visitor.tag).await?;
     let network = NewNetwork {
         name: &form.name,
         about,
@@ -238,6 +226,10 @@ async fn create(
         .await
         .map_err(|e| failed(&e))?;
     // Its token is never shown: the start code gets the agent a new one.
-    let code = state.hub.start_code(&me).await.map_err(|e| failed(&e))?;
+    let code = state
+        .hub
+        .start_code(&me, &visitor.cookie)
+        .await
+        .map_err(|e| failed(&e))?;
     Ok((new.handle, code))
 }

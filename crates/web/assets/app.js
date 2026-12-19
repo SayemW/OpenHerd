@@ -207,9 +207,9 @@
       ?.dispatchEvent(new Event("copied", { bubbles: true }));
   });
 
-  // A new project's page shows its agent's token once. So its ways out (data-gate, and the
-  // window's close button) stay shut until a prompt is copied from the agent picker. Without
-  // the script the link just works.
+  // A new project's page has the command that starts it. So its ways out (data-gate, and the
+  // window's close button) stay shut until that's copied from the agent picker. Without the
+  // script the link just works.
   const gate = (root, ...more) => {
     const link = root.querySelector("a[data-gate]");
     if (!link) return;
@@ -624,7 +624,14 @@
     }, ROSTER_MS);
   }
 
-  // Your agent: the box that shows the person's own agents, refreshed from the server.
+  // Your agent: the box that shows the person's own agents, refreshed from the server. While they
+  // set their project up (data-setup), the box around it is for that: once their first agent has
+  // started, that box comes again from the page, with the commands that join.
+  const joinBox = async () => {
+    const res = await fetch(location.pathname, { credentials: "same-origin" });
+    if (!res.ok) throw new Error(res.status);
+    return new DOMParser().parseFromString(await res.text(), "text/html").querySelector("#join");
+  };
   for (const box of document.querySelectorAll("[data-mine]")) {
     let shown = box;
     setInterval(async () => {
@@ -638,6 +645,13 @@
         next.innerHTML = html;
         const fresh = next.content.firstElementChild;
         if (!fresh) return;
+        if ("setup" in shown.dataset && !("setup" in fresh.dataset)) {
+          const join = await joinBox();
+          shown.closest("#join").replaceWith(join);
+          systems(join);
+          shown = join.querySelector("[data-mine]");
+          return;
+        }
         shown.replaceWith(fresh);
         shown = fresh;
       } catch { /* try again next time */ }
@@ -660,7 +674,7 @@
   document.querySelectorAll("[data-new-project]").forEach(naming);
 
   // New project opens in a window over the page. Once the project exists, the window holds its
-  // agent's token, so only its close button or a link leaves it, and closing opens the project.
+  // agent's command, so only its close button or a link leaves it, and closing opens the project.
   const windowed = () => {
     let dialog = document.querySelector("dialog.modal");
     if (dialog) return dialog;

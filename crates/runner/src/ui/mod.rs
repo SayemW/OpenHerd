@@ -141,16 +141,26 @@ pub(crate) fn choose(question: &str, options: &[String], sheep: bool) -> Option<
 
 /// Asks a yes-or-no question: Enter alone is yes. No where nobody's at the terminal.
 pub(crate) fn yes(question: &str) -> bool {
+    answer(&format!("{question} [Y/n] ")).is_some_and(|said| pick::said_yes(&said))
+}
+
+/// Asks before something that can't be undone: Enter alone is no, as where nobody's at the
+/// terminal.
+pub(crate) fn sure(question: &str) -> bool {
+    answer(&format!("{question} [y/N] ")).is_some_and(|said| pick::said_sure(&said))
+}
+
+/// The line the person types after `prompt`; None where nobody's at the terminal.
+fn answer(prompt: &str) -> Option<String> {
     hold(|| {
         if !crate::paths::tty() {
-            return false;
+            return None;
         }
-        LIST.put(&format!("{question} [Y/n] "));
-        let mut answer = String::new();
-        match io::stdin().lock().read_line(&mut answer) {
-            Ok(n) if n > 0 => pick::said_yes(&answer),
-            _ => false, // the input ended: no one answered
-        }
+        LIST.put(prompt);
+        let mut said = String::new();
+        // Nothing read: the input ended, and no one answered.
+        let read = io::stdin().lock().read_line(&mut said).ok()?;
+        (read > 0).then_some(said)
     })
 }
 
@@ -175,6 +185,8 @@ pub(crate) enum State {
     Waiting(Option<String>),
     /// Its CLI asks its person this. Home says only that its CLI asks something.
     Asking(String),
+    /// Its app's usage has run out; when the app says it comes back, in its words, quoted.
+    OutOfUsage(Option<String>),
     /// Its terminal stopped.
     Stopped,
     /// Another window took it.

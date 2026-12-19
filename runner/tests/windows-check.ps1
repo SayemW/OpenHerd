@@ -1,7 +1,8 @@
 # Tries OpenHerd's own Docker on Windows for real, on a PC: CI's Windows machines can't run WSL 2.
 # Installs with the installer of a branch (OPENHERD_CHECK_BRANCH, main by default), from
 # OPENHERD_RUN_SOURCE if set, with OpenHerd's Docker in WSL even beside Docker Desktop
-# (OPENHERD_DOCKER=wsl); builds the box and tries it. Each line: ok, FAIL, or what it found;
+# (OPENHERD_DOCKER=wsl); builds the box and tries it; last, `openherd uninstall`, which asks first.
+# Each line: ok, FAIL, or what it found;
 # ~\openherd-check.txt keeps them all. When the installer stops (turning WSL on needs a restart),
 # paste the same command again after.
 #
@@ -124,6 +125,46 @@ function Test-OpenHerdOnWindows {
 
     Note '--- openherd doctor'
     Note (& $oh doctor 2>&1 | Text)
+
+    Note '--- openherd uninstall'
+    # What's the person's own: their PATH as it's written, their Linuxes in WSL, and what they have
+    # in a Docker of their own (Docker Desktop), if it runs.
+    function Mine {
+        $path = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment').GetValue('Path', '', 'DoNotExpandEnvironmentNames')
+        $linuxes = Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Lxss' -ErrorAction SilentlyContinue |
+            ForEach-Object { $_.GetValue('DistributionName') }
+        $docker = if (Get-Command docker -ErrorAction SilentlyContinue) {
+            docker ps -a -q --no-trunc 2>$null; docker volume ls -q 2>$null; docker network ls -q 2>$null; docker image ls -a -q 2>$null
+        }
+        @{
+            Path = @([string]$path -split ';' | Where-Object { $_ -ne (Split-Path $oh) }) -join ';'
+            Linuxes = @($linuxes | Where-Object { $_ -ne 'OpenHerd' } | Sort-Object) -join ', '
+            Docker = @($docker | Sort-Object) -join ' '
+            Ours = @($linuxes) -contains 'OpenHerd'
+        }
+    }
+    $before = Mine
+    Write-Host "It shows what goes and what stays, and asks. Say y to check that too: it removes the OpenHerd that this check set up."
+    # In this console, as a person runs it.
+    $done = Start-Process -FilePath $oh -ArgumentList 'uninstall' -NoNewWindow -Wait -PassThru
+    if (Test-Path $oh) {
+        Note "OpenHerd is still here (exit $($done.ExitCode)): nothing about removing it was checked."
+    } else {
+        Check 'openherd uninstall says it went well' ($done.ExitCode -eq 0) "exit $($done.ExitCode)"
+        $after = Mine
+        $left = Get-ChildItem -Force (Join-Path $HOME '.openherd') -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name
+        Check 'its folder is gone' (-not (Test-Path (Join-Path $HOME '.openherd'))) ($left -join ', ')
+        Check 'its Linux is gone from WSL' (-not $after.Ours)
+        Check "your other Linuxes are as they were ($(if ($before.Linuxes) { $before.Linuxes } else { 'none' }))" ($after.Linuxes -eq $before.Linuxes) $after.Linuxes
+        Check 'your PATH is as it was without it' ($after.Path -ceq $before.Path)
+        if ($before.Docker) { Check 'what''s in Docker Desktop is as it was' ($after.Docker -eq $before.Docker) }
+        $engine = @(Get-CimInstance Win32_Process -Filter "Name = 'wsl.exe'" | Where-Object { $_.CommandLine -match 'openherd-engine' })
+        Check 'nothing that ran its Docker is left running' ($engine.Count -eq 0)
+        # Its program, moved out of the folder, goes once it has ended.
+        $moved = { Get-ChildItem -Force $env:TEMP, $HOME -Filter '.openherd.*' -ErrorAction SilentlyContinue }
+        for ($i = 0; (& $moved) -and $i -lt 10; $i++) { Start-Sleep 1 }
+        Check 'its program left nothing behind' (-not (& $moved)) "$(& $moved)"
+    }
 
     Note "--- $($count.fail) failed"
     Set-Content -Encoding UTF8 $report $seen

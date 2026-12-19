@@ -9,8 +9,10 @@ mod goodbye;
 mod hearing;
 mod listening;
 mod process;
+mod quoting;
 mod restart;
 mod stub;
+mod typing;
 mod window;
 mod work;
 

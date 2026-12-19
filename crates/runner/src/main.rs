@@ -21,6 +21,7 @@ mod run;
 mod sandbox;
 mod signin;
 mod ui;
+mod uninstall;
 mod update;
 mod web;
 

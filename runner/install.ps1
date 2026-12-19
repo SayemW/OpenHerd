@@ -142,8 +142,7 @@ function Install-OpenHerdRun {
             aarch64 = 'ec3045bc27d4fdb0a6f4405f7f8a71058477832225c03f853f062e949d442964'
         }
         $url = "https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/$cpu/alpine-minirootfs-3.25.1-$cpu.tar.gz"
-        New-Item -ItemType Directory -Force -Path $Base | Out-Null
-        $tmp = Join-Path $Base ('.download-' + [Guid]::NewGuid())
+        $tmp = Join-Path $Dest ('.download-' + [Guid]::NewGuid())
         New-Item -ItemType Directory -Force -Path $tmp | Out-Null
         try {
             $tar = Join-Path $tmp 'linux.tar.gz'
@@ -283,15 +282,19 @@ EOF
 
     Say "openherd is installed in $Dest."
 
-    # openherd.exe by name, in new terminals: $Dest on the PATH.
-    $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
-    $parts = @(($userPath -split ';') | Where-Object { $_ })
-    $added = $parts -notcontains $Dest
-    if ($added) { $parts += $Dest }
-    if (($parts -join ';') -ne $userPath) {
-        [Environment]::SetEnvironmentVariable('Path', ($parts -join ';'), 'User')
+    # openherd.exe by name, in new terminals: $Dest at the end of the user's own PATH. It's read
+    # and written as the registry has it, so the other entries keep their variables
+    # (%USERPROFILE%), and the value its kind.
+    $key = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Environment')
+    $userPath = [string]$key.GetValue('Path', '', 'DoNotExpandEnvironmentNames')
+    if (@($userPath -split ';') -notcontains $Dest) {
+        $kind = if ($userPath) { $key.GetValueKind('Path') } else { 'ExpandString' }
+        $before = if ($userPath -and -not $userPath.EndsWith(';')) { "$userPath;" } else { $userPath }
+        $key.SetValue('Path', "$before$Dest", $kind)
+        # Removing a variable that isn't there tells running programs that the settings changed.
+        [Environment]::SetEnvironmentVariable('OPENHERD_ADDED', $null, 'User')
+        Say "Added $Dest to your PATH: new terminals run openherd by name."
     }
-    if ($added) { Say "Added $Dest to your PATH: new terminals run openherd by name." }
     $here = @(($env:Path -split ';') | Where-Object { $_ -and $_ -ne $Dest })
     $env:Path = (@($Dest) + $here) -join ';'
 

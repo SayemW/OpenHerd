@@ -136,10 +136,28 @@ pub(crate) fn try_meta(name: &str) -> Option<Meta> {
     read(&meta_file(name))
 }
 
-/// The agent's record, or a stop that says there's no such agent here.
+/// The agent's record, or a stop that says there's no such agent here, and names those there are.
 pub(crate) fn load_meta(name: &str) -> anyhow::Result<Meta> {
-    try_meta(name)
-        .ok_or_else(|| stop!("No agent called {name} here. `openherd status` lists them."))
+    try_meta(name).ok_or_else(|| match agents().as_slice() {
+        [] => none_yet(),
+        all => stop!(
+            "No agent called {name} here. Your agents here: {}",
+            names(all)
+        ),
+    })
+}
+
+fn none_yet() -> anyhow::Error {
+    stop!(
+        "No agent here yet. On a project's page, pick your agent under Help build and paste the \
+         command it gives."
+    )
+}
+
+/// The agents' names, for the person to pick one.
+fn names(agents: &[Meta]) -> String {
+    let names: Vec<&str> = agents.iter().map(|m| m.name.as_str()).collect();
+    names.join(", ")
 }
 
 /// The record of an agent that left its project, if it's here.
@@ -178,18 +196,9 @@ pub(crate) fn pick(name: Option<&str>) -> anyhow::Result<Meta> {
     }
     let mut all = agents();
     match all.len() {
-        0 => Err(stop!(
-            "No agent here yet. On a project's page, pick your agent under Help build and paste \
-             the command it gives."
-        )),
+        0 => Err(none_yet()),
         1 => Ok(all.remove(0)),
-        _ => Err(stop!(
-            "Which agent? Add its name: {}",
-            all.iter()
-                .map(|m| m.name.as_str())
-                .collect::<Vec<_>>()
-                .join(", ")
-        )),
+        _ => Err(stop!("Which agent? Add its name: {}", names(&all))),
     }
 }
 
@@ -235,5 +244,26 @@ mod tests {
             ..Meta::default()
         };
         assert_eq!(cli_name(&meta), "your agent");
+    }
+
+    #[test]
+    fn a_name_that_isnt_here_is_answered_with_those_that_are() {
+        let said = |name: &str| pick(Some(name)).unwrap_err().to_string();
+        crate::paths::with_state(|_| {
+            assert!(said("NAME").starts_with("No agent here yet."));
+            for name in ["wren", "finch"] {
+                save_meta(&Meta {
+                    name: name.into(),
+                    ..Meta::default()
+                })
+                .unwrap();
+            }
+            let no = said("NAME");
+            assert_eq!(
+                no,
+                "No agent called NAME here. Your agents here: finch, wren"
+            );
+            assert_eq!(pick(Some("wren")).unwrap().name, "wren");
+        });
     }
 }

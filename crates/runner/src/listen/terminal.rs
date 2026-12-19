@@ -80,22 +80,120 @@ pub(crate) fn asking(screen: &str) -> Option<String> {
     Some(found.as_str().trim().to_string())
 }
 
-/// Types `text` into the agent's terminal, and Enter.
-pub(crate) fn type_in(name: &str, text: &str) {
+/// Seconds an app may take to show what it made of a line typed into it.
+const TAKES: f64 = 6.0;
+/// Seconds a screen that still shows the line must stay the same before the line counts as kept.
+const SETTLED: f64 = 2.0;
+
+/// How many of the terminal's last lines an app's input box is looked for in.
+const INPUT: usize = 10;
+
+/// Types `text` into the agent's terminal, and Enter. An app that reads the text and the Enter
+/// in one go (Codex, busy as it starts) takes both as a paste, and keeps the line in its input
+/// box: then Enter once more, which sends it. Never while the app asks its person something; and
+/// in an empty input box, Enter sends nothing.
+pub(crate) fn type_in(meta: &Meta, text: &str) {
+    let name = &meta.name;
+    let before = look(name).0.unwrap_or_default();
     in_box(&["tmux", "send-keys", "-t", name, "-l", text], None);
     clock::sleep(0.5);
     in_box(&["tmux", "send-keys", "-t", name, "Enter"], None);
+    if kept(meta, text, &before) {
+        in_box(&["tmux", "send-keys", "-t", name, "Enter"], None);
+    }
 }
 
-/// The last `n` lines of `screen` that hold something, without their trailing spaces.
+/// Whether the agent's app kept `text`, just typed and entered, in its input box: it neither
+/// starts work nor asks anything, and its last lines show the text, the same for `SETTLED`
+/// seconds. A screen as it was `before` the text says nothing yet: the app hasn't drawn it.
+fn kept(meta: &Meta, text: &str, before: &str) -> bool {
+    let began = clock::now();
+    let mut last = (before.to_string(), began);
+    while clock::now() - began < TAKES {
+        clock::sleep(0.5);
+        let Some(screen) = look(&meta.name).0 else {
+            return false;
+        };
+        if working(meta, &screen) || asking(&screen).is_some() {
+            return false;
+        }
+        let now = clock::now();
+        if screen != last.0 {
+            last = (screen, now);
+        } else if shows(&screen, text) {
+            if now - last.1 >= SETTLED {
+                return true;
+            }
+        } else if screen != before {
+            return false; // the line left its input box
+        }
+    }
+    false
+}
+
+/// Whether the screen's last lines show how `text` ends, however the app wrapped it.
+fn shows(screen: &str, text: &str) -> bool {
+    let squash = |s: &str| {
+        s.chars()
+            .filter(|c| !c.is_whitespace())
+            .collect::<Vec<char>>()
+    };
+    let typed = squash(text);
+    let end: String = typed[typed.len().saturating_sub(40)..].iter().collect();
+    let input: String = squash(&last_lines(screen, INPUT)).into_iter().collect();
+    !end.is_empty() && input.contains(&end)
+}
+
+/// The last `n` lines of `screen` that hold something, without their trailing spaces, and with
+/// the lines its app wrapped to fit the terminal joined again (`unwrapped`).
 pub(crate) fn tail(screen: Option<&str>, n: usize) -> Vec<String> {
-    let lines: Vec<String> = screen
-        .unwrap_or("")
-        .lines()
+    let lines: Vec<String> = unwrapped(screen.unwrap_or(""))
+        .into_iter()
         .filter(|line| !line.trim().is_empty())
-        .map(|line| line.trim_end().to_string())
         .collect();
     lines[lines.len().saturating_sub(n)..].to_vec()
+}
+
+/// The narrowest screen whose lines may be wrapped ones: on a narrower one, lines are short ones.
+const WRAPS_FROM: usize = 80;
+
+/// Columns an app may keep free at the right of the lines it wraps.
+const MARGIN: usize = 2;
+
+/// The screen's lines, without their trailing spaces, with the lines its app wrapped to fit the
+/// terminal joined again. The terminal is as wide as the screen's widest line (apps draw rules
+/// across it).
+fn unwrapped(screen: &str) -> Vec<String> {
+    let lines: Vec<&str> = screen.lines().map(str::trim_end).collect();
+    let width = lines.iter().map(|l| l.chars().count()).max().unwrap_or(0);
+    let mut out: Vec<String> = Vec::new();
+    for (i, line) in lines.iter().enumerate() {
+        let goes_on = i > 0 && wrapped(lines[i - 1], line, width);
+        match out.last_mut() {
+            Some(last) if goes_on => {
+                last.push(' ');
+                last.push_str(line.trim_start());
+            }
+            _ => out.push((*line).to_string()),
+        }
+    }
+    out
+}
+
+/// Whether an app wrapped `line` onto `next` to fit `width` columns: both are words (no rule, no
+/// columns with a wide gap between), and `next`'s first word wouldn't have fit on `line`. What
+/// starts a line of its own (a bullet, a prompt, a box's side) stands alone, with no letter or
+/// digit: a word with one, as in `.openherd/token`, goes on.
+fn wrapped(line: &str, next: &str, width: usize) -> bool {
+    let words = |l: &str| l.chars().any(char::is_alphanumeric) && !l.trim().contains("   ");
+    let Some(word) = next.split_whitespace().next() else {
+        return false;
+    };
+    width >= WRAPS_FROM
+        && words(line)
+        && words(next)
+        && word.chars().any(char::is_alphanumeric)
+        && line.chars().count() + 1 + word.chars().count() > width - MARGIN
 }
 
 /// The command that shows a desktop notification here, if there's one.

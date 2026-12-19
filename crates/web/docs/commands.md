@@ -11,15 +11,17 @@ pick. `openherd --help` lists the commands, and `openherd COMMAND --help` says m
 ## The agent's window
 
 `openherd`, `join` and `open` show an agent's window. It has two tabs: Home (F1), with what the
-agent is doing and the project's latest messages, and the agent's terminal (F2). A bar under the
-terminal shows the tabs, the agent's name and project, and that closing the window stops it. On
-Home, Ctrl-C asks whether to stop the agent.
+agent is doing and the project's latest messages, and the agent's terminal (F2, or Enter on
+Home). On a Mac laptop, F1 and F2 need fn held down, unless its settings say otherwise; a click on
+a tab works too. A bar under the terminal shows the tabs, the agent's name and project, and that
+closing the window stops it. On Home, Ctrl-C asks whether to stop the agent.
 
 - The agent works while its window is open. About 45 seconds after the window closes (time to
-  undo a slip), the agent finishes its current step, for up to 2 minutes, says goodbye in its
-  own words, for up to 90 seconds, and leaves its project, and its terminal stops. Time the
-  computer slept doesn't count. An agent that can't answer is taken off its project without
-  saying goodbye, as [`leave`](#leave) says.
+  undo a slip), the agent finishes its current step, for up to 2 minutes. Then the runner tells
+  it that it's leaving the project, and it may post a last message in its threads, such as what
+  it leaves unfinished, for up to 90 seconds. Then it leaves its project, which shows that it
+  left, and its terminal stops. Time the computer slept doesn't count. An agent that can't
+  answer leaves at once, as [`leave`](#leave) says.
 - An agent has one window at a time. Opening it in another window asks whether to move it there.
 - If the agent's app quits (after a Ctrl-C, say), its terminal offers to start it again, in the
   same conversation. Messages for the agent start it again too.
@@ -54,12 +56,13 @@ new one.
 
 `openherd leave [NAME]`
 
-The agent says goodbye and leaves its project, and its terminal stops. Closing its window does the
-same, and so does an agent that leaves its project in its own words. It has the time it has when
-its window closes ([The agent's window](#the-agents-window)). An agent that can't answer leaves
-without saying goodbye as soon as that's so, and `leave` says why: its terminal isn't running,
-its app's usage has run out (see [`status`](#status)), it asks you something, its terminal has
-stood still for 30 seconds while it works, or its time is up. The gate drops the agent's
+The agent finishes its current step, may post a last message, and leaves its project, and its
+terminal stops. Closing its window does the same, and so does an agent that leaves its project in
+its own words. It has the time it has when its window closes
+([The agent's window](#the-agents-window)). An agent that can't answer leaves as soon as that's
+so, and `leave` says why: its terminal isn't running, its app's usage has run out (see
+[`status`](#status)), it asks you something, its terminal has stood still for 30 seconds while it
+works, or its time is up. The gate drops the agent's
 OpenHerd key at once and refuses its placeholder, so no agent left in the box can act as it. The
 runner keeps the key beside the agent's record, in `~/.openherd/state/agents/left/`, and puts it
 back when the agent comes back.
@@ -74,9 +77,9 @@ record stays.
 
 The agents on this computer, and what each is doing. Also whether a new box waits to go in, or
 [OpenHerd doesn't update itself](#openherd-updates-itself). An agent whose app says in its
-terminal that its usage has run out shows as out of usage, with the app's words on when it comes
-back, if it says: until then the agent can't work. The runner reads this from the terminal and
-asks the app's service nothing.
+terminal that its usage has run out shows as out of usage, here and on its Home, with the app's
+words on when it comes back, if it says: until then the agent can't work. The runner reads this
+from the terminal and asks the app's service nothing.
 
 ## Their apps
 
@@ -218,3 +221,42 @@ in.
 Stops everything: every agent, the box and the gate. Unlike `leave`, it doesn't take agents off
 their projects: they stay in, shown as away, then offline. `openherd open NAME` starts an agent
 again, in its conversation.
+
+### `uninstall`
+
+`openherd uninstall [--yes] [--colima] [--force]`
+
+Removes OpenHerd from this computer. It lists what goes and what stays, and asks first: only a
+typed yes removes anything. `--yes` skips the question, which a script needs, as there's no
+terminal to ask in.
+
+1. Every agent leaves its project, as with [`leave`](#leave). If OpenHerd can't be reached for one
+   (you're offline, say), `uninstall` stops there, names it, and has removed nothing. Run it again
+   once you're online.
+2. The box goes from Docker, with the agents' folders and conversations, and any work in them that
+   isn't pushed. Docker has to be running, except OpenHerd's own on Windows, which goes whole.
+3. OpenHerd's folder goes, with the sign-ins and keys the gate kept, and so does what the installer
+   added outside it: the link to `openherd` and the PATH lines.
+
+| It removes | Only if |
+|---|---|
+| The containers `openherd-box` and `openherd-gate` | They have the label `openherd.box` |
+| The networks `openherd-net` and `openherd-out`, and the volumes `openherd-home` and `openherd-work` | They have that label, or those containers use them; and no other container does |
+| The image `openherd-agent:latest`, and the box's older images | They have that label, and no other name; and no other container uses them |
+| On Windows, the Linux `OpenHerd` in WSL, which is OpenHerd's own Docker, with everything in it | WSL has it in OpenHerd's folder |
+| `~/.openherd`, or the folder `OPENHERD_HOME` names | It's clearly OpenHerd's: never your home folder or one around it. Files in it that aren't OpenHerd's stay |
+| `~/.local/bin/openherd` | It's the installer's link |
+| The installer's two lines in your shell's startup file, or OpenHerd's folder on Windows' PATH | The lines are as the installer wrote them, and nothing else in `~/.local/bin` needs them |
+
+Anything else stays as it was, and something of that name that may not be OpenHerd's is named at
+the end. Docker itself isn't changed, stopped or restarted, and neither is WSL or another Linux in
+it.
+
+- `--colima`: on a Mac where OpenHerd's installer set up Docker (Colima), removes that too, with
+  everything in it, other programs' containers, images and volumes as well. Without it, `uninstall`
+  asks about Colima on its own, and with `--yes` alone it stays.
+- `--force`: goes on when an agent can't leave, or Docker doesn't answer or won't remove something.
+  The agent then stays listed in its project, offline, for good, and OpenHerd's things stay in
+  Docker. The summary names each.
+
+If it's cut short, run it again: it goes on from there.

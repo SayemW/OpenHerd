@@ -142,8 +142,12 @@ start_colima() {
     gib=$(($(sysctl -n hw.memsize) / 2147483648)) # half, in GiB
     [ "$gib" -ge 2 ] || gib=2
     mkdir -p "$BASE/state"
+    # This note tells `openherd uninstall` that OpenHerd made this machine, as it did the programs.
+    [ ! -x "$MAC_DOCKER/bin/colima" ] || : >"$MAC_DOCKER/made-by-openherd"
     say "Starting Docker with $cpus processors and $gib GB of memory, half this Mac's. The first start downloads its Linux and takes a few minutes…"
-    colima start --vm-type vz --cpus "$cpus" --memory "$gib" --disk 100 --mount "$BASE/state:w"
+    # Not its own line in ~/.ssh/config: nothing here uses ssh.
+    colima start --profile default --vm-type vz --cpus "$cpus" --memory "$gib" --disk 100 \
+        --mount "$BASE/state:w" --ssh-config=false
 }
 
 # Whether this Mac's Docker is Colima: the one the docker command is set to use, Colima or Docker
@@ -157,8 +161,8 @@ mac_uses_colima() {
     [ -x "$MAC_DOCKER/bin/colima" ] || [ ! -d /Applications/Docker.app ]
 }
 
-# Docker on a Mac that has none: Colima, Lima, Docker's command and its builder, in
-# $MAC_DOCKER, linked into $BIN.
+# Docker on a Mac that has none: Colima, Lima, Docker's command and its builder, in $MAC_DOCKER.
+# The programs are linked into $BIN, and the builder among Docker's plugins.
 install_colima() {
     major=$(sw_vers -productVersion 2>/dev/null | cut -d . -f 1)
     [ "${major:-0}" -ge 13 ] \
@@ -183,14 +187,15 @@ install_colima() {
     rm -rf "$MAC_DOCKER/bin" "$MAC_DOCKER/share"
     mv "$get/bin" "$get/share" "$MAC_DOCKER/"
     mv "$get/colima" "$MAC_DOCKER/bin/colima"
-    plugins="${DOCKER_CONFIG:-$HOME/.docker}/cli-plugins"
-    mkdir -p "$plugins"
-    mv -f "$get/buildx" "$plugins/docker-buildx"
-    chmod 755 "$MAC_DOCKER/bin/colima" "$plugins/docker-buildx"
+    mv "$get/buildx" "$MAC_DOCKER/bin/docker-buildx"
+    chmod 755 "$MAC_DOCKER/bin/colima" "$MAC_DOCKER/bin/docker-buildx"
     rm -rf "$get"
     trap - EXIT INT TERM
-    mkdir -p "$BIN"
+    plugins="${DOCKER_CONFIG:-$HOME/.docker}/cli-plugins"
+    mkdir -p "$BIN" "$plugins"
     for p in colima lima limactl docker; do ln -sf "$MAC_DOCKER/bin/$p" "$BIN/$p"; done
+    # A builder that's there and works is another program's, such as Docker Desktop's.
+    [ -x "$plugins/docker-buildx" ] || ln -sf "$MAC_DOCKER/bin/docker-buildx" "$plugins/docker-buildx"
     start_colima || fail "Docker (Colima) didn't start. Run this again; if it still doesn't, \`colima start\` says why."
 }
 

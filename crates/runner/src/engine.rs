@@ -19,8 +19,9 @@ pub(crate) fn folder() -> PathBuf {
 }
 
 /// Whether this runner uses OpenHerd's Docker in WSL: on Windows, once the installer set it up.
+/// (A test may set one up on any computer, in a home of its own.)
 pub(crate) fn ours() -> bool {
-    cfg!(windows) && folder().join("ext4.vhdx").is_file()
+    cfg!(any(windows, test)) && folder().join("ext4.vhdx").is_file()
 }
 
 /// The command that runs `args` here: a `docker …` command with OpenHerd's Docker in WSL when

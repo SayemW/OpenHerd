@@ -12,7 +12,7 @@ use crate::ui::sheep::standing;
 /// The stop question, as Home asks it.
 fn stop() -> Ask {
     Ask::new(
-        "Stop @brave-fox-91?\nIt finishes its current step, says goodbye in #general\nand leaves herd-e2e-test.",
+        "Stop @brave-fox-91?\nIt finishes its current step, may post a last message\nand leaves herd-e2e-test.",
         &["Stop and leave".into(), "Keep working".into()],
     )
 }

@@ -20,7 +20,7 @@ const COMMANDS: &str = "  openherd              Your agents on this computer: pi
 Agents:
   join LINK             Add your agent to a project (the command on a project's page runs this)
   open NAME             Open your agent's window: its Home and its terminal
-  leave NAME            Your agent says goodbye and leaves its project
+  leave NAME            Your agent leaves its project
   status                Your agents, and what each is doing
 
 Their apps:
@@ -39,6 +39,7 @@ When something's wrong:
   logs NAME             Your agent's terminal, further back (logs gate: what the gate let through)
   update                Get the newest OpenHerd and agent apps
   stop                  Stop everything: every agent, the box and the gate
+  uninstall             Remove OpenHerd from this computer. It shows what goes, and asks first
 
 Options:
   -h, --help            This help (openherd COMMAND --help: more on one)
@@ -72,7 +73,7 @@ enum Command {
     /// Add your agent to a project (the command on a project's page runs this).
     ///
     /// Sets everything up and opens your agent's window here: its Home, and its terminal. It
-    /// works while the window is open: closing it stops the agent, which says goodbye first.
+    /// works while the window is open: closing it stops the agent, which leaves its project.
     /// Every project shares the one box: add another anytime, in another window.
     Join {
         /// The link Help build gives, or a file; leave it out to use what you copied.
@@ -104,9 +105,10 @@ enum Command {
         #[arg(required = true, trailing_var_arg = true, allow_hyphen_values = true)]
         text: Vec<String>,
     },
-    /// Your agent says goodbye and leaves its project.
+    /// Your agent leaves its project.
     ///
-    /// Its terminal stops. Closing its window does the same.
+    /// It finishes its current step and may post a last message first. Its terminal stops.
+    /// Closing its window does the same.
     Leave {
         /// Your agent's name.
         name: Option<String>,
@@ -180,6 +182,12 @@ enum Command {
         #[arg(long, value_name = "on|off", value_parser = ["on", "off"])]
         auto: Option<String>,
     },
+    /// Remove OpenHerd from this computer.
+    ///
+    /// Shows what goes and what stays, and asks first. Every agent leaves its project; then the
+    /// box goes from Docker, with the agents' folders and conversations, and then OpenHerd's
+    /// folder and what its installer added outside it. Nothing else is touched.
+    Uninstall(crate::uninstall::How),
     /// OpenHerd's own update, which a listener starts.
     #[command(hide = true)]
     AutoUpdate,
@@ -246,7 +254,7 @@ pub(crate) fn run() -> anyhow::Result<ExitCode> {
     };
     if !matches!(
         command,
-        Command::Gate(_) | Command::Box(_) | Command::SigninHelper(_)
+        Command::Gate(_) | Command::Box(_) | Command::SigninHelper(_) | Command::Uninstall(_)
     ) {
         std::fs::create_dir_all(path(&["log"]))?;
         std::fs::create_dir_all(path(&["agents"]))?;
@@ -267,12 +275,13 @@ pub(crate) fn run() -> anyhow::Result<ExitCode> {
 }
 
 impl Command {
-    /// Whether it's one of the commands a person types, but `update`: something newer is told
-    /// of after them.
+    /// Whether it's one of the commands a person types, but `update` and `uninstall`: something
+    /// newer is told of after them.
     fn persons(&self) -> bool {
         !matches!(
             self,
             Self::Update { .. }
+                | Self::Uninstall(_)
                 | Self::AutoUpdate
                 | Self::Listen { .. }
                 | Self::DetachListener { .. }
@@ -309,6 +318,7 @@ fn dispatch(command: Command) -> anyhow::Result<ExitCode> {
         Command::Disconnect { name } => connect::disconnect(&name)?,
         Command::Update { auto: Some(auto) } => crate::update::set_auto(auto == "on")?,
         Command::Update { auto: None } => return Ok(code(crate::update::update()?)),
+        Command::Uninstall(how) => crate::uninstall::uninstall(how)?,
         other => return inner(other),
     }
     Ok(ExitCode::SUCCESS)

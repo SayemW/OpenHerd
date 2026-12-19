@@ -21,6 +21,17 @@ fn value(name: &str) -> String {
 }
 
 #[test]
+fn the_clock_in_the_box_shows_this_computers_time_zone() {
+    // By name, as "America/Los_Angeles", so summer time is right too.
+    let zone = box_env().into_iter().find(|(k, _)| *k == "TZ");
+    assert_eq!(
+        zone.map(|(_, v)| v),
+        iana_time_zone::get_timezone().ok(),
+        "UTC only if the computer can't tell"
+    );
+}
+
+#[test]
 fn java_is_told_the_gate_and_the_rest_the_systems_certificates() {
     // Java (Maven, Gradle, Android's tools) reads no proxy from the environment.
     let java = value("JAVA_TOOL_OPTIONS");
@@ -65,6 +76,20 @@ fn sudo_keeps_the_way_out_and_the_trust() {
     for name in names {
         assert!(kept.contains(name), "sudo drops {name}");
     }
+}
+
+/// Debian marks its Python as apt's (PEP 668), so pip refuses to install into it unless told
+/// otherwise. The box tells it in the system-wide config, which the agent and root both read.
+#[test]
+fn plain_pip_install_works_as_the_agent_and_under_sudo() {
+    let conf = DOCKERFILE
+        .lines()
+        .find(|l| l.ends_with("> /etc/pip.conf"))
+        .unwrap();
+    assert!(
+        conf.contains(r"[global]\nbreak-system-packages = true"),
+        "{conf}"
+    );
 }
 
 #[test]

@@ -11,6 +11,7 @@ use std::time::Duration;
 
 use ratatui::text::Line;
 
+use super::foot::foot;
 use super::page::home_lines;
 use super::pick::{Ask, pick_on};
 use super::screen::Screen;
@@ -23,17 +24,29 @@ const TICK: Duration = Duration::from_millis(120);
 /// How often Home asks what's true.
 const REFRESH: Duration = Duration::from_secs(1);
 
-/// Home on a screen `cols` by `rows`: its lines, the tabs on the last, and where they are.
+/// Home on a screen `cols` by `rows`: its lines, the foot and the tabs on the last, and what can be
+/// clicked.
 pub(crate) fn home_view(
     v: &Now,
     px: &Pixels,
     cols: u16,
     rows: u16,
 ) -> (Vec<Line<'static>>, Vec<Spot>) {
-    let (tabs, spots) = bar(&v.cli, cols);
+    let bottom = usize::from(rows.saturating_sub(1));
+    let (tabs, mut spots) = bar(&v.cli, cols, bottom);
+    let (foot, keys) = foot(v, cols, bottom);
     let mut lines = home_lines(v, px, cols);
-    lines.resize(usize::from(rows.saturating_sub(1)), Line::default());
+    lines.resize(bottom.saturating_sub(foot.len()), Line::default());
+    lines.extend(foot);
     lines.push(tabs);
+    if keys > 0 {
+        spots.push(Spot {
+            rows: (bottom.saturating_sub(keys), bottom.saturating_sub(1)),
+            from: 0,
+            to: usize::from(cols).saturating_sub(1),
+            what: Some(Tab::Watch),
+        });
+    }
     (lines, spots)
 }
 
@@ -93,7 +106,7 @@ fn home_loop(screen: &mut Screen, seen: &Mutex<Now>, stop: &Ask) -> io::Result<P
         let px = graze.next(matches!(v.state, State::Working(_)));
         let (lines, spots) = home_view(&v, &px, cols, rows);
         screen.draw(&lines)?;
-        match what(screen.key(TICK)?, &spots, rows) {
+        match what(screen.key(TICK)?, &spots) {
             Some(Tab::Watch) => return Ok(Picked::Watch),
             Some(Tab::Stop) if pick_on(screen, stop)? == Some(0) => return Ok(Picked::Stop),
             _ => {}

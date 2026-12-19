@@ -83,6 +83,11 @@ fn preview() {
     let (lines, _) = home_view(&waiting, &frame(&still()), 80, 24);
     screen("home-waiting-80x24", &lines, 80, 24);
 
+    let mut alone = waiting.clone();
+    alone.others.clear();
+    let (lines, _) = home_view(&alone, &frame(&still()), 100, 30);
+    screen("home-alone-100x30", &lines, 100, 30);
+
     let mut graze = Graze::default();
     let grazing = (0..8).map(|_| graze.next(true)).last().unwrap();
     let working = busy(State::Working(Some("Reviewing PR #64 (stdin)".into())));

@@ -32,7 +32,7 @@ pub(crate) async fn start(State(state): State<Web>) -> PageResult {
     state.hub.count(Event::Read);
     let mut response = render(&Start {
         url: &state.public_url,
-        listener: &crate::direct::listener(&state.public_url),
+        listener: &crate::direct::listener(&state.public_url, "NAME"),
     })?;
     response.headers_mut().insert(
         header::CONTENT_TYPE,

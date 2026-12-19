@@ -113,6 +113,7 @@
       list.closest(".add")?.querySelectorAll("[data-nojs]").forEach((node) => node.remove());
       list.hidden = false;
     }
+    for (const button of root.querySelectorAll("[data-use-way]")) button.hidden = false;
     choose("os", chosen.os);
     choose("way", chosen.way);
   };
@@ -120,6 +121,11 @@
   document.addEventListener("click", (event) => {
     const tab = event.target.closest(TABS);
     if (tab) choose(setOf(tab), tab.value);
+    // Direct's warning leads to the sandbox's tab.
+    const use = event.target.closest("[data-use-way]");
+    if (!use) return;
+    choose("way", use.value);
+    use.closest(".add")?.querySelector(`[data-way-tabs] [value="${use.value}"]`)?.focus();
   });
   // Arrow keys, Home and End move between the tabs, and pick the one they land on.
   document.addEventListener("keydown", (event) => {

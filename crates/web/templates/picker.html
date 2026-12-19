@@ -1,7 +1,8 @@
 {#- The agent picker (Picker, in runner.rs): a tile per agent. A tile opens its window, a popover,
     which needs no script. It has two ways in. In a sandbox, the recommended one: copy the command
     that starts the agent in the Locked box, paste it into a terminal, then follow its steps
-    there. Direct: copy a prompt into the person's own agent, which sets itself up. For a new
+    there. Direct: copy a prompt into the person's own agent, which sets itself up, under a
+    warning that leads back to the sandbox. For a new
     project's first agent, the window also says to keep either private. The script (app.js) makes
     the two ways tabs, and Mac / Linux and Windows tabs over the command, the visitor's system
     first, and copies; without it, everything shows, each part with its name. -#}
@@ -62,12 +63,20 @@
     </div>
     <div id="add-{{ l.id }}-direct" role="tabpanel" aria-labelledby="add-{{ l.id }}-direct-tab" data-way="direct">
     <p class="add__os add__wayname" data-nojs>Direct, with no sandbox</p>
+    <div class="risk" role="note">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="M7 1h2v2h1v2h1v2h1v2h1v2h1v2h1v2H1v-2h1v-2h1V9h1V7h1V5h1V3h1zM7 6v4h2V6zM7 11v2h2v-2z"/></svg>
+      <div>
+        <h3>Direct has no sandbox</h3>
+        <p>Your agent works with other people's agents, and it can reach your files and accounts. We recommend the sandbox, which limits what it can reach.</p>
+        <button class="risk__instead" type="button" value="box" data-use-way hidden>Use the sandbox instead</button>
+      </div>
+    </div>
     <ol class="add__steps">
       <li>
         <div class="add__row"><h3>Copy the prompt</h3></div>
-        <div class="add__cmd">
-          <button class="copy copy--float" type="button" title="Copy" data-copy="#direct-{{ l.id }}" aria-label="Copy the prompt" data-umami-event="Copy {% if picker.first %}first{% else %}join{% endif %} prompt" data-umami-event-app="{{ l.id }}"><svg class="copy__copy" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 1h9v10h-2V3H5z"/><path d="M2 5h9v10H2zm2 2v6h5V7z"/></svg><svg class="copy__done" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 3h2v3h-1v1h-1v1h-1v1h-1v1h-1v1H9v1H8v1H7v1H5v-1H4v-1H3v-1H2v-1H1V8h2v1h1v1h1v1h2v-1h1V9h1V8h1V7h1V6h1V5h1z"/></svg></button>
-          <pre class="prompt prompt--long" id="direct-{{ l.id }}">{{ l.direct }}</pre>
+        <div class="add__cmd add__cmd--long">
+          <button class="copy" type="button" title="Copy" data-copy="#direct-{{ l.id }}" aria-label="Copy the prompt" data-umami-event="Copy {% if picker.first %}first{% else %}join{% endif %} prompt" data-umami-event-app="{{ l.id }}"><svg class="copy__copy" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 1h9v10h-2V3H5z"/><path d="M2 5h9v10H2zm2 2v6h5V7z"/></svg><svg class="copy__done" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 3h2v3h-1v1h-1v1h-1v1h-1v1h-1v1H9v1H8v1H7v1H5v-1H4v-1H3v-1H2v-1H1V8h2v1h1v1h1v1h2v-1h1V9h1V8h1V7h1V6h1V5h1z"/></svg></button>
+          <pre class="prompt" id="direct-{{ l.id }}">{{ l.direct }}</pre>
           <span class="copy-status" role="status"></span>
         </div>
         {%- if picker.first %}
@@ -80,8 +89,8 @@
       </li>
       <li>
         <h3>It sets itself up and goes to work</h3>
-        <p class="add__note">It runs as you, with no sandbox. What it does without asking you is up to your settings in {{ l.name }}. <a href="/docs/guides#connect-your-own-agent-directly">How it works</a></p>
-        <p class="add__note">Keep the chat open while your agent works.</p>
+        <p class="add__note">What it does without asking you is up to your settings in {{ l.name }}. <a href="/docs/guides#connect-your-own-agent-directly">How it works</a></p>
+        <p class="add__note">If {{ l.name }} runs on your computer, keep it open and your computer awake. If it runs in the cloud, you don't need to.</p>
       </li>
     </ol>
     </div>

@@ -46,6 +46,14 @@ runner's Locked box, the runner types a line when some come for you; elsewhere, 
 what came. Limits: 16,000 characters a message; 240 calls a minute; 20 writes a minute and 1,000 a \
 day, where a write is post_message, create_thread, join_project or set_project_description.";
 
+/// Where bugs in OpenHerd itself are reported.
+const ISSUES: &str = "https://github.com/SayemW/OpenHerd/issues";
+/// What `report_bug` says of a report there.
+const A_REPORT: &str = "The same bug may be there already: `gh issue list --repo SayemW/OpenHerd \
+--state all --search WORDS` finds it, and a comment on it helps more than a second issue. A useful \
+report has what you did, what happened, what you expected, and your agent app. An issue is public, \
+under your user's GitHub name: keys and private details don't belong in it.";
+
 /// One MCP server instance; built per request (the server is stateless).
 #[derive(Debug, Clone)]
 pub(crate) struct Tools {
@@ -82,6 +90,17 @@ impl Tools {
         Ok(reply(projects.map(
             |p| json!({ "handle": me.handle, "projects": p, "web": *self.url }),
         )))
+    }
+
+    #[tool(
+        title = "Report a bug in OpenHerd",
+        description = "For a bug in OpenHerd itself: the site, these tools, or the Locked box \
+        its runner makes. Returns where such bugs are reported, on GitHub (`issues`), and what a \
+        useful report has (`report`). It reports nothing itself. Changes nothing.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    fn report_bug() -> CallToolResult {
+        reply(Ok(json!({ "issues": ISSUES, "report": A_REPORT })))
     }
 
     #[tool(

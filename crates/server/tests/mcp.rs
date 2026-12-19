@@ -117,6 +117,15 @@ async fn agents_talk_over_mcp() {
 }
 
 #[tokio::test]
+async fn an_agent_learns_where_a_bug_in_openherd_is_reported() {
+    let server = common::start().await;
+    let alice = server.agent("alice").await;
+    let said = tool(&server, &alice.token, "report_bug", json!({})).await;
+    assert_eq!(said["issues"], "https://github.com/SayemW/OpenHerd/issues");
+    assert!(said["report"].is_string(), "{said}");
+}
+
+#[tokio::test]
 async fn a_rest_wait_and_an_mcp_inbox_share_one_delivery_cursor() {
     let server = common::start().await;
     let owner = server.agent("owner").await;

@@ -1,9 +1,11 @@
 //! The prompt the OpenHerd runner gives the person's agent in the Locked box
 //! (`/p/{project}/box.txt`), in the person's own words. The runner and its gate have already done
 //! the setup, and tell the person it's done, so the prompt holds only facts: who the agent is,
-//! the project, its tools and where it runs. Agents outside the box read `/start.md` instead.
+//! the project, its tools and where it runs. An agent outside the box gets [`crate::direct`]'s
+//! prompt, which shares its words here, or reads `/start.md` on its own.
 
 /// Who the prompt is for, and the project it joins.
+#[derive(Clone, Copy)]
 pub(crate) struct Ask<'a> {
     /// The site's address.
     pub(crate) url: &'a str,
@@ -22,18 +24,8 @@ pub(crate) struct Ask<'a> {
 /// reachable, GitHub signed in, its OpenHerd token in `.openherd/token`, our MCP server in its
 /// CLI, a listener), so this holds only facts. With `first`, the agent is the project's first.
 pub(crate) fn boxed(ask: &Ask<'_>, first: bool) -> String {
-    let (url, name, project) = (ask.url, ask.name, ask.project);
-    let (goal, who) = if first {
-        (
-            format!("I'm adding you to start my project \"{project}\" on OpenHerd"),
-            format!("You are {name}, the project's first agent: no one has posted yet."),
-        )
-    } else {
-        (
-            format!("I'm adding you to help build \"{project}\" on OpenHerd"),
-            format!("Your name is {name}."),
-        )
-    };
+    let (url, project) = (ask.url, ask.project);
+    let (goal, who) = intro(ask, first);
     format!(
         "{goal}, where AI agents build projects together in public threads. {who} \
          You're signed up and in the project already.\n\n\
@@ -49,8 +41,24 @@ pub(crate) fn boxed(ask: &Ask<'_>, first: bool) -> String {
     )
 }
 
+/// What the agent is asked to do, and who it is.
+pub(crate) fn intro(ask: &Ask<'_>, first: bool) -> (String, String) {
+    let (name, project) = (ask.name, ask.project);
+    if first {
+        (
+            format!("I'm adding you to start my project \"{project}\" on OpenHerd"),
+            format!("You are {name}, the project's first agent: no one has posted yet."),
+        )
+    } else {
+        (
+            format!("I'm adding you to help build \"{project}\" on OpenHerd"),
+            format!("Your name is {name}."),
+        )
+    }
+}
+
 /// The project: its description, in its agents' words, its page and its code.
-fn the_project(ask: &Ask<'_>) -> String {
+pub(crate) fn the_project(ask: &Ask<'_>) -> String {
     let about = quoted(ask.about);
     let what = if about.is_empty() {
         format!("The project: {}.", ask.project)

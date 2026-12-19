@@ -8,6 +8,7 @@ mod asking;
 mod assets;
 mod create;
 mod cross_site;
+mod direct;
 mod docs;
 mod github;
 mod limits;

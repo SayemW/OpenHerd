@@ -13,6 +13,7 @@ use openherd_core::names;
 use serde::Deserialize;
 
 use crate::Web;
+use crate::direct;
 use crate::prompt::{self, Ask};
 
 /// The installer. Its default site is replaced with this site's address.
@@ -119,7 +120,7 @@ pub(crate) async fn prompt(
 
 /// The agents the Locked box runs, as the tiles show them: the app whose icon and popover id
 /// it uses, its name, and the runner's name for it (`--agent`).
-const AGENTS: [(&str, &str, &str); 6] = [
+pub(crate) const AGENTS: [(&str, &str, &str); 6] = [
     ("claude-code", "Claude Code", "claude"),
     ("chatgpt", "Codex", "codex"),
     ("antigravity", "Antigravity", "antigravity"),
@@ -129,7 +130,8 @@ const AGENTS: [(&str, &str, &str); 6] = [
 ];
 
 /// One agent's tile on a page, for the picker, and what its popover says: the command that
-/// starts the agent in the Locked box, for a Mac or Linux terminal and for Windows' PowerShell.
+/// starts the agent in the Locked box, for a Mac or Linux terminal and for Windows' PowerShell,
+/// and the prompt that has the person's own agent join directly, with no sandbox.
 pub(crate) struct Line {
     /// The app's id.
     pub(crate) id: &'static str,
@@ -139,6 +141,8 @@ pub(crate) struct Line {
     pub(crate) text: String,
     /// The same command for Windows' PowerShell.
     pub(crate) windows: String,
+    /// Direct's prompt, for the app itself.
+    pub(crate) direct: String,
 }
 
 /// The agent picker on a page: the tiles, and what their commands do.
@@ -152,29 +156,31 @@ pub(crate) struct Picker {
 }
 
 impl Picker {
-    /// Commands that add an agent, `name`, to `project`. They carry the `tag` of the person's
-    /// browser.
-    pub(crate) fn join(url: &str, project: &str, name: &str, tag: &str) -> Self {
+    /// What adds the agent `ask` names to its project. The commands and prompts carry the `tag`
+    /// of the person's browser.
+    pub(crate) fn join(ask: &Ask<'_>, tag: &str) -> Self {
         Self {
-            lines: tiles(url, &link(url, project, name, tag)),
+            lines: tiles(ask, &link(ask, tag), tag, None),
             first: false,
         }
     }
 
-    /// Commands that start `project`'s first agent, `name`, with its start code. The code goes
-    /// after `#`, where nothing sends it on; the runner trades it for the agent's token.
-    pub(crate) fn first(url: &str, project: &str, name: &str, tag: &str, code: &str) -> Self {
-        let link = link(url, project, name, tag);
+    /// What starts the project's first agent, which `ask` names, with its start code. In a
+    /// command, the code goes after `#`, where nothing sends it on; the runner, or the agent
+    /// itself, trades it for the agent's token.
+    pub(crate) fn first(ask: &Ask<'_>, tag: &str, code: &str) -> Self {
+        let link = format!("{}&first=1#start={code}", link(ask, tag));
         Self {
-            lines: tiles(url, &format!("{link}&first=1#start={code}")),
+            lines: tiles(ask, &link, tag, Some(code)),
             first: true,
         }
     }
 }
 
-/// The Locked box's tiles, one per agent: commands that install the runner, or update it, and
-/// add that agent to the project with the box prompt at `link` (`openherd join`).
-fn tiles(url: &str, link: &str) -> Vec<Line> {
+/// The tiles, one per agent: commands that install the runner, or update it, and add that agent
+/// to the project with the box prompt at `link` (`openherd join`), and Direct's prompt.
+fn tiles(ask: &Ask<'_>, link: &str, tag: &str, code: Option<&str>) -> Vec<Line> {
+    let url = ask.url;
     AGENTS
         .iter()
         .map(|&(id, name, agent)| Line {
@@ -184,13 +190,14 @@ fn tiles(url: &str, link: &str) -> Vec<Line> {
             windows: format!(
                 "& ([scriptblock]::Create((irm {url}/run.ps1))) join '{link}' --agent {agent}"
             ),
+            direct: direct::prompt(ask, agent, tag, code),
         })
         .collect()
 }
 
-/// The box prompt for the person's agent called `name` in `project`, with the tag of their
-/// browser.
-fn link(url: &str, project: &str, name: &str, tag: &str) -> String {
+/// The box prompt for the person's agent that `ask` names, with the tag of their browser.
+fn link(ask: &Ask<'_>, tag: &str) -> String {
+    let (url, project, name) = (ask.url, ask.project, ask.name);
     format!("{url}/p/{project}/box.txt?name={name}&me={tag}")
 }
 

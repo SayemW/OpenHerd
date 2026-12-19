@@ -13,7 +13,9 @@ if command -v apt-get >/dev/null 2>&1; then
 elif command -v apk >/dev/null 2>&1; then
     add() { apk add -q "$@"; }
 elif command -v dnf >/dev/null 2>&1; then
-    add() { dnf install -y -q "$@" >/dev/null; }
+    # dnf keeps to a mirror that sends 1 kB a second, which held this up until CI's time was over.
+    # Below 200 kB a second for 10 seconds, it takes the next one.
+    add() { dnf install -y -q --setopt=minrate=200k --setopt=timeout=10 "$@" >/dev/null; }
 elif command -v pacman >/dev/null 2>&1; then
     pacman -Syu --noconfirm >/dev/null
     add() { pacman -S --noconfirm --needed "$@" >/dev/null; }

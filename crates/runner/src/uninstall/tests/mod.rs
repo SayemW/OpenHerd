@@ -145,7 +145,7 @@ impl Docker {
         match filter.split_once('=') {
             Some(("network", id)) => about["NetworkSettings"]["Networks"]
                 .as_object()
-                .is_some_and(|nets| nets.values().any(|n| n["NetworkID"] == id)),
+                .is_some_and(|nets| nets.iter().any(|(k, n)| k == id || n["NetworkID"] == id)),
             Some(("volume", name)) => about["Mounts"]
                 .as_array()
                 .is_some_and(|mounts| mounts.iter().any(|m| m["Name"] == name)),
@@ -157,15 +157,21 @@ impl Docker {
 
     /// `docker KIND ls …`.
     fn ls(&self, kind: &str, rest: &[&str]) -> Out {
-        let after = |flag: &str| rest.iter().position(|a| *a == flag).map(|at| rest[at + 1]);
+        let all = |flag: &str| {
+            let flags = rest.windows(2).filter(|two| two[0] == flag);
+            flags.map(|two| two[1]).collect::<Vec<_>>()
+        };
+        let filters = all("--filter");
         let tag = rest.last().filter(|_| kind == "image");
         let found = self.things.iter().filter(|t| {
             t.kind == kind
-                && after("--filter").is_none_or(|f| Self::uses(t, f))
-                && (after("--filter").is_some()
-                    || tag.is_none_or(|tag| t.names.iter().any(|n| n == tag)))
+                && if filters.is_empty() {
+                    tag.is_none_or(|tag| t.names.iter().any(|n| n == tag))
+                } else {
+                    filters.iter().any(|f| Self::uses(t, f))
+                }
         });
-        let lines = found.map(|t| match after("--format") {
+        let lines = found.map(|t| match all("--format").first().copied() {
             Some("{{.Name}}" | "{{.Names}}") => t.names.join(","),
             Some(_) => format!("{} {}", t.id, t.names.join(",")),
             None => t.id.clone(),

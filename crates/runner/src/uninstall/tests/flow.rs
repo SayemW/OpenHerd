@@ -1,6 +1,6 @@
 //! The whole command: what it shows and asks, and that nothing goes before every agent has left.
 
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;
 use std::path::Path;
 
@@ -10,7 +10,7 @@ use crate::fail::said;
 use crate::paths::{path, with_home};
 use crate::run::with_fake;
 use crate::uninstall::folder::names_in;
-use crate::uninstall::{How, run};
+use crate::uninstall::{How, Report, leave_projects, run};
 
 /// An address nothing answers at.
 const AWAY: &str = "http://127.0.0.1:9";
@@ -45,10 +45,19 @@ fn site() -> String {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let at = format!("http://{}", listener.local_addr().unwrap());
     std::thread::spawn(move || {
-        for mut stream in listener.incoming().flatten() {
-            let mut lines = BufReader::new(stream.try_clone().unwrap()).lines();
-            while lines.next().is_some_and(|l| l.is_ok_and(|l| !l.is_empty())) {}
-            let _ = stream
+        for stream in listener.incoming().flatten() {
+            let mut reader = BufReader::new(stream);
+            let (mut line, mut length) = (String::new(), 0);
+            while reader.read_line(&mut line).is_ok_and(|n| n > 2) {
+                if let Some(n) = line.to_lowercase().strip_prefix("content-length:") {
+                    length = n.trim().parse().unwrap();
+                }
+                line.clear();
+            }
+            // Windows cuts an answer off when some of the request wasn't read.
+            let _ = reader.read_exact(&mut vec![0; length]);
+            let _ = reader
+                .get_mut()
                 .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}");
         }
     });
@@ -172,6 +181,20 @@ fn forced_it_goes_on_without_an_agent_or_docker() {
 }
 
 #[test]
+fn an_agent_thats_left_behind_is_named_once() {
+    with_home(|_| {
+        let wren = agent("wren", AWAY);
+        let mut report = Report::default();
+        let docker = Docker::new(Vec::new());
+        with_fake(fake(&docker), || leave_projects(&[wren], true, &mut report)).unwrap();
+        assert_eq!(
+            report.stays,
+            ["wren in game (127.0.0.1:9), listed there for good"]
+        );
+    });
+}
+
+#[test]
 fn what_docker_wont_remove_leaves_openherds_files_to_try_again() {
     installed(|home| {
         let docker = Docker::new(openherds());
@@ -247,6 +270,8 @@ mod outside {
             assert_eq!(names_in(&home.join(".local").join("bin")).unwrap(), ["uv"]);
             let rc = std::fs::read_to_string(home.join(".zshrc")).unwrap();
             assert_eq!(rc, format!("export A=1\n{ADDED}"));
+            // Again: the lines are no reason to ask anything.
+            assert!(uninstall(&docker, How::default(), &[]).unwrap().is_empty());
         });
     }
 

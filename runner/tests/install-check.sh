@@ -166,7 +166,7 @@ for name in "$@"; do
     else
         # The empty line the installer put before its own stays.
         check "$name: its file has only the person's line" [ "$(cat "$file"; echo .)" = "$(printf 'export MINE=1\n\n.')" ]
-        check "$name: ... with its permissions" [ -n "$(find "$file" -perm 640)" ]
+        check "$name: ... with its permissions" [ "$(ls -l "$file" | cut -c 1-10)" = -rw-r----- ]
     fi
 done
 

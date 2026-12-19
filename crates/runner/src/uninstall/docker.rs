@@ -118,7 +118,8 @@ impl Found {
             ));
             return Ok(());
         }
-        let users = self.users(word, id)?;
+        // A container that never started is on a network by its name only.
+        let users = self.users(word, &[id, name])?;
         if users.is_empty() {
             self.take(kind, id, Some(name));
         } else {
@@ -128,13 +129,14 @@ impl Found {
         Ok(())
     }
 
-    /// The containers, running or not, that use a thing, but OpenHerd's own.
-    fn users(&self, filter: &str, id: &str) -> anyhow::Result<Vec<String>> {
-        let filter = format!("{filter}={id}");
-        let all = listed(
-            &["container", "ls", "-a", "--filter", &filter],
-            "{{.Names}}",
-        )?;
+    /// The containers, running or not, that use a thing by its ID or name, but OpenHerd's own.
+    fn users(&self, filter: &str, called: &[&str]) -> anyhow::Result<Vec<String>> {
+        let filters: Vec<String> = called.iter().map(|c| format!("{filter}={c}")).collect();
+        let mut args = vec!["container", "ls", "-a"];
+        for filter in &filters {
+            args.extend(["--filter", filter]); // Docker lists what matches any of them
+        }
+        let all = listed(&args, "{{.Names}}")?;
         Ok(all
             .into_iter()
             .filter(|(id, _)| !self.ours.iter().any(|t| t.id == *id))
@@ -257,7 +259,7 @@ fn image(found: &mut Found, id: &str, tags: &[&str]) -> anyhow::Result<()> {
     } else {
         (Some(IMAGE), format!("the image {IMAGE}"))
     };
-    let users = found.users("ancestor", id)?;
+    let users = found.users("ancestor", &[id])?;
     if users.is_empty() {
         found.take(Kind::Image, name.unwrap_or(id), name);
     } else {
@@ -277,7 +279,7 @@ pub(super) fn remove(force: bool, report: &mut Report) -> anyhow::Result<()> {
         }
         Err(why) => return Err(why),
     };
-    let step = ui::step("Removing the box from Docker");
+    let step = (!found.ours.is_empty()).then(|| ui::step("Removing the box from Docker"));
     let mut failed = Vec::new();
     found.ours.retain(|thing| match drop_thing(thing) {
         Ok(()) => true,
@@ -293,7 +295,9 @@ pub(super) fn remove(force: bool, report: &mut Report) -> anyhow::Result<()> {
             failed.join("\n  ")
         ));
     }
-    step.done_as("The box is gone from Docker");
+    if let Some(step) = step.filter(|_| failed.is_empty()) {
+        step.done_as("The box is gone from Docker");
+    }
     found.stays.extend(failed);
     found.tell(report);
     Ok(())

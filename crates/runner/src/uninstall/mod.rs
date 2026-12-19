@@ -88,6 +88,10 @@ fn run(how: How, ask: Ask) -> anyhow::Result<()> {
     let here = Here::find(how)?;
     if here.nothing() {
         ui::say("OpenHerd isn't on this computer: there's nothing to remove.");
+        let left = here.left().words("", "\nStill here:");
+        if !left.is_empty() {
+            ui::say(&left);
+        }
         return Ok(());
     }
     ui::say("This removes OpenHerd from this computer.\n");
@@ -141,6 +145,16 @@ impl Here {
     fn nothing(&self) -> bool {
         let docker = self.docker.as_ref().is_ok_and(|d| d.ours.is_empty());
         docker && self.agents.is_empty() && self.files.none()
+    }
+
+    /// What's left where there's nothing to remove: what may not be OpenHerd's, or is needed.
+    fn left(&self) -> Report {
+        let mut report = Report::default();
+        if let Ok(found) = &self.docker {
+            found.tell(&mut report);
+        }
+        self.files.tell(false, &mut report);
+        report
     }
 
     /// What goes and what stays, for the person to say yes to. Colima is asked about on its own,
@@ -241,6 +255,7 @@ fn agreed(colima: &Colima, how: How, ask: Ask) -> anyhow::Result<Option<bool>> {
 /// one, it stops there, with that agent's key and all the rest still here; with `force`, it goes
 /// on, and `report` names the agent.
 fn leave_projects(agents: &[Meta], force: bool, report: &mut Report) -> anyhow::Result<()> {
+    let left_earlier = crate::leaving::leave_again();
     let mut stuck: Vec<&Meta> = Vec::new();
     for meta in agents {
         if !take_off(meta)? {
@@ -264,7 +279,7 @@ fn leave_projects(agents: &[Meta], force: bool, report: &mut Report) -> anyhow::
         crate::leaving::forget(meta)?; // so its window, if it's open, ends too
         report.stays(format!("{}, listed there for good", listed(meta)));
     }
-    for meta in crate::leaving::leave_again() {
+    for meta in left_earlier {
         report.stays(format!(
             "perhaps {}, which left but couldn't be taken off there",
             listed(&meta)

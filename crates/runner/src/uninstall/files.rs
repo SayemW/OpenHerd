@@ -54,15 +54,11 @@ impl Files {
         })
     }
 
-    /// Whether there's nothing of OpenHerd's.
+    /// Whether there's nothing of OpenHerd's to remove.
     pub(super) fn none(&self) -> bool {
-        self.folder.is_none()
-            && self.link != Some(true)
-            && !self.on_path
-            && !self
-                .startups
-                .iter()
-                .any(|s| !matches!(s.what, What::Leave(_)))
+        let goes = |s: &Startup| !matches!(s.what, What::Leave(_));
+        let lines_go = self.need_path(false).is_empty() && self.startups.iter().any(goes);
+        self.folder.is_none() && self.link != Some(true) && !self.on_path && !lines_go
     }
 
     /// The other programs in `~/.local/bin`, which need it on the PATH.

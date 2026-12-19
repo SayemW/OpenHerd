@@ -35,6 +35,8 @@ setup() {
     printf '#!/bin/sh\necho mine\n' >~/.local/bin/mine
     chmod 755 ~/.local/bin/mine
     [ -s ~/.docker/config.json ] || printf '{\n\t"auths": {},\n\t"detachKeys": "ctrl-q"\n}\n' >~/.docker/config.json
+    # The GitHub CLI, used before: it writes itself an ID the first time.
+    gh auth token >/dev/null 2>&1 || true
     docker context create regular --docker host=unix:///var/run/docker.sock >/dev/null
 }
 
@@ -51,8 +53,8 @@ list() {
     echo "== Docker's contexts"
     docker context ls --format '{{.Name}} {{.Current}} {{.DockerEndpoint}}' | sort
     cd ~
-    local skip=(\( -path ./work -o -path ./actions-runner -o -path ./runners -o -path ./.cache
-        -o -path ./.cargo -o -path ./.rustup -o -path ./.docker/buildx \) -prune)
+    local skip=(\( -path ./work -o -path ./actions-runner -o -path ./runners -o -path ./extracted
+        -o -path ./.cache -o -path ./.cargo -o -path ./.rustup -o -path ./.docker/buildx \) -prune)
     echo "== the home folder: each thing's kind, permissions, owner, name and what it links to"
     find . "${skip[@]}" -o -printf '%y %m %u:%g %p %l\n' | sort -k 4
     echo "== its files' SHA-256 sums"

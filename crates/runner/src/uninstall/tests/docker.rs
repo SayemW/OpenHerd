@@ -130,6 +130,22 @@ fn what_another_container_uses_stays_and_is_named() {
 }
 
 #[test]
+fn a_network_stays_for_a_container_that_never_started() {
+    let mut things = openherds();
+    let mut mine = container("mine", "id-nginx", &[], &[]);
+    // Docker gives its network no ID until it starts.
+    mine.about["NetworkSettings"] = json!({"Networks": {"openherd-out": {"NetworkID": ""}}});
+    things.push(mine);
+    let docker = Docker::new(things);
+    let report = removed(&docker, false).unwrap();
+    assert_eq!(
+        docker.borrow().has(),
+        ["network openherd-out", "container mine"]
+    );
+    assert_eq!(report.stays, ["the network openherd-out, used by mine"]);
+}
+
+#[test]
 fn an_image_made_from_openherds_keeps_its_own_name() {
     let things = vec![
         image("id-a", &["openherd-agent:latest", "mine:1"], &label()),

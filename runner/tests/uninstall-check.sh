@@ -99,8 +99,9 @@ check "nothing in Docker has its label" [ -z "$(docker ps -aq --filter label=ope
     docker image ls -aq --filter label=openherd.box)" ]
 
 echo "== Again, with nothing to remove"
-"$work/openherd" uninstall --yes
-check "it ends well" [ $? = 0 ]
+"$work/openherd" uninstall --yes | tee "$work/out"
+check "it ends well" [ "${PIPESTATUS[0]}" = 0 ]
+check "... saying so" said "there's nothing to remove"
 
 echo "== What changed on this computer since before OpenHerd was installed"
 bash "$here/regular-user.sh" list >"$work/after.txt"

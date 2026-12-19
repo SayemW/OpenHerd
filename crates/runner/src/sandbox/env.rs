@@ -33,11 +33,15 @@ pub(super) const TRUST: [(&str, &str); 9] = [
 pub(super) fn way_out() -> Vec<(&'static str, String)> {
     let proxy = format!("http://{GATE}:8080");
     // Java (Maven, Gradle, Android's tools) reads no proxy from the environment, and trusts a
-    // store of its own: the box makes one from the system's as it starts (`entrypoint.sh`).
+    // store of its own: the box makes one from the system's as it starts (`entrypoint.sh`). Maven
+    // heeds Java's proxy only when told to: 3.9 by `connector.http`, later ones by
+    // `transport.apache`.
     let java = format!(
         "-Dhttp.proxyHost={GATE} -Dhttp.proxyPort=8080 -Dhttps.proxyHost={GATE} \
          -Dhttps.proxyPort=8080 -Dhttp.nonProxyHosts=localhost|127.*|[::1] \
-         -Djavax.net.ssl.trustStore=/etc/ssl/java-cacerts"
+         -Djavax.net.ssl.trustStore=/etc/ssl/java-cacerts \
+         -Daether.connector.http.useSystemProperties=true \
+         -Daether.transport.apache.useSystemProperties=true"
     );
     let mut env = Vec::from(
         ["HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy"].map(|k| (k, proxy.clone())),

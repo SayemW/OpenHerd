@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use serde_json::Value;
 
-use crate::agents::{Cli, Meta, agents};
+use crate::agents::{Meta, agents};
 use crate::fail::stop;
 use crate::paths::{host_of, path};
 use crate::run::{
@@ -330,9 +330,7 @@ pub(crate) fn update() -> anyhow::Result<()> {
     let mut versions = String::new();
     if was_up {
         restart(&crate::listen::before_restart())?;
-        let ask = |c: &&Cli| format!("{} --version | head -1", c.program);
-        let ask: Vec<String> = apps::built().iter().map(ask).collect();
-        versions = in_box(&["sh", "-c", &ask.join("; ")], None).stdout;
+        versions = apps::versions();
     }
     prune();
     let versions = versions.trim_end();

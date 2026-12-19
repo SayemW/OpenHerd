@@ -1,8 +1,8 @@
 #!/bin/bash
 # An agent's app in the box: packages it installs with npm and pip, languages with mise, the box's
 # browser opening the app, clicking through it and taking a screenshot, a page on the internet
-# through the gate, and `openherd port` showing the app on this computer. Each line: ok or FAIL. Needs a running box
-# (`openherd up`); OPENHERD names the program (openherd by default).
+# through the gate, and `openherd port` showing the app on this computer. Each line: ok or FAIL.
+# Needs a running box (`openherd up`); OPENHERD names the program (openherd by default).
 set -u
 BOX=${BOX:-openherd-box}
 OPENHERD=${OPENHERD:-openherd}
@@ -33,7 +33,7 @@ for as in "" "sudo "; do
 done
 
 # Languages by mise: on PATH at once, in a login shell too. A Java that isn't apt's trusts the gate.
-got=$(docker exec -u agent -w /tmp "$BOX" sh -c 'mise use -g go java >/dev/null 2>&1; go env GOOS; bash -lc "go env GOOS"' 2>&1 | tr '\n' ' ')
+got=$(docker exec -u agent -w /tmp "$BOX" sh -c 'mise use -g go java maven >/dev/null 2>&1; go env GOOS; bash -lc "go env GOOS"' 2>&1 | tr '\n' ' ')
 [ "$got" = "linux linux " ] && say "mise installs Go, on PATH in any shell" ok || say "mise installs Go, on PATH in any shell" "$got"
 got=$(docker exec -i -u agent -w /tmp/app "$BOX" sh -c 'cat > Get.java && java Get.java 2>&1 | tail -1' <<'EOF'
 import java.net.*;
@@ -42,6 +42,8 @@ class Get { public static void main(String[] a) throws Exception {
 EOF
 )
 [ "$got" = 200 ] && say "mise's Java opens HTTPS through the gate" ok || say "mise's Java opens HTTPS through the gate" "$got"
+got=$(docker exec -u agent -w /tmp/app "$BOX" mvn -B dependency:get -Dartifact=org.slf4j:slf4j-api:2.0.17 2>&1 | grep -E 'BUILD|ERROR' | head -1)
+[[ "$got" == *"BUILD SUCCESS"* ]] && say "Maven gets its packages through the gate" ok || say "Maven gets its packages through the gate" "$got"
 
 # Node's most used proxy library, on a computer so busy that the gate's answer is there before Node
 # looks: Node 24.24.0 hangs up then.

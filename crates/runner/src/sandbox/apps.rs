@@ -41,6 +41,13 @@ pub(super) fn ids(apps: &[&Cli]) -> String {
     ids.join(" ")
 }
 
+/// The versions of the apps the box was built with, one to a line.
+pub(super) fn versions() -> String {
+    let ask = |c: &&Cli| format!("{} --version | head -1", c.program);
+    let ask: Vec<String> = built().iter().map(ask).collect();
+    in_box(&["sh", "-c", &ask.join("; ")], None).stdout
+}
+
 /// Makes sure the running box has the agent's app.
 pub(super) fn put_in(meta: &Meta) -> anyhow::Result<()> {
     let Some(app) = cli(&meta.agent) else {

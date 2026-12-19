@@ -27,6 +27,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # Plain `pip install` works, as the agent (into ~/.local) and under sudo: the box is the agents'
 # to change, so Debian's rule that keeps pip off the system's Python (PEP 668) is off.
 RUN printf '[global]\nbreak-system-packages = true\n' > /etc/pip.conf
+# Agents here install at the same time: one waits for the other, as `apt` does for a person.
+RUN echo 'DPkg::Lock::Timeout "300";' > /etc/apt/apt.conf.d/90openherd
 # What most Node and Python projects build and test with.
 RUN npm install -g pnpm && npm cache clean --force && pip install --no-cache-dir uv ruff pytest
 

@@ -237,7 +237,7 @@ fn stamp() -> String {
 pub(crate) fn run() -> anyhow::Result<i32> {
     ui::say(&format!("\n{} OpenHerd's own update", stamp()));
     if std::env::var_os(UPDATED).is_some() {
-        sandbox::build(true)?;
+        sandbox::build(None, true)?;
         return Ok(0);
     }
     let Some(_lock) = hold() else {
@@ -295,7 +295,7 @@ fn ready() -> anyhow::Result<bool> {
             ));
         }
     } else if news().is_some() || sandbox::outdated() {
-        sandbox::build(true)?;
+        sandbox::build(None, true)?;
     } else {
         ui::say("Nothing is newer than what's installed.");
         return Ok(false);

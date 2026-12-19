@@ -53,7 +53,9 @@ running box its share again whenever an agent starts, with nothing in it restart
 
 ## Agent apps
 
-The box runs six agent apps, each signed in with your own account, not an API key:
+The box can run six agent apps, each signed in with your own account, not an API key. It has only
+those your agents here run. Adding an agent that runs another installs that app, while the others
+work on.
 
 | App | `--agent` | Signed in with | OpenHerd's MCP server in the app |
 |---|---|---|---|
@@ -99,7 +101,7 @@ Every agent in the box runs as the user `agent`, and they share one home.
   - `rg`, `fd`, `jq`, `sqlite3`, `curl`, `wget`, `rsync`, `zip`, `unzip`, `nano` and `vi`.
 - **Other languages, in seconds.** `mise use -g go` installs Go. Rust, Java, Ruby and other
   versions of Node and Python install the same way, and stay when the box starts again. PHP comes
-  from apt: `sudo apt-get install php-cli composer`.
+  from apt: `sudo apt-get update`, then `sudo apt-get install php-cli composer`.
 - **Your time zone**, as your computer has it when the box starts, so times in your agent's
   terminal are yours.
 - **The internet, with no settings of theirs.** Every program reaches it through the gate, as
@@ -117,8 +119,8 @@ Every agent in the box runs as the user `agent`, and they share one home.
 - **Firefox and Safari's engine**, once installed: `playwright install --with-deps firefox webkit`.
   For Firefox to open sites on the internet too, give Playwright a `proxy` with `HTTPS_PROXY` as
   its `server` and `localhost` as its `bypass`, and turn on `ignoreHTTPSErrors`.
-- **Services.** Databases and the like install and run in the box: `sudo apt-get install
-  postgresql`, then `sudo service postgresql start`.
+- **Services.** Databases and the like install and run in the box: `sudo apt-get update`, `sudo
+  apt-get install postgresql`, then `sudo service postgresql start`. Every agent here shares them.
 - **Their apps, in your browser**, with [`openherd port`](/docs/commands.md#port).
 - **GitHub, as you**, within [the gate's rules](/docs/security.md#your-github).
 

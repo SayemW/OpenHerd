@@ -96,7 +96,8 @@ fn building_writes_the_files_and_the_program_and_labels_the_image() {
                 said("")
             }
         });
-        let built = with_box_binary(&binary, || with_fake(fake, || build(false))).unwrap();
+        let built =
+            with_box_binary(&binary, || with_fake(fake, || build(Some("codex"), false))).unwrap();
         assert!(built, "it built one");
         let args = ran
             .borrow()
@@ -104,16 +105,16 @@ fn building_writes_the_files_and_the_program_and_labels_the_image() {
             .find(|a| starts(a, &["docker", "build"]))
             .cloned()
             .unwrap();
+        assert!(args[2].starts_with("--build-arg=FRESH="), "the newest apps");
         let want = [
-            "--label".to_string(),
-            format!("openherd.hash={}", hash_of(Some(b"\x7fELF"))),
-            "--label".into(),
-            format!("{LABEL}=1"),
-            "-t".into(),
-            IMAGE.into(),
+            "--build-arg=APPS=codex".to_string(),
+            format!("--label=openherd.hash={}", hash_of(Some(b"\x7fELF"))),
+            "--label=openherd.apps=codex".into(),
+            format!("--label={LABEL}=1"),
+            format!("--tag={IMAGE}"),
             context.to_string_lossy().into_owned(),
         ];
-        assert_eq!(args[2..], want, "no newest CLIs asked for");
+        assert_eq!(args[3..], want);
         let seen = seen.borrow();
         let read = |name: &str| seen.iter().find(|(n, ..)| n == name).cloned().unwrap();
         for (name, text) in FILES {
@@ -145,12 +146,16 @@ fn a_box_built_from_these_files_isnt_built_again_and_a_failed_build_says_why() {
         let binary = dir.join("made-up-box");
         std::fs::write(&binary, b"x").unwrap();
         let want = hash_of(Some(b"x"));
-        let (ran, fake) = recording(move |_| said(&want));
-        with_box_binary(&binary, || with_fake(fake, || build(false))).unwrap();
-        assert_eq!(
-            ran.borrow().len(),
-            1,
-            "only asked which files it was built from"
+        let (ran, fake) = recording(move |args| {
+            let apps = args.iter().any(|a| a.contains("openherd.apps"));
+            said(if apps { "codex" } else { &want })
+        });
+        with_box_binary(&binary, || with_fake(fake, || build(Some("codex"), false))).unwrap();
+        assert!(
+            ran.borrow()
+                .iter()
+                .all(|a| starts(a, &["docker", "image", "inspect"])),
+            "only asked what it was built from"
         );
         let fake = Box::new(|args: &[&str], _: Option<&str>| {
             if args[1] == "build" {
@@ -159,7 +164,8 @@ fn a_box_built_from_these_files_isnt_built_again_and_a_failed_build_says_why() {
                 said("old")
             }
         });
-        let e = with_box_binary(&binary, || with_fake(fake, || build(false))).unwrap_err();
+        let e = with_box_binary(&binary, || with_fake(fake, || build(Some("codex"), false)))
+            .unwrap_err();
         let said = crate::fail::said(&e);
         assert!(
             said.starts_with("Building the box failed:\nno space left on device\n"),

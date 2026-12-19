@@ -209,6 +209,9 @@ enum Command {
     Up {
         #[arg(long, default_value = "")]
         repo: String,
+        /// The app the box gets.
+        #[arg(long, default_value = "")]
+        agent: String,
         #[arg(long, default_value = "https://openherd.ai")]
         site: String,
     },
@@ -366,8 +369,9 @@ fn small(command: Command) -> anyhow::Result<ExitCode> {
             sh(&["docker", "restart", GATE]);
             println!("The gate restarted with its rules read again.");
         }
-        Command::Up { repo, site } => {
+        Command::Up { repo, agent, site } => {
             let meta = crate::agents::Meta {
+                agent,
                 site,
                 repo,
                 ..crate::agents::Meta::default()

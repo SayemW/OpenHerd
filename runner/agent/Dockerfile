@@ -37,17 +37,13 @@ ENV PLAYWRIGHT_BROWSERS_PATH=/opt/playwright
 RUN npm install -g playwright && playwright install --with-deps chromium \
  && chown -R 1000:1000 /opt/playwright && npm cache clean --force && rm -rf /var/lib/apt/lists/*
 
-# `openherd update` changes FRESH to fetch the newest versions.
-ARG FRESH=0
-RUN : "$FRESH" && npm install -g @anthropic-ai/claude-code @openai/codex @github/copilot \
-      @xai-official/grok opencode-ai \
- && npm cache clean --force
-# Antigravity CLI comes from Google's own installer.
-RUN : "$FRESH" && curl -fsSL https://antigravity.google/cli/install.sh | bash -s -- --dir /usr/local/bin
-# Copilot unpacks its runtime on first run: once here, for the agent (uid 1000), who keeps its
-# locks there too.
+# The agents' apps: only those that agents on this computer run. FRESH is new in every build, which
+# gets their newest versions.
 ENV COPILOT_CACHE_HOME=/opt/copilot
-RUN copilot --version && chown -R 1000:1000 /opt/copilot
+COPY install-apps.sh /usr/local/bin/install-apps
+ARG APPS
+ARG FRESH
+RUN : "$FRESH" && chmod 0755 /usr/local/bin/install-apps && install-apps $APPS
 
 # Defaults the agent may change in its own config.
 COPY grok-managed.toml /etc/grok/managed_config.toml

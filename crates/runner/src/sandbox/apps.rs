@@ -1,0 +1,64 @@
+//! The agents' apps in the box: those that agents on this computer run, so nobody downloads the
+//! others. The image is built with them, and its label says which it has. An agent whose app isn't
+//! in the running box gets it installed there, with nothing restarting; the next image has it.
+
+use crate::agents::{CLIS, Cli, Meta, agents, cli};
+use crate::fail::stop;
+use crate::run::{BOX, IMAGE, in_box, last_chars, sh};
+use crate::ui;
+
+use super::image::labelled;
+
+/// The image's label that names its apps, by their ids.
+const APPS_LABEL: &str = r#"{{ index .Config.Labels "openherd.apps" }}"#;
+
+/// The apps the box's image has.
+pub(super) fn built() -> Vec<&'static Cli> {
+    let label = labelled(&["docker", "image", "inspect", "-f", APPS_LABEL, IMAGE]);
+    let label = label.unwrap_or_default();
+    CLIS.iter()
+        .filter(|c| label.split(' ').any(|id| id == c.id))
+        .collect()
+}
+
+/// The apps the next image gets: those the agents here run, and `new`. An update (`fresh`) leaves
+/// the others out; any other build keeps what the image has.
+pub(super) fn wanted(new: Option<&str>, fresh: bool) -> Vec<&'static Cli> {
+    let kept = if fresh { Vec::new() } else { built() };
+    let here = agents();
+    CLIS.iter()
+        .filter(|c| {
+            new == Some(c.id)
+                || here.iter().any(|m| m.agent == c.id)
+                || kept.iter().any(|k| k.id == c.id)
+        })
+        .collect()
+}
+
+/// The apps' ids, as `install-apps` and the image's label take them.
+pub(super) fn ids(apps: &[&Cli]) -> String {
+    let ids: Vec<&str> = apps.iter().map(|c| c.id).collect();
+    ids.join(" ")
+}
+
+/// Makes sure the running box has the agent's app.
+pub(super) fn put_in(meta: &Meta) -> anyhow::Result<()> {
+    let Some(app) = cli(&meta.agent) else {
+        return Ok(());
+    };
+    let program = format!("/usr/local/bin/{}", app.program);
+    if in_box(&["test", "-x", &program], None).ok() {
+        return Ok(());
+    }
+    let step = ui::step(&format!("Adding {} to the box", app.name));
+    let out = sh(&["docker", "exec", "-u", "root", BOX, "install-apps", app.id]);
+    if !out.ok() {
+        return Err(stop!(
+            "Couldn't add {} to the box. Check your internet, then run the same command again.\n{}",
+            app.name,
+            last_chars(&out.stderr, 800)
+        ));
+    }
+    step.done_as(&format!("{} is in the box", app.name));
+    Ok(())
+}

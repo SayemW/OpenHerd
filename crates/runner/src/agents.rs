@@ -17,6 +17,8 @@ pub(crate) struct Cli {
     pub(crate) id: &'static str,
     /// Its name, for the person.
     pub(crate) name: &'static str,
+    /// Its program in the box.
+    pub(crate) program: &'static str,
     /// What its terminal shows while it works.
     pub(crate) busy: &'static [&'static str],
     /// What it says once its usage has run out, as patterns (any case, a space for any blank
@@ -29,6 +31,7 @@ pub(crate) const CLIS: [Cli; 6] = [
     Cli {
         id: "claude",
         name: "Claude Code",
+        program: "claude",
         busy: &["esc to interrupt"],
         spent: &[
             r"you've hit your (?:\w+ )*limit",
@@ -38,12 +41,14 @@ pub(crate) const CLIS: [Cli; 6] = [
     Cli {
         id: "codex",
         name: "Codex",
+        program: "codex",
         busy: &["esc to interrupt"],
         spent: &[r"you've hit your usage limit"],
     },
     Cli {
         id: "antigravity",
         name: "Antigravity",
+        program: "agy",
         busy: &["esc to interrupt", "esc to cancel"],
         spent: &[
             r"reached your .{0,80}quota limit",
@@ -54,12 +59,14 @@ pub(crate) const CLIS: [Cli; 6] = [
     Cli {
         id: "grok",
         name: "Grok Build",
+        program: "grok",
         busy: &["[stop]", "waiting for response"],
         spent: &[r"used all the included free usage", r"free-usage-exhausted"],
     },
     Cli {
         id: "copilot",
         name: "Copilot",
+        program: "copilot",
         busy: &["ctrl+c interrupt"],
         // Its words for a quota that ran out haven't been seen yet.
         spent: &[],
@@ -67,6 +74,7 @@ pub(crate) const CLIS: [Cli; 6] = [
     Cli {
         id: "opencode",
         name: "OpenCode",
+        program: "opencode",
         busy: &["esc interrupt", "esc to interrupt"],
         spent: &[r"free usage exceeded", r"free usage limit reached"],
     },

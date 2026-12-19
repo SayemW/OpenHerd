@@ -42,6 +42,7 @@ pub(super) fn claude_login() -> anyhow::Result<()> {
     let out = sign_in_dir()?;
     // `script` records the screen, so nobody has to copy the token.
     let ran = signin_box(
+        "claude",
         &[
             "script",
             "-q",

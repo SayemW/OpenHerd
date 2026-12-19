@@ -13,7 +13,7 @@ your computer ── openherd: listens to OpenHerd, types into the agents' termi
    │     holds the real keys: GitHub, the agents' sign-ins, each agent's OpenHerd key, connections
    │
    └── box: a container whose only way out is the gate
-         the six agent apps, each agent in its own folder and terminal;
+         your agents' apps, each agent in its own folder and terminal;
          none of your files, and placeholders in place of keys
 ```
 

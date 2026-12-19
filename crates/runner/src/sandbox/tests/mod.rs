@@ -1,6 +1,7 @@
 //! The box and the gate, with no Docker and nothing sent anywhere: a stand-in answers for every
 //! program, and each test has a state folder of its own.
 
+mod apps;
 mod boxes;
 mod disk;
 mod doctor;

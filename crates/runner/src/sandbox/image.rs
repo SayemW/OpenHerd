@@ -12,12 +12,12 @@ use crate::paths::path;
 use crate::run::{BOX, IMAGE, last_chars, sh, sh_input, sh_lines};
 use crate::ui;
 
-use super::BOX_BIN;
 use super::disk::OURS;
 use super::parts::Parts;
+use super::{BOX_BIN, apps};
 
 /// The box's files, as `runner/agent/` holds them, by name.
-pub(super) const FILES: [(&str, &str); 5] = [
+pub(super) const FILES: [(&str, &str); 6] = [
     (
         "Dockerfile",
         include_str!("../../../../runner/agent/Dockerfile"),
@@ -29,6 +29,10 @@ pub(super) const FILES: [(&str, &str); 5] = [
     (
         "grok-managed.toml",
         include_str!("../../../../runner/agent/grok-managed.toml"),
+    ),
+    (
+        "install-apps.sh",
+        include_str!("../../../../runner/agent/install-apps.sh"),
     ),
     (
         "opencode.json",
@@ -166,14 +170,15 @@ pub(crate) fn waiting_since() -> Option<f64> {
     (id != running).then(|| crate::listen::parse_when(created).unwrap_or_else(crate::paths::now))
 }
 
-fn labelled(args: &[&str]) -> Option<String> {
+/// What a label says, if Docker has what it's on.
+pub(super) fn labelled(args: &[&str]) -> Option<String> {
     let out = sh(args);
     out.ok().then(|| out.stdout.trim().to_string())
 }
 
-/// Builds the box's image, unless it's built from these files (or `fresh`: with the newest CLIs).
-/// Whether it built one.
-pub(crate) fn build(fresh: bool) -> anyhow::Result<bool> {
+/// Builds the box's image with the apps the agents here run, and `app`, at their newest, unless
+/// it's built from these files and has them (or `fresh`: an update). Whether it built one.
+pub(crate) fn build(app: Option<&str>, fresh: bool) -> anyhow::Result<bool> {
     let binary = box_binary()?;
     let bytes = std::fs::read(&binary).map_err(|e| {
         stop!(
@@ -183,7 +188,9 @@ pub(crate) fn build(fresh: bool) -> anyhow::Result<bool> {
     })?;
     let want = hash_of(Some(&bytes));
     let built = image_hash();
-    if !fresh && built.as_deref() == Some(want.as_str()) {
+    let wanted = apps::ids(&apps::wanted(app, fresh));
+    let same_files = built.as_deref() == Some(want.as_str());
+    if !fresh && same_files && wanted == apps::ids(&apps::built()) {
         return Ok(false);
     }
     ui::say(if built.is_some() {
@@ -196,16 +203,19 @@ pub(crate) fn build(fresh: bool) -> anyhow::Result<bool> {
     let secs = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs());
-    let fresh_arg = format!("FRESH={secs}");
-    let label = format!("openherd.hash={want}");
-    let dir_arg = dir.to_string_lossy();
-    let mut args = vec!["docker", "build"];
-    if fresh {
-        args.extend(["--build-arg", &fresh_arg]);
-    }
-    args.extend(["--label", &label, "--label", OURS, "-t", IMAGE, &dir_arg]);
+    let args = [
+        format!("--build-arg=FRESH={secs}"),
+        format!("--build-arg=APPS={wanted}"),
+        format!("--label=openherd.hash={want}"),
+        format!("--label=openherd.apps={wanted}"),
+        format!("--label={OURS}"),
+        format!("--tag={IMAGE}"),
+        dir.to_string_lossy().into_owned(),
+    ];
+    let mut command = vec!["docker", "build"];
+    command.extend(args.iter().map(String::as_str));
     let mut parts = Parts::default();
-    let out = sh_lines(&args, |line| parts.heard(line));
+    let out = sh_lines(&command, |line| parts.heard(line));
     if out.ok() {
         parts.done();
     }

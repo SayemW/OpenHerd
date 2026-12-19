@@ -185,6 +185,8 @@ fn the_box_has_no_way_out_but_the_gate_and_placeholders_for_keys() {
             .windows(2)
             .filter(|w| w[0] == "-e")
             .map(|w| &w[1])
+            // The time zone isn't there on a computer that can't tell its own.
+            .filter(|e| !e.starts_with("TZ="))
             .collect();
         assert_eq!(env.len(), 31);
         for want in [

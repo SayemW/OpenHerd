@@ -41,9 +41,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: windows-2022, cpu: x86_64 }
+          - { os: windows-2022, cpu: x86_64, wsl: true }
           # Clippy on one of them: the runner's Windows code, which ci.yml's Linux and Mac miss.
-          - { os: windows-2025, cpu: x86_64, clippy: true }
+          - { os: windows-2025, cpu: x86_64, wsl: true, clippy: true }
           - { os: windows-11-arm, cpu: aarch64 }
     env:
       # The release's names for this computer's build, and the box's: the installer picks them
@@ -215,7 +215,9 @@ jobs:
 
       # These machines have no WSL 2, for Docker, but WSL 1 holds a Linux of OpenHerd's name in its
       # folder all the same, beside another one. WSL 2's disk is a file there; WSL 1 has none.
+      # GitHub's Windows on Arm has no WSL: uninstall is checked there without one.
       - name: OpenHerd's Linux in WSL, beside one of the person's
+        if: matrix.wsl
         shell: powershell
         run: |
           $env:WSL_UTF8 = '1'
@@ -250,10 +252,12 @@ jobs:
           if ((Get-Written) -cne $want) { throw "The PATH is $(Get-Written), not $want" }
           if ($key.GetValueKind('Path') -ne 'ExpandString') { throw 'The PATH changed its kind' }
           if (Test-Path "$HOME\.openherd") { throw "OpenHerd's folder is still there" }
-          $linuxes = Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Lxss' |
-            ForEach-Object { $_.GetValue('DistributionName') }
-          if ("$linuxes" -ne 'mine') { throw "WSL has $linuxes" }
-          if (-not (wsl.exe -d mine --exec cat /etc/alpine-release)) { throw 'The other Linux no longer runs' }
+          if ('${{ matrix.wsl }}' -eq 'true') {
+            $linuxes = Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Lxss' |
+              ForEach-Object { $_.GetValue('DistributionName') }
+            if ("$linuxes" -ne 'mine') { throw "WSL has $linuxes" }
+            if (-not (wsl.exe -d mine --exec cat /etc/alpine-release)) { throw 'The other Linux no longer runs' }
+          }
           # Its program, moved out of the folder, goes once it has ended.
           $moved = { Get-ChildItem -Force $env:TEMP, $HOME -Filter '.openherd.*' }
           for ($i = 0; (& $moved) -and $i -lt 10; $i++) { Start-Sleep 1 }

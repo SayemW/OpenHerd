@@ -1,0 +1,174 @@
+# Tries OpenHerd's own Docker on Windows for real, on a PC: CI's Windows machines can't run WSL 2.
+# Installs with the installer of a branch (OPENHERD_CHECK_BRANCH, main by default), from
+# OPENHERD_RUN_SOURCE if set, with OpenHerd's Docker in WSL even beside Docker Desktop
+# (OPENHERD_DOCKER=wsl); builds the box and tries it; last, `openherd uninstall`, which asks first.
+# Each line: ok, FAIL, or what it found;
+# ~\openherd-check.txt keeps them all. When the installer stops (turning WSL on needs a restart),
+# paste the same command again after.
+#
+#   $env:OPENHERD_CHECK_BRANCH = 'BRANCH'
+#   irm https://raw.githubusercontent.com/SayemW/OpenHerd/BRANCH/runner/tests/windows-check.ps1 | iex
+
+function Test-OpenHerdOnWindows {
+    $ErrorActionPreference = 'Continue'
+    $ProgressPreference = 'SilentlyContinue'
+    $env:WSL_UTF8 = '1'
+    $env:OPENHERD_DOCKER = 'wsl'
+    $branch = if ($env:OPENHERD_CHECK_BRANCH) { $env:OPENHERD_CHECK_BRANCH } else { 'main' }
+    $report = Join-Path $HOME 'openherd-check.txt'
+    $seen = [System.Collections.Generic.List[string]]::new()
+    $count = @{ fail = 0 }
+    function Note($Text) { Write-Host $Text; $seen.Add([string]$Text) }
+    function Check($What, $Ok, $Got) {
+        if ($Ok) { Note "ok    $What" } else { Note "FAIL  $What$(if ($Got) { ': ' + $Got })"; $count.fail++ }
+    }
+    function Text { (($input | Out-String).Trim()) }
+    function In-Linux { & wsl.exe -d OpenHerd -u root --exec @args }
+    function D { In-Linux docker @args }
+    # What the box gets for an HTTP request: curl's arguments after the two.
+    function Expect($What, $Want) {
+        $got = D exec -u agent openherd-box curl -s -m 20 -o /dev/null -w '%{http_code}' @args 2>&1 | Text
+        Check "$What ($Want)" ($got -eq $Want) $got
+    }
+
+    Note "openherd on Windows, $(Get-Date -Format s), branch $branch"
+    $os = Get-CimInstance Win32_OperatingSystem
+    Note "Windows: $($os.Caption) $($os.Version), $env:PROCESSOR_ARCHITECTURE, $([math]::Round($os.TotalVisibleMemorySize / 1MB)) GB"
+    Note "Docker Desktop installed: $(Test-Path (Join-Path $env:ProgramFiles 'Docker\Docker\Docker Desktop.exe'))"
+    if (Test-Path (Join-Path $env:ProgramFiles 'WSL\wsl.exe')) {
+        Note "WSL: $(wsl.exe --version | Select-Object -First 2 | Text)"
+    } else {
+        Note 'WSL: not on yet'
+    }
+
+    Note '--- The installer'
+    & ([scriptblock]::Create((Invoke-RestMethod "https://raw.githubusercontent.com/SayemW/OpenHerd/$branch/runner/install.ps1")))
+    $oh = Join-Path $HOME '.openherd\runner\openherd.exe'
+    if (-not (Test-Path $oh) -or -not (Test-Path (Join-Path $HOME '.openherd\wsl\ext4.vhdx'))) {
+        Note 'The installer stopped before the end (it says why above). Do what it says, then paste the same command again.'
+        Set-Content -Encoding UTF8 $report $seen
+        return
+    }
+    D info *> $null
+    Check 'OpenHerd''s Docker in WSL runs' ($LASTEXITCODE -eq 0)
+    Note "Docker: $(D info --format '{{.ServerVersion}}, {{.NCPU}} CPUs, {{.MemTotal}} bytes, cgroup v{{.CgroupVersion}}, {{.Driver}}' 2>&1 | Text)"
+
+    Note '--- The box'
+    $took = Measure-Command { & $oh up --site https://registry.npmjs.org | Out-Host }
+    Check "openherd up: the box built and the gate started, in $([int]$took.TotalSeconds) s" ($LASTEXITCODE -eq 0)
+    Note (D exec -u agent openherd-box sh -c 'for cli in claude codex agy grok copilot opencode; do printf ''%s: '' $cli; timeout 120 $cli --version </dev/null 2>&1 | head -n 1; done' 2>&1 | Text)
+    Note (D inspect -f 'box: {{.HostConfig.NanoCpus}} nano-CPUs, {{.HostConfig.Memory}} bytes, pids {{.HostConfig.PidsLimit}}, caps dropped {{.HostConfig.CapDrop}}' openherd-box 2>&1 | Text)
+
+    Note '--- What OpenHerd''s Linux sees'
+    $mnt = In-Linux ls /mnt 2>&1 | Text
+    Check 'none of this computer''s drives in /mnt' ($mnt -notmatch '(^|\s)[a-z](\s|$)') $mnt
+    $shared = In-Linux ls /mnt/openherd-state 2>&1 | Text
+    Check 'the state folder, shared' ($shared -match 'policy\.json') $shared
+    Check 'the gate wrote its certificate to the state folder' (Test-Path (Join-Path $HOME '.openherd\state\gate.pem'))
+    In-Linux test -e /proc/sys/fs/binfmt_misc/WSLInterop *> $null
+    Check 'no Windows programs from it (interop off)' ($LASTEXITCODE -ne 0)
+    $drive = In-Linux sh -c 'mkdir -p /tmp/c && mount -t drvfs C: /tmp/c 2>&1 && ls /tmp/c | head -n 3; umount /tmp/c 2>/dev/null; rmdir /tmp/c' 2>&1 | Text
+    Note "(to know) root in that Linux, mounting C: itself: $drive"
+
+    Note '--- The gate lets the box reach the internet, and nothing else'
+    Expect 'a website, through the gate' '200' https://example.com
+    Expect 'a package registry, through the gate' '200' https://registry.npmjs.org/left-pad
+    Expect 'around the gate, there''s no route' '000' --noproxy '*' -m 6 https://example.com
+    Expect 'this computer, by Docker''s address for it' '403' http://172.17.0.1/
+    Expect 'localhost, through the gate' '403' --noproxy nothing.invalid http://localhost:8080/
+    Expect 'a private address' '403' http://10.0.0.1/
+    Expect 'the cloud''s metadata' '403' http://169.254.169.254/metadata/instance
+    Expect 'a local name' '403' http://host.docker.internal/
+    $route = In-Linux ip route 2>&1 | Where-Object { $_ -match '^default' } | Select-Object -First 1
+    $windows = ([string]$route -split '\s+')[2]
+    if ($windows) { Expect "Windows, by WSL's address for it, $windows" '403' "http://$windows/" }
+    $lan = Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue |
+        Where-Object { $_.IPAddress -notmatch '^(127\.|169\.254\.|172\.)' } | Select-Object -First 1
+    if ($lan) { Expect "Windows, by its own address, $($lan.IPAddress)" '403' "http://$($lan.IPAddress)/" }
+
+    Note '--- Terminals, and staying up'
+    if (-not [Console]::IsInputRedirected) {
+        wsl.exe -d OpenHerd -u root --exec docker exec -it openherd-box sh -c 'tty > /tmp/tty-check'
+        $tty = D exec openherd-box cat /tmp/tty-check 2>&1 | Text
+        Check 'a terminal into the box through wsl.exe, as the agent''s window has' ($tty -match '^/dev/pts/') $tty
+    }
+    $started = D inspect -f '{{.State.StartedAt}}' openherd-box 2>&1 | Text
+    Note 'Waiting 60 s with nothing of this check open in WSL (WSL stops a Linux idle for 15 s)…'
+    Start-Sleep -Seconds 60
+    $now = D inspect -f '{{.State.StartedAt}} {{.State.Running}}' openherd-box 2>&1 | Text
+    Check 'the box runs on, the same, with nothing open in WSL' ($now -eq "$started true") "$started, then $now"
+    wsl.exe --terminate OpenHerd *> $null
+    $took = Measure-Command { & $oh up --site https://registry.npmjs.org | Out-Host }
+    $running = D inspect -f '{{.State.Running}}' openherd-box 2>&1 | Text
+    Check "with WSL's Linux stopped, openherd starts its Docker and the box again, in $([int]$took.TotalSeconds) s" ($running -eq 'true') $running
+
+    Note '--- Updates'
+    $status = & $oh status 2>&1 | Text
+    Check 'OpenHerd updates itself (openherd status says nothing of updates being off)' ($status -notmatch 'updates are off') $status
+    $source = Get-Content (Join-Path $HOME '.openherd\runner\source') -ErrorAction SilentlyContinue | Text
+    $site = if ($env:OPENHERD_SITE) { $env:OPENHERD_SITE } else { 'https://openherd.ai' }
+    $want = if ($env:OPENHERD_RUN_SOURCE) { $env:OPENHERD_RUN_SOURCE } else { "$site/run" }
+    Check "updates come from where it was installed from, $want" ($source -eq $want) $source
+    # The watcher is a thread of each agent's listener: the one that watches holds this lock.
+    $alive = @(Get-ChildItem (Join-Path $HOME '.openherd\state\agents\*.alive') -ErrorAction SilentlyContinue |
+        Where-Object { $_.LastWriteTime -gt (Get-Date).AddSeconds(-20) })
+    if ($alive.Count -gt 0) {
+        $watched = $false
+        try {
+            $lock = [IO.File]::Open((Join-Path $HOME '.openherd\state\update-watch.lock'), 'Open', 'ReadWrite', 'ReadWrite')
+            try { $lock.Lock(0, 1); $lock.Unlock(0, 1) } catch { $watched = $true } finally { $lock.Close() }
+        } catch { }
+        Check "a listener watches for updates ($($alive.Count) listening)" $watched
+    } else {
+        Note '(to know) No agent runs here, so the update watcher, in each agent''s listener, isn''t checked.'
+    }
+
+    Note '--- openherd doctor'
+    Note (& $oh doctor 2>&1 | Text)
+
+    Note '--- openherd uninstall'
+    # What's the person's own: their PATH as it's written, their Linuxes in WSL, and what they have
+    # in a Docker of their own (Docker Desktop), if it runs.
+    function Mine {
+        $path = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment').GetValue('Path', '', 'DoNotExpandEnvironmentNames')
+        $linuxes = Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Lxss' -ErrorAction SilentlyContinue |
+            ForEach-Object { $_.GetValue('DistributionName') }
+        $docker = if (Get-Command docker -ErrorAction SilentlyContinue) {
+            docker ps -a -q --no-trunc 2>$null; docker volume ls -q 2>$null; docker network ls -q 2>$null; docker image ls -a -q 2>$null
+        }
+        @{
+            Path = @([string]$path -split ';' | Where-Object { $_ -ne (Split-Path $oh) }) -join ';'
+            Linuxes = @($linuxes | Where-Object { $_ -ne 'OpenHerd' } | Sort-Object) -join ', '
+            Docker = @($docker | Sort-Object) -join ' '
+            Ours = @($linuxes) -contains 'OpenHerd'
+        }
+    }
+    $before = Mine
+    Write-Host "It shows what goes and what stays, and asks. Say y to check that too: it removes the OpenHerd that this check set up."
+    # In this console, as a person runs it.
+    $done = Start-Process -FilePath $oh -ArgumentList 'uninstall' -NoNewWindow -Wait -PassThru
+    if (Test-Path $oh) {
+        Note "OpenHerd is still here (exit $($done.ExitCode)): nothing about removing it was checked."
+    } else {
+        Check 'openherd uninstall says it went well' ($done.ExitCode -eq 0) "exit $($done.ExitCode)"
+        $after = Mine
+        $left = Get-ChildItem -Force (Join-Path $HOME '.openherd') -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name
+        Check 'its folder is gone' (-not (Test-Path (Join-Path $HOME '.openherd'))) ($left -join ', ')
+        Check 'its Linux is gone from WSL' (-not $after.Ours)
+        Check "your other Linuxes are as they were ($(if ($before.Linuxes) { $before.Linuxes } else { 'none' }))" ($after.Linuxes -eq $before.Linuxes) $after.Linuxes
+        Check 'your PATH is as it was without it' ($after.Path -ceq $before.Path)
+        if ($before.Docker) { Check 'what''s in Docker Desktop is as it was' ($after.Docker -eq $before.Docker) }
+        $engine = @(Get-CimInstance Win32_Process -Filter "Name = 'wsl.exe'" | Where-Object { $_.CommandLine -match 'openherd-engine' })
+        Check 'nothing that ran its Docker is left running' ($engine.Count -eq 0)
+        # Its program, moved out of the folder, goes once it has ended.
+        $moved = { Get-ChildItem -Force $env:TEMP, $HOME -Filter '.openherd.*' -ErrorAction SilentlyContinue }
+        for ($i = 0; (& $moved) -and $i -lt 10; $i++) { Start-Sleep 1 }
+        Check 'its program left nothing behind' (-not (& $moved)) "$(& $moved)"
+    }
+
+    Note "--- $($count.fail) failed"
+    Set-Content -Encoding UTF8 $report $seen
+    Write-Host "All of it is in $report"
+}
+
+Test-OpenHerdOnWindows

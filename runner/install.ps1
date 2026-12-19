@@ -1,5 +1,5 @@
 # Installs openherd on Windows: your AI agent works on an OpenHerd project from a locked box on
-# this computer. Sets up what it needs (Docker Desktop), asking you first.
+# this computer. Sets up what it needs (Docker, in WSL, when there's none), asking you first.
 #
 #   irm https://openherd.ai/run.ps1 | iex                                       install or update
 #   & ([scriptblock]::Create((irm https://openherd.ai/run.ps1))) join 'LINK'   and add your agent
@@ -86,41 +86,169 @@ function Install-OpenHerdRun {
         @('openherd.exe', "openherd-$cpu-pc-windows-msvc.exe"),
         @('openherd-box', "openherd-$cpu-unknown-linux-musl"))
 
-    if (-not (Has 'docker')) {
-        if ((Has 'winget') -and (Ask 'Docker is missing. Install Docker Desktop now with winget?')) {
-            winget install -e --id Docker.DockerDesktop
-            Refresh-Path
-        }
-        if (-not (Has 'docker')) {
-            Say 'Install Docker Desktop (https://www.docker.com/products/docker-desktop), start it, then run this again.'
-            return
-        }
+    # Windows PowerShell 5.1 on an older .NET offers only TLS versions that GitHub refuses.
+    $tls = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+    try { [Net.ServicePointManager]::SecurityProtocol = $tls } catch {}
+
+    # Docker: Docker that's here is used as it is, and Docker Desktop if it's installed. Else
+    # (or with OPENHERD_DOCKER=wsl) OpenHerd sets up its own, asking first: Docker Engine in a
+    # small Linux of its own in WSL, Windows' own Linux. That Linux sees none of this computer's
+    # drives and can't start its programs: openherd.exe shares only its state folder with it.
+    $Desktop = Join-Path $env:ProgramFiles 'Docker\Docker\Docker Desktop.exe'
+    $Wsl = Join-Path $Base 'wsl'
+    $State = Join-Path $Base 'state'
+    $Ours = Test-Path (Join-Path $Wsl 'ext4.vhdx')
+    # What wsl.exe says itself, in UTF-8.
+    $env:WSL_UTF8 = '1'
+    function In-Linux { & wsl.exe -d OpenHerd -u root --exec @args }
+    function Engine { if ($Ours) { In-Linux docker @args } else { & docker @args } }
+    function Docker-Runs {
+        if (-not $Ours -and -not (Has 'docker')) { return $false }
+        Engine info *> $null
+        return ($LASTEXITCODE -eq 0)
     }
-    docker info *> $null
-    if ($LASTEXITCODE -ne 0) {
-        $desktop = Join-Path $env:ProgramFiles 'Docker\Docker\Docker Desktop.exe'
-        if (Test-Path $desktop) {
+
+    # Turns WSL on, all of it, with Windows' OK; a restart follows, then this again. Never true:
+    # the rest waits for the restart.
+    function Enable-Wsl {
+        Say 'Turning on WSL, Windows'' own Linux. Windows asks for your OK, in a window of its own…'
+        try {
+            $on = Start-Process wsl.exe -ArgumentList '--install', '--no-distribution' -Verb RunAs -Wait -PassThru -ErrorAction Stop
+        } catch {
+            Say "WSL isn't on: $($_.Exception.Message). Run this again to turn it on."
+            return $false
+        }
+        if ($on.ExitCode -ne 0) {
+            Say "WSL didn't turn on (wsl --install said $($on.ExitCode)). Run this again, or install Docker Desktop (https://www.docker.com/products/docker-desktop)."
+            return $false
+        }
+        Say 'WSL is on. Restart Windows, then paste the same command again: it carries on from here.'
+        return $false
+    }
+
+    # WSL, then OpenHerd's Linux in it (Alpine's smallest, checked against its checksum).
+    function New-OpenHerdLinux {
+        if ([Environment]::OSVersion.Version.Build -lt 19041) {
+            Say 'Docker needs Windows 10 version 2004 or later, or Windows 11. Update Windows, then run this again.'
+            return $false
+        }
+        if ([Console]::IsInputRedirected -or -not (Ask 'Docker is missing. Set it up now? (OpenHerd''s own Docker, in WSL: no app or window, and about 80 MB to download)')) {
+            Say 'Docker is missing. Run this again to set it up, or install Docker Desktop (https://www.docker.com/products/docker-desktop), start it, and run this again.'
+            return $false
+        }
+        if (-not (Test-Path (Join-Path $env:ProgramFiles 'WSL\wsl.exe'))) { return (Enable-Wsl) }
+        $linux = @{
+            x86_64 = 'b1382140c8e6c1b83d2aa7a1e2f1ea96d049110e9e75f79ea64af63ec0fa5a53'
+            aarch64 = 'ec3045bc27d4fdb0a6f4405f7f8a71058477832225c03f853f062e949d442964'
+        }
+        $url = "https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/$cpu/alpine-minirootfs-3.25.1-$cpu.tar.gz"
+        $tmp = Join-Path $Dest ('.download-' + [Guid]::NewGuid())
+        New-Item -ItemType Directory -Force -Path $tmp | Out-Null
+        try {
+            $tar = Join-Path $tmp 'linux.tar.gz'
+            try { Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $tar -ErrorAction Stop }
+            catch { Say "Couldn't download Linux for Docker from $url. Check your connection and try again."; return $false }
+            if ((Get-FileHash -Algorithm SHA256 $tar).Hash.ToLower() -ne $linux[$cpu]) {
+                Say "The Linux for Docker from $url doesn't match its checksum: the download broke. Run this again."
+                return $false
+            }
+            Say 'Setting up OpenHerd''s Docker: its Linux first…'
+            $said = (& wsl.exe --import OpenHerd $Wsl $tar --version 2 2>&1 | Out-String).Trim()
+            if ($LASTEXITCODE -ne 0) {
+                Remove-Item -Recurse -Force $Wsl -ErrorAction SilentlyContinue
+                Say "WSL couldn't set up OpenHerd's Linux: $said"
+                if ($said -match 'Virtual Machine Platform') { return (Enable-Wsl) }
+                Say 'If it says virtualization is off, turn it on in this computer''s firmware (BIOS/UEFI) settings: Docker Desktop needs it too. Then run this again.'
+                return $false
+            }
+        } finally {
+            Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
+        }
+        return $true
+    }
+
+    # Docker Engine in OpenHerd's Linux, from Alpine's signed packages, and openherd-engine, which
+    # openherd.exe starts it with. Done again when openherd-engine changes (its first line's number).
+    function Set-OpenHerdDocker {
+        In-Linux grep -qx '# openherd-engine 1' /usr/local/bin/openherd-engine *> $null
+        if ($LASTEXITCODE -eq 0) { return $true }
+        Say 'Setting up OpenHerd''s Docker: Docker Engine…'
+        $setup = @'
+set -e
+apk add --no-cache -q docker docker-cli-buildx
+cat > /usr/local/bin/openherd-engine <<'EOF'
+#!/bin/sh
+# openherd-engine 1
+# Starts Docker, sharing OpenHerd's state folder ($1, as Windows has it) at /mnt/openherd-state,
+# and runs as long as Docker does. With Docker running already, it ends at once.
+[ "$1" = --locked ] || exec flock -n /run/openherd-engine.lock "$0" --locked "$@"
+shift
+mkdir -p /mnt/openherd-state
+mountpoint -q /mnt/openherd-state || mount -t drvfs "$1" /mnt/openherd-state -o metadata
+exec dockerd >/var/log/openherd-engine.log 2>&1
+EOF
+chmod 755 /usr/local/bin/openherd-engine
+cat > /etc/wsl.conf <<'EOF'
+# OpenHerd's Docker: no drives of this computer, no Windows programs. openherd-engine shares
+# OpenHerd's state folder, and nothing else.
+[automount]
+enabled = false
+mountFsTab = false
+[interop]
+enabled = false
+appendWindowsPath = false
+[user]
+default = root
+EOF
+'@
+        $code = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($setup.Replace("`r`n", "`n")))
+        In-Linux /bin/sh -c "echo $code | base64 -d | sh"
+        if ($LASTEXITCODE -ne 0) {
+            Say 'Setting up Docker Engine in OpenHerd''s Linux failed (above). Check your connection, then run this again.'
+            return $false
+        }
+        # Its settings hold from its next start.
+        wsl.exe --terminate OpenHerd *> $null
+        return $true
+    }
+
+    $wanted = $env:OPENHERD_DOCKER -eq 'wsl'
+    if (-not $Ours -and ($wanted -or (-not (Test-Path $Desktop) -and -not (Docker-Runs)))) {
+        if (-not (New-OpenHerdLinux)) { return }
+        $Ours = $true
+    }
+    if ($Ours -and -not (Set-OpenHerdDocker)) { return }
+    if (-not (Docker-Runs)) {
+        if ($Ours) {
+            Say 'Starting Docker (OpenHerd''s, in WSL)…'
+            New-Item -ItemType Directory -Force -Path $State | Out-Null
+            # It runs on after this window closes, as long as Docker does.
+            Start-Process wsl.exe -WindowStyle Hidden -ArgumentList '-d', 'OpenHerd', '-u', 'root', '--exec', '/usr/local/bin/openherd-engine', "`"$State`""
+        } elseif (Test-Path $Desktop) {
             Say 'Starting Docker Desktop. The first time, accept its terms in its window…'
-            Start-Process $desktop
+            Start-Process $Desktop
         }
         for ($i = 0; $i -lt 90; $i++) {
             Start-Sleep -Seconds 2
-            docker info *> $null
-            if ($LASTEXITCODE -eq 0) { break }
+            # Docker Desktop, just installed, puts docker on the PATH of new windows only.
+            if (-not $Ours) { Refresh-Path }
+            if (Docker-Runs) { break }
         }
-        if ($LASTEXITCODE -ne 0) {
-            Say "Docker isn't running. Start Docker Desktop, wait until it says it's running (a restart of Windows may be needed the first time), then run this again."
+        if (-not (Docker-Runs)) {
+            if ($Ours) {
+                $log = (In-Linux tail -n 5 /var/log/openherd-engine.log 2>&1 | Out-String).Trim()
+                Say "OpenHerd's Docker in WSL didn't start. What it said last:`n$log`nRun this again. All it said: wsl -d OpenHerd -u root --exec cat /var/log/openherd-engine.log"
+            } else {
+                Say "Docker isn't running. Start Docker Desktop, wait until it says it's running (a restart of Windows may be needed the first time), then run this again."
+            }
             return
         }
     }
-    if ((docker info --format '{{.OSType}}' 2>$null) -ne 'linux') {
+    if (-not $Ours -and (docker info --format '{{.OSType}}' 2>$null) -ne 'linux') {
         Say 'Docker runs Windows containers. Switch it: right-click the Docker icon by the clock, choose Switch to Linux containers, then run this again.'
         return
     }
 
-    # Windows PowerShell 5.1 on an older .NET offers only TLS versions that GitHub refuses.
-    $tls = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-    try { [Net.ServicePointManager]::SecurityProtocol = $tls } catch {}
     New-Item -ItemType Directory -Force -Path $Dest | Out-Null
     Get-ChildItem -Path $Dest -Filter '*.old' -ErrorAction SilentlyContinue |
         Remove-Item -Force -ErrorAction SilentlyContinue
@@ -154,15 +282,19 @@ function Install-OpenHerdRun {
 
     Say "openherd is installed in $Dest."
 
-    # openherd.exe by name, in new terminals: $Dest on the PATH.
-    $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
-    $parts = @(($userPath -split ';') | Where-Object { $_ })
-    $added = $parts -notcontains $Dest
-    if ($added) { $parts += $Dest }
-    if (($parts -join ';') -ne $userPath) {
-        [Environment]::SetEnvironmentVariable('Path', ($parts -join ';'), 'User')
+    # openherd.exe by name, in new terminals: $Dest at the end of the user's own PATH. It's read
+    # and written as the registry has it, so the other entries keep their variables
+    # (%USERPROFILE%), and the value its kind.
+    $key = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Environment')
+    $userPath = [string]$key.GetValue('Path', '', 'DoNotExpandEnvironmentNames')
+    if (@($userPath -split ';') -notcontains $Dest) {
+        $kind = if ($userPath) { $key.GetValueKind('Path') } else { 'ExpandString' }
+        $before = if ($userPath -and -not $userPath.EndsWith(';')) { "$userPath;" } else { $userPath }
+        $key.SetValue('Path', "$before$Dest", $kind)
+        # Removing a variable that isn't there tells running programs that the settings changed.
+        [Environment]::SetEnvironmentVariable('OPENHERD_ADDED', $null, 'User')
+        Say "Added $Dest to your PATH: new terminals run openherd by name."
     }
-    if ($added) { Say "Added $Dest to your PATH: new terminals run openherd by name." }
     $here = @(($env:Path -split ';') | Where-Object { $_ -and $_ -ne $Dest })
     $env:Path = (@($Dest) + $here) -join ';'
 

@@ -65,13 +65,18 @@ pub(crate) fn sh_input(args: &[&str], input: Option<&str>) -> Out {
         !crate::paths::has_test_home(),
         "a test with a home of its own runs nothing for real: {args:?}"
     );
-    let Some((program, rest)) = args.split_first() else {
+    let command = crate::engine::command(args);
+    let Some((program, rest)) = command.split_first() else {
         return Out {
             code: -1,
             ..Out::default()
         };
     };
     let mut cmd = Command::new(program);
+    // What wsl.exe says itself (a Linux that's missing, say) in UTF-8, not UTF-16.
+    if program == "wsl.exe" {
+        cmd.env("WSL_UTF8", "1");
+    }
     cmd.args(rest)
         .stdin(if input.is_some() {
             Stdio::piped()
@@ -173,11 +178,17 @@ pub(crate) fn put(rel: &str, text: &str) -> anyhow::Result<()> {
 
 /// Hands this terminal to a program until it ends (the person types into it): its exit code.
 pub(crate) fn hand_over(args: &[&str], env: &[(&str, &str)]) -> anyhow::Result<i32> {
-    let (program, rest) = args.split_first().ok_or_else(|| stop!("Nothing to run."))?;
-    let status = Command::new(program)
-        .args(rest)
-        .envs(env.iter().copied())
-        .status()?;
+    let command = crate::engine::command(args);
+    let (program, rest) = command
+        .split_first()
+        .ok_or_else(|| stop!("Nothing to run."))?;
+    let mut cmd = Command::new(program);
+    cmd.args(rest).envs(env.iter().copied());
+    let names: Vec<&str> = env.iter().map(|(name, _)| *name).collect();
+    if let Some(shared) = crate::engine::wslenv(program, &names) {
+        cmd.env("WSLENV", shared);
+    }
+    let status = cmd.status()?;
     Ok(status.code().unwrap_or(-1))
 }
 

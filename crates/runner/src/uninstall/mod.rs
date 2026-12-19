@@ -3,9 +3,9 @@
 //! told to be OpenHerd's stays, and is named. The person sees both before they're asked.
 //!
 //! Then, in this order: every agent leaves its project, which takes the internet and its key, so
-//! nothing is removed until they all have; the box goes from Docker (`docker`); Docker itself,
-//! where OpenHerd's installer set it up and the person says so (`colima`); and OpenHerd's files
-//! (`files`), its program last. What's cut short goes on when it's run again.
+//! nothing is removed until they all have; the box goes from Docker (`docker`), or with OpenHerd's
+//! own Docker on Windows (`wsl`); Docker itself, where OpenHerd's installer set it up on a Mac and
+//! the person says so (`colima`); and OpenHerd's files (`files`), its program last. What's cut short goes on when it's run again.
 
 mod colima;
 mod docker;
@@ -14,6 +14,7 @@ mod folder;
 mod links;
 mod shell;
 mod windows;
+mod wsl;
 
 #[cfg(test)]
 mod tests;
@@ -29,6 +30,7 @@ use crate::signin::GITHUB_LOGIN;
 use crate::ui;
 use colima::Colima;
 use files::Files;
+use wsl::Linux;
 
 /// How it's run.
 #[derive(Debug, Default, Clone, Copy, clap::Args)]
@@ -113,6 +115,7 @@ struct Here {
     agents: Vec<Meta>,
     /// What's in Docker, or why Docker doesn't answer.
     docker: anyhow::Result<docker::Found>,
+    linux: Linux,
     colima: Colima,
     files: Files,
 }
@@ -137,6 +140,7 @@ impl Here {
         Ok(Self {
             agents: agents(),
             docker,
+            linux: wsl::find()?,
             colima: colima::find(files.folder.as_ref()),
             files,
         })
@@ -144,7 +148,7 @@ impl Here {
 
     fn nothing(&self) -> bool {
         let docker = self.docker.as_ref().is_ok_and(|d| d.ours.is_empty());
-        docker && self.agents.is_empty() && self.files.none()
+        docker && !self.linux.there() && self.agents.is_empty() && self.files.none()
     }
 
     /// What's left where there's nothing to remove: what may not be OpenHerd's, or is needed.
@@ -153,6 +157,7 @@ impl Here {
         if let Ok(found) = &self.docker {
             found.tell(&mut report);
         }
+        self.linux.tell(&mut report);
         self.files.tell(false, &mut report);
         report
     }
@@ -166,6 +171,7 @@ impl Here {
             Ok(found) => found.tell(&mut report),
             Err(_) => report.stays(docker::unreached()),
         }
+        self.linux.tell(&mut report);
         let ours = self.colima.question().is_some();
         let keeps_colima = !ours || (how.yes && !how.colima);
         if keeps_colima {
@@ -175,11 +181,22 @@ impl Here {
         }
         self.files
             .tell(keeps_colima && self.colima.there(), &mut report);
-        if !ours {
-            report.stays("Docker and everything else in it".into());
+        if let Some(docker) = self.docker_stays() {
+            report.stays(docker.into());
         }
         report.stays("your own apps, files and sign-ins".into());
         report
+    }
+
+    /// The Docker that stays, in words; None where it's Colima's, which is told of on its own.
+    fn docker_stays(&self) -> Option<&'static str> {
+        if self.linux.there() {
+            Some("WSL, and any other Linux in it")
+        } else if self.colima.question().is_some() {
+            None
+        } else {
+            Some("Docker and everything else in it")
+        }
     }
 
     /// Removes it, with Colima or not: what went, and what's still here.
@@ -189,6 +206,7 @@ impl Here {
         let github = path(&["secrets", GITHUB_LOGIN]).exists();
         leave_projects(&self.agents, force, &mut report)?;
         docker::remove(force, &mut report)?;
+        self.linux.remove(&mut report)?;
         if let Some(folder) = self.files.folder.as_ref().filter(|_| with_colima) {
             self.colima.remove(folder, &mut report)?;
         } else {
@@ -197,12 +215,10 @@ impl Here {
         drop(lock); // it's a file in the folder that goes now
         self.files
             .remove(self.colima.there() && !with_colima, &mut report)?;
-        if self.colima.question().is_none() {
-            report.stays(
-                "Docker and everything else in it, with its build cache (OpenHerd's part of it \
-                 too)"
-                    .into(),
-            );
+        if let Some(docker) = self.docker_stays() {
+            let cache = ", with its build cache (OpenHerd's part of it too)";
+            let cache = if self.linux.there() { "" } else { cache };
+            report.stays(format!("{docker}{cache}"));
         }
         if github {
             report.stays(

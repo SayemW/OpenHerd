@@ -116,7 +116,10 @@ impl Files {
                 folder.empty("state")?;
             } else {
                 folder.remove("state")?;
-                folder.remove("docker")?; // a download that broke off; Colima itself has gone
+                // What's left of the Docker the installer set up, which itself has gone: a
+                // download that broke off, or the folder WSL had a Linux in.
+                folder.remove("docker")?;
+                folder.remove("wsl")?;
             }
         }
         if self.need_path(keeps_colima).is_empty() {

@@ -65,11 +65,9 @@ fn on_runtime<T>(work: impl Future<Output = anyhow::Result<T>>) -> anyhow::Resul
 /// The command that carries one connection into the box, to `port` there.
 fn relay_command(port: u16) -> Vec<String> {
     let port = port.to_string();
-    [
+    crate::engine::command(&[
         "docker", "exec", "-i", "-u", "agent", BOX, BOX_BIN, "box", "relay", &port,
-    ]
-    .map(String::from)
-    .to_vec()
+    ])
 }
 
 /// Takes connections for as long as the listener stands: each goes both ways through a run of

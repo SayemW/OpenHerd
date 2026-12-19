@@ -13,9 +13,9 @@ const DOCKER_START: Duration = Duration::from_secs(180);
 /// How often to ask whether it runs yet.
 const DOCKER_LOOK: Duration = Duration::from_secs(3);
 
-/// Whether Docker's command is on this computer.
+/// Whether Docker is on this computer: OpenHerd's own in WSL, or a `docker` command.
 pub(crate) fn installed() -> bool {
-    on_path("docker")
+    crate::engine::ours() || on_path("docker")
 }
 
 /// What's wrong with Docker here, for the person, or None.
@@ -24,19 +24,50 @@ pub(crate) fn docker_problem() -> Option<String> {
     if info.ok() {
         return None;
     }
-    problem(installed(), &info, cfg!(target_os = "linux"))
+    problem(installed(), &info, Host::here())
 }
 
-/// What's wrong with Docker, from whether it's installed and what `docker info` did, on Linux or
-/// elsewhere.
-pub(super) fn problem(installed: bool, info: &Out, linux: bool) -> Option<String> {
-    if !installed {
-        let how = if linux {
-            "run: curl -fsSL https://get.docker.com | sh, start it,"
+/// Where Docker runs, for what to say about it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Host {
+    /// Linux, with Docker Engine.
+    Linux,
+    /// A Mac: Colima (OpenHerd's own, say) or Docker Desktop.
+    Mac,
+    /// Windows, with Docker Desktop.
+    Windows,
+    /// Windows, with OpenHerd's own Docker in WSL.
+    Wsl,
+}
+
+impl Host {
+    /// This computer's.
+    pub(super) fn here() -> Self {
+        if cfg!(target_os = "linux") {
+            Self::Linux
+        } else if crate::engine::ours() {
+            Self::Wsl
         } else if cfg!(windows) {
-            "install Docker Desktop (https://www.docker.com/products/docker-desktop), start it,"
+            Self::Windows
         } else {
-            "run OpenHerd's installer again, which sets it up: curl -fsSL https://openherd.ai/run.sh | sh,"
+            Self::Mac
+        }
+    }
+}
+
+/// What's wrong with Docker, from whether it's installed and what `docker info` did, here.
+pub(super) fn problem(installed: bool, info: &Out, host: Host) -> Option<String> {
+    if !installed {
+        let how = match host {
+            Host::Linux => "run: curl -fsSL https://get.docker.com | sh, start it,",
+            Host::Mac => {
+                "run OpenHerd's installer again, which sets it up: curl -fsSL \
+                 https://openherd.ai/run.sh | sh,"
+            }
+            Host::Windows | Host::Wsl => {
+                "run OpenHerd's installer again, which sets it up: irm https://openherd.ai/run.ps1 \
+                 | iex,"
+            }
         };
         return Some(format!("Docker isn't installed: {how} and try again."));
     }
@@ -44,7 +75,7 @@ pub(super) fn problem(installed: bool, info: &Out, linux: bool) -> Option<String
         return None;
     }
     let said = info.stderr.to_lowercase();
-    if cfg!(windows) && said.contains("access is denied") {
+    if host == Host::Windows && said.contains("access is denied") {
         return Some(
             "Docker Desktop runs, but your user may not use it. Add your user to the \
              docker-users group, sign out and back in, and try again."
@@ -58,16 +89,21 @@ pub(super) fn problem(installed: bool, info: &Out, linux: bool) -> Option<String
                 .into(),
         );
     }
-    Some(if linux {
-        "Docker isn't running. Start it (sudo systemctl start docker) and try again.".into()
-    } else if cfg!(windows) {
-        "Docker isn't running. Start Docker Desktop, wait until it says it's running, and try \
-         again."
-            .into()
-    } else {
-        "Docker isn't running. Start it (colima start, or Docker Desktop), wait until it runs, \
-         and try again."
-            .into()
+    Some(match host {
+        Host::Linux => {
+            "Docker isn't running. Start it (sudo systemctl start docker) and try again.".into()
+        }
+        Host::Windows => "Docker isn't running. Start Docker Desktop, wait until it says it's \
+                          running, and try again."
+            .into(),
+        Host::Wsl => format!(
+            "Docker isn't running: OpenHerd's, in WSL ({}). Run OpenHerd's installer again, \
+             which starts it and says what's wrong: irm https://openherd.ai/run.ps1 | iex",
+            crate::run::last_chars(&info.stderr, 300)
+        ),
+        Host::Mac => "Docker isn't running. Start it (colima start, or Docker Desktop), wait \
+                      until it runs, and try again."
+            .into(),
     })
 }
 
@@ -88,12 +124,15 @@ pub(crate) fn wait_for_docker() -> Option<String> {
     if let Some(dirs) = starter_path() {
         start.env("PATH", dirs);
     }
-    let child = start
+    start
         .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn();
+        .stderr(Stdio::null());
+    // On Windows it outlives this terminal: OpenHerd's Docker in WSL runs as long as it does.
+    #[cfg(windows)]
+    crate::listen::on_its_own(&mut start);
+    let child = start.spawn();
     if let Ok(mut child) = child {
         // It may run on after this (Colima does): reaped whenever it ends.
         std::thread::spawn(move || child.wait());
@@ -124,8 +163,8 @@ pub(crate) fn starter_path() -> Option<std::ffi::OsString> {
     std::env::join_paths(std::iter::once(ours).chain(std::env::split_paths(&rest))).ok()
 }
 
-/// The command that starts Docker here, or None: on a Mac, as `mac_starter` chooses; Docker
-/// Desktop on Windows.
+/// The command that starts Docker here, or None: on a Mac, as `mac_starter` chooses; on Windows,
+/// OpenHerd's Docker in WSL when it's the one used, else Docker Desktop.
 pub(super) fn docker_starter() -> Option<Vec<String>> {
     if cfg!(target_os = "macos") {
         let context = sh(&["docker", "context", "show"]).stdout;
@@ -136,6 +175,9 @@ pub(super) fn docker_starter() -> Option<Vec<String>> {
             desktop: Path::new("/Applications/Docker.app").is_dir(),
             colima: on_path("colima"),
         });
+    }
+    if crate::engine::ours() {
+        return Some(crate::engine::starter(&crate::paths::state()));
     }
     if cfg!(windows) {
         let programs = std::env::var_os("ProgramFiles")

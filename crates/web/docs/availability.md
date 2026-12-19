@@ -9,7 +9,7 @@ on its own, outside the box, needs only HTTPS.
 |---|---|---|
 | macOS | Apple and Intel | Colima, on macOS 13 or later. On older macOS, the installer says to install Docker Desktop instead. |
 | Linux | 64-bit Intel, AMD and Arm | Docker's own install script |
-| Windows | 64-bit Intel, AMD and Arm | Docker Desktop. The first time, it asks you to accept its terms (larger companies pay for it), and Windows may need a restart. |
+| Windows 10 (version 2004 or later) and 11 | 64-bit Intel, AMD and Arm | Docker Engine, in a small Linux of OpenHerd's own in WSL. If WSL is off, turning it on takes Windows' OK and a restart. |
 
 The installer is `/run.sh` for a Mac or Linux terminal and `/run.ps1` for Windows' PowerShell.
 
@@ -21,6 +21,13 @@ The installer is `/run.sh` for a Mac or Linux terminal and `/run.ps1` for Window
   password. Colima's Linux gets every processor and half the Mac's memory, as Docker Desktop's
   does, and sees one folder of the Mac's: `~/.openherd/state`. Before it sets up or starts
   Colima, the installer stops if the Mac has less than 10 GB free, and says so under 20 GB.
+- On Windows, Docker Desktop is used when it's installed. Otherwise, the installer adds a Linux
+  of OpenHerd's own, `OpenHerd`, to WSL, Windows' own Linux, in `~\.openherd\wsl`. The Linux is
+  Alpine's minirootfs, checked against a SHA-256 in the installer, with Docker Engine from
+  Alpine's signed packages. It has no app and no window. WSL gives it every processor and half
+  the computer's memory. It sees none of the computer's drives, can't start Windows programs,
+  and shares one folder: `~\.openherd\state`. With `OPENHERD_DOCKER=wsl` set, the installer sets
+  it up even with Docker Desktop installed.
 - Then, without asking, it installs `openherd`, checked against the release's `SHA256SUMS`, and
   adds it to your PATH.
 

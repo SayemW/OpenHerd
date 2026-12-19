@@ -6,9 +6,9 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-use super::{Report, again, and, bin, folder::Folder, links, shown};
+use super::{Report, again, and, bin, docker, folder::Folder, links, shown};
 use crate::fail::stop;
-use crate::run::{BOX, GATE, Out, last_chars, sh};
+use crate::run::{Out, last_chars, sh};
 use crate::ui;
 
 /// The installer's note, beside Colima's programs, that it made Colima's machine here.
@@ -71,24 +71,9 @@ pub(super) fn find(folder: Option<&Folder>) -> Colima {
     }
     Colima::Ours {
         machine: !machines.is_empty(),
-        others: others(),
+        others: docker::others(&["docker", "--context", "colima"]),
         dir,
     }
-}
-
-/// The containers in Colima's Docker that aren't OpenHerd's; none when it isn't running.
-fn others() -> Vec<String> {
-    let ls = ["container", "ls", "-a", "--format", "{{.Names}}"];
-    let out = sh(&[&["docker", "--context", "colima"], &ls[..]].concat());
-    if !out.ok() {
-        return Vec::new();
-    }
-    out.stdout
-        .lines()
-        .map(str::trim)
-        .filter(|name| ![BOX, GATE, ""].contains(name))
-        .map(str::to_string)
-        .collect()
 }
 
 impl Colima {

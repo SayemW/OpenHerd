@@ -175,6 +175,8 @@ pub(crate) enum State {
     Waiting(Option<String>),
     /// Its CLI asks its person this. Home says only that its CLI asks something.
     Asking(String),
+    /// Its app's usage has run out; when the app says it comes back, in its words, quoted.
+    OutOfUsage(Option<String>),
     /// Its terminal stopped.
     Stopped,
     /// Another window took it.

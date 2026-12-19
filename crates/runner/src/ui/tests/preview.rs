@@ -89,6 +89,15 @@ fn preview() {
     let (lines, _) = home_view(&working, &grazing, 100, 30);
     screen("home-working-100x30", &lines, 100, 30);
 
+    let mut spent = busy(State::OutOfUsage(Some(
+        "\"Resets Dec 22 at 8:04 AM\" (the box's time, UTC)".into(),
+    )));
+    spent.cli = "Antigravity".into();
+    let (lines, _) = home_view(&spent, &frame(&still()), 100, 30);
+    screen("home-out-of-usage-100x30", &lines, 100, 30);
+    let (lines, _) = home_view(&spent, &frame(&still()), 80, 24);
+    screen("home-out-of-usage-80x24", &lines, 80, 24);
+
     waiting.state = State::Asking("Do you want to proceed".into());
     waiting.others.clear();
     let (lines, _) = home_view(&waiting, &frame(&still()), 59, 20);

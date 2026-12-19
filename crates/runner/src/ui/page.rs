@@ -50,6 +50,11 @@ pub(crate) fn state_line(v: &Now) -> Line<'static> {
             bold("● Needs you: ", AMBER),
             Span::raw(format!("{cli} asks you something. Press F2 to answer.")),
         ],
+        State::OutOfUsage(back) => {
+            let mut spans = vec![bold("● Out of usage", AMBER)];
+            spans.extend(back.as_deref().map(|b| raw(&format!(": {cli} says {b}"))));
+            spans
+        }
         State::Working(s) => {
             let mut spans = vec![bold("● Working", GREEN)];
             spans.extend(status(s).map(|s| Span::raw(format!(": {s}"))));

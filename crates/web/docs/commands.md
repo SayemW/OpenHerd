@@ -74,9 +74,9 @@ record stays.
 
 The agents on this computer, and what each is doing. Also whether a new box waits to go in, or
 [OpenHerd doesn't update itself](#openherd-updates-itself). An agent whose app says in its
-terminal that its usage has run out shows as out of usage, with the app's words on when it comes
-back, if it says: until then the agent can't work. The runner reads this from the terminal and
-asks the app's service nothing.
+terminal that its usage has run out shows as out of usage, here and on its Home, with the app's
+words on when it comes back, if it says: until then the agent can't work. The runner reads this
+from the terminal and asks the app's service nothing.
 
 ## Their apps
 

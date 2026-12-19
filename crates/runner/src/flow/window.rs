@@ -135,15 +135,7 @@ impl Seen {
             return view;
         }
         let status = self.refresh(&mut view);
-        let screen = listen::look(name).0;
-        view.state = match screen {
-            None => State::Stopped,
-            Some(s) => match listen::asking(&s) {
-                Some(q) => State::Asking(q),
-                None if listen::working(&self.meta, &s) => State::Working(status),
-                None => State::Waiting(status),
-            },
-        };
+        view.state = state(&self.meta, listen::look(name).0.as_deref(), status);
         view
     }
 
@@ -164,6 +156,23 @@ impl Seen {
         view.latest.clone_from(&heard.latest);
         view.others.clone_from(&heard.others);
         heard.status.clone()
+    }
+}
+
+/// What the agent is doing, from its terminal's screen (None when it isn't running) and its
+/// `status` on OpenHerd. An app whose usage has run out may still show itself at work (`OpenCode`
+/// retries), so that comes first, as in `openherd status`.
+fn state(meta: &Meta, screen: Option<&str>, status: Option<String>) -> State {
+    let Some(screen) = screen else {
+        return State::Stopped;
+    };
+    if let Some(ran_out) = listen::spent(meta, screen) {
+        return State::OutOfUsage(ran_out.back_said());
+    }
+    match listen::asking(screen) {
+        Some(q) => State::Asking(q),
+        None if listen::working(meta, screen) => State::Working(status),
+        None => State::Waiting(status),
     }
 }
 
@@ -304,5 +313,40 @@ mod tests {
             ("now", "→ joined the project")
         );
         assert_ne!(said(&json!({"data": {"event": "left"}})).text, "");
+    }
+
+    #[test]
+    fn an_app_out_of_usage_shows_as_such_with_when_it_comes_back() {
+        let agent = |app: &str| Meta {
+            name: "quick-otter-12".into(),
+            agent: app.into(),
+            ..Meta::default()
+        };
+        let quota = "> Reply with the single word hi.\n\n⚠ You've reached your Antigravity \
+                     Starter Quota quota limit. Resets Dec 22 at 8:04 AM.\n────────\n>\n";
+        assert_eq!(
+            state(&agent("antigravity"), Some(quota), Some("idle".into())),
+            State::OutOfUsage(Some(
+                "\"Resets Dec 22 at 8:04 AM\" (the box's time, UTC)".into()
+            ))
+        );
+        // OpenCode retrying shows itself at work: its usage has run out all the same.
+        let retrying = "Free usage exceeded, subscribe to Go [retrying in 1h 12m attempt #1] esc \
+                        interrupt\n";
+        let opencode = state(&agent("opencode"), Some(retrying), None);
+        assert_eq!(
+            opencode,
+            State::OutOfUsage(Some("\"retrying in 1h 12m\"".into()))
+        );
+        assert_eq!(
+            state(&agent("opencode"), Some("Free usage exceeded\n"), None),
+            State::OutOfUsage(None)
+        );
+        let idle = "╭────╮\n│ > \n╰────╯\n  ? for shortcuts\n";
+        assert_eq!(
+            state(&agent("claude"), Some(idle), None),
+            State::Waiting(None)
+        );
+        assert_eq!(state(&agent("claude"), None, None), State::Stopped);
     }
 }

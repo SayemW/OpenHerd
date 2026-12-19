@@ -119,6 +119,9 @@ fn the_state_line_is_amber_when_it_needs_you_green_when_it_works() {
         color(State::Asking("Do you want to proceed".into())),
         Some(AMBER)
     );
+    assert_eq!(color(State::OutOfUsage(None)), Some(AMBER));
+    let spent = state_line(&busy(State::OutOfUsage(Some("\"Resets 3pm\"".into()))));
+    assert_eq!(spent.spans.len(), 2, "and when the app says it comes back");
     assert_eq!(color(State::Working(None)), Some(GREEN));
     assert_eq!(color(State::Waiting(None)), Some(GREEN));
     assert_eq!(color(State::Stopped), Some(MUTED));

@@ -40,7 +40,7 @@ pub(crate) use process::{detach_listener, listener_pid, lock_file, start_detache
 pub(crate) use restart::{
     Before, Reopened, after_restart, all_idle, before_restart, reopen_all, reopen_file,
 };
-pub(crate) use spent::spent_agents;
+pub(crate) use spent::{spent, spent_agents};
 pub(crate) use strays::{any_starting, tell_strays};
 pub(crate) use terminal::{asking, look, notify, type_in, working};
 pub(crate) use when::{clock_time, parse_when};

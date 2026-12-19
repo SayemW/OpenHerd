@@ -125,6 +125,9 @@ impl Look {
         if style.add_modifier.contains(Modifier::BOLD) {
             parts.push("1".to_string());
         }
+        if style.add_modifier.contains(Modifier::REVERSED) {
+            parts.push("7".to_string());
+        }
         for (layer, color) in [(38, style.fg), (48, style.bg)] {
             if let Some(Color::Rgb(r, g, b)) = color {
                 parts.push(if self == Self::Full {

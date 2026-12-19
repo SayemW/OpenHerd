@@ -60,5 +60,8 @@ fn the_installer_knows_every_app() {
     for app in CLIS {
         assert!(script.contains(&format!("\n    {})", app.id)), "{}", app.id);
     }
-    assert!(script.contains("marks=/opt/apps\n"), "where `has` looks");
+    assert!(
+        script.lines().any(|l| l == "marks=/opt/apps"),
+        "where `has` looks"
+    );
 }

@@ -8,9 +8,9 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use ratatui::text::Line;
+use ratatui::text::{Line, Span};
 
-use super::look::{AMBER, GREEN, Look, MUTED, RED, beside, paint};
+use super::look::{AMBER, GREEN, Look, MUTED, RED, beside, clip, paint};
 use super::sheep::standing;
 
 /// The spinner's frames.
@@ -227,21 +227,45 @@ fn spin(inner: &Mutex<Inner>, look: Look, turn: u64) {
                 return;
             };
             if shared.held == 0 {
-                let frame = look.ansi(&Line::from(paint(SPIN[i % SPIN.len()], AMBER)));
-                let time = since.elapsed();
-                let time = if time < SLOW {
-                    String::new()
-                } else {
-                    look.ansi(&Line::from(paint(format!(" {}", took(time)), MUTED)))
-                };
-                let line = format!("\r  {frame} {text}…{time}\x1b[K");
-                shared.put(&line);
+                let line = look.ansi(&turning(text, i, since.elapsed(), columns()));
+                shared.put(&format!("\r{line}\x1b[K"));
                 shared.drawn = true;
             }
         }
         i += 1;
         thread::sleep(TICK);
     }
+}
+
+/// The spinner's line at tick `i`: `text`, which has run for `time`, cut to fit a terminal of `cols`
+/// columns with one to spare. The terminal would wrap a longer line, and each tick would then draw
+/// over its last row only, and leave the others behind.
+pub(super) fn turning(text: &str, i: usize, time: Duration, cols: usize) -> Line<'static> {
+    let time = if time < SLOW {
+        String::new()
+    } else {
+        format!(" {}", took(time))
+    };
+    let mut spans = vec![
+        Span::raw("  "),
+        paint(SPIN[i % SPIN.len()], AMBER),
+        Span::raw(" "),
+    ];
+    let room = cols.saturating_sub(5 + time.len());
+    spans.extend(clip(&Line::from(format!("{text}…")), room).spans);
+    if !time.is_empty() {
+        spans.push(paint(time, MUTED));
+    }
+    clip(&Line::from(spans), cols.saturating_sub(1))
+}
+
+/// How many columns the terminal has now, or any number where it doesn't say.
+fn columns() -> usize {
+    crossterm::terminal::size()
+        .ok()
+        .map(|(cols, _)| usize::from(cols))
+        .filter(|cols| *cols > 0)
+        .unwrap_or(usize::MAX)
 }
 
 /// How long something took, in a few letters: "12s", "1m 5s".

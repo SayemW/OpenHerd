@@ -335,7 +335,9 @@ pub(crate) fn update() -> anyhow::Result<()> {
     }
     prune();
     let versions = versions.trim_end();
-    ui::say(&if versions.is_empty() {
+    ui::say(&if apps::wanted(None, true).is_empty() {
+        "The box has no agent apps now: each is added when its agent joins.".to_string()
+    } else if versions.is_empty() {
         "The box has the newest agent CLIs.".to_string()
     } else {
         format!("The box has the newest agent CLIs:\n{versions}")

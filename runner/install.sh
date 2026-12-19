@@ -55,8 +55,12 @@ spin() {
 turn() {
     began=$(date +%s)
     while :; do
+        # Cut to fit the terminal: a longer line would wrap, and leave a copy behind at every turn.
+        cols=$( (stty size </dev/tty) 2>/dev/null | cut -d ' ' -f 2)
+        case "$cols" in '' | 0 | *[!0-9]*) cols=80 ;; esac
+        room=$((cols > 22 ? cols - 12 : 10))
         for frame in ⠋ ⠙ ⠹ ⠸ ⠼ ⠴ ⠦ ⠧ ⠇ ⠏; do
-            printf '\r  \033[33m%s\033[0m %s… %ss\033[K' "$frame" "$1" "$(($(date +%s) - began))"
+            printf "\r  \033[33m%s\033[0m %.${room}s… %ss\033[K" "$frame" "$1" "$(($(date +%s) - began))"
             sleep 0.1
             kill -0 $$ 2>/dev/null || exit 0
         done

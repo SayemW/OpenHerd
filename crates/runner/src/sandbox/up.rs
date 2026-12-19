@@ -16,6 +16,7 @@ use crate::run::{
 };
 use crate::{signin, ui};
 
+use super::disk::OURS;
 use super::env::box_env;
 use super::image::{agent_hash, box_hash, build, put_session};
 use super::limits::{CAPS, GATE_MEMORY, Size, resize, size};
@@ -139,12 +140,14 @@ fn start_gate() -> anyhow::Result<()> {
         "docker",
         "network",
         "create",
+        "--label",
+        OURS,
         "--internal",
         "-o",
         NO_HOST_ADDRESS,
         NET,
     ])?;
-    sh_checked(&["docker", "network", "create", OUT])?;
+    sh_checked(&["docker", "network", "create", "--label", OURS, OUT])?;
     let args = gate_command()?;
     sh_checked(&args.iter().map(String::as_str).collect::<Vec<_>>())?;
     sh_checked(&["docker", "network", "connect", NET, GATE])?;
@@ -205,6 +208,10 @@ pub(super) fn box_command(size: Size) -> Vec<String> {
 }
 
 fn start_box() -> anyhow::Result<()> {
+    // Made here, for their label; a volume that's there already stays as it is.
+    for volume in [HOME_VOLUME, WORK_VOLUME] {
+        sh_checked(&["docker", "volume", "create", "--label", OURS, volume])?;
+    }
     let args = box_command(size());
     sh_checked(&args.iter().map(String::as_str).collect::<Vec<_>>())?;
     Ok(())

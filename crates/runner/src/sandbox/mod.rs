@@ -26,11 +26,11 @@ mod up;
 mod tests;
 
 // What the rest of the runner calls.
-pub(crate) use disk::prune;
-pub(crate) use docker::{docker_problem, running, wait_for_docker};
+pub(crate) use disk::{LABEL, prune};
+pub(crate) use docker::{docker_problem, installed, running, starter_path, wait_for_docker};
 pub(crate) use doctor::doctor;
 pub(crate) use env::box_env;
-pub(crate) use image::{build, current_helpers, outdated, waiting_since};
+pub(crate) use image::{INSTALL, build, current_helpers, outdated, waiting_since};
 pub(crate) use launch::{launch, put_token, relaunch};
 pub(crate) use plugs::{Plugged, plug_in};
 pub(crate) use policy::{policy, write_policy};

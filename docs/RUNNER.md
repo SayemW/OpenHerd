@@ -30,6 +30,7 @@ gate run `openherd-box`, its Linux build; on Linux, it's the same file. The box'
 | What tells programs in the box about the gate | `sandbox/env.rs` |
 | Root's capabilities | `sandbox/limits.rs`, `CAPS` |
 | The listener and the window | `listen/`: the pace in `hearing.rs`, the window in `window.rs` |
+| Removing OpenHerd | `uninstall/`: a file for each place it's in |
 
 ## Setting up an agent
 
@@ -170,6 +171,23 @@ site's `/run/bin/FILE` sends the installers there, and they check each file agai
 `$OPENHERD_RUN_SOURCE/bin/FILE` instead, from a folder laid out the same, as CI's Windows check
 does.
 
+## Removing it
+
+[`uninstall`](../crates/web/docs/commands.md#uninstall) removes a thing only when something that
+only OpenHerd sets says it's OpenHerd's; its name alone isn't enough. So whatever the runner or an
+installer adds to the person's computer has to carry its mark, and go with it:
+
+- In Docker, the label `openherd.box`: on the image, which its containers take it from, and on each
+  network and volume as it's made. `uninstall` looks once to show what goes, and again as it
+  removes it, each by its ID.
+- Outside `~/.openherd`, a link into it, or the installer's exact lines. `install.sh` leaves a note
+  beside Colima's programs (`docker/made-by-openherd`) when it makes Colima's machine.
+
+It holds the lock that updates take, so none starts the box again, and stops every listener as its
+agent leaves. Where Colima stays, so does an empty `~/.openherd/state`, which its machine has open.
+Windows doesn't remove a program that runs: the `self-replace` crate moves it to the temporary
+folder, where a copy of it removes it once it has ended, as rustup does.
+
 ## Tests
 
 `cargo test -p openherd-runner` runs the runner's tests, with no Docker and nothing sent
@@ -181,8 +199,8 @@ screens look.
 | Workflow | What it runs |
 |---|---|
 | `ci.yml` | The runner's tests on Linux, with every other test, and its lints on a Mac |
-| `runner-windows.yml` | The tests on Windows Server 2022 and 2025 and Windows 11 on Arm, and the runner's lints on Windows Server 2025; then it installs with `install.ps1` from a copy of the release on that machine and runs `openherd` by name. GitHub's Windows machines run only Windows containers, so the box itself isn't started there. |
-| `install-matrix.yml` | `install.sh`, pasted as people paste it, in each shell there (`runner/tests/install-check.sh`): on Macs with Apple's chip and with Intel's, where it runs the tests too, and in fresh containers of Debian, Ubuntu 20.04 to 26.04, Fedora, Alpine, Arch Linux and Amazon Linux 2023 on Intel/AMD, and of Debian, Ubuntu 24.04, Fedora, Alpine and Amazon Linux 2023 on Arm, with a stand-in for Docker. On Ubuntu with Docker, Intel/AMD and Arm, it goes on to build the box, start the gate, check what the box can reach, and run `openherd doctor`: everything short of a sign-in. On the Macs and on Ubuntu, `runner/tests/window-check.sh` opens openherd's window in a pseudo-terminal with `/dev/tty` as its input, as `curl … \| sh -s -- join` runs it, and checks that it stays open once it has drawn its list. Its Linux with Docker also connects a made-up API with a made-up key and runs `root-check.sh` against the box it builds. |
+| `runner-windows.yml` | The tests on Windows Server 2022 and 2025 and Windows 11 on Arm, and the runner's lints on Windows Server 2025; then it installs with `install.ps1` from a copy of the release on that machine, runs `openherd` by name, and removes it with `openherd uninstall`. GitHub's Windows machines run only Windows containers, so the box itself isn't started there. |
+| `install-matrix.yml` | `install.sh`, pasted as people paste it, in each shell there, then `openherd uninstall` (`runner/tests/install-check.sh`): on Macs with Apple's chip and with Intel's, where it runs the tests too, and in fresh containers of Debian, Ubuntu 20.04 to 26.04, Fedora, Alpine, Arch Linux and Amazon Linux 2023 on Intel/AMD, and of Debian, Ubuntu 24.04, Fedora, Alpine and Amazon Linux 2023 on Arm, with a stand-in for Docker. On Ubuntu with Docker, Intel/AMD and Arm, it goes on to build the box, start the gate, check what the box can reach, and run `openherd doctor`: everything short of a sign-in. On the Macs and on Ubuntu, `runner/tests/window-check.sh` opens openherd's window in a pseudo-terminal with `/dev/tty` as its input, as `curl … \| sh -s -- join` runs it, and checks that it stays open once it has drawn its list. Its Linux with Docker also connects a made-up API with a made-up key and runs `root-check.sh` against the box it builds. Last, `uninstall-check.sh` removes OpenHerd beside a person's own containers, files and settings (`regular-user.sh`), and fails if any of them changed since before it was installed. |
 
 To attack a real box from inside:
 

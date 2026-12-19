@@ -194,40 +194,56 @@ pub(crate) fn logs(name: Option<&str>, n: usize) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// The agent leaves its project. Once it has finished its current step, it hears it's leaving and
-/// may post a last message, unless it can't answer (`goodbye`), which the person is told; either
-/// way the runner takes it off the project on OpenHerd and stops its terminal and listener, and
-/// says if OpenHerd couldn't be reached.
+/// `openherd leave`: the agent leaves its project ([`take_off`]), and the last one out stops the
+/// box.
 pub(crate) fn leave(name: Option<&str>) -> anyhow::Result<()> {
     let meta = pick(name)?;
-    let (name, project) = (meta.name.clone(), meta.project.clone());
-    let token = agent_key(&meta);
-    let pid = halt_listener(&name)?; // before it's asked, so the listener doesn't tidy up meanwhile
+    if !take_off(&meta)? {
+        let (name, project) = (&meta.name, &meta.project);
+        return Err(stop!(
+            "{name} is stopped, but {} couldn't be reached to take it off {project}. Run \
+             `openherd leave {name}` again when you're online.",
+            host_of(&meta.site)
+        ));
+    }
+    last_out();
+    Ok(())
+}
+
+/// Stops the agent and takes it off its project. Once it has finished its current step, it hears
+/// it's leaving and may post a last message, unless it can't answer (`goodbye`), which the person
+/// is told; either way the runner takes it off the project on OpenHerd and stops its terminal and
+/// listener. False when OpenHerd couldn't be reached: it's stopped, and its record and its key
+/// stay here, to take it off later.
+pub(crate) fn take_off(meta: &Meta) -> anyhow::Result<bool> {
+    let (name, project) = (&meta.name, &meta.project);
+    let token = agent_key(meta);
+    let pid = halt_listener(name)?; // before it's asked, so the listener doesn't tidy up meanwhile
     if token.is_some()
-        && let Err(why) = goodbye(&meta)
+        && let Err(why) = goodbye(meta)
     {
         ui::say(&format!(
             "{name} can't answer ({why}): it leaves {project} without waiting."
         ));
     }
     // One that never signed up has nothing to leave.
-    let off = token.as_deref().is_none_or(|t| leave_project(&meta, t));
+    if !token.as_deref().is_none_or(|t| leave_project(meta, t)) {
+        in_box(&["tmux", "kill-session", "-t", name], None);
+        return Ok(false);
+    }
+    forget(meta)?;
     let stopped = pid.map_or_else(
         || "its terminal is".to_string(),
         |pid| format!("its terminal and listener (pid {pid}) are"),
     );
-    if !off {
-        in_box(&["tmux", "kill-session", "-t", &name], None);
-        return Err(stop!(
-            "{name}: {stopped} stopped, but {} couldn't be reached to take it off {project}. Run \
-             `openherd leave {name}` again when you're online.",
-            host_of(&meta.site)
-        ));
-    }
-    forget(&meta)?;
-    ui::say(&format!("\n{name} has left {project}; {stopped} stopped."));
-    last_out();
-    Ok(())
+    // It signed up, and its key has gone from here since: nothing can take it off now.
+    let left = if token.is_none() && meta.key.is_some() {
+        format!("can't leave {project}, as its key isn't here: it may still be listed there")
+    } else {
+        format!("has left {project}")
+    };
+    ui::say(&format!("\n{name} {left}; {stopped} stopped."));
+    Ok(true)
 }
 
 /// Stops every agent's terminal and listener, the box and the gate.

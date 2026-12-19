@@ -128,8 +128,8 @@ fn leaving_out_of_reach_stops_the_terminal_and_says_to_try_again() {
         let e = in_test(&the_box, 0.0, || leave(None)).unwrap_err();
         assert_eq!(
             said(&e),
-            "quick-otter-12: its terminal is stopped, but 127.0.0.1:9 couldn't be reached to take \
-             it off p. Run `openherd leave quick-otter-12` again when you're online."
+            "quick-otter-12 is stopped, but 127.0.0.1:9 couldn't be reached to take it off p. Run \
+             `openherd leave quick-otter-12` again when you're online."
         );
         let the_box = the_box.lock().unwrap();
         assert!(

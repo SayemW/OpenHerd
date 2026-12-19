@@ -13,13 +13,18 @@ const DOCKER_START: Duration = Duration::from_secs(180);
 /// How often to ask whether it runs yet.
 const DOCKER_LOOK: Duration = Duration::from_secs(3);
 
+/// Whether Docker's command is on this computer.
+pub(crate) fn installed() -> bool {
+    on_path("docker")
+}
+
 /// What's wrong with Docker here, for the person, or None.
 pub(crate) fn docker_problem() -> Option<String> {
     let info = sh(&["docker", "info"]);
     if info.ok() {
         return None;
     }
-    problem(on_path("docker"), &info, cfg!(target_os = "linux"))
+    problem(installed(), &info, cfg!(target_os = "linux"))
 }
 
 /// What's wrong with Docker, from whether it's installed and what `docker info` did, on Linux or
@@ -110,7 +115,7 @@ fn our_docker() -> PathBuf {
 
 /// The PATH for what starts Docker: OpenHerd's own Colima's folder first, where its Lima is, when
 /// there is one.
-fn starter_path() -> Option<std::ffi::OsString> {
+pub(crate) fn starter_path() -> Option<std::ffi::OsString> {
     let ours = our_docker();
     if !ours.is_dir() {
         return None;

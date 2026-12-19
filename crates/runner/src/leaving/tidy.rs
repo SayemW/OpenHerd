@@ -18,7 +18,7 @@ use super::withdraw_key;
 pub(crate) const KEEP: Duration = Duration::from_hours(7 * 24);
 
 /// The agents that left their project, each with when it left (its record's time).
-fn left_agents() -> Vec<(Meta, SystemTime)> {
+pub(super) fn left_agents() -> Vec<(Meta, SystemTime)> {
     let Ok(entries) = std::fs::read_dir(path(&["agents", "left"])) else {
         return Vec::new();
     };

@@ -217,6 +217,15 @@ fn lock_for_update() -> anyhow::Result<std::fs::File> {
     newer::wait_for_lock()
 }
 
+/// Keeps every update from starting for as long as it's held, once one that runs now is done: an
+/// update starts the box again. None when there's no state here, so nothing updates itself.
+pub(crate) fn hold_off() -> anyhow::Result<Option<std::fs::File>> {
+    if !crate::paths::state().is_dir() {
+        return Ok(None);
+    }
+    lock_for_update().map(Some)
+}
+
 /// `openherd update`.
 pub(crate) fn update() -> anyhow::Result<i32> {
     let handed_over = std::env::var_os(UPDATED).is_some();

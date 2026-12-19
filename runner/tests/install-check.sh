@@ -3,7 +3,8 @@
 # (curl … | sh), once for each SHELL given, each in a new home of its own. Then it checks what it
 # installed: the builds the release holds for this computer and for its box, where updates come
 # from, the PATH line in that shell's file, and openherd by name in a new terminal of that
-# shell; that a second install changes nothing; and that `sh -s -- ARGS` hands ARGS to openherd.
+# shell; that a second install changes nothing; that `sh -s -- ARGS` hands ARGS to openherd; and
+# that `openherd uninstall` takes all of it away, with the shell's file as it was.
 # That it waits while a new version is being published. And with no Docker, the installer says
 # so and installs nothing.
 #
@@ -11,7 +12,7 @@
 #
 # SOURCE is the release served (serve-release.sh) and RELEASE its folder here; THIS_BUILD and
 # BOX_BUILD name the files in its bin/ the installer should pick. Docker is a stand-in: it runs,
-# with no gate yet. A shell this computer doesn't have is skipped.
+# with nothing in it. A shell this computer doesn't have is skipped.
 set -u
 
 src=$1
@@ -51,11 +52,11 @@ mentions() { printf '%s\n' "$out" | grep -qi "$1"; }
 # even on a read-only mount, as the container jobs have the release.
 writable() { (: >"$1/.writable") 2>/dev/null && rm -f "$1/.writable"; }
 
-# Docker that runs, with no gate yet, ahead of any other on the PATH; and the PATH with no Docker.
+# Docker that runs, with nothing in it, ahead of any other on the PATH; and the PATH with no Docker.
 mkdir -p "$work/docker"
 cat >"$work/docker/docker" <<'EOF'
 #!/bin/sh
-case "$1" in info) exit 0 ;; *) exit 1 ;; esac
+case "$1 $2" in "info "* | *" ls") exit 0 ;; *) exit 1 ;; esac
 EOF
 chmod 755 "$work/docker/docker"
 docker=$work/docker:$PATH
@@ -115,6 +116,14 @@ installed() {  # HOME WHO
     check "$2: nothing left of the download" missing "$runner"/.download.*
 }
 
+# uninstall HOME SHELL [ARGS]: runs openherd uninstall there. Sets out and status.
+uninstall() {
+    h=$1 s=$2
+    shift 2
+    out=$(cd "$h" && env HOME="$h" SHELL="$s" PATH="$docker" "$h/.local/bin/openherd" uninstall "$@" 2>&1 </dev/null)
+    status=$?
+}
+
 for name in "$@"; do
     shell=$(command -v "$name") || {
         printf 'skip  %s: not on this computer\n' "$name"
@@ -123,10 +132,15 @@ for name in "$@"; do
     h="$work/home-$name"
     mkdir -p "$h"
     echo "== SHELL=$shell"
+    # The shell's file has the person's own line already; fish's is the installer's own.
+    file=$(rc "$name" "$h")
+    if [ "$name" != fish ]; then
+        printf 'export MINE=1\n' >"$file"
+        chmod 640 "$file"
+    fi
     paste "$h" "$shell" "$docker"
     check "$name: the installer finished" [ "$status" = 0 ] || said
     installed "$h" "$name"
-    file=$(rc "$name" "$h")
     check "$name: the PATH line is in ${file#"$h"/}" [ "$(grep -c '\.local/bin' "$file" 2>/dev/null)" = 1 ]
     terminal "$h" "$shell" 'openherd --version'
     check "$name: a new terminal runs openherd by name" [ "$status" = 0 ] || said
@@ -139,6 +153,21 @@ for name in "$@"; do
     version=$("$h/.openherd/runner/openherd" --version 2>&1)
     paste "$h" "$shell" "$docker" --version
     check "$name: sh -s -- ARGS runs openherd ARGS" ended_with "$version" || said
+
+    uninstall "$h" "$shell"
+    check "$name: uninstall with no one to ask removes nothing" [ "$status" = 1 ] || said
+    installed "$h" "$name, still"
+    uninstall "$h" "$shell" --yes
+    check "$name: uninstall --yes finishes" ended_with "To install it again: curl -fsSL https://openherd.ai/run.sh | sh" || said
+    check "$name: OpenHerd's folder is gone" missing "$h/.openherd"
+    check "$name: ... and its link" [ ! -L "$h/.local/bin/openherd" ]
+    if [ "$name" = fish ]; then
+        check "$name: ... and its file" missing "$file"
+    else
+        # The empty line the installer put before its own stays.
+        check "$name: its file has only the person's line" [ "$(cat "$file"; echo .)" = "$(printf 'export MINE=1\n\n.')" ]
+        check "$name: ... with its permissions" [ -n "$(find "$file" -perm 640)" ]
+    fi
 done
 
 # A Mac with Apple's chip, in a shell under Rosetta (as Intel): it still gets the Apple build.

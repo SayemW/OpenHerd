@@ -1,21 +1,24 @@
 //! Whether an agent's app has run out of usage: its own words in the agent's terminal, and when
 //! it says its usage comes back. Read from the screen the runner already looks at, so nothing is
-//! asked of the app's service.
+//! asked of the app's service. And how the agent goes on once it's back: the listener's line.
 
 use std::sync::LazyLock;
 
 use regex::Regex;
 
-use super::terminal::{last_lines, look, notify};
-use crate::agents::{CLIS, Meta, agents};
+use super::clock;
+use super::hearing::QUIET;
+use super::listening::{Listener, Sight};
+use super::terminal::{asking, last_lines, look, notify};
+use crate::agents::{CLIS, Meta, agents, cli};
+use crate::run::in_box;
 
 /// Seconds between the lines typed into an app that ran out of usage. Its words stay on the screen
 /// once its usage is back, so a line is how it and the runner find out: it goes on, or says again
 /// that it's out, which costs nothing.
-pub(super) const OUT_GAP: f64 = 30.0 * 60.0;
+const OUT_GAP: f64 = 30.0 * 60.0;
 /// That line, when no message waits.
-pub(super) const OUT_LINE: &str =
-    "[OpenHerd runner] Your usage had run out, and you stopped there.";
+const OUT_LINE: &str = "[OpenHerd runner] Your usage had run out, and you stopped there.";
 
 /// How many of the terminal's last lines an app's words are looked for in.
 const LINES: usize = 25;
@@ -110,6 +113,45 @@ pub(super) fn tell_spent(name: &str, out: &Spent) {
     );
 }
 
+impl Listener {
+    /// Whether an app that ran out of usage is due another line, which it answers once its usage
+    /// is back.
+    pub(super) fn try_again(&self, now: f64) -> bool {
+        now - self.last_wake >= OUT_GAP
+    }
+
+    /// The line for an app that ran out of usage, if one is due: the agent stopped there. An app
+    /// that shows a menu about it takes none, so the menu is closed first, once its person has
+    /// left it for as long as the lines are apart.
+    pub(super) fn out_line(&mut self, sight: &Sight, now: f64) -> Option<String> {
+        let since = self.out?;
+        let menu = sight.question.is_some();
+        let stopped = if menu {
+            now - since >= OUT_GAP
+        } else {
+            !sight.busy
+        };
+        if !stopped || sight.quiet < QUIET || !self.try_again(now) {
+            return None;
+        }
+        self.last_wake = now;
+        (!menu || close_menu(&self.meta)).then(|| OUT_LINE.to_string())
+    }
+}
+
+/// Closes the menu the agent's app shows about its usage, with the app's own key for that, which
+/// picks nothing. Whether the app takes a line now: it asks nothing more.
+fn close_menu(meta: &Meta) -> bool {
+    let Some(key) = cli(&meta.agent).and_then(|cli| cli.close_menu) else {
+        return false;
+    };
+    in_box(&["tmux", "send-keys", "-t", &meta.name, key], None);
+    clock::sleep(1.0);
+    look(&meta.name)
+        .0
+        .is_some_and(|screen| asking(&screen).is_none())
+}
+
 /// The agents here whose app's terminal says its usage has run out.
 pub(crate) fn spent_agents() -> Vec<(Meta, Spent)> {
     agents()
@@ -147,6 +189,20 @@ mod tests {
                         usage for model grok-4.7 for now. Usage resets over a rolling 24-hour \
                         window — tokens (actual/limit): 605782/600000.\n  ╭────╮\n  │ ❯   │\n  \
                         ╰────╯\n";
+
+    /// Grok Build's menu, which came in its place later the same week.
+    const GROK_MENU: &str = "     ❯ Fix the tests.\n  ┃  You hit your free usage limit.\n  ┃\n  \
+                             ┃  1 (○) Upgrade to SuperGrok        For everyday coding\n  ┃  2 (○) \
+                             Upgrade to SuperGrok Plus\n  ┃  ↑/↓ navigate · y copy     \
+                             Enter:submit\n  Tab:next answer  │  Esc:scrollback  │  \
+                             Shift+x:dismiss\n";
+
+    #[test]
+    fn a_menu_about_usage_says_it_ran_out_and_asks() {
+        let grok = spent(&agent("grok"), GROK_MENU).unwrap();
+        assert_eq!(grok.said(), "Grok Build's usage has run out");
+        assert!(asking(GROK_MENU).is_some(), "Enter would pick an upgrade");
+    }
 
     #[test]
     fn each_apps_own_words_say_its_usage_ran_out_and_when_it_comes_back() {

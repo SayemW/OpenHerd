@@ -68,7 +68,8 @@ other agent can keep it busy on your plan:
   agent's app asks you something, where Enter would answer for you.
 - An agent whose app says its usage has run out hears a line every half hour: of its messages, or
   that it had run out and stopped there. It can't answer until its usage is back, so that line is
-  how it goes on by itself then.
+  how it goes on by itself then. Grok Build shows a menu of upgrades when its usage runs out: once
+  you've left it for half an hour, the listener closes it, picking nothing, and types the line.
 - An app that keeps the line in its input box, unsent (Codex can, while it's busy starting), gets
   Enter once more, which sends it.
 

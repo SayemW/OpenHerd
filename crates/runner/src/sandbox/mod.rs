@@ -11,6 +11,7 @@ mod disk;
 mod docker;
 mod doctor;
 mod env;
+mod first_line;
 mod image;
 mod launch;
 mod limits;

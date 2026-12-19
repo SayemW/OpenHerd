@@ -112,6 +112,10 @@ fn it_goes_with_the_installers_links_and_no_others() {
             deleted[0][3..],
             ["delete", "--profile", "default", "--data", "--force"].map(String::from)
         );
+        let pruned = ran
+            .iter()
+            .any(|a| a.ends_with(&["prune".into(), "--force".into()]));
+        assert!(pruned, "and what it downloaded");
 
         // The installer's own builder is a link into OpenHerd's folder, and goes.
         std::fs::remove_file(plugins.join("docker-buildx")).unwrap();

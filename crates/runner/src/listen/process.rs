@@ -37,22 +37,9 @@ pub(crate) fn lock_file(name: &str) -> PathBuf {
 /// agent's lock, and writes its pid and first heartbeat. None when another listener holds it.
 pub(crate) fn hold(name: &str) -> anyhow::Result<Option<File>> {
     std::fs::create_dir_all(path(&["agents"]))?;
-    let lock = std::fs::OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .write(true)
-        .open(lock_file(name))?;
-    // Stopping a listener holds it a moment, to see that it's free.
-    let mut tries = 0;
-    loop {
-        match lock.try_lock() {
-            // A file system without locks: one listener by its heartbeat alone, as before.
-            Ok(()) | Err(TryLockError::Error(_)) => break,
-            Err(TryLockError::WouldBlock) if tries < 10 => tries += 1,
-            Err(TryLockError::WouldBlock) => return Ok(None),
-        }
-        std::thread::sleep(Duration::from_millis(100));
-    }
+    let Some(lock) = take(&lock_file(name))? else {
+        return Ok(None);
+    };
     std::fs::write(
         path(&["agents", &format!("{name}.pid")]),
         std::process::id().to_string(),
@@ -61,10 +48,30 @@ pub(crate) fn hold(name: &str) -> anyhow::Result<Option<File>> {
     Ok(Some(lock))
 }
 
-/// Whether a listener holds the agent's lock.
-fn held(name: &str) -> bool {
-    File::open(lock_file(name))
-        .is_ok_and(|lock| matches!(lock.try_lock(), Err(TryLockError::WouldBlock)))
+/// Locks `file` for this program, while what's returned stays open: the lock goes with the
+/// program, however it ends. None when another holds it.
+pub(super) fn take(file: &Path) -> std::io::Result<Option<File>> {
+    let lock = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(file)?;
+    // Looking whether it's held ([`held`]) holds it a moment.
+    let mut tries = 0;
+    loop {
+        match lock.try_lock() {
+            // A file system without locks: each gets it.
+            Ok(()) | Err(TryLockError::Error(_)) => return Ok(Some(lock)),
+            Err(TryLockError::WouldBlock) if tries < 10 => tries += 1,
+            Err(TryLockError::WouldBlock) => return Ok(None),
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
+/// Whether a program holds `file` locked.
+pub(super) fn held(file: &Path) -> bool {
+    File::open(file).is_ok_and(|lock| matches!(lock.try_lock(), Err(TryLockError::WouldBlock)))
 }
 
 /// The listener's process id while it runs: its heartbeat is fresh.
@@ -172,7 +179,7 @@ pub(crate) fn halt_listener(name: &str) -> anyhow::Result<Option<u32>> {
     let id = pid.to_string();
     if cfg!(windows) {
         // Windows soon gives a pid to another program: only the held lock says it's the listener.
-        if held(name) {
+        if held(&lock_file(name)) {
             crate::run::sh(&["taskkill", "/F", "/PID", &id]);
         }
     } else {
@@ -180,7 +187,7 @@ pub(crate) fn halt_listener(name: &str) -> anyhow::Result<Option<u32>> {
     }
     // One started before the lock holds none: it's taken at its word.
     let ended = (0..30).any(|_| {
-        let ended = !held(name);
+        let ended = !held(&lock_file(name));
         if !ended {
             std::thread::sleep(Duration::from_millis(100));
         }

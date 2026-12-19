@@ -176,7 +176,7 @@ says what it changes.
 Some messages are expected:
 
 - **The agent shows its service's message about a limit.** Its plan ran out. Free plans run out
-  fast.
+  fast. Leave its window open: it goes on by itself once its usage is back.
 - **Codex shows "⚠ 3 warnings".** Its apps can't start, because the gate keeps them off, and its
   own sandbox tool, bubblewrap, isn't installed, because the box is the sandbox.
 

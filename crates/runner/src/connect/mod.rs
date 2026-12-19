@@ -115,8 +115,10 @@ pub(crate) fn disconnect(name: &str) -> anyhow::Result<()> {
 /// box didn't take them.
 fn reopen(in_box: &Plugged) -> Option<Reopened> {
     (*in_box == Plugged::Done).then(|| {
-        ui::say("Reopening the agents that run, each in its same conversation…");
-        crate::listen::reopen_all()
+        let step = ui::step("Reopening the agents that run, each in its same conversation");
+        let reopened = crate::listen::reopen_all();
+        step.unsaid(); // what's said of the connection says which
+        reopened
     })
 }
 

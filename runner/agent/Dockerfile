@@ -34,10 +34,16 @@ RUN npm install -g pnpm && npm cache clean --force && pip install --no-cache-dir
 
 # A browser the agents drive: Playwright's Chromium and the libraries it needs, in a folder every
 # agent shares and may add other versions to. Chromium goes through the gate as everything does
-# (HTTPS_PROXY), and trusts it by the agent's NSS store, which the entrypoint fills.
+# (HTTPS_PROXY), and trusts it by the agent's NSS store, which the entrypoint fills. It's also the
+# program `chromium`, which is how an agent looks for a browser; without Chromium's own sandbox, as
+# Playwright runs it: that needs rights the box doesn't give, and the box is the sandbox.
 ENV PLAYWRIGHT_BROWSERS_PATH=/opt/playwright
 RUN npm install -g playwright && playwright install --with-deps chromium \
- && chown -R 1000:1000 /opt/playwright && npm cache clean --force && rm -rf /var/lib/apt/lists/*
+ && chown -R 1000:1000 /opt/playwright && npm cache clean --force && rm -rf /var/lib/apt/lists/* \
+ && chrome=$(NODE_PATH=/usr/local/lib/node_modules node -p 'require("playwright").chromium.executablePath()') \
+ && test -x "$chrome" \
+ && printf '#!/bin/sh\nexec %s --no-sandbox "$@"\n' "$chrome" > /usr/local/bin/chromium \
+ && chmod 0755 /usr/local/bin/chromium
 
 # The agents' apps: only those that agents on this computer run. FRESH is new in every build, which
 # gets their newest versions.

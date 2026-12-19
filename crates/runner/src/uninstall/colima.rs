@@ -146,6 +146,8 @@ impl Colima {
                 ));
             }
         }
+        // What it downloaded (its Linux, some 330 MB), which any Colima downloads again.
+        colima(dir, &["prune", "--force"]);
         let mut made = PROGRAMS.map(|p| (bin().join(p), p)).to_vec();
         made.push((links::docker_plugins().join(BUILDER), BUILDER));
         for (link, program) in made {
@@ -157,9 +159,7 @@ impl Colima {
         step.done_as("Docker (Colima) is removed");
         report.goes(ALL.into());
         report.stays(
-            "Colima's settings and downloads (~/.colima, ~/Library/Caches/colima and \
-             ~/Library/Caches/lima), if they're there: other programs may use them"
-                .into(),
+            "Colima's settings (~/.colima), if they're there: other programs may use them".into(),
         );
         Ok(())
     }

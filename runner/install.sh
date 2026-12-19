@@ -34,9 +34,46 @@ MAC_DOCKER="$BASE/docker"
 MAC_ROOM_MIN_GB=10
 MAC_ROOM_GB=20
 ROOM_SAID=""
+SPINNER=""
 
-say() { printf '%s\n' "$*"; }
-fail() { printf '%s\n' "$*" >&2; exit 1; }
+say() { spun; printf '%s\n' "$*"; }
+fail() { spun; printf '%s\n' "$*" >&2; exit 1; }
+
+# Shows $1 with a spinner and how long it's taking, until `spun`: something slow is running, as the
+# runner's own checklist shows it. Where no one is looking, only $1.
+spin() {
+    spun
+    if [ -t 1 ]; then
+        turn "$1" &
+        SPINNER=$!
+    else
+        printf '%s\n' "$1…"
+    fi
+}
+
+# The spinner itself. It ends with this script, however that ends.
+turn() {
+    began=$(date +%s)
+    while :; do
+        for frame in ⠋ ⠙ ⠹ ⠸ ⠼ ⠴ ⠦ ⠧ ⠇ ⠏; do
+            printf '\r  \033[33m%s\033[0m %s… %ss\033[K' "$frame" "$1" "$(($(date +%s) - began))"
+            sleep 0.1
+            kill -0 $$ 2>/dev/null || exit 0
+        done
+    done
+}
+
+# Takes the spinner off, and says what's done ($1), if given.
+spun() {
+    if [ -n "$SPINNER" ]; then
+        kill "$SPINNER" 2>/dev/null || true
+        wait "$SPINNER" 2>/dev/null || true
+        SPINNER=""
+        printf '\r\033[K'
+    fi
+    [ "$#" -eq 0 ] || printf '  \033[32m✓\033[0m %s\n' "$1"
+}
+
 has() { command -v "$1" >/dev/null 2>&1; }
 tty_ok() { (: </dev/tty) 2>/dev/null; }
 
@@ -132,9 +169,11 @@ need_mac_room() {
 # Starts Colima: as it was set up, or (the first time) with every processor and half the memory,
 # as Docker Desktop starts, its Linux seeing one folder of this Mac's: OpenHerd's state, where the
 # gate keeps its files. Not the programs beside it, which this Mac runs.
+# What Colima says goes to a log, shown only when it doesn't start.
 start_colima() {
     if colima list -j 2>/dev/null | grep -q '"name": *"default"'; then
-        colima start
+        spin "Starting Docker"
+        colima_says start
         return
     fi
     need_mac_room
@@ -144,10 +183,24 @@ start_colima() {
     mkdir -p "$BASE/state"
     # This note tells `openherd uninstall` that OpenHerd made this machine, as it did the programs.
     [ ! -x "$MAC_DOCKER/bin/colima" ] || : >"$MAC_DOCKER/made-by-openherd"
-    say "Starting Docker with $cpus processors and $gib GB of memory, half this Mac's. The first start downloads its Linux and takes a few minutes…"
+    say "Docker gets $cpus processors and $gib GB of memory, half this Mac's. Its first start downloads its Linux (about 330 MB)."
+    spin "Starting Docker for the first time"
     # Not its own line in ~/.ssh/config: nothing here uses ssh.
-    colima start --profile default --vm-type vz --cpus "$cpus" --memory "$gib" --disk 100 \
+    colima_says start --profile default --vm-type vz --cpus "$cpus" --memory "$gib" --disk 100 \
         --mount "$BASE/state:w" --ssh-config=false
+}
+
+# Runs Colima, the spinner over it.
+colima_says() {
+    log=$(mktemp "${TMPDIR:-/tmp}/openherd-docker.XXXXXX")
+    if colima "$@" >"$log" 2>&1; then
+        rm -f "$log"
+        return 0
+    fi
+    spun
+    tail -n 15 "$log" >&2
+    rm -f "$log"
+    return 1
 }
 
 # Whether this Mac's Docker is Colima: the one the docker command is set to use, Colima or Docker
@@ -176,7 +229,7 @@ install_colima() {
     get=$(mktemp -d "$MAC_DOCKER/.download.XXXXXX")
     trap 'rm -rf "$get"' EXIT
     trap 'exit 130' INT TERM
-    say "Downloading Docker (Colima $COLIMA, Lima $LIMA, Docker $DOCKER_CLI)…"
+    spin "Downloading Docker (Colima $COLIMA, Lima $LIMA, Docker $DOCKER_CLI)"
     get_checked "$gh/abiosoft/colima/releases/download/v$COLIMA/colima-Darwin-$mac" "$get/colima" "$colima_sum"
     get_checked "$gh/lima-vm/lima/releases/download/v$LIMA/lima-$LIMA-Darwin-$mac.tar.gz" "$get/lima.tgz" "$lima_sum"
     get_checked "https://download.docker.com/mac/static/stable/$docker_cpu/docker-cli_$DOCKER_CLI.tgz" "$get/docker.tgz" "$docker_sum"
@@ -191,6 +244,7 @@ install_colima() {
     chmod 755 "$MAC_DOCKER/bin/colima" "$MAC_DOCKER/bin/docker-buildx"
     rm -rf "$get"
     trap - EXIT INT TERM
+    spun "Docker is downloaded"
     plugins="${DOCKER_CONFIG:-$HOME/.docker}/cli-plugins"
     mkdir -p "$BIN" "$plugins"
     for p in colima lima limactl docker; do ln -sf "$MAC_DOCKER/bin/$p" "$BIN/$p"; done
@@ -212,10 +266,9 @@ start_docker() {
     case "$OS" in
         Darwin)
             if mac_uses_colima; then
-                say "Starting Docker (Colima)…"
                 start_colima || true
             elif [ -d /Applications/Docker.app ]; then
-                say "Starting Docker Desktop…"
+                spin "Starting Docker Desktop"
                 open -a Docker
             fi ;;
         Linux)
@@ -298,6 +351,7 @@ download() {
     tmp=$(mktemp -d "$DEST/.download.XXXXXX")
     trap 'rm -rf "$tmp"' EXIT
     trap 'exit 130' INT TERM
+    spin "Downloading OpenHerd"
     if [ "$BOX_TARGET" = "$TARGET" ]; then
         fetch "openherd-$TARGET"
     else
@@ -318,7 +372,7 @@ download() {
     printf '%s\n' "$SOURCE" >"$DEST/source"
     mkdir -p "$BIN"
     ln -sf "$DEST/openherd" "$BIN/openherd"
-    say "openherd is installed in $DEST."
+    spun "OpenHerd is installed in $DEST"
 }
 
 add_to_path() {

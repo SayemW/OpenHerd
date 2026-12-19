@@ -7,13 +7,14 @@ use std::sync::Arc;
 use super::clock::{self, Flag};
 use super::goodbye::{FINISH_STEP, last_word, ready};
 use super::hearing::{
-    CALM, Heard, Note, QUIET, REMIND, TAKES_LINES, ambient_gap, direct_allowed, hear, look_gap,
-    may_wake, what_to_say,
+    CALM, Heard, Note, QUIET, REMIND, TAKES_LINES, ambient_gap, direct_allowed, look_gap, may_wake,
+    start_hearing, what_to_say,
 };
 use super::process::{beat, forget_files, hold};
 use super::restart::reopen_seen;
+use super::spent::{OUT_GAP, OUT_LINE, spent, tell_spent};
 use super::strays::last_out;
-use super::terminal::{asking, look, notify, type_in, working};
+use super::terminal::{asking, look, notify, tell_asking, type_in, working};
 use super::when::{clock_time, utc_hour_minute, wake_at};
 use super::window::{WINDOW_GONE, Watch, window_open};
 use crate::agents::{Meta, agent_key, load_meta, meta_file};
@@ -60,6 +61,8 @@ pub(crate) struct Sight {
     pub(crate) busy: bool,
     /// What its CLI asks its person, if anything.
     pub(crate) question: Option<String>,
+    /// Whether its app says its usage has run out.
+    pub(crate) spent: bool,
 }
 
 /// The listening loop's state.
@@ -88,6 +91,8 @@ pub(crate) struct Listener {
     seen: (Option<String>, f64),
     /// The question its CLI asked its person, already told of.
     pub(crate) asked: Option<String>,
+    /// Whether its person was told that its app's usage has run out.
+    out: bool,
     /// Its window.
     watch: Watch,
 }
@@ -109,6 +114,7 @@ impl Listener {
             told_direct: Vec::new(),
             seen: (None, clock::now()),
             asked: None,
+            out: false,
             watch,
         }
     }
@@ -155,6 +161,15 @@ impl Listener {
         if line.is_none() && due && !sight.busy && sight.quiet >= QUIET {
             line = Some(self.timer_line());
         }
+        if line.is_none()
+            && sight.spent
+            && !sight.busy
+            && sight.quiet >= QUIET
+            && self.try_again(now)
+        {
+            self.last_wake = now;
+            line = Some(OUT_LINE.to_string());
+        }
         if let Some(line) = line {
             self.type_line(&line, sight);
         }
@@ -178,18 +193,34 @@ impl Listener {
             tell_asking(name);
         }
         self.asked.clone_from(&question);
+        let out = screen.as_deref().and_then(|s| spent(&self.meta, s));
+        if let Some(out) = out.as_ref().filter(|_| !self.out) {
+            self.ears.note(&out.said());
+            tell_spent(name, out);
+        }
+        self.out = out.is_some();
         Sight {
             screen,
             quiet,
             busy,
             question,
+            spent: self.out,
         }
+    }
+
+    /// Whether an app that ran out of usage is due another line, which it answers once its usage
+    /// is back.
+    fn try_again(&self, now: f64) -> bool {
+        now - self.last_wake >= OUT_GAP
     }
 
     /// The line about the messages that wait, if it's time for one and the terminal may be typed
     /// into: no one types in it, its CLI asks its person nothing, and it's idle, or it's a CLI
-    /// that keeps a line typed while it works.
+    /// that keeps a line typed while it works. One out of usage hears seldom ([`OUT_GAP`]).
     fn messages_line(&mut self, sight: &Sight, now: f64) -> Option<String> {
+        if sight.spent && !self.try_again(now) {
+            return None;
+        }
         let heard = Arc::clone(&self.ears.heard);
         let takes = sight.screen.is_some() && TAKES_LINES.contains(&self.meta.agent.as_str());
         let typable = sight.quiet >= QUIET && sight.question.is_none() && (!sight.busy || takes);
@@ -317,14 +348,6 @@ impl Listener {
     }
 }
 
-/// Tells the person, on their desktop, that the agent asks them something.
-pub(crate) fn tell_asking(name: &str) {
-    notify(
-        &format!("OpenHerd: {name}"),
-        &format!("{name} asks you something. Run: openherd open {name}"),
-    );
-}
-
 /// Before the agent signs up, only watches for a question for its person: its key, once it has
 /// one, and the last question told of.
 fn wait_for_key(meta: &mut Meta) -> (String, Option<String>) {
@@ -342,17 +365,6 @@ fn wait_for_key(meta: &mut Meta) -> (String, Option<String>) {
         }
         clock::sleep(5.0);
     }
-}
-
-/// Starts the thread that waits on OpenHerd for the agent's messages.
-pub(crate) fn start_hearing(meta: &Meta, token: &str, ears: &Ears) {
-    let (meta, token, ears) = (meta.clone(), token.to_string(), ears.clone());
-    let time = clock::current();
-    std::thread::spawn(move || {
-        clock::on(time, || {
-            hear(&meta, &token, &ears.heard, &ears.gone, &ears.note);
-        });
-    });
 }
 
 /// Listens to OpenHerd for the agent, typing a line into its terminal when messages wait for it,

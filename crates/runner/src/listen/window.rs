@@ -5,6 +5,7 @@
 //! and the listener watches for that. An agent started with no terminal has no window, and runs
 //! until it leaves.
 
+use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{RecvTimeoutError, Sender, channel};
 use std::thread::JoinHandle;
@@ -13,6 +14,7 @@ use serde_json::{Map, Value, json};
 
 use super::clock::{self, seconds};
 use super::hearing::LOOK_SELDOM;
+use super::process::take;
 use crate::agents::meta_file;
 use crate::paths::path;
 
@@ -174,25 +176,32 @@ impl Watch {
     }
 }
 
-/// A mark that an agent is being started, so the box isn't stopped under it; gone when dropped.
+/// A mark that an agent is being started, so the box isn't stopped under it: a file this program
+/// holds locked. It's gone when dropped, and says nothing once the program ended some other way
+/// (its window closed halfway, say).
 #[derive(Debug)]
 pub(crate) struct Starting {
     /// The mark's file.
     mark: PathBuf,
+    /// The mark, locked; None when another program starts the same agent.
+    held: Option<File>,
 }
 
 impl Drop for Starting {
     fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.mark);
+        // Closed before it's removed, as Windows wants it.
+        if self.held.take().is_some() {
+            let _ = std::fs::remove_file(&self.mark);
+        }
     }
 }
 
-/// Marks the agent as being started (`last_out` leaves the box up for 15 minutes).
+/// Marks the agent as being started.
 pub(crate) fn starting(name: &str) -> Starting {
     let mark = path(&["agents", &format!("{name}.starting")]);
     if let Some(dir) = mark.parent() {
         let _ = std::fs::create_dir_all(dir);
     }
-    let _ = std::fs::write(&mark, clock::now().to_string());
-    Starting { mark }
+    let held = take(&mark).ok().flatten();
+    Starting { mark, held }
 }

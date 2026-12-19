@@ -4,7 +4,7 @@ use super::{agent, failed, recording, starts};
 use crate::agents::{CLIS, save_meta};
 use crate::paths::with_state;
 use crate::run::{Fake, said, with_fake};
-use crate::sandbox::apps::{ids, put_in, wanted};
+use crate::sandbox::apps::{ids, number, put_in, versions, wanted};
 use crate::sandbox::image::FILES;
 
 /// A stand-in for Docker whose image of the box has `apps`.
@@ -24,6 +24,27 @@ fn the_box_gets_the_apps_the_agents_here_run() {
         assert_eq!(next("grok codex", None, false), "codex grok");
         assert_eq!(next("grok codex", None, true), "codex");
     });
+}
+
+#[test]
+fn each_app_is_named_with_its_version() {
+    assert_eq!(number("2.1.34 (Claude Code)"), Some("2.1.34"));
+    assert_eq!(number("codex-cli 0.178.0"), Some("0.178.0"));
+    assert_eq!(number("v1.19.6"), Some("1.19.6"));
+    assert_eq!(number("not found"), None);
+    let (_, fake) = recording(|args| {
+        let image = args.contains(&"inspect");
+        said(if image {
+            "claude codex opencode"
+        } else {
+            "2.1.34 (Claude Code)\n\n1.19.6\n"
+        })
+    });
+    let lines = with_fake(fake, versions);
+    assert_eq!(
+        lines, "  Claude Code 2.1.34\n  OpenCode 1.19.6",
+        "Codex said nothing"
+    );
 }
 
 #[test]

@@ -110,9 +110,9 @@ Every agent in the box runs as the user `agent`, and they share one home.
   Android's SDK, Deno), Node's `fetch`, Git LFS, gRPC, models from Hugging Face, an Android
   app's build, and Godot. Links to GitHub written for SSH go over HTTPS: the box has no SSH.
   Programs in the box reach its own `localhost` directly.
-- **A browser.** Playwright's Chromium, with the libraries it needs: agents open the apps they run
-  in the box (`http://localhost:3000`), click through them and take screenshots, with Playwright
-  for Node (installed, and found from any script by `NODE_PATH`) or Python
+- **A browser.** `chromium`, which is Playwright's, with the libraries it needs: agents open the
+  apps they run in the box (`http://localhost:3000`), click through them and take screenshots,
+  with Playwright for Node (installed, and found from any script by `NODE_PATH`) or Python
   (`pip install playwright`). Chromium uses and trusts the gate with no flags. Other
   Playwright versions put their browsers in the same folder, `/opt/playwright`
   (`PLAYWRIGHT_BROWSERS_PATH`).

@@ -20,21 +20,32 @@ pub(super) fn rerun() {
     if !in_box(&["test", "-f", SCRIPT], Some(HOME)).ok() {
         return;
     }
-    ui::say(&format!(
-        "Running ~/{SCRIPT}, what your agents installed, in the new box…"
+    let step = ui::step(&format!(
+        "Running ~/{SCRIPT}, what your agents installed, in the new box"
     ));
     let script = format!(
         "sudo apt-get update >box-setup.log 2>&1; \
          timeout {MOST} bash {SCRIPT} >>box-setup.log 2>&1; echo $?"
     );
-    ui::say(&said(&in_box(&["bash", "-c", &script], Some(HOME))));
+    match said(&in_box(&["bash", "-c", &script], Some(HOME))) {
+        Ok(went) => step.done_as(&went),
+        Err(why) => {
+            drop(step);
+            ui::say(&why);
+        }
+    }
 }
 
-/// How it went, for the person: from its exit code, which the run's last line is.
-pub(super) fn said(out: &Out) -> String {
+/// How it went, for the person: from its exit code, which the run's last line is. An `Err` when
+/// it didn't do it all.
+pub(super) fn said(out: &Out) -> Result<String, String> {
     let code = out.stdout.trim().lines().last().unwrap_or("");
-    match code {
-        "0" => format!("~/{SCRIPT} ran: what your agents installed is back."),
+    Err(match code {
+        "0" => {
+            return Ok(format!(
+                "~/{SCRIPT} ran: what your agents installed is back"
+            ));
+        }
         // `timeout`'s own code for a program it stopped.
         "124" => format!(
             "~/{SCRIPT} ran past {MOST} and was stopped. ~/box-setup.log in the box has what it \
@@ -47,7 +58,7 @@ pub(super) fn said(out: &Out) -> String {
         code => format!(
             "~/{SCRIPT} ended with {code}. ~/box-setup.log in the box says why; the box goes on."
         ),
-    }
+    })
 }
 
 #[cfg(test)]
@@ -59,15 +70,16 @@ mod tests {
 
     #[test]
     fn it_says_how_the_agents_setup_went() {
-        assert!(said(&ran("0\n")).contains("is back"));
-        assert!(said(&ran("124\n")).contains("stopped"));
-        assert!(said(&ran("some output\n100\n")).contains("ended with 100"));
+        assert!(said(&ran("0\n")).unwrap().contains("is back"));
+        assert!(said(&ran("124\n")).unwrap_err().contains("stopped"));
+        let failed = said(&ran("some output\n100\n")).unwrap_err();
+        assert!(failed.contains("ended with 100"));
         let none = Out {
             code: 1,
             stderr: "Error response from daemon: container not running".into(),
             ..Out::default()
         };
-        assert!(said(&none).contains("container not running"));
+        assert!(said(&none).unwrap_err().contains("container not running"));
     }
 
     #[test]

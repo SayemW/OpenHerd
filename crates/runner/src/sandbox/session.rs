@@ -177,8 +177,15 @@ pub(super) fn command(cfg: &Cfg, home: &Path, text: Option<&str>) -> Vec<String>
         }
         "codex" => {
             // Its own server, in this terminal: the shared one runs every Codex's tools with
-            // the environment of the first.
-            let own = ["--dangerously-bypass-approvals-and-sandbox", "--no-daemon"];
+            // the environment of the first. Near its usage limit it goes on, with no question
+            // about a cheaper model: that would hold up an agent nobody watches, even once its
+            // usage is back.
+            let own = [
+                "--dangerously-bypass-approvals-and-sandbox",
+                "--no-daemon",
+                "-c",
+                "notice.hide_rate_limit_model_nudge=true",
+            ];
             let sid = codex_id(home, &cfg.folder);
             let start = if sid.is_empty() {
                 Words::default().add(&["codex"]).add(&own)

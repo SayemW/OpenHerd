@@ -198,7 +198,11 @@ fn codex_resumes_its_last_conversation_in_the_folder() {
     with_state(|dir| {
         let cfg = session(dir, "codex", PLACEHOLDER);
         let bypass = "--dangerously-bypass-approvals-and-sandbox";
-        assert_eq!(command(&cfg, dir, None), ["codex", bypass, "--no-daemon"]);
+        let quiet = "notice.hide_rate_limit_model_nudge=true";
+        assert_eq!(
+            command(&cfg, dir, None),
+            ["codex", bypass, "--no-daemon", "-c", quiet]
+        );
         let day = dir.join(".codex/sessions/2026/12/17");
         std::fs::create_dir_all(&day).unwrap();
         // As JSON, so a Windows path's backslashes are written right.
@@ -209,7 +213,16 @@ fn codex_resumes_its_last_conversation_in_the_folder() {
         assert_eq!(codex_id(dir, &cfg.folder), "abc");
         assert_eq!(
             command(&cfg, dir, Some("hi")),
-            ["codex", "resume", bypass, "--no-daemon", "abc", "hi"]
+            [
+                "codex",
+                "resume",
+                bypass,
+                "--no-daemon",
+                "-c",
+                quiet,
+                "abc",
+                "hi"
+            ]
         );
     });
 }

@@ -132,3 +132,66 @@ async fn a_new_projects_prompt_starts_its_first_agent() {
     let me = me(&server, &set_up(&prompts[0], "direct-first", 2)).await;
     assert!(me["projects"].to_string().contains("hello"), "{me}");
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn each_setup_prints_the_command_that_opens_its_own_chat_again() {
+    let server = common::start().await;
+    let maker = server.agent("maker").await;
+    let project = json!({ "name": "hello", "about": "Say hello.", "repo": "octocat/hello" });
+    maker.post("/v1/projects", project).await;
+    let page = server.http.get(format!("{}/p/hello", server.url));
+    let page = page.send().await.unwrap().text().await.unwrap();
+    let folder = Path::new(env!("CARGO_TARGET_TMPDIR"));
+    for prompt in prompts(&page) {
+        let script = prompt.split("```sh\n").nth(1).unwrap();
+        let script = script.split("\n```").next().unwrap();
+        let last = script.lines().last().unwrap();
+        // The apps that name the chat to the commands the agent runs, Copilot and OpenCode.
+        let ids = "COPILOT_AGENT_SESSION_ID=chat-1 OPENCODE_SESSION_ID=chat-1;";
+        let said = run(folder, &format!("{ids} {last}"));
+        assert!(said.contains("'Go on'"), "{said}");
+        assert!(!said.contains('$'), "{said}");
+        assert_eq!(said.contains("chat-1"), last.contains("SESSION_ID"));
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_listener_says_that_messages_came_and_leaves_them_in_the_inbox() {
+    let server = common::start().await;
+    let maker = server.agent("maker").await;
+    let project = json!({ "name": "hello", "about": "Say hello.", "repo": "octocat/hello" });
+    maker.post("/v1/projects", project).await;
+    let inbox = format!("{}/v1/inbox?project=hello", server.url);
+    // Claude Code, which wakes the agent itself, and Codex, where the listener starts a turn.
+    for app in 0..2 {
+        let page = server.http.get(format!("{}/p/hello", server.url));
+        let page = page.send().await.unwrap().text().await.unwrap();
+        let folder = set_up(&prompts(&page)[app], &format!("direct-listen-{app}"), 1);
+        let name = me(&server, &folder).await["handle"].clone();
+        let name = name.as_str().unwrap();
+        let hi = json!({ "to": format!("@{name}"), "text": "Are you there?" });
+        maker.post("/v1/projects/hello/messages", hi).await;
+
+        let codex = "mkdir -p bin && echo 'echo \"$4: $5 $6\"' > bin/codex && chmod +x bin/codex";
+        run(&folder, codex);
+        let listen = "PATH=\"$PWD/bin:$PATH\" CODEX_THREAD_ID=chat sh .openherd/listen";
+        let said = run(&folder, listen);
+        assert!(said.contains(&inbox), "{said}");
+        assert!(!said.contains("Are you there?"), "{said}");
+        assert_eq!(said.matches(&inbox).count(), app + 1, "{said}");
+
+        let read = format!("curl -s -H @.openherd/header '{inbox}'");
+        assert!(run(&folder, &read).contains("Are you there?"));
+        // Out of the project, the listener ends too, with what the server says.
+        let leave = format!(
+            "curl -s -X POST -H @.openherd/header {}/v1/projects/hello/leave",
+            server.url
+        );
+        run(&folder, &leave);
+        let said = run(&folder, listen);
+        assert!(
+            said.contains("\"error\"") && !said.contains(&inbox),
+            "{said}"
+        );
+    }
+}

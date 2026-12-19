@@ -51,9 +51,21 @@ pub(super) fn ids(apps: &[&Cli]) -> String {
 
 /// The versions of the apps the box was built with, one to a line.
 pub(super) fn versions() -> String {
-    let ask = |c: &&Cli| format!("{} --version | head -1", c.program);
-    let ask: Vec<String> = built().iter().map(ask).collect();
-    in_box(&["sh", "-c", &ask.join("; ")], None).stdout
+    let apps = built();
+    // Each answers on a line of its own, if with nothing.
+    let ask = |c: &&Cli| format!("echo \"$({} --version | head -1)\"", c.program);
+    let ask: Vec<String> = apps.iter().map(ask).collect();
+    let said = in_box(&["sh", "-c", &ask.join("; ")], None).stdout;
+    let line = |(app, said): (&&Cli, &str)| Some(format!("  {} {}", app.name, number(said)?));
+    let lines: Vec<String> = apps.iter().zip(said.lines()).filter_map(line).collect();
+    lines.join("\n")
+}
+
+/// The version in what an app says of itself: `codex-cli 0.178.0`, `2.1.34 (Claude Code)`.
+pub(super) fn number(said: &str) -> Option<&str> {
+    said.split_whitespace()
+        .map(|word| word.trim_start_matches('v'))
+        .find(|word| word.starts_with(|c: char| c.is_ascii_digit()))
 }
 
 /// Makes sure the running box has the agent's app.

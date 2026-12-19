@@ -120,10 +120,16 @@ pub(crate) fn before_restart() -> Before {
 pub(crate) fn after_restart(before: &Before) -> anyhow::Result<()> {
     let mut failed = None;
     for t in &before.terminals {
-        if look(&t.meta.name).0.is_none()
-            && let Err(e) = launch(&t.meta, t.note.as_deref())
-        {
-            failed.get_or_insert(e);
+        let name = &t.meta.name;
+        if look(name).0.is_some() {
+            continue;
+        }
+        let step = crate::ui::step(&format!("Reopening {name}"));
+        match launch(&t.meta, t.note.as_deref()) {
+            Ok(()) => step.done_as(&format!("{name} is back in its conversation")),
+            Err(e) => {
+                failed.get_or_insert(e);
+            }
         }
     }
     for name in &before.listeners {

@@ -249,11 +249,17 @@ fn the_box_stays_up_while_an_agent_needs_it() {
                 assert!(!any_agent_here() && !any_starting());
                 let mark = starting("new-one");
                 assert!(any_starting(), "and while an agent is being started");
+                let again = starting("new-one");
+                drop(again);
+                assert!(any_starting(), "a second start of it takes no mark away");
                 drop(mark);
                 assert!(
                     !any_starting(),
                     "with its mark gone, nothing keeps the box up"
                 );
+                // As a program leaves it whose window was closed while it set the agent up.
+                std::fs::write(crate::paths::path(&["agents", "new-one.starting"]), "").unwrap();
+                assert!(!any_starting(), "nor does one no program holds");
                 last_out();
             });
         });

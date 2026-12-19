@@ -85,6 +85,10 @@ EOF
 size=$(docker exec -u agent "$BOX" stat -c %s /tmp/app/shot.png 2>/dev/null || echo 0)
 [ "$size" -gt 1000 ] && say "a screenshot of it" ok || say "a screenshot of it" "$size bytes"
 
+# By its name, as an agent looks for one.
+got=$(docker exec -u agent "$BOX" sh -c 'chromium --headless --dump-dom http://localhost:3000 2>/dev/null' | grep -o 'id="t">Hello' || true)
+[ "$got" = 'id="t">Hello' ] && say "chromium, by its name" ok || say "chromium, by its name" "$got"
+
 # The app on this computer, at 127.0.0.1 only.
 "$OPENHERD" port 3000 --local 3999 >/dev/null 2>&1 &
 port=$!

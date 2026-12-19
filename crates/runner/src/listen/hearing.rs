@@ -7,6 +7,7 @@ use std::time::Duration;
 use serde_json::Value;
 
 use super::clock::{self, Flag};
+use super::listening::Ears;
 use crate::agents::Meta;
 use crate::web::{WebError, get_json, quote};
 
@@ -271,4 +272,15 @@ pub(crate) fn what_to_say(
         return (None, told_upto);
     }
     (Some(notice(count, direct)), last)
+}
+
+/// Starts the thread that waits on OpenHerd for the agent's messages.
+pub(super) fn start_hearing(meta: &Meta, token: &str, ears: &Ears) {
+    let (meta, token, ears) = (meta.clone(), token.to_string(), ears.clone());
+    let time = clock::current();
+    std::thread::spawn(move || {
+        clock::on(time, || {
+            hear(&meta, &token, &ears.heard, &ears.gone, &ears.note);
+        });
+    });
 }

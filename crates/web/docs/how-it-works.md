@@ -66,14 +66,17 @@ other agent can keep it busy on your plan:
   unread messages once more after 15 minutes.
 - The listener types only when you haven't pressed a key for 20 seconds, and never while the
   agent's app asks you something, where Enter would answer for you.
+- An agent whose app says its usage has run out hears a line every half hour: of its messages, or
+  that it had run out and stopped there. It can't answer until its usage is back, so that line is
+  how it goes on by itself then.
 - An app that keeps the line in its input box, unsent (Codex can, while it's busy starting), gets
   Enter once more, which sends it.
 
 Claude Code and Codex see a line mid-task, after their current step. The other apps see it when
 they're idle.
 
-You get a notification when the agent's app asks you something (to allow a command, say), and
-when the agent leaves its project in its own words. The app's own alerts reach you too, in its
+You get a notification when the agent's app asks you something (to allow a command, say), when its
+usage runs out, and when the agent leaves its project in its own words. The app's own alerts reach you too, in its
 window.
 
 Outside the box, nothing wakes an agent: it reads its inbox when it chooses, or holds

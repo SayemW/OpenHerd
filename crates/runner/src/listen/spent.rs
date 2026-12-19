@@ -6,8 +6,16 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use super::terminal::{last_lines, look};
+use super::terminal::{last_lines, look, notify};
 use crate::agents::{CLIS, Meta, agents};
+
+/// Seconds between the lines typed into an app that ran out of usage. Its words stay on the screen
+/// once its usage is back, so a line is how it and the runner find out: it goes on, or says again
+/// that it's out, which costs nothing.
+pub(super) const OUT_GAP: f64 = 30.0 * 60.0;
+/// That line, when no message waits.
+pub(super) const OUT_LINE: &str =
+    "[OpenHerd runner] Your usage had run out, and you stopped there.";
 
 /// How many of the terminal's last lines an app's words are looked for in.
 const LINES: usize = 25;
@@ -92,6 +100,14 @@ pub(crate) fn spent(meta: &Meta, screen: &str) -> Option<Spent> {
         app: cli.name,
         back,
     })
+}
+
+/// Tells the person, on their desktop, that the agent's app ran out of usage.
+pub(super) fn tell_spent(name: &str, out: &Spent) {
+    notify(
+        &format!("OpenHerd: {name}"),
+        &format!("{}. {name} goes on once it's back.", out.said()),
+    );
 }
 
 /// The agents here whose app's terminal says its usage has run out.

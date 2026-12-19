@@ -1,8 +1,6 @@
 //! The last agent out stops the box, and agents whose window closed while nothing could see it.
 
-use std::time::Duration;
-
-use super::process::listener_pid;
+use super::process::{held, listener_pid};
 use super::terminal::look;
 use super::window::{window, window_open};
 use crate::agents::{Meta, agents};
@@ -10,22 +8,14 @@ use crate::paths::path;
 use crate::run::{BOX, in_box};
 use crate::sandbox::{down, running};
 
-/// How long a mark that an agent is being started keeps the box up.
-const STARTING_FOR: Duration = Duration::from_mins(15);
-
-/// Whether an agent is being started: a fresh mark says so.
+/// Whether an agent is being started: the program that starts it holds its mark.
 pub(crate) fn any_starting() -> bool {
     let Ok(entries) = std::fs::read_dir(path(&["agents"])) else {
         return false;
     };
-    entries.filter_map(Result::ok).any(|e| {
-        e.file_name().to_string_lossy().ends_with(".starting")
-            && e.metadata()
-                .and_then(|m| m.modified())
-                .ok()
-                .and_then(|t| t.elapsed().ok())
-                .is_some_and(|age| age < STARTING_FOR)
-    })
+    entries
+        .filter_map(Result::ok)
+        .any(|e| e.file_name().to_string_lossy().ends_with(".starting") && held(&e.path()))
 }
 
 /// Whether an agent here has a window open, or a terminal running.

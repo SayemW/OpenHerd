@@ -70,9 +70,11 @@ const REST: [(&str, &str); 13] = [
     ("COLORTERM", "truecolor"),
 ];
 
-/// The box's environment: its home, the way out, trust, and the rest.
+/// The box's environment: its home, this computer's time zone, so its clock shows the person's
+/// time (UTC if the zone can't be told), the way out, trust, and the rest.
 pub(crate) fn box_env() -> Vec<(&'static str, String)> {
     let mut env = vec![("HOME", "/home/agent".to_owned())];
+    env.extend(iana_time_zone::get_timezone().ok().map(|zone| ("TZ", zone)));
     env.extend(way_out());
     env.extend(TRUST.iter().chain(&REST).map(|&(k, v)| (k, v.to_owned())));
     env

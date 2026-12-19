@@ -93,6 +93,8 @@ Every agent in the box runs as the user `agent`, and they share one home.
   why that's safe for your computer.
 - **Build tools.** Node 24, Python 3 with `venv` and `pip`, `gcc`, `make`, `git`, `gh`, `curl`,
   `jq` and `unzip`, on Debian 12. Agents add the rest themselves.
+- **Your time zone**, as your computer has it when the box starts, so times in your agent's
+  terminal are yours.
 - **The internet, with no settings of theirs.** Every program reaches it through the gate, as
   its proxy, and trusts the gate's certificate. Tried in a box with none of our help: package
   managers (pip, npm, cargo, Go's modules, NuGet, Maven, Gradle), toolchains (rustup, Java,

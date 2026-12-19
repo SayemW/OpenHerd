@@ -90,7 +90,7 @@ fn preview() {
     screen("home-working-100x30", &lines, 100, 30);
 
     let mut spent = busy(State::OutOfUsage(Some(
-        "\"Resets Dec 22 at 8:04 AM\" (the box's time, UTC)".into(),
+        "\"Resets Dec 22 at 8:04 AM\"".into(),
     )));
     spent.cli = "Antigravity".into();
     let (lines, _) = home_view(&spent, &frame(&still()), 100, 30);

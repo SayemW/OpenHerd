@@ -28,10 +28,6 @@ static BACK: LazyLock<Option<Regex>> = LazyLock::new(|| {
     Regex::new(r"(?i)\b(?:resets?|try again (?:at|in))\b[^.\]·—|\n]{0,60}|\bretrying in (?:\d+\s*[dhms]\w*\s*)+").ok()
 });
 
-/// A time of day, as "8:04 AM", "3pm" or "15:04".
-static CLOCK: LazyLock<Option<Regex>> =
-    LazyLock::new(|| Regex::new(r"(?i)\b\d{1,2}(?::\d\d)?\s*[ap]m\b|\b\d{1,2}:\d\d\b").ok());
-
 /// An app whose usage has run out, as the agent's terminal shows.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Spent {
@@ -42,18 +38,9 @@ pub(crate) struct Spent {
 }
 
 impl Spent {
-    /// When its usage comes back, in the app's words, quoted: None if the app doesn't say. A
-    /// time of day the app shows is the box's, which is UTC, unless it names its own zone.
+    /// When its usage comes back, in the app's words, quoted: None if the app doesn't say.
     pub(crate) fn back_said(&self) -> Option<String> {
-        let back = self.back.as_ref()?;
-        let clock = CLOCK.as_ref().is_some_and(|re| re.is_match(back));
-        let zoned = back.contains('(') || back.to_uppercase().contains("UTC");
-        let zone = if clock && !zoned {
-            " (the box's time, UTC)"
-        } else {
-            ""
-        };
-        Some(format!("\"{back}\"{zone}"))
+        self.back.as_ref().map(|back| format!("\"{back}\""))
     }
 
     /// When its usage comes back, as words that follow "has run out": empty if the app doesn't
@@ -155,7 +142,7 @@ mod tests {
         let antigravity = spent(&agent("antigravity"), ANTIGRAVITY).unwrap();
         assert_eq!(
             antigravity.said(),
-            "Antigravity's usage has run out: \"Resets Dec 22 at 8:04 AM\" (the box's time, UTC)"
+            "Antigravity's usage has run out: \"Resets Dec 22 at 8:04 AM\""
         );
         let grok = spent(&agent("grok"), GROK).unwrap();
         assert_eq!(

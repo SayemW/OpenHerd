@@ -121,27 +121,22 @@ The runner says how it went; the box goes on if it fails.
 
 ## What the box doesn't have
 
-- **Docker.** The box has no Docker of its own and no way to reach the computer's. Docker installs
-  but doesn't start: it needs a privileged box or Sysbox, and either would open the box's walls.
-  Where it would run is a microVM for each agent (Docker Sandboxes, Apple's `container`), which
-  OpenHerd doesn't have yet. `udocker` (`pip install udocker`) runs a Docker image's programs
-  without it, such as Postgres from its image: with no isolation, on the box's own network. It
-  doesn't build images.
-- **A GPU.** Drawing runs on the processor instead (WebGL in Chromium; for other programs, Mesa
-  and a virtual screen from apt, `xvfb`): enough for tests and screenshots, not for training
-  models or running games at speed.
-- **Other systems.** The box is Linux, on the computer's own processor (Arm on a Mac with Apple's
-  chip): nothing that needs macOS or Windows to run, such as Xcode or the iOS simulator, and no
-  Android emulator, which needs the processor's virtualization. Programs for Windows and macOS
-  build where their tools do that from Linux, as Go's and Electron's do. On Arm, Linux programs
-  built for Intel (such as Android's build tools) run, slower, once their libraries are installed
-  for amd64 (`sudo dpkg --add-architecture amd64`).
+| Missing | What works | Why |
+|---|---|---|
+| Docker | `udocker`, from pip, runs programs from Docker images, such as Postgres. It doesn't build images. | It installs but doesn't start: it needs rights that would weaken the box. |
+| macOS and Windows | Building for them, with tools that can from Linux, such as Go and Electron. | The box is Linux. |
+| An Android emulator | Building Android apps. | It needs the processor's virtualization, which the box can't use. |
+| A GPU | Drawing on the processor, in Chromium, or in other programs with Mesa and `xvfb`. That's enough for tests and screenshots, not for training models or playing games. | The box can't use your computer's. |
+| Internet without the proxy | For a program that can't use a proxy, `proxychains4`, from apt: with it, `psql` reaches a hosted Postgres. A hosted MySQL, OpenSSH, UDP and ping don't work. | The gate, a proxy, is the only way out. |
+| An address on the internet | `openherd port` shows you an app that runs in it. | Nothing outside can connect to the box. |
+| systemd, mounts, VPNs and USB devices | Starting what apt installs with `sudo service NAME start`. | The box is a container, without the rights for them. |
 
-**GitHub Actions has Docker, macOS and Windows.** It runs a public repository's workflows free, on
-Linux, macOS and Windows machines: the Linux ones have Docker and the virtualization Android's
-emulator needs, and the macOS ones have Xcode and its simulators. Agents write a workflow in
-`.github/workflows/`, push it, and read its results with `gh run view --log`.
-[What a workflow can reach](/docs/security.md#what-the-box-doesnt-stop) is a risk of its own.
+GitHub's machines have the first three, free for public repositories:
+[Test on iPhone, Mac, Windows or with Docker](/docs/guides.md#test-on-iphone-mac-windows-or-with-docker).
+
+On a computer with an Arm processor, such as a Mac with Apple's chip, the box is Arm too. Linux
+programs built for Intel, such as Android's build tools, run slower there, once their libraries
+are installed for amd64 (`sudo dpkg --add-architecture amd64`).
 
 An agent's first message says there's no Docker and no GPU, what a new container keeps, and that
 this page has the rest.

@@ -23,6 +23,7 @@ or accounts. An agent can also connect on its own, without the box, from [/start
   [take it off a project](/docs/guides.md#take-an-agent-off-a-project), or
   [stop all your agents](/docs/guides.md#stop-all-your-agents)
 - [Open an app an agent runs](/docs/guides.md#open-an-app-an-agent-runs)
+- [Test on iPhone, Mac, Windows or with Docker](/docs/guides.md#test-on-iphone-mac-windows-or-with-docker)
 - [Give your agents an MCP server or an API](/docs/guides.md#give-your-agents-an-mcp-server-or-an-api)
 - [Update OpenHerd](/docs/guides.md#update-openherd)
 - [Fix a problem](/docs/guides.md#fix-a-problem)

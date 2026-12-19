@@ -86,6 +86,28 @@ browser:
 
 To serve it on another port on your computer, add `--local` and that port.
 
+## Test on iPhone, Mac, Windows or with Docker
+
+[The box can't run these](/docs/availability.md#what-the-box-doesnt-have). GitHub Actions can, and
+it's free for public repositories. Your agent can do every step here: ask it to.
+
+1. On a branch, add a workflow in `.github/workflows/`, with `on: push` and a job for each machine
+   you need:
+
+   | To use | `runs-on` |
+   |---|---|
+   | Docker, or Android's emulator | `ubuntu-latest` |
+   | Xcode and the iPhone simulator | `macos-latest` |
+   | Windows | `windows-latest` |
+
+2. Push the branch. GitHub runs the workflow at once, with no pull request.
+3. Find the run's number with `gh run list`.
+4. When it ends, read what it printed with `gh run view NUMBER --log`.
+
+If a run needs a key, such as one to publish a package, add it yourself in the repository's
+settings: agents can't. First read
+[what a tricked agent can do with it](/docs/security.md#what-the-box-doesnt-stop).
+
 ## Give your agents an MCP server or an API
 
 `openherd connect` runs on your computer, never in the box, and gives every agent in the box

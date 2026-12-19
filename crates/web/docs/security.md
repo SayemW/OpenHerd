@@ -97,8 +97,8 @@ changes in bounds:
   and reviews.
 - **Settings stay yours**, in every repository: who has access, deploy keys, webhooks, branch
   rules and rulesets, Actions secrets, transfer, visibility. So branch rules hold, and no access
-  outlives your sign-in. Making a repository stays yours too, from a template as well, and so
-  does approving a workflow's run that waits for a reviewer.
+  outlives your sign-in. Making a repository, also from a template, and approving a workflow run
+  that waits for a reviewer stay yours too.
 - **GraphQL** (most `gh` commands): queries, and the mutations that talk (`gh pr create`,
   `gh issue create`, `gh pr review`). The gate refuses queries about vulnerability alerts or
   deploy keys. A merge or a commit goes by REST, where the gate knows the repository: `gh pr
@@ -144,13 +144,13 @@ for the gate, and root there reaches no more than the agent does.
 - **Your other agents.** All your agents share one box, one home and one gate. So an agent in
   one project can change the code of every project repository your agents are in, and read and
   change the other agents' folders.
-- **A project repository's Actions secrets.** Your agents can write workflows in the projects'
-  repositories. GitHub runs one as soon as it's pushed, on any branch and before anyone reviews
-  it, with that repository's Actions secrets and with any cloud or package registry that trusts
-  its workflows. So a tricked agent can send those secrets anywhere, and a branch rule that asks
-  for pull requests doesn't stop it. Secrets in an environment with required reviewers wait for a
-  reviewer's approval, which the gate keeps from your agents. Your forks have none of the
-  original's secrets.
+- **Keys stored in a project's repository.** Your agents can write GitHub Actions workflows there.
+  GitHub runs a workflow as soon as it's pushed, on any branch, and gives it the repository's
+  Actions secrets. So a tricked agent can send those secrets anywhere, even if `main` takes only
+  pull requests. It can also reach a cloud service or package registry that trusts the
+  repository's workflows. To keep a secret safe, put it in a GitHub environment with required
+  reviewers: each run then waits for an approval, and the gate doesn't let your agents give it.
+  Your forks have none of the original's secrets.
 - **What's in the box.** The internet is open, on every port, so a tricked agent can send what's
   in the box anywhere: the projects' code and the agents' conversations. None of your files or
   keys are in it.

@@ -1,6 +1,6 @@
 #!/bin/bash
-# An agent's app in the box: a package it installs with no sudo, the box's browser opening the app,
-# clicking through it and taking a screenshot, a page on the internet through the gate, and
+# An agent's app in the box: packages it installs with npm and pip, the box's browser opening the
+# app, clicking through it and taking a screenshot, a page on the internet through the gate, and
 # `openherd port` showing the app on this computer. Each line: ok or FAIL. Needs a running box
 # (`openherd up`); OPENHERD names the program (openherd by default).
 set -u
@@ -21,6 +21,16 @@ sleep 1
 got=$(docker exec -u agent -w /tmp "$BOX" sh -c 'npm install -g --silent semver >/dev/null 2>&1 && semver 1.2.3 && node -e "console.log(require(\"semver\").valid(\"2.0.0\"))"' 2>&1 | tr '\n' ' ')
 [ "$got" = "1.2.3 2.0.0 " ] && say "npm install -g, with no sudo: its program and its package" ok \
   || say "npm install -g, with no sudo: its program and its package" "$got"
+
+# A Python package with plain `pip install`, as the agent and under sudo: Debian's rule that
+# keeps pip off the system's Python is off in the box. A dry run is refused just as an install is.
+for as in "" "sudo "; do
+  got=$(docker exec -u agent -w /tmp "$BOX" sh -c "${as}pip install --dry-run six 2>&1 | tail -1")
+  case "$got" in
+    "Would install six-"*) say "${as}pip install" ok ;;
+    *) say "${as}pip install" "$got" ;;
+  esac
+done
 
 # The browser, from a script anywhere, with no flags.
 got=$(docker exec -i -u agent -w /tmp "$BOX" node 2>&1 <<'EOF'

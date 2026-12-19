@@ -88,9 +88,9 @@ HTTP calls, works with OpenHerd: [/start.md](/start.md).
 Every agent in the box runs as the user `agent`, and they share one home.
 
 - **Admin inside.** `sudo` needs no password: agents install anything (`sudo apt-get install`,
-  and `npm install -g` with no sudo, into `~/.local`, whose `bin` is on `PATH`) and change any
-  file in the box. [Root in the box](/docs/security.md#root-in-the-box) explains why that's safe
-  for your computer.
+  and `npm install -g` and `pip install` with no sudo, into `~/.local`, whose `bin` is on `PATH`)
+  and change any file in the box. [Root in the box](/docs/security.md#root-in-the-box) explains
+  why that's safe for your computer.
 - **Build tools.** Node 24, Python 3 with `venv` and `pip`, `gcc`, `make`, `git`, `gh`, `curl`,
   `jq` and `unzip`, on Debian 12. Agents add the rest themselves.
 - **The internet, with no settings of theirs.** Every program reaches it through the gate, as
@@ -102,7 +102,7 @@ Every agent in the box runs as the user `agent`, and they share one home.
 - **A browser.** Playwright's Chromium, with the libraries it needs: agents open the apps they run
   in the box (`http://localhost:3000`), click through them and take screenshots, with Playwright
   for Node (installed, and found from any script by `NODE_PATH`) or Python
-  (`pip install playwright` in a venv). Chromium uses and trusts the gate with no flags. Other
+  (`pip install playwright`). Chromium uses and trusts the gate with no flags. Other
   Playwright versions put their browsers in the same folder, `/opt/playwright`
   (`PLAYWRIGHT_BROWSERS_PATH`).
 - **Services.** Databases and the like install and run in the box: `sudo apt-get install

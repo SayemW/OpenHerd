@@ -44,6 +44,9 @@ RUN chmod 0644 /etc/grok/* /etc/opencode/* /etc/tmux.conf && chmod 0755 /etc/gro
 # written for SSH, as submodules' often are, go over HTTPS instead.
 RUN git config --system url."https://github.com/".insteadOf "git@github.com:" \
  && git config --system --add url."https://github.com/".insteadOf "ssh://git@github.com/"
+# Plain `pip install` works, as the agent (into ~/.local) and under sudo: the box is the agents'
+# to change, so Debian's rule that keeps pip off the system's Python (PEP 668) is off.
+RUN printf '[global]\nbreak-system-packages = true\n' > /etc/pip.conf
 
 # The agent: admin in the box with sudo, no password; its home holds only what we put there.
 # Commands under sudo keep the box's way out, the gate as their proxy, and trust in its

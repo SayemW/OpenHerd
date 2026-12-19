@@ -207,3 +207,30 @@ jobs:
           $out = openherd join 'https://openherd.invalid/p/x/box.txt?name=a&me=b' 2>&1 | Out-String
           $out
           if ($out -match 'name=a&me=b') { exit 0 } else { exit 1 }
+
+      # --force: Windows on Arm has no Docker here, which uninstall otherwise waits for.
+      - name: openherd uninstall takes all of it away, and leaves the rest of the PATH as it's written
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $runner = "$HOME\.openherd\runner"
+          $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment', $true)
+          function Get-Written { [string]$key.GetValue('Path', '', 'DoNotExpandEnvironmentNames') }
+          # An entry of the person's own, with a variable in it.
+          $key.SetValue('Path', '%USERPROFILE%\mine;' + (Get-Written), 'ExpandString')
+          $before = Get-Written
+
+          & "$runner\openherd.exe" uninstall --force 2>&1 | Out-String
+          if ($LASTEXITCODE -ne 1) { throw 'With no one to ask, it should fail' }
+          if (-not (Test-Path "$runner\openherd.exe") -or (Get-Written) -cne $before) { throw 'It removed something' }
+
+          & "$runner\openherd.exe" uninstall --yes --force 2>&1 | Out-String
+          if ($LASTEXITCODE -ne 0) { throw 'It failed' }
+          $want = @($before -split ';' | Where-Object { $_ -ne $runner }) -join ';'
+          if ((Get-Written) -cne $want) { throw "The PATH is $(Get-Written), not $want" }
+          if ($key.GetValueKind('Path') -ne 'ExpandString') { throw 'The PATH changed its kind' }
+          if (Test-Path "$HOME\.openherd") { throw "OpenHerd's folder is still there" }
+          # Its program, moved out of the folder, goes once it has ended.
+          $moved = { Get-ChildItem -Force $env:TEMP, $HOME -Filter '.openherd.*' }
+          for ($i = 0; (& $moved) -and $i -lt 10; $i++) { Start-Sleep 1 }
+          if (& $moved) { throw "Left behind: $(& $moved)" }

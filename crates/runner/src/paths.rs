@@ -7,6 +7,10 @@ use std::time::{SystemTime, UNIX_EPOCH};
 /// The person's home folder. On Windows, `USERPROFILE` first, as the installer's: Git and
 /// others set a `HOME` of their own there.
 pub(crate) fn home() -> PathBuf {
+    #[cfg(test)]
+    if let Some(dir) = TEST_HOME.with(|d| d.borrow().clone()) {
+        return dir;
+    }
     let order = if cfg!(windows) {
         ["USERPROFILE", "HOME"]
     } else {
@@ -20,7 +24,18 @@ pub(crate) fn home() -> PathBuf {
 
 /// The runner's own folder: `OPENHERD_HOME`, or `~/.openherd`.
 pub(crate) fn base() -> PathBuf {
-    std::env::var_os("OPENHERD_HOME").map_or_else(|| home().join(".openherd"), PathBuf::from)
+    #[cfg(test)]
+    if let Some(dir) = TEST_HOME.with(|d| d.borrow().clone()) {
+        return dir.join(".openherd");
+    }
+    folder_in("OPENHERD_HOME").unwrap_or_else(|| home().join(".openherd"))
+}
+
+/// The folder a variable names. One set to nothing names none, as for the installers.
+fn folder_in(var: &str) -> Option<PathBuf> {
+    std::env::var_os(var)
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
 }
 
 /// The runner's state (sign-ins for the gate, logs, agents): `OPENHERD_RUN_HOME`, or
@@ -30,12 +45,37 @@ pub(crate) fn state() -> PathBuf {
     if let Some(dir) = TEST_STATE.with(|d| d.borrow().clone()) {
         return dir;
     }
-    std::env::var_os("OPENHERD_RUN_HOME").map_or_else(|| base().join("state"), PathBuf::from)
+    #[cfg(test)]
+    if let Some(dir) = TEST_HOME.with(|d| d.borrow().clone()) {
+        return dir.join(".openherd").join("state");
+    }
+    folder_in("OPENHERD_RUN_HOME").unwrap_or_else(|| base().join("state"))
 }
 
 #[cfg(test)]
 thread_local! {
     static TEST_STATE: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) };
+    static TEST_HOME: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Runs `f` with a fresh, empty home folder of its own (on this thread only), with OpenHerd's
+/// folder and its state in it, and removes it after. For tests of what's outside the state.
+#[cfg(test)]
+pub(crate) fn with_home<T>(f: impl FnOnce(&Path) -> T) -> T {
+    let dir = std::env::temp_dir().join(format!("openherd-home-test-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let dir = dir.canonicalize().unwrap();
+    TEST_HOME.with(|d| *d.borrow_mut() = Some(dir.clone()));
+    let out = f(&dir);
+    TEST_HOME.with(|d| *d.borrow_mut() = None);
+    let _ = std::fs::remove_dir_all(&dir);
+    out
+}
+
+/// Whether this test has a home folder of its own.
+#[cfg(test)]
+pub(crate) fn has_test_home() -> bool {
+    TEST_HOME.with(|d| d.borrow().is_some())
 }
 
 /// Runs `f` with a fresh, empty state folder of its own (on this thread only), and removes it
@@ -101,6 +141,14 @@ pub(crate) fn tty() -> bool {
     std::io::stdin().is_terminal() && std::io::stdout().is_terminal()
 }
 
+/// `file`, as the person would write it: `~/…` when it's in their home folder.
+pub(crate) fn tilde(file: &Path) -> String {
+    file.strip_prefix(home()).map_or_else(
+        |_| file.display().to_string(),
+        |rest| Path::new("~").join(rest).display().to_string(),
+    )
+}
+
 /// Seconds since 1970, as the runner's records keep times.
 pub(crate) fn now() -> f64 {
     SystemTime::now()
@@ -159,6 +207,23 @@ mod tests {
             dir.to_path_buf()
         });
         assert!(!inside.exists() && state() != inside);
+    }
+
+    #[test]
+    fn a_tests_home_holds_openherds_folder_and_its_state() {
+        let inside = with_home(|home_dir| {
+            assert_eq!(home(), home_dir);
+            assert_eq!(base(), home_dir.join(".openherd"));
+            assert_eq!(state(), home_dir.join(".openherd").join("state"));
+            let rc = home_dir.join(".zshrc");
+            assert_eq!(
+                tilde(&rc),
+                Path::new("~").join(".zshrc").display().to_string()
+            );
+            assert_eq!(tilde(Path::new("/opt/x")), "/opt/x");
+            home_dir.to_path_buf()
+        });
+        assert!(!inside.exists() && home() != inside && !has_test_home());
     }
 
     #[test]

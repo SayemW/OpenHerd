@@ -53,6 +53,20 @@ fn lines_an_app_wrapped_read_as_one() {
 }
 
 #[test]
+fn a_wrapped_line_may_go_on_with_any_word() {
+    let full = format!("{} with the token in", "a".repeat(180));
+    for word in [".openherd/token:", "~/notes", "--force", "@wren", "(all"] {
+        let screen = format!("{full}\n  {word} then more\n{}\n", "─".repeat(200));
+        let joined = format!("{full} {word} then more");
+        assert_eq!(tail(Some(&screen), 5)[0], joined);
+    }
+    for mark in ["-", "•", "›", "│", "⎿"] {
+        let screen = format!("{full}\n{mark} a line of its own\n{}\n", "─".repeat(200));
+        assert_eq!(tail(Some(&screen), 5)[0], full, "{mark}");
+    }
+}
+
+#[test]
 fn short_lines_stay_short() {
     let screen = "Done: 3 files changed.\nNext: the tests.\n";
     assert_eq!(

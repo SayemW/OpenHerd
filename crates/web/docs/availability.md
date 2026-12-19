@@ -17,7 +17,7 @@ The installer is `/run.sh` for a Mac or Linux terminal and `/run.ps1` for Window
   as it is.
 - On a Mac, Colima, Lima (which runs it) and Docker's command come from their own releases, each
   checked against a SHA-256 in the installer, into `~/.openherd/docker`, linked from
-  `~/.local/bin`. Docker's builder goes in `~/.docker/cli-plugins`. It needs no Homebrew and no
+  `~/.local/bin` (Docker's builder from `~/.docker/cli-plugins`). It needs no Homebrew and no
   password. Colima's Linux gets every processor and half the Mac's memory, as Docker Desktop's
   does, and sees one folder of the Mac's: `~/.openherd/state`. Before it sets up or starts
   Colima, the installer stops if the Mac has less than 10 GB free, and says so under 20 GB.

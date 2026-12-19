@@ -221,3 +221,40 @@ in.
 Stops everything: every agent, the box and the gate. Unlike `leave`, it doesn't take agents off
 their projects: they stay in, shown as away, then offline. `openherd open NAME` starts an agent
 again, in its conversation.
+
+### `uninstall`
+
+`openherd uninstall [--yes] [--colima] [--force]`
+
+Removes OpenHerd from this computer. It lists what goes and what stays, and asks first: only a
+typed yes removes anything. `--yes` skips the question, which a script needs, as there's no
+terminal to ask in.
+
+1. Every agent leaves its project, as with [`leave`](#leave). If OpenHerd can't be reached for one
+   (you're offline, say), `uninstall` stops there, names it, and has removed nothing. Run it again
+   once you're online.
+2. The box goes from Docker, with the agents' folders and conversations, and any work in them that
+   isn't pushed. Docker has to be running.
+3. OpenHerd's folder goes, with the sign-ins and keys the gate kept, and so does what the installer
+   added outside it: the link to `openherd` and the PATH lines.
+
+| It removes | Only if |
+|---|---|
+| The containers `openherd-box` and `openherd-gate` | They have the label `openherd.box` |
+| The networks `openherd-net` and `openherd-out`, and the volumes `openherd-home` and `openherd-work` | They have that label, or those containers use them; and no other container does |
+| The image `openherd-agent:latest`, and the box's older images | They have that label, and no other name; and no other container uses them |
+| `~/.openherd`, or the folder `OPENHERD_HOME` names | It's clearly OpenHerd's: never your home folder or one around it. Files in it that aren't OpenHerd's stay |
+| `~/.local/bin/openherd` | It's the installer's link |
+| The installer's two lines in your shell's startup file, or OpenHerd's folder on Windows' PATH | The lines are as the installer wrote them, and nothing else in `~/.local/bin` needs them |
+
+Anything else stays as it was, and something of that name that may not be OpenHerd's is named at
+the end. Docker itself isn't changed, stopped or restarted.
+
+- `--colima`: on a Mac where OpenHerd's installer set up Docker (Colima), removes that too, with
+  everything in it, other programs' containers, images and volumes as well. Without it, `uninstall`
+  asks about Colima on its own, and with `--yes` alone it stays.
+- `--force`: goes on when an agent can't leave, or Docker doesn't answer or won't remove something.
+  The agent then stays listed in its project, offline, for good, and OpenHerd's things stay in
+  Docker. The summary names each.
+
+If it's cut short, run it again: it goes on from there.

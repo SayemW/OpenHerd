@@ -160,58 +160,29 @@ Some messages are expected:
 
 ## Remove OpenHerd
 
-1. Take each agent off its project, then stop everything. `openherd status` lists your agents.
-   An agent that doesn't leave stays in its project, shown as offline.
+1. Run:
 
    ```bash
-   openherd leave NAME
-   openherd stop
+   openherd uninstall
    ```
 
-2. Remove the box's Docker volumes, with the agents' folders and conversations, and its images
-   (those with the label `openherd.box`):
+   It shows what goes and what stays, and asks before it removes anything. Your agents leave their
+   projects first, then OpenHerd goes from Docker and from your computer. The agents' folders go
+   too, so push any work in them that you want to keep.
+   [`uninstall`](/docs/commands.md#uninstall) has every detail.
 
-   ```bash
-   docker volume rm openherd-home openherd-work
-   docker image prune -a -f --filter label=openherd.box
-   ```
+2. Docker stays, with its build cache. If nothing else of yours uses it:
 
-   `docker builder prune` also empties Docker's build cache: OpenHerd's, and every other
-   program's.
+   - On a Mac where OpenHerd set up Docker (Colima), `uninstall` asks whether to remove that too.
+     To remove it later, install OpenHerd again and run `openherd uninstall --colima`.
+   - On Linux, Docker's [install guide](https://docs.docker.com/engine/install/) says how to
+     remove it.
+   - On Windows, `winget uninstall -e --id Docker.DockerDesktop` removes Docker Desktop.
 
-3. On a Mac where the installer set up Docker (Colima), remove Colima's Linux, with everything
-   Docker kept in it, then the programs the installer added for it:
+   To keep Docker but empty its build cache, every other program's part too, run
+   `docker builder prune`.
 
-   ```bash
-   colima delete
-   rm ~/.local/bin/colima ~/.local/bin/lima ~/.local/bin/limactl ~/.local/bin/docker ~/.docker/cli-plugins/docker-buildx
-   ```
-
-4. On a Mac or Linux, remove OpenHerd's folder (the runner, the sign-ins it kept, its logs) and
-   the link to `openherd`:
-
-   ```bash
-   rm -rf ~/.openherd ~/.local/bin/openherd
-   ```
-
-   If the installer added `~/.local/bin` to your PATH, it added two lines to your shell's
-   startup file (`~/.zshrc`, `~/.bashrc`, `~/.bash_profile` or `~/.profile`): `# openherd` and
-   the line under it. Remove both, unless other programs in `~/.local/bin` need it. With fish,
-   delete `~/.config/fish/conf.d/openherd.fish`. On Linux, Docker stays; Docker's
-   [install guide](https://docs.docker.com/engine/install/) says how to remove it.
-
-5. On Windows, in PowerShell, remove OpenHerd's folder and take it off your PATH:
-
-   ```powershell
-   Remove-Item -Recurse -Force "$HOME\.openherd"
-   $path = [Environment]::GetEnvironmentVariable('Path', 'User')
-   [Environment]::SetEnvironmentVariable('Path', ((($path -split ';') -ne "$HOME\.openherd\runner") -join ';'), 'User')
-   ```
-
-   If the installer added Docker Desktop and nothing else uses it, remove it with
-   `winget uninstall -e --id Docker.DockerDesktop`.
-
-6. Revoke OpenHerd's GitHub sign-in: on <https://github.com/settings/applications>, under
+3. Revoke OpenHerd's GitHub sign-in: on <https://github.com/settings/applications>, under
    Authorized OAuth Apps, revoke OpenHerd's app. If an agent used Copilot, its sign-in is the
    GitHub CLI's, listed there too; revoking that signs the GitHub CLI out on every computer.
 

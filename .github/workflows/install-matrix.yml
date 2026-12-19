@@ -4,7 +4,8 @@ name: Install on every kind of computer
 # chip and with Intel's, and Linux distributions (in containers) on Intel/AMD and Arm, each from a
 # copy of the release served on that machine. The checks are runner/tests/install-check.sh; Docker
 # is a stand-in there. On Linux with Docker (GitHub's Ubuntu has it), it goes on to build the box
-# and start the gate, with no account or key. Windows: runner-windows.yml.
+# and start the gate, with no account or key, and then removes OpenHerd (openherd uninstall),
+# beside a person's own things, which have to stay. Windows: runner-windows.yml.
 on:
   pull_request:
     paths:
@@ -188,8 +189,18 @@ jobs:
       - name: Install as people paste it, in sh and bash (Docker a stand-in)
         run: sh runner/tests/install-check.sh "$OPENHERD_RUN_SOURCE" "$RUNNER_TEMP/release" "$BUILD" "$BUILD" sh bash
 
+      # What `openherd uninstall` has to leave as it was, at the end. The box's base image comes
+      # first: Docker keeps it, as any image it pulled.
+      - name: The box's base image
+        run: sh runner/tests/pull-image.sh "$(sed -n 's/^FROM //p' runner/agent/Dockerfile)"
+      - name: A person's own containers, files and settings, listed before OpenHerd comes
+        run: |
+          bash runner/tests/regular-user.sh setup
+          bash runner/tests/regular-user.sh list | tee "$RUNNER_TEMP/before.txt"
+      # As for someone whose ~/.local/bin isn't on the PATH yet (this machine's is).
       - name: Install for real, with Docker
         run: |
+          PATH=$(printf %s "$PATH" | tr ':' '\n' | grep -vxF "$HOME/.local/bin" | paste -sd :)
           curl -fsSL "$OPENHERD_RUN_SOURCE/install.sh" | sh
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - name: The window stays open with the terminal as its input, as the installer runs it
@@ -202,8 +213,6 @@ jobs:
           # Its one ✗ is GitHub's sign-in, which needs an account.
           [ "$code" -le 1 ]
 
-      - name: The box's base image
-        run: sh runner/tests/pull-image.sh "$(sed -n 's/^FROM //p' runner/agent/Dockerfile)"
       # The site's /health tells the box the gate is up: here a public site that answers there,
       # in place of OpenHerd's.
       - name: Build the box and start the gate
@@ -298,10 +307,8 @@ jobs:
           grep -q '"tidied": true' "$state/agents/left/ci-leaver.json"
       - name: openherd update removes what the build before left, and only OpenHerd's
         run: |
-          sh runner/tests/pull-image.sh alpine:latest
-          docker tag alpine:latest not-openherd:latest
           time openherd update
-          docker image inspect not-openherd:latest >/dev/null
+          docker image inspect regular-app:latest >/dev/null
           docker images -a
           [ "$(docker images -a -q --filter label=openherd.box | wc -l)" = 1 ]
           # One build of the box is left in the build cache: one copy of its program.
@@ -313,4 +320,8 @@ jobs:
         run: |
           openherd status
           openherd stop
-          [ -z "$(docker ps -aq --filter name=openherd-)" ]
+          [ -z "$(docker ps -aq --filter label=openherd.box)" ]
+      - name: openherd uninstall takes away all of OpenHerd, and nothing of the person's
+        run: |
+          openherd up --site https://registry.npmjs.org
+          bash runner/tests/uninstall-check.sh "$RUNNER_TEMP/before.txt"

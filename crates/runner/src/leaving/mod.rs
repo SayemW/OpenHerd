@@ -86,6 +86,20 @@ pub(crate) fn withdraw_key(meta: &Meta) -> std::io::Result<()> {
     std::fs::rename(at_gate, kept_key(&meta.name))
 }
 
+/// Takes the agents that left here off their projects once more, for good measure: one whose
+/// window closed while OpenHerd couldn't be reached is still listed there, and one that's off
+/// already stays as it is. Those OpenHerd couldn't be reached for now either.
+pub(crate) fn leave_again() -> Vec<Meta> {
+    tidy::left_agents()
+        .into_iter()
+        .map(|(meta, _)| meta)
+        .filter(|meta| {
+            std::fs::read_to_string(kept_key(&meta.name))
+                .is_ok_and(|key| !leave_project(meta, key.trim()))
+        })
+        .collect()
+}
+
 /// Puts the agent's OpenHerd key back at the gate, as it joins its project again.
 pub(crate) fn restore_key(meta: &Meta) -> std::io::Result<()> {
     let kept = kept_key(&meta.name);

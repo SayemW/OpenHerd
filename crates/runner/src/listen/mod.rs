@@ -34,7 +34,7 @@ mod work;
 mod tests;
 
 // What the runner's other parts use.
-pub(crate) use commands::{bring_back, leave, logs, say, status, stop_all};
+pub(crate) use commands::{bring_back, leave, logs, say, status, stop_all, take_off};
 pub(crate) use listening::listen;
 pub(crate) use process::{detach_listener, listener_pid, lock_file, start_detached};
 pub(crate) use restart::{

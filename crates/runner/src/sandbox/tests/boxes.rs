@@ -254,6 +254,11 @@ fn first(ran: &Ran, words: &[&str]) -> usize {
         .unwrap_or_else(|| panic!("no {words:?}"))
 }
 
+/// The index of the first command that starts with these words, as a line.
+fn first_line(ran: &Ran, line: &str) -> usize {
+    first(ran, &line.split(' ').collect::<Vec<_>>())
+}
+
 #[test]
 fn up_starts_the_gate_then_the_box_from_scratch() {
     ready(|state, want| {
@@ -264,38 +269,19 @@ fn up_starts_the_gate_then_the_box_from_scratch() {
             "built already"
         );
         let order = [
-            first(&ran, &["docker", "rm", "-f", "openherd-box"]),
-            first(
-                &ran,
-                &[
-                    "docker",
-                    "network",
-                    "create",
-                    "--internal",
-                    "-o",
-                    "com.docker.network.bridge.inhibit_ipv4=true",
-                    "openherd-net",
-                ],
-            ),
-            first(&ran, &["docker", "network", "create", "openherd-out"]),
-            first(&ran, &["docker", "run", "-d", "--name", "openherd-gate"]),
-            first(
-                &ran,
-                &[
-                    "docker",
-                    "network",
-                    "connect",
-                    "openherd-net",
-                    "openherd-gate",
-                ],
-            ),
-            first(
-                &ran,
-                &["docker", "run", "-d", "--init", "--name", "openherd-box"],
-            ),
-        ];
+            "docker rm -f openherd-box",
+            "docker network create --label openherd.box=1 --internal -o \
+             com.docker.network.bridge.inhibit_ipv4=true openherd-net",
+            "docker network create --label openherd.box=1 openherd-out",
+            "docker run -d --name openherd-gate",
+            "docker network connect openherd-net openherd-gate",
+            "docker volume create --label openherd.box=1 openherd-home",
+            "docker volume create --label openherd.box=1 openherd-work",
+            "docker run -d --init --name openherd-box",
+        ]
+        .map(|line| first_line(&ran, line));
         assert!(order.windows(2).all(|w| w[0] < w[1]), "{order:?}");
-        let run = ran.borrow()[order[5]].clone();
+        let run = ran.borrow()[order[7]].clone();
         let at = run.iter().position(|a| a == "--cpus").unwrap();
         assert_eq!(run[at..at + SHARE.len()], SHARE.map(String::from));
         assert_eq!(std::fs::read_to_string(state.join("gate.pem")).unwrap(), CA);

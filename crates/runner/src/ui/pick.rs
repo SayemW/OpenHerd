@@ -139,5 +139,10 @@ pub(crate) fn ask(ask: &Ask) -> Option<usize> {
 
 /// Whether an answer to a yes-or-no question (Enter alone too) is yes.
 pub(crate) fn said_yes(answer: &str) -> bool {
-    matches!(answer.trim().to_lowercase().as_str(), "" | "y" | "yes")
+    answer.trim().is_empty() || said_sure(answer)
+}
+
+/// Whether an answer says yes in so many words: Enter alone doesn't.
+pub(crate) fn said_sure(answer: &str) -> bool {
+    matches!(answer.trim().to_lowercase().as_str(), "y" | "yes")
 }

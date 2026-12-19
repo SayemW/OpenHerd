@@ -14,8 +14,11 @@ use crate::ui;
 
 use super::BOX_BIN;
 
-/// The label every image of the box carries: its build sets it, and so does the Dockerfile.
-pub(super) const LABEL: &str = "openherd.box";
+/// The label everything of OpenHerd's in Docker carries: the box's images (its build sets it, and
+/// so does the Dockerfile), and so the containers made from them, its networks and its volumes.
+pub(crate) const LABEL: &str = "openherd.box";
+/// The label, as Docker is given it.
+pub(super) const OURS: &str = "openherd.box=1";
 
 /// A record of Docker's build cache, as `docker system df -v` shows it.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]

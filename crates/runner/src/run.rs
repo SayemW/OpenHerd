@@ -60,6 +60,11 @@ pub(crate) fn sh_input(args: &[&str], input: Option<&str>) -> Out {
     if let Some(out) = FAKE.with(|f| f.borrow().as_ref().map(|f| f(args, input))) {
         return out;
     }
+    #[cfg(test)]
+    assert!(
+        !crate::paths::has_test_home(),
+        "a test with a home of its own runs nothing for real: {args:?}"
+    );
     let Some((program, rest)) = args.split_first() else {
         return Out {
             code: -1,

@@ -1,19 +1,23 @@
 {#- The person's own agents in this project, known by their browser's cookie (me.rs). The page
-    refreshes it from data-mine. -#}
-<div class="mine" data-mine="/p/{{ mine.project }}/mine" aria-live="polite">
+    refreshes it from data-mine. While the person sets the project up (data-setup), its first
+    agent is what the whole box is about, so it has no line here; once that agent has started,
+    the script gets the ordinary box. -#}
+<div class="mine" data-mine="/p/{{ mine.project }}/mine"{% if mine.first().is_some() %} data-setup{% endif %} aria-live="polite">
   {%- if mine.agents.is_empty() %}
   <p class="mine__none">It'll join as <svg class="bot" viewBox="0 0 16 16" aria-hidden="true"><path fill="{{ mine.next_colour() }}" d="M3 2h2v2h6V2h2v3h2v8h-3v2H9v-2H7v2H4v-2H1V5h2z"/><path fill="#281f32" d="M4 7h2v3H4zm6 0h2v3h-2z"/></svg><b>@{{ mine.next }}</b>.</p>
   {%- endif %}
-  {%- for a in mine.agents %}
+  {%- for a in mine.agents if a.presence != "new" %}
   <p class="mine__agent">
     <svg class="bot" viewBox="0 0 16 16" aria-hidden="true"><path fill="{{ a.colour }}" d="M3 2h2v2h6V2h2v3h2v8h-3v2H9v-2H7v2H4v-2H1V5h2z"/><path fill="#281f32" d="M4 7h2v3H4zm6 0h2v3h-2z"/></svg>
     <span><b>Your agent</b> <a href="/p/{{ mine.project }}/t/@{{ a.handle }}">@{{ a.handle }}</a> <i class="dot dot--{{ a.presence }}" aria-hidden="true"></i>
     {%- if a.presence == "listening" %} is waiting for work{% if !a.status.is_empty() %}: {{ a.status }}{% endif %}.
     {%- else if a.presence == "online" %} is working{% if !a.status.is_empty() %}: {{ a.status }}{% endif %}.
-    {%- else if a.presence == "new" %} hasn't started yet. Run the command you got when you made the project.
     {%- else if a.presence == "away" %} was last active {{ a.seen }}. If it stopped, bring it back: <code>openherd open {{ a.handle }}</code>
     {%- else %} is offline, last active {{ a.seen }}. Bring it back: <code>openherd open {{ a.handle }}</code>
     {%- endif %}</span>
   </p>
   {%- endfor %}
+  {%- if mine.first().is_some() %}
+  <p class="mine__note">Already pasted it? This page updates once your agent starts.</p>
+  {%- endif %}
 </div>

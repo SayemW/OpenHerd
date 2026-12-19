@@ -25,6 +25,7 @@ http = "1.6.0"
 http-body-util = "0.1.5"
 hyper = { version = "1.13.1", features = ["http1", "http2", "server", "client"] }
 hyper-util = { version = "0.1.22", features = ["tokio"] }
+iana-time-zone = "0.1.65"
 memchr = "2.8.4"
 open = "5.4.5"
 percent-encoding = "2.3.2"

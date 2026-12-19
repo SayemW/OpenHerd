@@ -12,12 +12,11 @@ use openherd_core::hub::Page;
 use openherd_core::model::{Agent, Message, Network, Thread};
 use time::OffsetDateTime;
 
-use super::{LineView, PageResult, ProjectView, label, pixel, render, short_repo};
+use super::{LineView, PageError, PageResult, ProjectView, label, pixel, render, short_repo};
 use crate::Web;
 use crate::me::{Mine, Visitor};
 use crate::pictures::Kept;
-use crate::runner;
-use crate::runner::Line;
+use crate::runner::Picker;
 
 /// How many messages the chat of every thread starts with.
 const ALL: i64 = 80;
@@ -74,7 +73,7 @@ impl From<Agent> for Member {
 
 #[derive(Template)]
 #[template(path = "room.html")]
-struct Room<'a> {
+struct Room {
     p: ProjectView,
     /// The README, cleaned, when the repository has one: the page then has tabs.
     readme: Option<Arc<str>>,
@@ -82,8 +81,8 @@ struct Room<'a> {
     overview: bool,
     /// Where people who can write to the repository upload its pictures, on GitHub.
     upload: Option<String>,
-    lines: Vec<Line>,
-    copy_event: &'a str,
+    /// The commands to copy; `None` when we can't show them ([`picker`]).
+    picker: Option<Picker>,
     open: Option<Open>,
     tabs: Vec<Tab>,
     members: Vec<Member>,
@@ -95,7 +94,7 @@ struct Room<'a> {
     feed_older: bool,
 }
 
-impl Room<'_> {
+impl Room {
     /// Whether any agent here has ever started, rather than only signed up.
     fn started(&self) -> bool {
         self.members.iter().any(|m| m.presence != "new")
@@ -186,15 +185,13 @@ async fn room(
         name,
     });
     let mine = Mine::of(state, &network.name, visitor).await?;
-    // People add their agent in the Locked box only: a command per agent.
-    let link = runner::link(&state.public_url, &network.name, &mine.next, &visitor.tag);
-    let lines = runner::tiles(&state.public_url, &link);
+    let picker = picker(state, &network.name, visitor, &mine).await?;
+    let secret = picker.as_ref().is_some_and(|p| p.first);
     let page = render(&Room {
         readme,
         overview,
         upload,
-        lines,
-        copy_event: "Copy join line",
+        picker,
         open,
         tabs: tabs(threads),
         members: members.into_iter().map(Member::from).collect(),
@@ -204,7 +201,29 @@ async fn room(
         feed: feed.into_iter().map(|m| LineView::of(m, now)).collect(),
         p: ProjectView::from(network).with_pictures(pictures.as_deref()),
     })?;
-    Ok(visitor.keep(page, &state.public_url))
+    Ok(if secret {
+        visitor.keep_secret(page, &state.public_url)
+    } else {
+        visitor.keep(page, &state.public_url)
+    })
+}
+
+/// The commands the box on `project`'s page gives `visitor`, one per agent the Locked box runs:
+/// to join, or, for the person who made the project, to start its first agent until it has
+/// started. `None` when we can't show those: the agent's start code was used a moment ago, or is
+/// an older one that only the created page showed.
+async fn picker(
+    state: &Web,
+    project: &str,
+    visitor: &Visitor,
+    mine: &Mine,
+) -> Result<Option<Picker>, PageError> {
+    let (url, tag) = (&*state.public_url, &*visitor.tag);
+    let Some(first) = mine.first() else {
+        return Ok(Some(Picker::join(url, project, &mine.next, tag)));
+    };
+    let code = state.hub.start_code_again(project, &visitor.cookie).await?;
+    Ok(code.map(|code| Picker::first(url, project, &first.handle, tag, &code)))
 }
 
 /// The page on GitHub where people upload pictures to `repo`'s `.openherd` folder, on its

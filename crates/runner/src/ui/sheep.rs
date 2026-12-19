@@ -3,7 +3,7 @@
 //! site (`crates/web/assets/sheep.js`): grass comes up, it grabs a tuft, lifts its head, chews,
 //! swallows and blinks.
 
-use ratatui::style::{Color, Style};
+use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 
 /// The logo, a row of pixels a line: `.` is no pixel.
@@ -188,12 +188,16 @@ pub(crate) fn art(px: &Pixels) -> Vec<Line<'static>> {
         .collect()
 }
 
-/// One character: the pixel above and the one below, as a half block.
+/// One character: the pixel above and the one below. Always the lower half block, with the pixel
+/// above as its background: in Mac Terminal the upper one starts below the line's top, which
+/// leaves a gap. With no pixel below, the colors are reversed, so the half block is drawn in the
+/// terminal's own background.
 fn cell(top: Option<char>, low: Option<char>) -> Span<'static> {
+    let half = |style| Span::styled("▄", style);
     match (top.and_then(color), low.and_then(color)) {
-        (Some(t), Some(l)) => Span::styled("▀", Style::new().fg(t).bg(l)),
-        (Some(t), None) => Span::styled("▀", Style::new().fg(t)),
-        (None, Some(l)) => Span::styled("▄", Style::new().fg(l)),
+        (Some(t), Some(l)) => half(Style::new().fg(l).bg(t)),
+        (Some(t), None) => half(Style::new().fg(t).add_modifier(Modifier::REVERSED)),
+        (None, Some(l)) => half(Style::new().fg(l)),
         (None, None) => Span::raw(" "),
     }
 }

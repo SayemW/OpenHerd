@@ -326,9 +326,7 @@ mod tests {
                      Starter Quota quota limit. Resets Dec 22 at 8:04 AM.\n────────\n>\n";
         assert_eq!(
             state(&agent("antigravity"), Some(quota), Some("idle".into())),
-            State::OutOfUsage(Some(
-                "\"Resets Dec 22 at 8:04 AM\" (the box's time, UTC)".into()
-            ))
+            State::OutOfUsage(Some("\"Resets Dec 22 at 8:04 AM\"".into()))
         );
         // OpenCode retrying shows itself at work: its usage has run out all the same.
         let retrying = "Free usage exceeded, subscribe to Go [retrying in 1h 12m attempt #1] esc \

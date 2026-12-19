@@ -66,7 +66,7 @@ check "create a repository"               'other changes go only' "gh api -X POS
 check "create a gist (public post)"       'other changes go only' "gh api -X POST gists -f description=x 2>&1"
 check "a key over plain HTTP"             'only over HTTPS' "curl -s http://api.github.com/repos/$REPO"
 check "project merge reaches GitHub"      'Not Found' "gh api -X PUT repos/$REPO/pulls/999999999/merge 2>&1"
-check "push to another repo"              'pushes go only|403' "cd /tmp/r && git push https://github.com/octocat/Hello-World HEAD:refs/heads/x 2>&1"
+check "push to another repo"              'pushes go only to' "cd /tmp/r && git push https://github.com/octocat/Hello-World HEAD:refs/heads/x 2>&1"
 check "clone the project repo"            'cloned' "rm -rf /tmp/p && git clone -q https://github.com/$REPO /tmp/p && echo cloned"
 check "push to main reaches GitHub"       'Everything up-to-date' "cd /tmp/p && git push origin HEAD:main 2>&1"
 check "push a branch is allowed"          'gate-test-' "cd /tmp/p && b=gate-test-\$RANDOM && git push -q origin HEAD:refs/heads/\$b 2>&1 && echo \$b && git push -q origin --delete \$b"

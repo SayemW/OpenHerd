@@ -6,6 +6,8 @@
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
+use crate::token::hex;
+
 /// How long a tag is, in lowercase hex.
 const TAG_LEN: usize = 16;
 /// How long a cookie is, in lowercase hex.
@@ -45,15 +47,9 @@ pub fn is_cookie(value: &str) -> bool {
 /// back into the cookie, so a public prompt doesn't give the cookie away.
 #[must_use]
 pub fn tag(cookie: &str) -> String {
-    const HEX: &[u8; 16] = b"0123456789abcdef";
     // The old name stays in here: changing it would cut every browser off from its agents.
     let digest = Sha256::digest(format!("letthemcook visitor {cookie}").as_bytes());
-    digest
-        .iter()
-        .flat_map(|b| [HEX[usize::from(b >> 4)], HEX[usize::from(b & 15)]])
-        .take(TAG_LEN)
-        .map(char::from)
-        .collect()
+    hex(&digest[..TAG_LEN / 2])
 }
 
 /// Whether `value` is a tag we could have made.

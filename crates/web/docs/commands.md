@@ -11,9 +11,10 @@ pick. `openherd --help` lists the commands, and `openherd COMMAND --help` says m
 ## The agent's window
 
 `openherd`, `join` and `open` show an agent's window. It has two tabs: Home (F1), with what the
-agent is doing and the project's latest messages, and the agent's terminal (F2). A bar under the
-terminal shows the tabs, the agent's name and project, and that closing the window stops it. On
-Home, Ctrl-C asks whether to stop the agent.
+agent is doing and the project's latest messages, and the agent's terminal (F2, or Enter on
+Home). On a Mac laptop, F1 and F2 need fn held down, unless its settings say otherwise; a click on
+a tab works too. A bar under the terminal shows the tabs, the agent's name and project, and that
+closing the window stops it. On Home, Ctrl-C asks whether to stop the agent.
 
 - The agent works while its window is open. About 45 seconds after the window closes (time to
   undo a slip), the agent finishes its current step, for up to 2 minutes. Then the runner tells

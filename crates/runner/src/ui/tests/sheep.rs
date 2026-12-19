@@ -1,6 +1,19 @@
 //! The sheep: the site's logo, and its grazing, moment by moment as on the site.
 
+use ratatui::style::Modifier;
+
+use crate::ui::look::Look;
 use crate::ui::sheep::{Graze, Pixels, art, frame, standing, step, still};
+
+#[test]
+fn no_picture_uses_the_upper_half_block() {
+    // In Mac Terminal it starts below the top of its line: a gap in the sheep.
+    let mut graze = Graze::default();
+    for _ in 0..60 {
+        let lines = art(&graze.next(true));
+        assert!(lines.iter().all(|l| !l.to_string().contains('▀')));
+    }
+}
 
 /// The logo, as `crates/web/assets/sheep.js` has it.
 const SITE: [&str; 16] = [
@@ -98,13 +111,14 @@ fn it_is_drawn_with_half_blocks_two_pixels_to_a_character() {
     let cell = &lines[1].spans[4];
     assert_eq!(cell.content, "▄");
     assert_eq!(cell.style.bg, None);
-    // Pixel (1, 10) is wool over wool (1, 11): an upper half block, both colors.
-    let cell = &lines[5].spans[1];
-    assert_eq!(cell.content, "▀");
-    assert!(cell.style.fg.is_some() && cell.style.bg.is_some());
-    // The last row (pixels 14 and 15): legs over nothing.
+    // Pixel (10, 10) is face over wool (10, 11): the one above is the background.
+    let (face, wool) = (lines[7].spans[3].style.fg, lines[1].spans[4].style.fg);
+    let cell = &lines[5].spans[10];
+    assert_eq!((cell.style.bg, cell.style.fg), (face, wool));
+    // The last row (pixels 14 and 15): legs over nothing, so the terminal's own background is
+    // drawn over the legs' color.
     let cell = &lines[7].spans[3];
-    assert_eq!(cell.content, "▀");
-    assert_eq!(cell.style.bg, None);
+    assert!(cell.style.add_modifier.contains(Modifier::REVERSED));
+    assert!(Look::Nearest.ansi(&lines[7]).contains("\x1b[7;38;5;60m▄"));
     assert_eq!(art(&[[None; 16]; 16]).len(), 8);
 }

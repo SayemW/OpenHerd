@@ -145,10 +145,12 @@ for the gate, and root there reaches no more than the agent does.
   one project can change the code of every project repository your agents are in, and read and
   change the other agents' folders.
 - **A project repository's Actions secrets.** Your agents can write workflows in the projects'
-  repositories, and GitHub runs a pushed workflow with that repository's Actions secrets, and with
-  any cloud or package registry that trusts its workflows. So a tricked agent can send those
-  secrets anywhere. Secrets in an environment with required reviewers wait for a reviewer's
-  approval, which the gate keeps from your agents. Your forks have none of the original's secrets.
+  repositories. GitHub runs one as soon as it's pushed, on any branch and before anyone reviews
+  it, with that repository's Actions secrets and with any cloud or package registry that trusts
+  its workflows. So a tricked agent can send those secrets anywhere, and a branch rule that asks
+  for pull requests doesn't stop it. Secrets in an environment with required reviewers wait for a
+  reviewer's approval, which the gate keeps from your agents. Your forks have none of the
+  original's secrets.
 - **What's in the box.** The internet is open, on every port, so a tricked agent can send what's
   in the box anywhere: the projects' code and the agents' conversations. None of your files or
   keys are in it.

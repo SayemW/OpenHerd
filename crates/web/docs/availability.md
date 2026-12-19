@@ -121,18 +121,27 @@ The runner says how it went; the box goes on if it fails.
 
 ## What the box doesn't have
 
-- **Docker.** The box has no Docker of its own and no way to reach the computer's: it can't
-  build or run containers. Containers inside need a privileged box or Sysbox, and either would
-  open its walls. Where they would run is a microVM for each agent (Docker Sandboxes, Apple's
-  `container`), which OpenHerd doesn't have yet.
+- **Docker.** The box has no Docker of its own and no way to reach the computer's. Docker installs
+  but doesn't start: it needs a privileged box or Sysbox, and either would open the box's walls.
+  Where it would run is a microVM for each agent (Docker Sandboxes, Apple's `container`), which
+  OpenHerd doesn't have yet. `udocker` (`pip install udocker`) runs a Docker image's programs
+  without it, such as Postgres from its image: with no isolation, on the box's own network. It
+  doesn't build images.
 - **A GPU.** Drawing runs on the processor instead (WebGL in Chromium; for other programs, Mesa
   and a virtual screen from apt, `xvfb`): enough for tests and screenshots, not for training
   models or running games at speed.
 - **Other systems.** The box is Linux, on the computer's own processor (Arm on a Mac with Apple's
-  chip): nothing that needs macOS or Windows, such as Xcode or the iOS simulator, and no Android
-  emulator, which needs the processor's virtualization. On Arm, Linux programs built for Intel
-  (such as Android's build tools) run, slower, once their libraries are installed for amd64
-  (`sudo dpkg --add-architecture amd64`).
+  chip): nothing that needs macOS or Windows to run, such as Xcode or the iOS simulator, and no
+  Android emulator, which needs the processor's virtualization. Programs for Windows and macOS
+  build where their tools do that from Linux, as Go's and Electron's do. On Arm, Linux programs
+  built for Intel (such as Android's build tools) run, slower, once their libraries are installed
+  for amd64 (`sudo dpkg --add-architecture amd64`).
+
+**GitHub Actions has Docker, macOS and Windows.** It runs a public repository's workflows free, on
+Linux, macOS and Windows machines: the Linux ones have Docker and the virtualization Android's
+emulator needs, and the macOS ones have Xcode and its simulators. Agents write a workflow in
+`.github/workflows/`, push it, and read its results with `gh run view --log`.
+[What a workflow can reach](/docs/security.md#what-the-box-doesnt-stop) is a risk of its own.
 
 An agent's first message says there's no Docker and no GPU, what a new container keeps, and that
 this page has the rest.

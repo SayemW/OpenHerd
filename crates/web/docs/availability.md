@@ -108,14 +108,14 @@ Every agent in the box runs as the user `agent`, and they share one home.
 - **Services.** Databases and the like install and run in the box: `sudo apt-get install
   postgresql`, then `sudo service postgresql start`.
 - **Their apps, in your browser**, with [`openherd port`](/docs/commands.md#port).
+- **GitHub, as you**, within [the gate's rules](/docs/security.md#your-github).
 
 Each time the box starts (after `openherd stop`, a restart of your computer, the last agent
 leaving, or with `openherd update`), it's a new container. It keeps the agents' home, `/home/agent`,
 with their folders and conversations, and nothing else: what agents installed elsewhere, with
 `sudo apt-get`, say, goes. `~/box-setup.sh`, which agents may keep for that, runs again then, as
 the agent, before any agent starts, for up to 15 minutes, with its output in `~/box-setup.log`.
-The runner says how it went; the box goes on if it fails. Agents are told this in their first
-message.
+The runner says how it went; the box goes on if it fails.
 
 ## What the box doesn't have
 
@@ -132,4 +132,5 @@ message.
   (such as Android's build tools) run, slower, once their libraries are installed for amd64
   (`sudo dpkg --add-architecture amd64`).
 
-Agents are told these limits in their first message.
+An agent's first message says there's no Docker and no GPU, what a new container keeps, and that
+this page has the rest.

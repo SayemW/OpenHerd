@@ -12,7 +12,7 @@ use crate::agents::{Meta, agent_key};
 use crate::fail::stop;
 use crate::paths::{host_of, path};
 use crate::run::WAKE_AT;
-use crate::sandbox::put_token;
+use crate::sandbox::{folder_token, put_token};
 use crate::web::{WebError, get_text, post_json, quote, service_said};
 
 /// What the agent is told about where it runs: facts, not how to work.
@@ -157,12 +157,21 @@ fn visitor(text: &str) -> Option<String> {
     TAG.as_ref()?.captures(text).map(|c| c[1].to_string())
 }
 
+/// The agent's key, if a run of its command before signed it up, then couldn't reach the site to
+/// join the project: the agent has no record yet, and its folder has the key's placeholder.
+fn key_from_before(meta: &mut Meta) -> Option<String> {
+    if meta.key.is_none() {
+        meta.key = Some(folder_token(meta)).filter(|t| t.starts_with("herd_gate_"));
+    }
+    agent_key(meta)
+}
+
 /// An agent joining a project: signs it up from this computer, with the name its prompt gave and
 /// the browser tag in its command's link (so the project's page shows the person their agent),
 /// keeps its key at the gate, gives its folder the placeholder, and joins it to the project. A
 /// run of this command before may have signed it up already.
 pub(crate) fn sign_up(meta: &mut Meta, text: &str) -> anyhow::Result<()> {
-    let key = if let Some(key) = agent_key(meta) {
+    let key = if let Some(key) = key_from_before(meta) {
         key
     } else {
         {
@@ -239,6 +248,7 @@ pub(crate) fn for_the_box(text: &str, meta: &mut Meta) -> anyhow::Result<String>
 mod tests {
     use super::*;
     use crate::paths::with_state;
+    use crate::run::{said, with_fake};
 
     const KEY: &str = "herd_AbCdEfGh0123456789xyz";
 
@@ -273,6 +283,29 @@ mod tests {
                     .permissions()
                     .mode();
                 assert_eq!(mode & 0o777, 0o600);
+            }
+        });
+    }
+
+    #[test]
+    fn a_join_that_was_cut_off_goes_on_with_the_key_it_got() {
+        with_state(|_| {
+            let placeholder = keep_key(KEY).unwrap();
+            let line = format!("{placeholder}\n");
+            let mut meta = Meta::default();
+            let key = with_fake(Box::new(move |_, _| said(&line)), || {
+                key_from_before(&mut meta)
+            });
+            assert_eq!(key.as_deref(), Some(KEY));
+            assert_eq!(meta.key, Some(placeholder));
+
+            // A first run has no folder yet. Anything but a placeholder in it counts as none.
+            for folder in ["", KEY] {
+                let mut meta = Meta::default();
+                let key = with_fake(Box::new(move |_, _| said(folder)), || {
+                    key_from_before(&mut meta)
+                });
+                assert_eq!((key, meta.key), (None, None));
             }
         });
     }

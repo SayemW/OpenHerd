@@ -33,7 +33,7 @@ pub(crate) use docker::{docker_problem, installed, running, starter_path, wait_f
 pub(crate) use doctor::doctor;
 pub(crate) use env::box_env;
 pub(crate) use image::{INSTALL, build, current_helpers, outdated, waiting_since};
-pub(crate) use launch::{launch, put_token, relaunch};
+pub(crate) use launch::{folder_token, launch, put_token, relaunch};
 pub(crate) use plugs::{Plugged, plug_in};
 pub(crate) use policy::{policy, write_policy};
 pub(crate) use room::check_room;

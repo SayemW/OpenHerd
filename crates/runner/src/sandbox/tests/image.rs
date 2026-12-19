@@ -54,6 +54,10 @@ fn the_terminals_bar_has_homes_tabs_and_closing_the_window_stops_the_agent() {
     assert!(conf.contains("bind -n MouseDown1StatusLeft detach-client"));
     assert!(conf.contains("F1 Home") && conf.contains("closing this window stops it"));
     assert!(!conf.contains("keeps running"));
+    assert!(
+        conf.contains(r#"terminal-overrides ",*:smcup@:rmcup@""#),
+        "the window's own screen holds it, with what tmux says as it ends"
+    );
 }
 
 /// What Docker builds the box from, as it was while Docker built it: each file's bytes, and
@@ -97,7 +101,7 @@ fn building_writes_the_files_and_the_program_and_labels_the_image() {
         let args = ran
             .borrow()
             .iter()
-            .find(|a| starts(a, &["docker", "build", "-q"]))
+            .find(|a| starts(a, &["docker", "build"]))
             .cloned()
             .unwrap();
         let want = [
@@ -109,7 +113,7 @@ fn building_writes_the_files_and_the_program_and_labels_the_image() {
             IMAGE.into(),
             context.to_string_lossy().into_owned(),
         ];
-        assert_eq!(args[3..], want, "no newest CLIs asked for");
+        assert_eq!(args[2..], want, "no newest CLIs asked for");
         let seen = seen.borrow();
         let read = |name: &str| seen.iter().find(|(n, ..)| n == name).cloned().unwrap();
         for (name, text) in FILES {

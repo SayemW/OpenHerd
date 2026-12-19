@@ -166,6 +166,32 @@ impl Drop for Screen {
     }
 }
 
+/// The terminal, kept on a screen of its own for a program that takes it over, and until Home shows
+/// again: what that program says as it ends, or the person types or clicks in between, isn't left
+/// among their own commands.
+pub(crate) struct Kept(());
+
+impl Kept {
+    /// Takes the terminal to another screen, blank, with nothing typed shown.
+    pub(crate) fn new() -> io::Result<Self> {
+        terminal::enable_raw_mode()?;
+        let kept = Self(());
+        execute!(
+            io::stdout(),
+            EnterAlternateScreen,
+            terminal::Clear(terminal::ClearType::All),
+            cursor::MoveTo(0, 0)
+        )?;
+        Ok(kept)
+    }
+}
+
+impl Drop for Kept {
+    fn drop(&mut self) {
+        restore();
+    }
+}
+
 /// Gives the terminal back as it was: the person's screen, their cursor, keys as lines.
 fn restore() {
     let mut out = io::stdout();

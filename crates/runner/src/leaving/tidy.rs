@@ -1,8 +1,8 @@
 //! What agents that left their project leave behind, tidied each time the runner starts the box
 //! or finds it running: no daemon. Their windows' files go, their OpenHerd keys go from the gate
 //! (`withdraw_key`), and once they've been gone `KEEP`, their folders and conversations in the
-//! box and their listeners' logs. Their records stay, and so do their keys beside them: one may come back,
-//! in a new conversation once its old one is gone.
+//! box and their listeners' logs. Their records stay, and so do their keys beside them: one may
+//! come back, in a new conversation once its old one is gone.
 
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime};

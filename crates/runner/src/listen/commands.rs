@@ -62,7 +62,7 @@ pub(crate) fn say(meta: &Meta, text: &str, show: bool) -> anyhow::Result<()> {
              {name}"
         ));
     }
-    type_in(name, text);
+    type_in(meta, text);
     let began = clock::now();
     while clock::now() - began < 30.0 {
         // until it starts

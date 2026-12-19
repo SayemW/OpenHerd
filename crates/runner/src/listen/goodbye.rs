@@ -69,7 +69,7 @@ fn at_work(meta: &Meta) -> bool {
 /// `LAST_WORD` seconds): its screen then, or why it couldn't, as soon as that's so (`ready`).
 pub(crate) fn last_word(meta: &Meta) -> Result<String, String> {
     let name = &meta.name;
-    type_in(name, LEAVE);
+    type_in(meta, LEAVE);
     // Until it starts answering, or can't.
     let began = clock::now();
     while clock::now() - began < STARTS {

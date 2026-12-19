@@ -246,7 +246,7 @@ impl Listener {
     fn type_line(&self, line: &str, sight: &Sight) {
         let name = &self.meta.name;
         if sight.screen.is_some() {
-            type_in(name, line);
+            type_in(&self.meta, line);
             let busy = if sight.busy { "busy " } else { "" };
             self.ears
                 .note(&format!("typed into {name}'s {busy}terminal: {line}"));

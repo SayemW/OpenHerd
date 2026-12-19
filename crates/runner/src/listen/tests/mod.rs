@@ -11,6 +11,7 @@ mod listening;
 mod process;
 mod restart;
 mod stub;
+mod typing;
 mod window;
 mod work;
 

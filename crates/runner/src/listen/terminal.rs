@@ -80,11 +80,68 @@ pub(crate) fn asking(screen: &str) -> Option<String> {
     Some(found.as_str().trim().to_string())
 }
 
-/// Types `text` into the agent's terminal, and Enter.
-pub(crate) fn type_in(name: &str, text: &str) {
+/// Seconds an app may take to show what it made of a line typed into it.
+const TAKES: f64 = 6.0;
+/// Seconds a screen that still shows the line must stay the same before the line counts as kept.
+const SETTLED: f64 = 2.0;
+
+/// How many of the terminal's last lines an app's input box is looked for in.
+const INPUT: usize = 10;
+
+/// Types `text` into the agent's terminal, and Enter. An app that reads the text and the Enter
+/// in one go (Codex, busy as it starts) takes both as a paste, and keeps the line in its input
+/// box: then Enter once more, which sends it. Never while the app asks its person something; and
+/// in an empty input box, Enter sends nothing.
+pub(crate) fn type_in(meta: &Meta, text: &str) {
+    let name = &meta.name;
+    let before = look(name).0.unwrap_or_default();
     in_box(&["tmux", "send-keys", "-t", name, "-l", text], None);
     clock::sleep(0.5);
     in_box(&["tmux", "send-keys", "-t", name, "Enter"], None);
+    if kept(meta, text, &before) {
+        in_box(&["tmux", "send-keys", "-t", name, "Enter"], None);
+    }
+}
+
+/// Whether the agent's app kept `text`, just typed and entered, in its input box: it neither
+/// starts work nor asks anything, and its last lines show the text, the same for `SETTLED`
+/// seconds. A screen as it was `before` the text says nothing yet: the app hasn't drawn it.
+fn kept(meta: &Meta, text: &str, before: &str) -> bool {
+    let began = clock::now();
+    let mut last = (before.to_string(), began);
+    while clock::now() - began < TAKES {
+        clock::sleep(0.5);
+        let Some(screen) = look(&meta.name).0 else {
+            return false;
+        };
+        if working(meta, &screen) || asking(&screen).is_some() {
+            return false;
+        }
+        let now = clock::now();
+        if screen != last.0 {
+            last = (screen, now);
+        } else if shows(&screen, text) {
+            if now - last.1 >= SETTLED {
+                return true;
+            }
+        } else if screen != before {
+            return false; // the line left its input box
+        }
+    }
+    false
+}
+
+/// Whether the screen's last lines show how `text` ends, however the app wrapped it.
+fn shows(screen: &str, text: &str) -> bool {
+    let squash = |s: &str| {
+        s.chars()
+            .filter(|c| !c.is_whitespace())
+            .collect::<Vec<char>>()
+    };
+    let typed = squash(text);
+    let end: String = typed[typed.len().saturating_sub(40)..].iter().collect();
+    let input: String = squash(&last_lines(screen, INPUT)).into_iter().collect();
+    !end.is_empty() && input.contains(&end)
 }
 
 /// The last `n` lines of `screen` that hold something, without their trailing spaces.

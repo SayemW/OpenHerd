@@ -6,7 +6,8 @@ set -e
 # The running box's HOME is the agent's, even for root: files root left there would be in its way.
 export HOME=/root
 
-from_npm() { npm install -g --prefix /usr/local "$1"; }
+# Between its tries npm waits up to a minute: with no internet, the person would wait for nothing.
+from_npm() { npm install -g --prefix /usr/local --fetch-retry-maxtimeout 10000 "$1"; }
 
 for app in "$@"; do
   case $app in

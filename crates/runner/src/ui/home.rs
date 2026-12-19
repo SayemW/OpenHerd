@@ -11,8 +11,8 @@ use std::time::Duration;
 
 use ratatui::text::Line;
 
-use super::foot::foot;
-use super::page::home_lines;
+use super::key::{key, note};
+use super::page::{agent_and_latest, others};
 use super::pick::{Ask, pick_on};
 use super::screen::Screen;
 use super::sheep::{Graze, Pixels};
@@ -24,8 +24,9 @@ const TICK: Duration = Duration::from_millis(120);
 /// How often Home asks what's true.
 const REFRESH: Duration = Duration::from_secs(1);
 
-/// Home on a screen `cols` by `rows`: its lines, the foot and the tabs on the last, and what can be
-/// clicked.
+/// Home on a screen `cols` by `rows`: its lines, the tabs on the last, and what can be clicked. The
+/// key that opens the agent's app comes right after the latest messages. With too few rows for all
+/// of it, what's after the key goes first, then the messages, and never the key.
 pub(crate) fn home_view(
     v: &Now,
     px: &Pixels,
@@ -34,19 +35,24 @@ pub(crate) fn home_view(
 ) -> (Vec<Line<'static>>, Vec<Spot>) {
     let bottom = usize::from(rows.saturating_sub(1));
     let (tabs, mut spots) = bar(&v.cli, cols, bottom);
-    let (foot, keys) = foot(v, cols, bottom);
-    let mut lines = home_lines(v, px, cols);
-    lines.resize(bottom.saturating_sub(foot.len()), Line::default());
-    lines.extend(foot);
-    lines.push(tabs);
-    if keys > 0 {
+    let width = usize::from(cols);
+    let key = key(v, width, bottom);
+    let mut lines = agent_and_latest(v, px, cols);
+    lines.push(Line::default());
+    lines.truncate(bottom.saturating_sub(key.len()));
+    if !key.is_empty() {
         spots.push(Spot {
-            rows: (bottom.saturating_sub(keys), bottom.saturating_sub(1)),
+            rows: (lines.len(), lines.len() + key.len() - 1),
             from: 0,
-            to: usize::from(cols).saturating_sub(1),
+            to: width.saturating_sub(1),
             what: Some(Tab::Watch),
         });
     }
+    lines.extend(key);
+    lines.extend(note(width));
+    lines.extend(others(&v.others));
+    lines.resize(bottom, Line::default());
+    lines.push(tabs);
     (lines, spots)
 }
 

@@ -9,8 +9,8 @@
 //! Every line for the person goes through [`say`] (or [`say_lines`]), so the checklist's
 //! spinner stays tidy.
 
-mod foot;
 mod home;
+mod key;
 mod look;
 mod page;
 mod pick;

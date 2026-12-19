@@ -124,7 +124,7 @@ fn latest(v: &Now) -> Vec<Line<'static>> {
 }
 
 /// The other agents on this computer, if any.
-fn others(others: &[Other]) -> Vec<Line<'static>> {
+pub(crate) fn others(others: &[Other]) -> Vec<Line<'static>> {
     if others.is_empty() {
         return Vec::new();
     }
@@ -146,10 +146,10 @@ fn others(others: &[Other]) -> Vec<Line<'static>> {
     lines
 }
 
-/// Home, as lines for a screen `cols` wide, with the sheep as `px` beside the agent's name.
-pub(crate) fn home_lines(v: &Now, px: &Pixels, cols: u16) -> Vec<Line<'static>> {
+/// The agent, with the sheep as `px` beside its name, and the project's latest, for a screen
+/// `cols` wide.
+pub(crate) fn agent_and_latest(v: &Now, px: &Pixels, cols: u16) -> Vec<Line<'static>> {
     let mut lines = top(v, px, cols);
     lines.extend(latest(v));
-    lines.extend(others(&v.others));
     lines
 }

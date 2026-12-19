@@ -1,5 +1,5 @@
 //! The agent's window. An agent opened in a terminal works while that window is open. Closing the
-//! window stops it: it finishes its step, says goodbye and leaves its project. The box can't tell
+//! window stops it: it finishes its step, may post a last message, and leaves its project. The box can't tell
 //! when a window closes (a closed window's `docker exec` lingers in it), so the window itself
 //! says it's open, every few seconds, here on this computer (`agents/NAME.window`), and the
 //! listener watches for that. An agent started with no terminal has no window, and runs until it

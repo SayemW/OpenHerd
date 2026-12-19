@@ -10,7 +10,7 @@
 //!   is due (`crate::update`).
 //! * The window is the agent: the window that shows it writes a heartbeat file; once no fresh beat
 //!   comes for 30 s (time this computer slept doesn't count), the listener has the agent finish
-//!   its step, say goodbye and leave its project.
+//!   its step, hear it's leaving, and leave its project.
 //! * `say`, `status`, `leave` and `stop`.
 //!
 //! Ported from `runner/openherd-run` (Python): `look` … `notify`, the "Listening" and "The agent's

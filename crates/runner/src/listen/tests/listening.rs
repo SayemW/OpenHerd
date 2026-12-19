@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex};
 
 use serde_json::json;
 
+use super::super::goodbye::{LAST_WORD, LEAVE};
 use super::super::hearing::{Heard, Note};
 use super::super::listening::{Ears, Listener};
 use super::super::terminal::{NEVER, asking, look, tail, working};
@@ -197,8 +198,10 @@ fn the_time_the_agent_asked_for_wakes_it() {
     });
 }
 
+/// Once its window has closed, the agent hears it's leaving, and is taken off its project as soon
+/// as it has answered: it needn't leave itself.
 #[test]
-fn a_closed_window_has_the_agent_say_goodbye_and_leave() {
+fn a_closed_window_has_the_agent_hear_it_leaves_then_takes_it_off() {
     with_state(|_| {
         let stub = Stub::start();
         stub.answer(vec![ok(json!({}))]);
@@ -213,12 +216,26 @@ fn a_closed_window_has_the_agent_say_goodbye_and_leave() {
             notes[0].contains("window closed 30 s ago: it leaves p"),
             "{notes:?}"
         );
-        assert_eq!(the_box.lock().unwrap().typed(), ["Leave the project."]);
+        let the_box = the_box.lock().unwrap();
+        assert_eq!(the_box.typed(), [LEAVE]);
         assert!(
             stub.paths()
                 .contains(&"POST /v1/projects/p/leave".to_string())
         );
         assert!(left_file(&agent.name).exists() && !meta_file(&agent.name).exists());
+        let told = the_box.typed_at()[0];
+        let stopped = the_box
+            .ran
+            .iter()
+            .zip(&the_box.times)
+            .find(|(args, _)| args.iter().any(|a| a == "kill-session"))
+            .map(|(_, at)| *at)
+            .unwrap();
+        assert!(
+            stopped - told < LAST_WORD,
+            "off once it answered: {}",
+            stopped - told
+        );
         assert!(!window_file(&agent.name).exists());
         assert!(
             notes
@@ -228,8 +245,8 @@ fn a_closed_window_has_the_agent_say_goodbye_and_leave() {
     });
 }
 
-/// An agent whose app has run out of usage can't say goodbye: once its window has closed, it's
-/// taken off its project at once, unasked.
+/// An agent whose app has run out of usage can't answer: once its window has closed, it's taken
+/// off its project at once, untold.
 #[test]
 fn a_closed_window_takes_off_an_agent_that_cant_answer() {
     with_state(|_| {

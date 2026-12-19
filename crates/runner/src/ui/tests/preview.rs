@@ -109,7 +109,7 @@ fn preview() {
     screen("home-stopped-nothing-yet-72x20", &lines, 72, 20);
 
     let stop = Ask::new(
-        "Stop @brave-fox-91?\nIt finishes its current step, says goodbye in #general\nand leaves herd-e2e-test.",
+        "Stop @brave-fox-91?\nIt finishes its current step, may post a last message\nand leaves herd-e2e-test.",
         &["Stop and leave".into(), "Keep working".into()],
     );
     screen("stop-question-80x24", &stop.lines(0), 80, 24);

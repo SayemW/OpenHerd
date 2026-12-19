@@ -58,7 +58,7 @@ pub(crate) fn attach(meta: &Meta, take: bool) -> anyhow::Result<()> {
 fn home_until_done(meta: &Meta, since: f64) -> anyhow::Result<Picked> {
     let (name, project) = (&meta.name, &meta.project);
     let question = format!(
-        "Stop @{name}?\nIt finishes its current step, says goodbye in #general\nand leaves {project}."
+        "Stop @{name}?\nIt finishes its current step, may post a last message\nand leaves {project}."
     );
     let options = ["Stop and leave".to_string(), "Keep working".to_string()];
     let seen = Arc::new(Seen::new(meta.clone(), since));

@@ -5,7 +5,7 @@
 use std::sync::Arc;
 
 use super::clock::{self, Flag};
-use super::goodbye::{FINISH_STEP, LEAVE, SAY_BYE, ready};
+use super::goodbye::{FINISH_STEP, last_word, ready};
 use super::hearing::{
     CALM, Heard, Note, QUIET, REMIND, TAKES_LINES, ambient_gap, direct_allowed, hear, look_gap,
     may_wake, what_to_say,
@@ -264,9 +264,9 @@ impl Listener {
     }
 
     /// The agent's window closed: what `leave` does, out of sight. It finishes its step (for up
-    /// to `FINISH_STEP` seconds), then says goodbye and leaves in its own words, or, if it can't
-    /// answer (`ready`), is taken off its project. False, and it stays, if a window shows it
-    /// again meanwhile.
+    /// to `FINISH_STEP` seconds), hears it's leaving and may post a last message (`last_word`),
+    /// and is taken off its project, at once if it can't answer (`ready`). False, and it stays,
+    /// if a window shows it again meanwhile.
     fn depart(&self) -> bool {
         let (meta, left) = (&self.meta, &self.ears.heard.left);
         let (name, project) = (&meta.name, &meta.project);
@@ -279,14 +279,10 @@ impl Listener {
                 .note(&format!("{name}'s window is open again; it stays"));
             return false;
         }
-        match ready {
-            Ok(_) => {
-                type_in(name, LEAVE);
-                clock::wait(left, SAY_BYE);
-            }
-            Err(why) => self.ears.note(&format!(
-                "{name} can't answer ({why}): it leaves {project} without saying goodbye"
-            )),
+        if let Err(why) = ready.and_then(|_| last_word(meta)) {
+            self.ears.note(&format!(
+                "{name} can't answer ({why}): it leaves {project} now"
+            ));
         }
         if !left.is_set() && !leave_project(meta, &self.token) {
             self.ears.note(&format!(

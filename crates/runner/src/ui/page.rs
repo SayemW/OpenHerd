@@ -161,7 +161,7 @@ pub(crate) fn home_lines(v: &Now, px: &Pixels, cols: u16) -> Vec<Line<'static>> 
             MUTED,
         )]),
         indented([paint(
-            "agent: it says goodbye in #general and leaves.",
+            "agent: it finishes its step, may post a last message, and leaves.",
             MUTED,
         )]),
     ]);

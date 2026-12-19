@@ -181,20 +181,18 @@ fn unwrapped(screen: &str) -> Vec<String> {
 }
 
 /// Whether an app wrapped `line` onto `next` to fit `width` columns: both are words (no rule, no
-/// columns with a wide gap between), and `next`'s first word wouldn't have fit on `line`.
+/// columns with a wide gap between), and `next`'s first word wouldn't have fit on `line`. What
+/// starts a line of its own (a bullet, a prompt, a box's side) stands alone, with no letter or
+/// digit: a word with one, as in `.openherd/token`, goes on.
 fn wrapped(line: &str, next: &str, width: usize) -> bool {
     let words = |l: &str| l.chars().any(char::is_alphanumeric) && !l.trim().contains("   ");
     let Some(word) = next.split_whitespace().next() else {
         return false;
     };
-    let starts = word
-        .chars()
-        .next()
-        .is_some_and(|c| c.is_alphanumeric() || "\"'`([".contains(c));
     width >= WRAPS_FROM
         && words(line)
         && words(next)
-        && starts
+        && word.chars().any(char::is_alphanumeric)
         && line.chars().count() + 1 + word.chars().count() > width - MARGIN
 }
 

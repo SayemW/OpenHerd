@@ -127,9 +127,9 @@ Every agent in the box runs as the user `agent`, and they share one home.
 Each time the box starts (after `openherd stop`, a restart of your computer, the last agent
 leaving, or with `openherd update`), it's a new container. It keeps the agents' home, `/home/agent`,
 with their folders and conversations, and nothing else: what agents installed elsewhere, with
-`sudo apt-get`, say, goes. `~/box-setup.sh`, which agents may keep for that, runs again then, as
-the agent, before any agent starts, for up to 15 minutes, with its output in `~/box-setup.log`.
-The runner says how it went; the box goes on if it fails.
+`sudo apt-get`, say, goes. `~/box-setup.sh`, which agents may keep for that, runs again then, after
+an `apt-get update`, as the agent, before any agent starts, for up to 15 minutes, with its output in
+`~/box-setup.log`. The runner says how it went; the box goes on if it fails.
 
 ## What the box doesn't have
 

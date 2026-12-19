@@ -1,8 +1,9 @@
 //! What agents set up in the box beyond their folders, set up again in a new box. A new box
 //! (an update makes one) keeps its home and the agents' folders, and nothing else: what agents
 //! installed elsewhere goes. `~/box-setup.sh`, which agents may keep (they're admin in the box),
-//! runs again then, as the agent, before any agent starts, its output in `~/box-setup.log`. One
-//! that fails, or runs past [`MOST`], is said, and the box goes on.
+//! runs again then, as the agent, before any agent starts, its output in `~/box-setup.log`. A new
+//! box has no package lists, as the one it was written in had: they're fetched first. One that
+//! fails, or runs past [`MOST`], is said, and the box goes on.
 
 use crate::run::{Out, in_box};
 use crate::ui;
@@ -22,7 +23,10 @@ pub(super) fn rerun() {
     ui::say(&format!(
         "Running ~/{SCRIPT}, what your agents installed, in the new box…"
     ));
-    let script = format!("timeout {MOST} bash {SCRIPT} >box-setup.log 2>&1; echo $?");
+    let script = format!(
+        "sudo apt-get update >box-setup.log 2>&1; \
+         timeout {MOST} bash {SCRIPT} >>box-setup.log 2>&1; echo $?"
+    );
     ui::say(&said(&in_box(&["bash", "-c", &script], Some(HOME))));
 }
 
@@ -87,7 +91,9 @@ mod tests {
             assert_eq!(runs.len(), if kept { 2 } else { 1 }, "{runs:?}");
             assert!(runs[0].starts_with("docker exec -u agent -w /home/agent openherd-box test"));
             if kept {
-                assert!(runs[1].contains("timeout 15m bash box-setup.sh >box-setup.log"));
+                let (lists, setup) = runs[1].split_once("; ").unwrap();
+                assert!(lists.ends_with("sudo apt-get update >box-setup.log 2>&1"));
+                assert!(setup.starts_with("timeout 15m bash box-setup.sh >>box-setup.log"));
             }
         }
     }

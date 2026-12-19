@@ -11,7 +11,7 @@ fn named(name: &str) -> Option<usize> {
 #[test]
 fn each_step_of_the_dockerfile_that_takes_long_is_a_part() {
     let (_, dockerfile) = FILES.iter().find(|(n, _)| *n == "Dockerfile").unwrap();
-    let joined = dockerfile.replace("\\\n", " ");
+    let joined = dockerfile.replace("\r\n", "\n").replace("\\\n", " ");
     let steps: Vec<&str> = joined.lines().filter(|l| !l.starts_with('#')).collect();
     let mut last = None;
     for (n, step) in steps.iter().enumerate() {

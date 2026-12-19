@@ -14,6 +14,8 @@ const CALLS: [(&str, &[(&str, &str)]); 6] = [
             ("GET", r"/v1/models(/.*)?"),
             ("GET", r"/api/oauth/(profile|claude_cli/roles)"),
             ("GET", r"/api/claude_cli_profile"),
+            // The organization's settings and limits for Claude Code, which then hold in the box.
+            ("GET", r"/api/claude_code/(settings|policy_limits)"),
         ],
     ),
     (

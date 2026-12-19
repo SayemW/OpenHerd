@@ -56,6 +56,39 @@ fn model_calls_get_the_sign_in_and_never_the_accounts() {
     );
 }
 
+/// Claude Code reads its organization's settings and limits as it starts, and nothing else of
+/// that kind: only these two paths, and only read.
+#[test]
+fn claude_code_reads_its_managed_settings_and_policy_limits_only() {
+    let fx = Fixture::new();
+    let key = format!("Bearer {}", ["sk", "ant", "test", "claude"].join("-"));
+    let api = "https://api.anthropic.com/api/claude_code";
+    for path in ["settings", "policy_limits"] {
+        let read = call("GET", &format!("{api}/{path}")).auth("Bearer DUMMY");
+        fx.keyed(&format!("GET {path}"), &read, Some(&key));
+        for method in ["POST", "PUT", "PATCH", "DELETE"] {
+            let write = call(method, &format!("{api}/{path}")).json(&json!({}));
+            fx.refuses(&format!("{method} {path}"), &write, None);
+        }
+    }
+    for near in [
+        "",
+        "/",
+        "/settings/",
+        "/settings/x",
+        "/settingsx",
+        "/policy_limits/1",
+        "/policy",
+        "/user_settings",
+        "/organizations",
+    ] {
+        let next_door = call("GET", &format!("{api}{near}"));
+        fx.refuses(&format!("GET {near}"), &next_door, None);
+    }
+    let other = call("GET", "https://api.anthropic.com/api/claude_cli/settings");
+    fx.refuses("another app's settings", &other, None);
+}
+
 #[test]
 fn copilot_and_codex() {
     let fx = Fixture::new();

@@ -11,7 +11,8 @@ use std::time::Duration;
 
 use ratatui::text::Line;
 
-use super::page::home_lines;
+use super::key::{key, note};
+use super::page::{agent_and_latest, others};
 use super::pick::{Ask, pick_on};
 use super::screen::Screen;
 use super::sheep::{Graze, Pixels};
@@ -23,16 +24,34 @@ const TICK: Duration = Duration::from_millis(120);
 /// How often Home asks what's true.
 const REFRESH: Duration = Duration::from_secs(1);
 
-/// Home on a screen `cols` by `rows`: its lines, the tabs on the last, and where they are.
+/// Home on a screen `cols` by `rows`: its lines, the tabs on the last, and what can be clicked. The
+/// key that opens the agent's app comes right after the latest messages. With too few rows for all
+/// of it, what's after the key goes first, then the messages, and never the key.
 pub(crate) fn home_view(
     v: &Now,
     px: &Pixels,
     cols: u16,
     rows: u16,
 ) -> (Vec<Line<'static>>, Vec<Spot>) {
-    let (tabs, spots) = bar(&v.cli, cols);
-    let mut lines = home_lines(v, px, cols);
-    lines.resize(usize::from(rows.saturating_sub(1)), Line::default());
+    let bottom = usize::from(rows.saturating_sub(1));
+    let (tabs, mut spots) = bar(&v.cli, cols, bottom);
+    let width = usize::from(cols);
+    let key = key(v, width, bottom);
+    let mut lines = agent_and_latest(v, px, cols);
+    lines.push(Line::default());
+    lines.truncate(bottom.saturating_sub(key.len()));
+    if !key.is_empty() {
+        spots.push(Spot {
+            rows: (lines.len(), lines.len() + key.len() - 1),
+            from: 0,
+            to: width.saturating_sub(1),
+            what: Some(Tab::Watch),
+        });
+    }
+    lines.extend(key);
+    lines.extend(note(width));
+    lines.extend(others(&v.others));
+    lines.resize(bottom, Line::default());
     lines.push(tabs);
     (lines, spots)
 }
@@ -93,7 +112,7 @@ fn home_loop(screen: &mut Screen, seen: &Mutex<Now>, stop: &Ask) -> io::Result<P
         let px = graze.next(matches!(v.state, State::Working(_)));
         let (lines, spots) = home_view(&v, &px, cols, rows);
         screen.draw(&lines)?;
-        match what(screen.key(TICK)?, &spots, rows) {
+        match what(screen.key(TICK)?, &spots) {
             Some(Tab::Watch) => return Ok(Picked::Watch),
             Some(Tab::Stop) if pick_on(screen, stop)? == Some(0) => return Ok(Picked::Stop),
             _ => {}

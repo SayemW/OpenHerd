@@ -10,6 +10,7 @@
 //! spinner stays tidy.
 
 mod home;
+mod key;
 mod look;
 mod page;
 mod pick;

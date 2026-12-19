@@ -7,6 +7,7 @@ mod doctor;
 mod image;
 mod inside;
 mod launch;
+mod parts;
 mod plugs;
 mod tidy;
 mod tools;

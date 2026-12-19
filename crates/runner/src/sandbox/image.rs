@@ -9,11 +9,12 @@ use sha2::{Digest, Sha256};
 
 use crate::fail::stop;
 use crate::paths::path;
-use crate::run::{BOX, IMAGE, last_chars, sh, sh_input};
+use crate::run::{BOX, IMAGE, last_chars, sh, sh_input, sh_lines};
 use crate::ui;
 
 use super::BOX_BIN;
 use super::disk::OURS;
+use super::parts::Parts;
 
 /// The box's files, as `runner/agent/` holds them, by name.
 pub(super) const FILES: [(&str, &str); 5] = [
@@ -181,13 +182,15 @@ pub(crate) fn build(fresh: bool) -> anyhow::Result<bool> {
         )
     })?;
     let want = hash_of(Some(&bytes));
-    if !fresh && image_hash().as_deref() == Some(want.as_str()) {
+    let built = image_hash();
+    if !fresh && built.as_deref() == Some(want.as_str()) {
         return Ok(false);
     }
-    ui::say(
-        "Building the box with Claude Code, Codex, Antigravity, Grok Build, Copilot and OpenCode. \
-         The first time takes a few minutes…",
-    );
+    ui::say(if built.is_some() {
+        "Building the box again, with the newest of what's in it. This takes a minute or two."
+    } else {
+        "Building the box, where your agents work. The first time takes a few minutes."
+    });
     let dir = path(&["box"]);
     write_context(&dir, &bytes)?;
     let secs = std::time::SystemTime::now()
@@ -196,12 +199,17 @@ pub(crate) fn build(fresh: bool) -> anyhow::Result<bool> {
     let fresh_arg = format!("FRESH={secs}");
     let label = format!("openherd.hash={want}");
     let dir_arg = dir.to_string_lossy();
-    let mut args = vec!["docker", "build", "-q"];
+    let mut args = vec!["docker", "build"];
     if fresh {
         args.extend(["--build-arg", &fresh_arg]);
     }
     args.extend(["--label", &label, "--label", OURS, "-t", IMAGE, &dir_arg]);
-    let out = sh(&args);
+    let mut parts = Parts::default();
+    let out = sh_lines(&args, |line| parts.heard(line));
+    if out.ok() {
+        parts.done();
+    }
+    drop(parts);
     // Docker has what it built from: its copy of this program needn't stay here.
     let _ = std::fs::remove_dir_all(&dir);
     if !out.ok() {

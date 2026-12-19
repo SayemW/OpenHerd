@@ -13,6 +13,7 @@ mod env;
 mod image;
 mod launch;
 mod limits;
+mod parts;
 mod plugs;
 mod policy;
 mod room;

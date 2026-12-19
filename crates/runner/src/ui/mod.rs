@@ -27,7 +27,8 @@ use std::sync::LazyLock;
 use ratatui::style::Color;
 
 pub(crate) use pick::{Ask, ask};
-pub(crate) use steps::Step;
+pub(crate) use screen::Kept;
+pub(crate) use steps::{Step, took};
 // Lines with colors, for the runner's other parts.
 pub(crate) use {
     look::{beside, paint, strong},

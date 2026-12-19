@@ -185,9 +185,11 @@ fn the_bar_names_the_cli_agent_and_project_with_no_format_left() {
     assert_eq!(bar["status-left"], "#[bold] OpenHerd #[nobold] F1 Home ");
     assert_eq!(bar["window-status-format"], " F2 Grok Build ");
     assert!(bar["window-status-current-format"].ends_with(" F2 Grok Build "));
+    // " OpenHerd  F1 Home  F2 Grok Build  calmkiwi in game 1 · closing this window stops it "
     assert_eq!(
         bar["status-right"],
-        " calmkiwi in game 1 · closing this window stops it "
+        "#{?#{e|>:#{client_width},85}, calmkiwi in game 1 ·,} closing this window stops it ",
+        "a narrow window keeps the tabs"
     );
 }
 

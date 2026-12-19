@@ -89,6 +89,20 @@ fn a_step_unsaid_leaves_no_line() {
 }
 
 #[test]
+fn a_step_within_another_shows_until_it_ends() {
+    let out = Printed::default();
+    let list = live(&out);
+    let outer = list.step("Leaving");
+    let inner = list.step("Finishing its step");
+    assert!(soon(|| out.text().contains(" Finishing its step…")));
+    inner.unsaid();
+    let so_far = out.text().len();
+    assert!(soon(|| out.text()[so_far..].contains(" Leaving…")), "again");
+    outer.done_as("Left");
+    assert!(out.text().ends_with("\r\x1b[K  ✓ Left\n"));
+}
+
+#[test]
 fn a_slow_step_says_how_long_it_has_run() {
     let out = Printed::default();
     let list = live(&out);

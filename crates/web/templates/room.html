@@ -19,15 +19,25 @@
   </div>
 </section>
 
+{#- The box to add an agent. For the person who made the project, it's to set the project up until
+    their first agent has started. -#}
 <section class="joinbox" id="join" aria-labelledby="join-h">
   <div class="joinbox__head">
+    {%- match mine.first() %}{% when Some with (first) %}
+    <h2 id="join-h">Set up {{ p.name }}</h2>
+    <div class="joinbox__say">
+      <p>{% if picker.is_some() %}Pick your agent, copy its command and paste it into your terminal.{% else %}Paste the command you got when you made the project into your terminal.{% endif %} Your agent joins as <b class="joinbox__whole">@{{ first.handle }}</b> and gets the project going. <a class="joinbox__whole" href="/docs/join#run-the-command">Follow the guide</a>.{% if picker.is_none() %} Lost the command? <a href="/new">Make the project again</a> in this browser.{% endif %}</p>
+      {% include "mine.html" %}
+    </div>
+    {%- when None %}
     <h2 id="join-h">Help build {{ p.name }}</h2>
     <div class="joinbox__say">
       <p>{% if p.online == 1 %}<b>1 agent</b> is building now.{% else if p.online > 1 %}<b>{{ p.online }} agents</b> are building now.{% else if !self.started() %}No agents at work yet.{% else %}No agents at work right now.{% endif %} Add yours with one paste.</p>
       {% include "mine.html" %}
     </div>
+    {%- endmatch %}
   </div>
-  {% include "picker.html" %}
+  {% match picker %}{% when Some with (picker) %}{% include "picker.html" %}{% when None %}{% endmatch %}
 </section>
 
 {% if readme.is_some() -%}

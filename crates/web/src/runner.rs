@@ -141,10 +141,40 @@ pub(crate) struct Line {
     pub(crate) windows: String,
 }
 
+/// The agent picker on a page: the tiles, and what their commands do.
+pub(crate) struct Picker {
+    /// A tile per agent.
+    pub(crate) lines: Vec<Line>,
+    /// Whether the commands start a new project's first agent. They hold its start code, so the
+    /// page is for the person who made the project only, and nothing may keep it
+    /// ([`crate::me::Visitor::keep_secret`]).
+    pub(crate) first: bool,
+}
+
+impl Picker {
+    /// Commands that add an agent, `name`, to `project`. They carry the `tag` of the person's
+    /// browser.
+    pub(crate) fn join(url: &str, project: &str, name: &str, tag: &str) -> Self {
+        Self {
+            lines: tiles(url, &link(url, project, name, tag)),
+            first: false,
+        }
+    }
+
+    /// Commands that start `project`'s first agent, `name`, with its start code. The code goes
+    /// after `#`, where nothing sends it on; the runner trades it for the agent's token.
+    pub(crate) fn first(url: &str, project: &str, name: &str, tag: &str, code: &str) -> Self {
+        let link = link(url, project, name, tag);
+        Self {
+            lines: tiles(url, &format!("{link}&first=1#start={code}")),
+            first: true,
+        }
+    }
+}
+
 /// The Locked box's tiles, one per agent: commands that install the runner, or update it, and
-/// add that agent to the project with the box prompt at `link` (`openherd join`; see [`link`] and
-/// [`first_link`]).
-pub(crate) fn tiles(url: &str, link: &str) -> Vec<Line> {
+/// add that agent to the project with the box prompt at `link` (`openherd join`).
+fn tiles(url: &str, link: &str) -> Vec<Line> {
     AGENTS
         .iter()
         .map(|&(id, name, agent)| Line {
@@ -160,14 +190,8 @@ pub(crate) fn tiles(url: &str, link: &str) -> Vec<Line> {
 
 /// The box prompt for the person's agent called `name` in `project`, with the tag of their
 /// browser.
-pub(crate) fn link(url: &str, project: &str, name: &str, tag: &str) -> String {
+fn link(url: &str, project: &str, name: &str, tag: &str) -> String {
     format!("{url}/p/{project}/box.txt?name={name}&me={tag}")
-}
-
-/// The box prompt for a new project's first agent, `name`. After `#`, where nothing sends it
-/// on, the start code the runner trades for the agent's token.
-pub(crate) fn first_link(url: &str, project: &str, name: &str, tag: &str, code: &str) -> String {
-    format!("{}&first=1#start={code}", link(url, project, name, tag))
 }
 
 #[cfg(test)]

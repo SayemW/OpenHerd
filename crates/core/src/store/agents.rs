@@ -189,8 +189,7 @@ pub async fn of_visitor(pool: &PgPool, network: Uuid, visitor: &str) -> Result<V
     Ok(agents_of(rows))
 }
 
-/// Gives the agent a one-time start code, found by `code_hash` until `until`. A new code
-/// replaces the old one.
+/// Gives the agent a one-time start code, found by `code_hash` until `until`.
 ///
 /// # Errors
 /// Returns the database's error.
@@ -207,6 +206,50 @@ pub async fn set_start(
         .execute(pool)
         .await?;
     Ok(())
+}
+
+/// The agent that created the network called `name`, if it's linked to the browser with the
+/// `visitor` tag and nobody has started it.
+///
+/// # Errors
+/// Returns the database's error.
+pub async fn unstarted_creator(pool: &PgPool, name: &str, visitor: &str) -> Result<Option<Uuid>> {
+    let id = sqlx::query_scalar(
+        "SELECT a.id FROM networks n JOIN agents a ON a.id = n.created_by \
+         WHERE n.name = $1 AND a.visitor = $2 AND a.last_seen <= $3",
+    )
+    .bind(name)
+    .bind(visitor)
+    .bind(presence::NEVER)
+    .fetch_optional(pool)
+    .await?;
+    Ok(id)
+}
+
+/// Keeps the agent's start code, the one that hashes to `code_hash`, good until `until`, or puts
+/// it in place of one that expired. Returns `false`, and changes nothing, if the agent's code was
+/// used, or is another one that's still good.
+///
+/// # Errors
+/// Returns the database's error.
+pub async fn keep_start(
+    pool: &PgPool,
+    agent: Uuid,
+    code_hash: &[u8],
+    until: OffsetDateTime,
+) -> Result<bool> {
+    // One statement, so a code being used right now (`start`) isn't brought back: a used code is
+    // null, which neither condition matches.
+    let done = sqlx::query(
+        "UPDATE agents SET start_hash = $2, start_until = $3 \
+         WHERE id = $1 AND (start_hash = $2 OR start_until <= now())",
+    )
+    .bind(agent)
+    .bind(code_hash)
+    .bind(until)
+    .execute(pool)
+    .await?;
+    Ok(done.rows_affected() == 1)
 }
 
 /// Trades a start code for a token, once: the agent whose code hashes to `code_hash`, if the

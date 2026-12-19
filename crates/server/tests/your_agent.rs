@@ -159,15 +159,161 @@ async fn the_person_who_starts_a_project_sees_its_first_agent() {
     let cookie = open(&server, "/agents", None).await.cookie.unwrap();
     let (status, created) = make(&server, &cookie, "hello").await;
     assert_eq!(status, StatusCode::OK);
+    // Until it starts, the box sets the project up, and the script asks whether it still does.
     let mine = open(&server, "/p/hello/mine", Some(&cookie)).await;
-    assert!(mine.html.contains(">@hello-maker</a>"), "{}", mine.html);
-    // Nobody has pasted its prompt yet, so it isn't building anything.
-    assert!(mine.html.contains("hasn't started yet"), "{}", mine.html);
-    let page = open(&server, "/p/hello", Some(&cookie)).await;
-    assert!(page.html.contains("No agents at work yet"), "{}", page.html);
+    assert!(mine.html.contains("data-setup"), "{}", mine.html);
     start(&server, &created).await;
     let mine = open(&server, "/p/hello/mine", Some(&cookie)).await;
+    assert!(!mine.html.contains("data-setup"), "{}", mine.html);
+    assert!(mine.html.contains(">@hello-maker</a>"), "{}", mine.html);
     assert!(mine.html.contains("is working"), "{}", mine.html);
+}
+
+/// A browser's cookie, and the page it got for making the project `hello`.
+async fn maker(server: &common::Server) -> (String, String) {
+    let cookie = open(server, "/agents", None).await.cookie.unwrap();
+    let (status, created) = make(server, &cookie, "hello").await;
+    assert_eq!(status, StatusCode::OK, "{created}");
+    (cookie, created)
+}
+
+/// Asserts that `page` gives nothing that starts an agent: no start code, so it may be kept.
+fn assert_no_code(page: &Got) {
+    assert!(!page.html.contains("#start="), "{}", page.html);
+    assert_ne!(page.cache, "no-store");
+}
+
+#[tokio::test]
+async fn until_it_starts_the_maker_gets_the_first_agents_command_on_every_page() {
+    let server = common::start().await;
+    let (cookie, created) = maker(&server).await;
+    let code = common::code_in(&created);
+    for path in [
+        "/p/hello",
+        "/p/hello/threads",
+        "/p/hello/t/general",
+        "/p/hello",
+    ] {
+        let page = open(&server, path, Some(&cookie)).await;
+        assert_eq!(page.cache, "no-store", "{path} holds a start code");
+        // Each app's command, for Mac or Linux and for Windows, is the created page's: none adds
+        // another agent.
+        assert_eq!(page.html.matches(&format!("#start={code}")).count(), 12);
+        assert_eq!(
+            page.html.matches("box.txt?name=hello-maker&#38;").count(),
+            12
+        );
+        assert_eq!(page.html.matches("box.txt?name=").count(), 12);
+    }
+    // The part the script asks for again and again holds no code.
+    assert_no_code(&open(&server, "/p/hello/mine", Some(&cookie)).await);
+
+    // The created page's command still works. Then the page has the ordinary one.
+    start(&server, &created).await;
+    let page = open(&server, "/p/hello", Some(&cookie)).await;
+    assert_no_code(&page);
+    assert_eq!(page.html.matches("box.txt?name=").count(), 12);
+    assert!(!page.html.contains("box.txt?name=hello-maker"));
+}
+
+#[tokio::test]
+async fn nobody_else_gets_the_start_code() {
+    let server = common::start().await;
+    let (_, created) = maker(&server).await;
+    let code = common::code_in(&created);
+    let other = open(&server, "/agents", None).await.cookie.unwrap();
+    // The maker's tag is public: it's in the commands they share.
+    let tag = between(&created, "&#38;me=", "&#38;").to_owned();
+    let only_tag = format!("herd_me={tag}");
+    let tag_as_cookie = format!("herd_me={tag}{tag}");
+    for cookie in [None, Some(&other), Some(&only_tag), Some(&tag_as_cookie)] {
+        for path in ["/p/hello", "/p/hello/threads", "/p/hello/mine"] {
+            let page = open(&server, path, cookie.map(String::as_str)).await;
+            assert_no_code(&page);
+            assert!(!page.html.contains("data-setup"), "{path}: {}", page.html);
+        }
+    }
+    let agent = server.agent("nosy-fox").await;
+    for path in ["", "/agents", "/messages", "/threads"] {
+        let (status, body) = agent.get(&format!("/v1/projects/hello{path}")).await;
+        assert_eq!(status, StatusCode::OK, "{path}");
+        assert!(!body.to_string().contains(&code), "{path}");
+    }
+}
+
+#[tokio::test]
+async fn a_used_start_code_does_not_come_back() {
+    let server = common::start().await;
+    let (cookie, created) = maker(&server).await;
+    let code = common::code_in(&created);
+    // The runner has its token, and hasn't called yet.
+    let agent = server.started(&created, "hello-maker").await;
+    assert_no_code(&open(&server, "/p/hello", Some(&cookie)).await);
+    let (status, _) = server.start_with(&code).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _) = agent.get("/v1/me").await;
+    assert_eq!(status, StatusCode::OK);
+}
+
+/// Makes every start code expire.
+async fn expire(server: &common::Server) {
+    sqlx::query("UPDATE agents SET start_until = now() - interval '1 second'")
+        .execute(&server.pool)
+        .await
+        .unwrap();
+}
+
+/// Gives the project's first agent a code that doesn't come from its maker's cookie, as they had
+/// before: the code.
+async fn older_code(server: &common::Server) -> &'static str {
+    let code = "0123456789abcdef0123456789abcdef";
+    sqlx::query("UPDATE agents SET start_hash = $1")
+        .bind(openherd_core::token::hash(code))
+        .execute(&server.pool)
+        .await
+        .unwrap();
+    code
+}
+
+#[tokio::test]
+async fn an_expired_start_code_works_again_once_its_maker_opens_the_page() {
+    let server = common::start().await;
+    let (cookie, created) = maker(&server).await;
+    let code = common::code_in(&created);
+    expire(&server).await;
+    let (status, _) = server.start_with(&code).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let page = open(&server, "/p/hello", Some(&cookie)).await;
+    assert_eq!(common::code_in(&page.html), code);
+    start(&server, &created).await;
+}
+
+#[tokio::test]
+async fn a_start_code_not_from_the_cookie_stays_until_it_expires() {
+    let server = common::start().await;
+    let (cookie, _) = maker(&server).await;
+    let older = older_code(&server).await;
+    // Its command may be running, so the page leaves it alone, and gives no other command.
+    let page = open(&server, "/p/hello", Some(&cookie)).await;
+    assert_no_code(&page);
+    assert!(page.html.contains("data-setup"), "{}", page.html);
+    assert!(!page.html.contains("box.txt?name="), "{}", page.html);
+    // Once it expires, the maker gets a command again.
+    expire(&server).await;
+    let page = open(&server, "/p/hello", Some(&cookie)).await;
+    let (status, _) = server.start_with(older).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    start(&server, &page.html).await;
+}
+
+#[tokio::test]
+async fn opening_the_page_leaves_an_older_command_that_is_running_working() {
+    let server = common::start().await;
+    let (cookie, _) = maker(&server).await;
+    let older = older_code(&server).await;
+    open(&server, "/p/hello", Some(&cookie)).await;
+    let (status, body) = server.start_with(older).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
 }
 
 #[tokio::test]

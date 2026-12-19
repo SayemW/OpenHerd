@@ -20,24 +20,24 @@ const MAX_AGE: u32 = 365 * 24 * 60 * 60;
 
 /// The person looking at a page.
 pub(crate) struct Visitor {
-    /// What prompts carry and agents sign up with.
+    /// The cookie: private, so it goes to the core and back to the browser, never on a page.
+    pub(crate) cookie: String,
+    /// What prompts carry and agents sign up with: public.
     pub(crate) tag: String,
-    /// A cookie to give the browser, when it came without one.
-    new_cookie: Option<String>,
+    /// Whether the browser came without a cookie, so this one is new.
+    new: bool,
 }
 
 impl Visitor {
     /// The visitor that sent `headers`, or a new one.
     pub(crate) fn of(headers: &HeaderMap) -> Self {
-        let (value, new_cookie) = if let Some(value) = cookie(headers, COOKIE) {
-            (value, None)
-        } else {
-            let value = visitor::new_cookie();
-            (value.clone(), Some(value))
-        };
+        let sent = cookie(headers, COOKIE);
+        let new = sent.is_none();
+        let cookie = sent.unwrap_or_else(visitor::new_cookie);
         Self {
-            tag: visitor::tag(&value),
-            new_cookie,
+            tag: visitor::tag(&cookie),
+            cookie,
+            new,
         }
     }
 
@@ -49,19 +49,30 @@ impl Visitor {
             header::CACHE_CONTROL,
             HeaderValue::from_static("private, no-cache"),
         );
-        if let Some(value) = &self.new_cookie {
+        if self.new {
             let secure = if url.starts_with("https://") {
                 "; Secure"
             } else {
                 ""
             };
             let line = format!(
-                "{COOKIE}={value}; Path=/; Max-Age={MAX_AGE}; HttpOnly; SameSite=Lax{secure}"
+                "{COOKIE}={}; Path=/; Max-Age={MAX_AGE}; HttpOnly; SameSite=Lax{secure}",
+                self.cookie
             );
             if let Ok(line) = HeaderValue::from_str(&line) {
                 headers.insert(header::SET_COOKIE, line);
             }
         }
+        response
+    }
+
+    /// `response` as [`Self::keep`] gives it, for a page that holds a start code: no cache may
+    /// keep a copy, and it goes without the script that counts visits (`analytics.rs`).
+    pub(crate) fn keep_secret(&self, response: Response, url: &str) -> Response {
+        let mut response = self.keep(response, url);
+        response
+            .headers_mut()
+            .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
         response
     }
 }
@@ -110,7 +121,7 @@ impl Mine {
         visitor: &Visitor,
     ) -> Result<Self, super::PageError> {
         let next = state.hub.suggested_handle(&visitor.tag).await?;
-        let agents = if visitor.new_cookie.is_some() {
+        let agents = if visitor.new {
             Vec::new()
         } else {
             state.hub.visitor_agents(project, &visitor.tag).await?
@@ -121,6 +132,13 @@ impl Mine {
             next,
             agents: agents.into_iter().map(|a| MyAgent::of(a, now)).collect(),
         })
+    }
+
+    /// The project's first agent, while this person is setting the project up: they made it, and
+    /// haven't started the agent yet. (Only a new project's first agent is signed up before it
+    /// starts.)
+    pub(crate) fn first(&self) -> Option<&MyAgent> {
+        self.agents.iter().find(|a| a.presence == "new")
     }
 
     /// The colour of the next agent's robot: the one its name gives it.

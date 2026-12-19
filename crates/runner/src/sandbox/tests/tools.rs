@@ -21,7 +21,7 @@ fn value(name: &str) -> String {
 }
 
 #[test]
-fn the_boxs_clock_shows_this_computers_time_zone() {
+fn the_clock_in_the_box_shows_this_computers_time_zone() {
     // By name, as "America/Los_Angeles", so summer time is right too.
     let zone = box_env().into_iter().find(|(k, _)| *k == "TZ");
     assert_eq!(

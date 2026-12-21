@@ -69,6 +69,22 @@ fn command(args: &[&str], env: &[(&str, &str)]) -> Command {
     cmd
 }
 
+/// Keeps the program `cmd` starts off this terminal, on Windows: it gets a console of its own that
+/// never shows. wsl.exe changes the mode of the one it's in for as long as it runs, even with its
+/// output piped: a new line then no longer goes back to the left, and what `openherd` prints
+/// meanwhile runs across the window like stairs.
+#[cfg(windows)]
+pub(crate) fn no_window(cmd: &mut Command) -> &mut Command {
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    std::os::windows::process::CommandExt::creation_flags(cmd, CREATE_NO_WINDOW)
+}
+
+/// Keeps the program `cmd` starts off this terminal: only Windows needs it.
+#[cfg(not(windows))]
+pub(crate) const fn no_window(cmd: &mut Command) -> &mut Command {
+    cmd
+}
+
 /// Runs a program and keeps what it writes.
 pub(crate) fn sh(args: &[&str]) -> Out {
     sh_input(args, None)
@@ -86,13 +102,14 @@ pub(crate) fn sh_input(args: &[&str], input: Option<&str>) -> Out {
         "a test with a home of its own runs nothing for real: {args:?}"
     );
     let mut cmd = command(args, &[]);
-    cmd.stdin(if input.is_some() {
-        Stdio::piped()
-    } else {
-        Stdio::null()
-    })
-    .stdout(Stdio::piped())
-    .stderr(Stdio::piped());
+    no_window(&mut cmd)
+        .stdin(if input.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
     let child = cmd.spawn().and_then(|mut child| {
         if let (Some(text), Some(mut stdin)) = (input, child.stdin.take()) {
             stdin.write_all(text.as_bytes())?;
@@ -121,7 +138,8 @@ pub(crate) fn sh_lines(args: &[&str], mut each: impl FnMut(&str)) -> Out {
         return out;
     }
     // Docker's builder writes lines too, whatever the person set it to: not a picture it redraws.
-    let child = command(args, &[("BUILDKIT_PROGRESS", "plain")])
+    let mut cmd = command(args, &[("BUILDKIT_PROGRESS", "plain")]);
+    let child = no_window(&mut cmd)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())

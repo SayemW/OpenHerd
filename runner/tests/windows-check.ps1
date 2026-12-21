@@ -34,9 +34,10 @@ function Test-OpenHerdOnWindows {
     }
 
     # Runs $Do as a person would, with this window as its own, and checks that the window never
-    # stood still for long: that's what a person takes for stuck.
+    # stood still for long, which a person takes for stuck, and that each line began at the left:
+    # none where the one before it ended.
     function Watch-Window($What, $Do) {
-        $watch = [hashtable]::Synchronized(@{ On = $true; Most = 0.0; Line = '' })
+        $watch = [hashtable]::Synchronized(@{ On = $true; Most = 0.0; Line = ''; Stairs = '' })
         $space = [runspacefactory]::CreateRunspace($Host)
         $space.Open()
         $shell = [powershell]::Create()
@@ -48,8 +49,14 @@ function Test-OpenHerdOnWindows {
             $since = Get-Date
             while ($Watch.On) {
                 $y = $ui.CursorPosition.Y
-                $rows = New-Object System.Management.Automation.Host.Rectangle 0, ([Math]::Max($y - 1, 0)), ($ui.BufferSize.Width - 1), $y
+                $wide = $ui.BufferSize.Width
+                $rows = New-Object System.Management.Automation.Host.Rectangle 0, ([Math]::Max($y - 3, 0)), ($wide - 1), $y
                 $now = -join @(foreach ($cell in $ui.GetBufferContents($rows)) { $cell.Character })
+                for ($i = $wide; $i + $wide -le $now.Length; $i += $wide) {
+                    $line = $now.Substring($i, $wide).TrimEnd()
+                    $began = $line.Length - $line.TrimStart().Length
+                    if ($began -gt 6 -and $began -eq $now.Substring($i - $wide, $wide).TrimEnd().Length) { $Watch.Stairs = $line.Trim() }
+                }
                 if ("$y$now" -ne $was) { $was = "$y$now"; $since = Get-Date }
                 $still = ((Get-Date) - $since).TotalSeconds
                 if ($still -gt $Watch.Most) { $Watch.Most = $still; $Watch.Line = ($now -replace '\s+', ' ').Trim() }
@@ -62,6 +69,7 @@ function Test-OpenHerdOnWindows {
             $space.Dispose()
         }
         Check "the window never stood still for 5 s while $What (at most $([math]::Round($watch.Most, 1)) s)" ($watch.Most -gt 0 -and $watch.Most -lt 5) $watch.Line
+        Check "each line began at the left while $What" (-not $watch.Stairs) $watch.Stairs
     }
 
     Note "openherd on Windows, $(Get-Date -Format s), branch $branch"

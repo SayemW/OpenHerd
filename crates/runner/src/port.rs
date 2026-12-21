@@ -89,7 +89,9 @@ async fn pipe(conn: TcpStream, cmd: &[String]) -> std::io::Result<()> {
     let Some((program, args)) = cmd.split_first() else {
         return Ok(());
     };
-    let mut child = Command::new(program)
+    let mut cmd = Command::new(program);
+    crate::run::no_window(cmd.as_std_mut());
+    let mut child = cmd
         .args(args)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())

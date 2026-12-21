@@ -283,7 +283,7 @@ mod tests {
 
     #[test]
     fn docker_is_reached_through_wsl_where_its_openherds_own_with_the_environment_it_gets() {
-        crate::paths::with_state(|_| {
+        crate::paths::with_home(|_| {
             let env = [("BUILDKIT_PROGRESS", "plain")];
             let started = |cmd: &Command| cmd.get_program().to_string_lossy().into_owned();
             let get = |cmd: &Command, name: &str| {

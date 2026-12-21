@@ -1,7 +1,8 @@
 # Tries OpenHerd's own Docker on Windows for real, on a PC: CI's Windows machines can't run WSL 2.
 # Installs with the installer of a branch (OPENHERD_CHECK_BRANCH, main by default), from
 # OPENHERD_RUN_SOURCE if set, with OpenHerd's Docker in WSL even beside Docker Desktop
-# (OPENHERD_DOCKER=wsl); builds the box and tries it; last, `openherd uninstall`, which asks first.
+# (OPENHERD_DOCKER=wsl); builds the box and tries it; last, `openherd uninstall`, which asks first
+# (with OPENHERD_CHECK_REMOVE=1 it doesn't: for a run that no one watches).
 # Each line: ok, FAIL, or what it found;
 # ~\openherd-check.txt keeps them all. When the installer stops (turning WSL on needs a restart),
 # paste the same command again after.
@@ -166,9 +167,11 @@ function Test-OpenHerdOnWindows {
         }
     }
     $before = Mine
-    Write-Host "It shows what goes and what stays, and asks. Say y to check that too: it removes the OpenHerd that this check set up."
+    $uninstall = @('uninstall')
+    if ($env:OPENHERD_CHECK_REMOVE -eq '1') { $uninstall += '--yes' }
+    else { Write-Host "It shows what goes and what stays, and asks. Say y to check that too: it removes the OpenHerd that this check set up." }
     # In this console, as a person runs it.
-    $done = Start-Process -FilePath $oh -ArgumentList 'uninstall' -NoNewWindow -Wait -PassThru
+    $done = Start-Process -FilePath $oh -ArgumentList $uninstall -NoNewWindow -Wait -PassThru
     if (Test-Path $oh) {
         Note "OpenHerd is still here (exit $($done.ExitCode)): nothing about removing it was checked."
     } else {

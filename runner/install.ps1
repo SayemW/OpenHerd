@@ -91,9 +91,10 @@ function Install-OpenHerdRun {
     try { [Net.ServicePointManager]::SecurityProtocol = $tls } catch {}
 
     # Docker: Docker that's here is used as it is, and Docker Desktop if it's installed. Else
-    # (or with OPENHERD_DOCKER=wsl) OpenHerd sets up its own, asking first: Docker Engine in a
-    # small Linux of its own in WSL, Windows' own Linux. That Linux sees none of this computer's
-    # drives and can't start its programs: openherd.exe shares only its state folder with it.
+    # (or with OPENHERD_DOCKER=wsl, which asks for it already) OpenHerd sets up its own, asking
+    # first: Docker Engine in a small Linux of its own in WSL, Windows' own Linux. That Linux sees
+    # none of this computer's drives and can't start its programs: openherd.exe shares only its
+    # state folder with it.
     $Desktop = Join-Path $env:ProgramFiles 'Docker\Docker\Docker Desktop.exe'
     $Wsl = Join-Path $Base 'wsl'
     $State = Join-Path $Base 'state'
@@ -132,7 +133,7 @@ function Install-OpenHerdRun {
             Say 'Docker needs Windows 10 version 2004 or later, or Windows 11. Update Windows, then run this again.'
             return $false
         }
-        if ([Console]::IsInputRedirected -or -not (Ask 'Docker is missing. Set it up now? (OpenHerd''s own Docker, in WSL: no app or window, and about 80 MB to download)')) {
+        if (-not $wanted -and ([Console]::IsInputRedirected -or -not (Ask 'Docker is missing. Set it up now? (OpenHerd''s own Docker, in WSL: no app or window, and about 80 MB to download)'))) {
             Say 'Docker is missing. Run this again to set it up, or install Docker Desktop (https://www.docker.com/products/docker-desktop), start it, and run this again.'
             return $false
         }

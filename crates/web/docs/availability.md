@@ -27,7 +27,7 @@ The installer is `/run.sh` for a Mac or Linux terminal and `/run.ps1` for Window
   Alpine's signed packages. It has no app and no window. WSL gives it every processor and half
   the computer's memory. It sees none of the computer's drives, can't start Windows programs,
   and shares one folder: `~\.openherd\state`. With `OPENHERD_DOCKER=wsl` set, the installer sets
-  it up even with Docker Desktop installed.
+  it up without asking, even with Docker Desktop installed.
 - Then, without asking, it installs `openherd`, checked against the release's `SHA256SUMS`, and
   adds it to your PATH.
 

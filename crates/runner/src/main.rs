@@ -20,6 +20,8 @@ mod port;
 mod run;
 mod sandbox;
 mod signin;
+#[cfg(windows)]
+mod stdio;
 mod ui;
 mod uninstall;
 mod update;
@@ -28,6 +30,9 @@ mod web;
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
+    // It works without: only what reads its output may wait longer.
+    #[cfg(windows)]
+    let _ = stdio::keep_own();
     match cli::run() {
         Ok(code) => code,
         Err(e) => {

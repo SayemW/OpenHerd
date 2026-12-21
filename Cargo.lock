@@ -2275,6 +2275,7 @@ dependencies = [
  "bytes",
  "clap",
  "crossterm",
+ "filedescriptor",
  "flate2",
  "futures-util",
  "http",

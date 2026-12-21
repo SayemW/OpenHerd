@@ -52,8 +52,10 @@ webpki-roots = "1.0.12"
 [target.'cfg(unix)'.dependencies]
 signal-hook = "0.3.18"
 
-# Windows doesn't remove a program that runs: `openherd uninstall` removes its own once it ended.
 [target.'cfg(windows)'.dependencies]
+# The handles `openherd` writes to, kept from what it leaves running (stdio.rs). crossterm's too.
+filedescriptor = "0.8.3"
+# Windows doesn't remove a program that runs: `openherd uninstall` removes its own once it ended.
 self-replace = "1.5.0"
 
 [lints]

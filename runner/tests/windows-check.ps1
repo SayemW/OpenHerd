@@ -136,10 +136,10 @@ function Test-OpenHerdOnWindows {
     Expect 'a private address' '403' http://10.0.0.1/
     Expect 'the cloud''s metadata' '403' http://169.254.169.254/metadata/instance
     Expect 'a local name' '403' http://host.docker.internal/
-    $route = In-Linux ip route 2>&1 | Where-Object { $_ -match '^default' } | Select-Object -First 1
+    $route = In-Linux /sbin/ip route 2>&1 | Where-Object { $_ -match '^default' } | Select-Object -First 1
     $windows = ([string]$route -split '\s+')[2]
     if ($windows) { Expect "Windows, by WSL's address for it, $windows" '403' "http://$windows/" }
-    else { Note "(to know) That Linux names no address for Windows, so it isn't tried. Its routes: $(In-Linux ip route 2>&1 | Text)" }
+    else { Note "(to know) That Linux names no address for Windows, so it isn't tried. Its routes: $(In-Linux /sbin/ip route 2>&1 | Text)" }
     $lan = Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue |
         Where-Object { $_.IPAddress -notmatch '^(127\.|169\.254\.|172\.)' } | Select-Object -First 1
     if ($lan) { Expect "Windows, by its own address, $($lan.IPAddress)" '403' "http://$($lan.IPAddress)/" }
@@ -160,6 +160,14 @@ function Test-OpenHerdOnWindows {
     Watch-Window 'Docker started again' { & $oh up --agent claude --site https://registry.npmjs.org }
     $running = D inspect -f '{{.State.Running}}' openherd-box 2>&1 | Text
     Check "with WSL's Linux stopped, openherd starts its Docker and the box again, in $([int]((Get-Date) - $began).TotalSeconds) s" ($running -eq 'true') $running
+    # And read by another program, which waits until nothing holds what openherd writes to.
+    wsl.exe --terminate OpenHerd *> $null
+    $start = New-Object System.Diagnostics.ProcessStartInfo $oh, 'up --agent claude --site https://registry.npmjs.org'
+    $start.UseShellExecute = $false
+    $start.RedirectStandardOutput = $true
+    $began = Get-Date
+    $ended = [System.Diagnostics.Process]::Start($start).StandardOutput.ReadToEndAsync().Wait(180000)
+    Check "what openherd writes ends when it does, though the Docker it started runs on, after $([int]((Get-Date) - $began).TotalSeconds) s" $ended
 
     Note '--- Updates'
     $status = & $oh status 2>&1 | Text

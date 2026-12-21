@@ -171,7 +171,8 @@ runs as `wsl.exe -d OpenHerd -u root --exec docker …`, with no shell between. 
 starts with the state folder's path, a mount's `HOST:INSIDE` too, gets `/mnt/openherd-state`
 instead. Variables the runner sets for a command reach that Linux through `WSLENV`. When Docker
 isn't running (WSL stopped, say), a command that needs the box starts `openherd-engine`, detached
-from its terminal, so the box goes on after the window closes.
+from its terminal, so the box goes on after the window closes. What `openherd` leaves running holds
+none of its input and output (`stdio.rs`), so a program that reads them isn't kept waiting.
 
 OpenHerd's own update works the same there. `openherd auto-update` gets a console of its own that
 never shows, so it outlives the listener that started it, and builds the new image in that Linux

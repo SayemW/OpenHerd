@@ -12,7 +12,10 @@ mod sheep;
 
 use std::io::{self, Write};
 use std::sync::{Arc, Mutex};
+use std::thread::sleep;
+use std::time::{Duration, Instant};
 
+use indicatif::{InMemoryTerm, ProgressDrawTarget, TermLike};
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 use ratatui::buffer::Buffer;
@@ -20,6 +23,7 @@ use ratatui::text::Line;
 
 use super::look::Look;
 use super::screen::put_lines;
+use super::steps::Checklist;
 use super::{Now, Other, Said, State};
 
 /// What a checklist printed, for a test to read.
@@ -42,6 +46,61 @@ impl Printed {
     pub(super) fn text(&self) -> String {
         String::from_utf8_lossy(&self.0.lock().unwrap()).into_owned()
     }
+}
+
+/// A terminal's screen, for a test to read: what a person would see, whatever drew it.
+#[derive(Clone)]
+pub(super) struct Screen(InMemoryTerm);
+
+impl Write for Screen {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        // A terminal takes a new line back to its first column.
+        let text = String::from_utf8_lossy(bytes).replace('\n', "\r\n");
+        self.0.write_str(&text).map(|()| bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+impl Screen {
+    /// What's on it.
+    pub(super) fn text(&self) -> String {
+        self.0.contents()
+    }
+
+    /// What's on it, with its colors, as escapes.
+    pub(super) fn formatted(&self) -> String {
+        String::from_utf8_lossy(&self.0.contents_formatted()).into_owned()
+    }
+
+    /// Whether `text` shows within a few seconds: a busy machine may draw later than usual.
+    pub(super) fn shows(&self, text: &str) -> bool {
+        soon(|| self.text().contains(text))
+    }
+}
+
+/// A checklist on a terminal `cols` wide, and that terminal's screen.
+pub(super) fn on(cols: u16, look: Look) -> (Checklist, Screen) {
+    let term = InMemoryTerm::new(24, cols);
+    let screen = Screen(term.clone());
+    let target = Arc::new(move || ProgressDrawTarget::term_like(Box::new(term.clone())));
+    let list = Checklist::new(Box::new(screen.clone()), Some(target), look);
+    (list, screen)
+}
+
+/// Whether `drawn` comes true within a few seconds: a busy machine (a CI Mac running every test
+/// at once) may draw the spinner's frames late.
+pub(super) fn soon(drawn: impl Fn() -> bool) -> bool {
+    let until = Instant::now() + Duration::from_secs(8);
+    while !drawn() {
+        if Instant::now() > until {
+            return false;
+        }
+        sleep(Duration::from_millis(20));
+    }
+    true
 }
 
 /// `lines` drawn on a test screen `cols` by `rows`, in full color.

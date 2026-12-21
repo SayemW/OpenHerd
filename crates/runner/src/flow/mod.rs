@@ -92,8 +92,8 @@ fn set_up(
     if let Some(problem) = sandbox::wait_for_docker() {
         return Err(stop!("{problem}"));
     }
-    step.done_as("Docker is running");
     sandbox::check_room(false)?;
+    step.done_as("Docker is running");
     let step = ui::step("Checking the sign-in");
     let agent = prompt::pick_agent(wanted)?;
     step.done_as(&format!(

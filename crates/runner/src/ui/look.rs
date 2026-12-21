@@ -62,6 +62,37 @@ fn escapes() -> bool {
     true
 }
 
+/// The marks the checklist draws.
+#[derive(Debug)]
+pub(crate) struct Marks {
+    /// Done, or good.
+    pub(crate) tick: &'static str,
+    /// Not done, or wrong.
+    pub(crate) cross: &'static str,
+    /// The spinner's frames, and last what it shows once it's over (never, here).
+    pub(crate) spinner: &'static [&'static str],
+}
+
+/// This terminal's marks. On Windows, an older console's fonts lack the usual ones: only Windows
+/// Terminal, which says it's there, is known to have them (the console crate tells so too).
+pub(crate) fn marks() -> &'static Marks {
+    const USUAL: Marks = Marks {
+        tick: "✓",
+        cross: "✗",
+        spinner: &["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏", " "],
+    };
+    const PLAIN: Marks = Marks {
+        tick: "√",
+        cross: "×",
+        spinner: &["|", "/", "-", "\\", " "],
+    };
+    if cfg!(windows) && std::env::var_os("WT_SESSION").is_none() {
+        &PLAIN
+    } else {
+        &USUAL
+    }
+}
+
 impl Look {
     /// How this terminal shows colors.
     pub(crate) fn here() -> Self {

@@ -10,12 +10,11 @@ use std::time::Duration;
 
 use ratatui::text::{Line, Span};
 
-use super::{Printed, busy, drawn, row};
+use super::{busy, drawn, on, row};
 use crate::ui::home::home_view;
 use crate::ui::look::{AMBER, LINK, Look, beside, clip, paint, strong};
 use crate::ui::pick::Ask;
 use crate::ui::sheep::{Graze, frame, standing, still};
-use crate::ui::steps::Checklist;
 use crate::ui::{Now, Said, State};
 
 /// Where the pictures go.
@@ -42,38 +41,6 @@ fn screen(name: &str, lines: &[Line<'static>], cols: u16, rows: u16) {
     let dir = folder();
     fs::write(dir.join(format!("{name}.txt")), text.join("\n") + "\n").unwrap();
     fs::write(dir.join(format!("{name}.ans")), ansi.join("\n") + "\n").unwrap();
-}
-
-/// What a terminal shows after `stream`: returns go back to the line's start, `ESC [K` clears to
-/// its end, colors are left out.
-fn settled(stream: &str) -> String {
-    let (mut lines, mut line, mut col) = (Vec::new(), Vec::<char>::new(), 0);
-    let mut chars = stream.chars();
-    while let Some(c) = chars.next() {
-        match c {
-            '\r' => col = 0,
-            '\n' => {
-                lines.push(line.drain(..).collect::<String>());
-                col = 0;
-            }
-            '\x1b' => {
-                // A sequence ends with a letter: K clears, m (colors) changes no character.
-                if chars.by_ref().find(char::is_ascii_alphabetic) == Some('K') {
-                    line.truncate(col);
-                }
-            }
-            _ => {
-                if col < line.len() {
-                    line[col] = c;
-                } else {
-                    line.push(c);
-                }
-                col += 1;
-            }
-        }
-    }
-    lines.push(line.into_iter().collect());
-    lines.join("\n")
 }
 
 /// An agent alone on its computer, in a project that says a lot.
@@ -160,8 +127,7 @@ fn preview() {
 
 /// The checklist as `start` shows it: the banner, steps done, a question held, one that fails.
 fn checklist() {
-    let out = Printed::default();
-    let list = Checklist::new(Box::new(out.clone()), true, Look::Full);
+    let (list, screen) = on(80, Look::Full);
     list.banner(&[
         Line::default(),
         Line::from(strong("OpenHerd")),
@@ -190,11 +156,11 @@ fn checklist() {
     step.done_as("Your secure sandbox is ready");
     let step = list.step("Joining herd-e2e-test");
     a_moment();
-    let spinning = out.text();
+    let spinning = screen.text();
     step.done_as("Joined herd-e2e-test");
     drop(list.step("Starting Claude Code"));
     let dir = folder();
-    fs::write(dir.join("checklist.ans"), out.text()).unwrap();
-    fs::write(dir.join("checklist.txt"), settled(&out.text())).unwrap();
-    fs::write(dir.join("checklist-spinning.txt"), settled(&spinning)).unwrap();
+    fs::write(dir.join("checklist.ans"), screen.formatted()).unwrap();
+    fs::write(dir.join("checklist.txt"), screen.text()).unwrap();
+    fs::write(dir.join("checklist-spinning.txt"), spinning).unwrap();
 }

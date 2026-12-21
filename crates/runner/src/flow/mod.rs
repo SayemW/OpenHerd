@@ -90,8 +90,8 @@ fn set_up(
     let (project, name, site) = place;
     let step = ui::step("Checking Docker");
     sandbox::need_docker()?;
-    step.done_as("Docker is running");
     sandbox::check_room(false)?;
+    step.done_as("Docker is running");
     let step = ui::step("Checking the sign-in");
     let agent = prompt::pick_agent(wanted)?;
     step.done_as(&format!(

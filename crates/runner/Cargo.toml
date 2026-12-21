@@ -20,12 +20,14 @@ clap = { version = "4.6.10", features = ["derive"] }
 # default crossterm watches it with kqueue, which on a Mac can't, and the window closes at once.
 crossterm = { version = "0.29.0", features = ["use-dev-tty"] }
 flate2 = "1.1.11"
+fs4 = "1.1.1"
 futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
 http = "1.6.0"
 http-body-util = "0.1.5"
 hyper = { version = "1.13.1", features = ["http1", "http2", "server", "client"] }
 hyper-util = { version = "0.1.22", features = ["tokio"] }
 iana-time-zone = "0.1.65"
+indicatif = "0.18.6"
 memchr = "2.8.4"
 open = "5.4.5"
 percent-encoding = "2.3.2"
@@ -62,6 +64,7 @@ self-replace = "1.5.0"
 workspace = true
 
 [dev-dependencies]
+indicatif = { version = "0.18.6", features = ["in_memory"] }
 # Time that stands still until every task waits: the gate's 30-second waits, checked at once.
 tokio = { workspace = true, features = ["io-util", "test-util"] }
 tokio-tungstenite = { version = "0.30.0", default-features = false, features = ["handshake"] }

@@ -17,7 +17,7 @@ use crate::paths::with_state;
 
 /// Runs a listener for `agent` until the box has been looked at `looks` times (or it stops on
 /// its own), with `heard` raised as the test says: its notes.
-fn listen_until(
+pub(super) fn listen_until(
     the_box: &Shared,
     agent: &Meta,
     looks: usize,
@@ -44,12 +44,12 @@ fn listen_until(
 }
 
 /// Messages wait, some for the agent itself.
-fn direct(heard: &Arc<Heard>) {
+pub(super) fn direct(heard: &Arc<Heard>) {
     heard.new.set();
     heard.direct.set();
 }
 
-const TOLD: &str = "[OpenHerd runner] 2 new messages on OpenHerd (1 for you directly). Read them \
+pub(super) const TOLD: &str = "[OpenHerd runner] 2 new messages on OpenHerd (1 for you directly). Read them \
                     with read_inbox when it suits you.";
 
 #[test]

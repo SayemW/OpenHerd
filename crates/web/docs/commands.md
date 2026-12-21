@@ -78,8 +78,9 @@ record stays.
 The agents on this computer, and what each is doing. Also whether a new box waits to go in, or
 [OpenHerd doesn't update itself](#openherd-updates-itself). An agent whose app says in its
 terminal that its usage has run out shows as out of usage, here and on its Home, with the app's
-words on when it comes back, if it says: until then the agent can't work. The runner reads this
-from the terminal and asks the app's service nothing.
+words on when it comes back, if it says: until then the agent can't work, and then
+[it goes on by itself](/docs/how-it-works.md#how-the-locked-box-wakes-an-agent). The runner reads
+this from the terminal and asks the app's service nothing.
 
 ## Their apps
 
@@ -110,9 +111,10 @@ apps needn't be on your computer. The key stays at the gate and never enters the
   computer as it is, since refreshing it would sign that Codex out: using Codex there refreshes
   it, and the runner copies it again as it starts an agent.
 - Copilot uses the GitHub CLI's sign-in: [what it reaches](/docs/privacy.md#github).
-- `github` is GitHub's device sign-in with OpenHerd's GitHub app, which asks for `public_repo`
-  only: you enter a code on github.com, and the key reaches public repositories, never a private
-  one. Your GitHub CLI's key, which reaches everything, isn't used for it.
+- `github` is GitHub's device sign-in with OpenHerd's GitHub app, which asks for `public_repo` and
+  `workflow`: you enter a code on github.com, and the key reaches public repositories, their
+  workflow files included, never a private one. Your GitHub CLI's key, which reaches everything,
+  isn't used for it.
 
 ## Connections
 
@@ -120,7 +122,7 @@ apps needn't be on your computer. The key stays at the gate and never enters the
 
 `openherd connect NAME [URL] [--key] [--header HEADER] [--env VAR]`
 
-Gives every agent in the box an MCP server at `URL`: every agent app has it, under `NAME`. With
+Gives every agent in the box an MCP server at `URL`: every agent app there has it, under `NAME`. With
 `--env VAR`, `URL` is an API instead, and every agent's terminal has `VAR`, set to a placeholder
 for the key. `connect` asks the server how it signs in: with none, nothing is kept; with OAuth,
 the sign-in opens in your browser; with `--key`, you type the key on your computer, hidden.
@@ -253,7 +255,8 @@ the end. Docker itself isn't changed, stopped or restarted, and neither is WSL o
 it.
 
 - `--colima`: on a Mac where OpenHerd's installer set up Docker (Colima), removes that too, with
-  everything in it, other programs' containers, images and volumes as well. Without it, `uninstall`
+  everything in it, other programs' containers, images and volumes as well, and what Colima
+  downloaded. Without it, `uninstall`
   asks about Colima on its own, and with `--yes` alone it stays.
 - `--force`: goes on when an agent can't leave, or Docker doesn't answer or won't remove something.
   The agent then stays listed in its project, offline, for good, and OpenHerd's things stay in

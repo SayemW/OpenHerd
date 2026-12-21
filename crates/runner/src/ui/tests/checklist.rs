@@ -8,7 +8,7 @@ use ratatui::text::Line;
 
 use super::Printed;
 use crate::ui::look::{Look, strong};
-use crate::ui::steps::Checklist;
+use crate::ui::steps::{Checklist, took, turning};
 
 /// A checklist on a terminal, printing to `out`.
 fn live(out: &Printed) -> Checklist {
@@ -71,6 +71,47 @@ fn a_step_dropped_without_being_done_ends_in_a_cross() {
         assert!(soon(|| frames(&out.text()) >= 1), "it spins");
     }
     assert!(out.text().ends_with("\r\x1b[K  ✗ Checking Docker\n"));
+}
+
+#[test]
+fn a_step_unsaid_leaves_no_line() {
+    let out = Printed::default();
+    let list = live(&out);
+    let step = list.step("Linux");
+    assert!(soon(|| frames(&out.text()) >= 1), "it spins");
+    step.unsaid();
+    assert!(out.text().ends_with("\r\x1b[K"), "{:?}", out.text());
+    let plain = Printed::default();
+    Checklist::new(Box::new(plain.clone()), false, Look::Plain)
+        .step("Linux")
+        .unsaid();
+    assert_eq!(plain.text(), "", "nor where there's no terminal");
+}
+
+#[test]
+fn a_step_within_another_shows_until_it_ends() {
+    let out = Printed::default();
+    let list = live(&out);
+    let outer = list.step("Leaving");
+    let inner = list.step("Finishing its step");
+    assert!(soon(|| out.text().contains(" Finishing its step…")));
+    inner.unsaid();
+    let so_far = out.text().len();
+    assert!(soon(|| out.text()[so_far..].contains(" Leaving…")), "again");
+    outer.done_as("Left");
+    assert!(out.text().ends_with("\r\x1b[K  ✓ Left\n"));
+}
+
+#[test]
+fn a_slow_step_says_how_long_it_has_run() {
+    let out = Printed::default();
+    let list = live(&out);
+    let step = list.step("Building");
+    assert!(soon(|| out.text().contains("Building… 3s\x1b[K")), "slow");
+    assert!(out.text().contains("Building…\x1b[K"), "not at first");
+    step.done();
+    let time = |s| took(Duration::from_secs(s));
+    assert_eq!([time(59), time(60), time(125)], ["59s", "1m 0s", "2m 5s"]);
 }
 
 #[test]
@@ -219,4 +260,20 @@ fn an_agents_lines_are_quoted_to_fit() {
         format!("  │ {}", "─".repeat(100)),
         "a rule is cut, not wrapped"
     );
+}
+
+/// A line wider than the terminal would wrap, and leave a copy behind at every tick.
+#[test]
+fn the_spinners_line_fits_the_terminal() {
+    let text = "Removing what older builds of the box left in Docker";
+    let at = |secs, cols| turning(text, 0, Duration::from_secs(secs), cols);
+    assert_eq!(at(10, 80).to_string(), format!("  ⠋ {text}… 10s"));
+    for cols in [12, 37, 60, 61] {
+        for secs in [0, 9, 10, 75] {
+            let line = at(secs, cols);
+            assert!(line.width() < cols, "{cols} columns: {line}");
+            assert!(line.to_string().contains('…'), "{line}");
+        }
+    }
+    assert!(at(10, 60).to_string().ends_with("… 10s"), "the time stays");
 }

@@ -239,24 +239,28 @@ fn start(meta: &Meta, folder: &str, url: String, text: Option<&str>) -> anyhow::
 }
 
 /// The bar under an agent's terminal, as tmux options: Home's tabs (OpenHerd · F1 Home · F2 its
-/// CLI), with the agent's own lit, and which agent and project it is. tmux reads `#` as a
-/// format: none is left in a name.
+/// CLI), with the agent's own lit, and which agent and project it is, where the window has room
+/// for that beside the tabs. tmux reads `#` as a format: none is left in a name.
 pub(super) fn status_bar(meta: &Meta) -> Vec<(&'static str, String)> {
     let name = meta.name.replace('#', "");
     let project = meta.project.replace('#', "");
-    let cli = cli_name(meta);
+    let tab = format!(" F2 {} ", cli_name(meta));
+    let which = format!(" {name} in {project} ·").replace(',', "#,");
+    let closing = " closing this window stops it ";
+    let all = [" OpenHerd  F1 Home ", &tab, &which, closing];
+    let room: usize = all.iter().map(|part| part.chars().count()).sum();
     vec![
         ("status-left-length", "40".into()),
         ("status-left", "#[bold] OpenHerd #[nobold] F1 Home ".into()),
         (
             "window-status-current-format",
-            format!("#[bg=colour215,fg=colour233,bold] F2 {cli} "),
+            format!("#[bg=colour215,fg=colour233,bold]{tab}"),
         ),
-        ("window-status-format", format!(" F2 {cli} ")),
+        ("window-status-format", tab),
         ("status-right-length", "100".into()),
         (
             "status-right",
-            format!(" {name} in {project} · closing this window stops it "),
+            format!("#{{?#{{e|>:#{{client_width}},{room}}},{which},}}{closing}"),
         ),
     ]
 }

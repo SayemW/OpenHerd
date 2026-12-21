@@ -15,6 +15,7 @@ use serde::Deserialize;
 use super::{PageResult, render};
 use crate::Web;
 use crate::me::Visitor;
+use crate::prompt::Ask;
 use crate::runner::Picker;
 
 /// What the form holds: the repository and the project's name. The first
@@ -111,12 +112,19 @@ pub(crate) async fn submit(
     };
     let name = form.name.trim().to_lowercase();
     let url = &state.public_url;
-    // The first agent starts in the Locked box. Its command carries a one-time start code, not
-    // its token: the runner trades the code for the token, and keeps that at its gate.
+    // The first agent's command, or its prompt, carries a one-time start code, not its token: the
+    // runner, or the agent itself, trades the code for the token.
+    let ask = Ask {
+        url,
+        project: &name,
+        about: &about,
+        repo: Some(&form.repo),
+        name: &handle,
+    };
     let page = render(&Created {
         name: &name,
         handle: &handle,
-        picker: Picker::first(url, &name, &handle, &visitor.tag, &code),
+        picker: Picker::first(&ask, &visitor.tag, &code),
         page_url: format!("{url}/p/{name}"),
     })?;
     Ok(visitor.keep_secret(page, url))

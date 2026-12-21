@@ -16,6 +16,7 @@ use super::{LineView, PageError, PageResult, ProjectView, label, pixel, render, 
 use crate::Web;
 use crate::me::{Mine, Visitor};
 use crate::pictures::Kept;
+use crate::prompt::Ask;
 use crate::runner::Picker;
 
 /// How many messages the chat of every thread starts with.
@@ -185,7 +186,7 @@ async fn room(
         name,
     });
     let mine = Mine::of(state, &network.name, visitor).await?;
-    let picker = picker(state, &network.name, visitor, &mine).await?;
+    let picker = picker(state, &network, visitor, &mine).await?;
     let secret = picker.as_ref().is_some_and(|p| p.first);
     let page = render(&Room {
         readme,
@@ -208,22 +209,31 @@ async fn room(
     })
 }
 
-/// The commands the box on `project`'s page gives `visitor`, one per agent the Locked box runs:
-/// to join, or, for the person who made the project, to start its first agent until it has
+/// What the box on `project`'s page gives `visitor` to add an agent, one per app: to join, or, for the person who made the project, to start its first agent until it has
 /// started. `None` when we can't show those: the agent's start code was used a moment ago, or is
 /// an older one that only the created page showed.
 async fn picker(
     state: &Web,
-    project: &str,
+    project: &Network,
     visitor: &Visitor,
     mine: &Mine,
 ) -> Result<Option<Picker>, PageError> {
-    let (url, tag) = (&*state.public_url, &*visitor.tag);
-    let Some(first) = mine.first() else {
-        return Ok(Some(Picker::join(url, project, &mine.next, tag)));
+    let first = mine.first();
+    let ask = Ask {
+        url: &state.public_url,
+        project: &project.name,
+        about: &project.about,
+        repo: project.repo.as_deref(),
+        name: first.map_or(&mine.next, |agent| &agent.handle),
     };
-    let code = state.hub.start_code_again(project, &visitor.cookie).await?;
-    Ok(code.map(|code| Picker::first(url, project, &first.handle, tag, &code)))
+    if first.is_none() {
+        return Ok(Some(Picker::join(&ask, &visitor.tag)));
+    }
+    let code = state
+        .hub
+        .start_code_again(&project.name, &visitor.cookie)
+        .await?;
+    Ok(code.map(|code| Picker::first(&ask, &visitor.tag, &code)))
 }
 
 /// The page on GitHub where people upload pictures to `repo`'s `.openherd` folder, on its

@@ -19,9 +19,11 @@ pub(crate) enum Tab {
     Stop,
 }
 
-/// Where a tab of the bar can be clicked: its first and last column (from 0), and what for.
+/// What can be clicked, a tab or Home's key: where, in rows and columns from 0, and what for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Spot {
+    /// Its first and last row.
+    pub(crate) rows: (usize, usize),
     /// Its first column.
     pub(crate) from: usize,
     /// Its last column.
@@ -30,8 +32,8 @@ pub(crate) struct Spot {
     pub(crate) what: Option<Tab>,
 }
 
-/// The tabs, `cols` wide, for an agent whose CLI is `cli`, and where each can be clicked.
-pub(crate) fn bar(cli: &str, cols: u16) -> (Line<'static>, Vec<Spot>) {
+/// The tabs on row `y`, `cols` wide, for an agent whose CLI is `cli`, and where each can be clicked.
+pub(crate) fn bar(cli: &str, cols: u16, y: usize) -> (Line<'static>, Vec<Spot>) {
     let on_bar = Style::new().bg(BAR);
     let tabs = [
         (
@@ -58,6 +60,7 @@ pub(crate) fn bar(cli: &str, cols: u16) -> (Line<'static>, Vec<Spot>) {
         let tab = Span::styled(format!(" {label} "), style);
         let width = tab.width();
         spots.push(Spot {
+            rows: (y, y),
             from: at,
             to: at + width - 1,
             what,
@@ -68,6 +71,7 @@ pub(crate) fn bar(cli: &str, cols: u16) -> (Line<'static>, Vec<Spot>) {
     let right = " Ctrl-C stop ";
     let pad = usize::from(cols).saturating_sub(at + right.len()).max(1);
     spots.push(Spot {
+        rows: (y, y),
         from: at + pad,
         to: at + pad + right.len() - 1,
         what: Some(Tab::Stop),
@@ -79,21 +83,21 @@ pub(crate) fn bar(cli: &str, cols: u16) -> (Line<'static>, Vec<Spot>) {
     (Line::from(spans), spots)
 }
 
-/// What a click on the bar (the screen's last row, of `rows`) is for, if anything.
-pub(crate) fn clicked(key: Option<Key>, spots: &[Spot], rows: u16) -> Option<Tab> {
+/// What a click is for, if it's on something.
+pub(crate) fn clicked(key: Option<Key>, spots: &[Spot]) -> Option<Tab> {
     let Some(Key::Click { x, y }) = key else {
         return None;
     };
-    let x = usize::from(x);
+    let (x, y) = (usize::from(x), usize::from(y));
     spots
         .iter()
-        .find(|s| y + 1 == rows && s.from <= x && x <= s.to)
+        .find(|s| s.rows.0 <= y && y <= s.rows.1 && s.from <= x && x <= s.to)
         .and_then(|s| s.what)
 }
 
 /// What a key or click on Home is for: F2 and Enter show the terminal, Ctrl-C stops.
-pub(crate) fn what(key: Option<Key>, spots: &[Spot], rows: u16) -> Option<Tab> {
-    clicked(key, spots, rows).or(match key {
+pub(crate) fn what(key: Option<Key>, spots: &[Spot]) -> Option<Tab> {
+    clicked(key, spots).or(match key {
         Some(Key::F2 | Key::Enter) => Some(Tab::Watch),
         Some(Key::CtrlC) => Some(Tab::Stop),
         _ => None,

@@ -8,7 +8,7 @@ use std::time::Duration;
 use regex::Regex;
 use serde_json::{Value, json};
 
-use crate::agents::{Meta, agent_key};
+use crate::agents::{Meta, agent_key, joining_meta, save_joining};
 use crate::fail::stop;
 use crate::paths::{host_of, path};
 use crate::run::WAKE_AT;
@@ -157,46 +157,45 @@ fn visitor(text: &str) -> Option<String> {
     TAG.as_ref()?.captures(text).map(|c| c[1].to_string())
 }
 
-/// An agent joining a project: signs it up from this computer, with the name its prompt gave and
-/// the browser tag in its command's link (so the project's page shows the person their agent),
-/// keeps its key at the gate, gives its folder the placeholder, and joins it to the project. A
-/// run of this command before may have signed it up already.
+/// An agent joining a project: signs it up from this computer, unless a run of this command before
+/// did and then couldn't reach the site to join, and joins it to the project.
 pub(crate) fn sign_up(meta: &mut Meta, text: &str) -> anyhow::Result<()> {
-    let key = if let Some(key) = agent_key(meta) {
-        key
-    } else {
-        {
-            let mut body = json!({"handle": meta.name});
-            if let Some(tag) = visitor(text) {
-                body["visitor"] = json!(tag);
-            }
-            let got = openherd_post(
-                meta,
-                "/v1/agents",
-                &body,
-                &format!("sign {} up", meta.name),
-                None,
-            )?;
-            let key = got
-                .get("token")
-                .and_then(Value::as_str)
-                .unwrap_or("")
-                .to_string();
-            if got.get("handle").and_then(Value::as_str) != Some(meta.name.as_str())
-                || !is_herd_key(&key)
-            {
-                return Err(stop!(
-                    "The site's answer to the sign-up wasn't for this agent. Run the same command again."
-                ));
-            }
-            let placeholder = keep_herd_keys(&key)?;
-            put_token(meta, &placeholder)?;
-            key
-        }
+    let key = match key_from_before(meta) {
+        Some(key) => key,
+        None => new_key(meta, text)?,
     };
     let rel = format!("/v1/projects/{}/join", quote(&meta.project));
     let what = format!("add {} to {}", meta.name, meta.project);
     openherd_post(meta, &rel, &json!({}), &what, Some(&key)).map(|_| ())
+}
+
+/// The agent's key, if a run of its command before got it one from this site.
+fn key_from_before(meta: &mut Meta) -> Option<String> {
+    let before = joining_meta(&meta.name).filter(|b| b.site == meta.site)?;
+    meta.key = before.key;
+    agent_key(meta)
+}
+
+/// Signs the agent up, with the name its prompt gave and the browser tag in its command's link (so
+/// the project's page shows the person their agent): its key, which the gate keeps, and its folder
+/// gets the placeholder of.
+fn new_key(meta: &mut Meta, text: &str) -> anyhow::Result<String> {
+    let mut body = json!({"handle": meta.name});
+    if let Some(tag) = visitor(text) {
+        body["visitor"] = json!(tag);
+    }
+    let what = format!("sign {} up", meta.name);
+    let got = openherd_post(meta, "/v1/agents", &body, &what, None)?;
+    let key = got.get("token").and_then(Value::as_str).unwrap_or("");
+    if got.get("handle").and_then(Value::as_str) != Some(meta.name.as_str()) || !is_herd_key(key) {
+        return Err(stop!(
+            "The site's answer to the sign-up wasn't for this agent. Run the same command again."
+        ));
+    }
+    let placeholder = keep_herd_keys(key)?;
+    put_token(meta, &placeholder)?;
+    save_joining(meta)?;
+    Ok(key.to_string())
 }
 
 /// The prompt the agent gets. A prompt for an app on the person's computer asks the agent to set
@@ -274,6 +273,31 @@ mod tests {
                     .mode();
                 assert_eq!(mode & 0o777, 0o600);
             }
+        });
+    }
+
+    #[test]
+    fn a_join_that_was_cut_off_goes_on_with_the_key_it_got() {
+        with_state(|_| {
+            let agent = |site: &str| Meta {
+                name: "calm-kiwi-58".into(),
+                site: site.into(),
+                ..Meta::default()
+            };
+            let mut first = agent("https://openherd.ai");
+            assert_eq!(key_from_before(&mut first), None, "a first run");
+            first.key = Some(keep_key(KEY).unwrap());
+            save_joining(&first).unwrap();
+
+            let mut again = agent("https://openherd.ai");
+            assert_eq!(key_from_before(&mut again).as_deref(), Some(KEY));
+            assert_eq!(again.key, first.key);
+            let mut elsewhere = agent("https://another.example");
+            assert_eq!(key_from_before(&mut elsewhere), None, "another site's key");
+            assert!(
+                crate::agents::agents().is_empty(),
+                "it isn't an agent here yet"
+            );
         });
     }
 

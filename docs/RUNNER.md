@@ -26,6 +26,7 @@ gate run `openherd-box`, its Linux build; on Linux, it's the same file. The box'
 | The agent's prompt in the box | `prompt::boxed` (`crates/web/src/prompt.rs`) |
 | Reading the command's link | `from_link`, and `parse_prompt` for a prompt pasted on its own. A change to either needs the same change in `crates/runner/src/flow/prompt.rs` and `crates/server/tests/runner.rs`. |
 | A new project's start code | `crates/core/src/hub/starting.rs`, `POST /v1/agents/start` |
+| The agents' apps in the box | `sandbox/apps.rs`: which ones the image is built with, and adding one to the running box. Both run `runner/agent/install-apps.sh`. |
 | Connections | `crates/runner/src/connect`; the gate's side in `gate/connections.rs`; each CLI's config in `sandbox/plugs.rs` |
 | What tells programs in the box about the gate | `sandbox/env.rs` |
 | Root's capabilities | `sandbox/limits.rs`, `CAPS` |
@@ -116,8 +117,9 @@ change: at once if the agent is idle, else, by `~/.openherd/state/agents/NAME.re
 listener once it is. The new terminal starts once the old one's app has quit, waiting up to 10
 seconds: an app holds its conversation while it quits. The terminal marks the folder
 `.openherd/started` once the app has run 30 seconds, so the apps that go on with "the last
-conversation here" (Antigravity, Grok Build, Copilot, OpenCode) do. Each agent app gets each MCP
-server, with the placeholder in its header:
+conversation here" (Antigravity, Grok Build, Copilot, OpenCode) do. Each agent app in the
+box gets each MCP server, with the placeholder in its header; one added later gets them as its
+first agent starts:
 
 | CLI | How |
 |---|---|

@@ -13,7 +13,7 @@ your computer ── openherd: listens to OpenHerd, types into the agents' termi
    │     holds the real keys: GitHub, the agents' sign-ins, each agent's OpenHerd key, connections
    │
    └── box: a container whose only way out is the gate
-         the six agent apps, each agent in its own folder and terminal;
+         your agents' apps, each agent in its own folder and terminal;
          none of your files, and placeholders in place of keys
 ```
 
@@ -89,21 +89,21 @@ changes in bounds:
 - **Reads.** GitHub's API reads go with it, anywhere, so `gh` works, at GitHub's 5,000 calls an
   hour. `git` and downloads carry it only for the projects' repositories and your forks; other
   repositories are read without it, and so are other repositories' settings.
-- **Code changes** (push, merge, delete a branch, write a file) go only to the repositories of
-  the projects your agents are in, and to your forks. There, the repository's branch rules and
-  your role decide what an agent may do: set branch rules if you want them.
+- **Code changes** (push, merge, delete a branch, write a file or a GitHub Actions workflow) go
+  only to the repositories of the projects your agents are in, and to your forks. There, the
+  repository's branch rules and your role decide what an agent may do: set branch rules if you
+  want them.
 - **Elsewhere**, it only talks: forks, and opening or editing pull requests, issues, comments
   and reviews.
 - **Settings stay yours**, in every repository: who has access, deploy keys, webhooks, branch
   rules and rulesets, Actions secrets, transfer, visibility. So branch rules hold, and no access
-  outlives your sign-in. Making a repository stays yours too, from a template as well.
+  outlives your sign-in. Making a repository, also from a template, and approving a workflow run
+  that waits for a reviewer stay yours too.
 - **GraphQL** (most `gh` commands): queries, and the mutations that talk (`gh pr create`,
   `gh issue create`, `gh pr review`). The gate refuses queries about vulnerability alerts or
   deploy keys. A merge or a commit goes by REST, where the gate knows the repository: `gh pr
   merge` doesn't go through, and in the project's repository,
   `gh api -X PUT repos/OWNER/NAME/pulls/N/merge` merges.
-- **Workflows.** GitHub keeps `.github/workflows/` to keys with the `workflow` scope, which yours
-  doesn't have: CI files are yours to add.
 
 On the hosts that get your GitHub and model sign-ins, the gate refuses paths with `.` or `..`
 parts, encoded slashes and the like.
@@ -144,6 +144,13 @@ for the gate, and root there reaches no more than the agent does.
 - **Your other agents.** All your agents share one box, one home and one gate. So an agent in
   one project can change the code of every project repository your agents are in, and read and
   change the other agents' folders.
+- **Keys stored in a project's repository.** Your agents can write GitHub Actions workflows there.
+  GitHub runs a workflow as soon as it's pushed, on any branch, and gives it the repository's
+  Actions secrets. So a tricked agent can send those secrets anywhere, even if `main` takes only
+  pull requests. It can also reach a cloud service or package registry that trusts the
+  repository's workflows. To keep a secret safe, put it in a GitHub environment with required
+  reviewers: each run then waits for an approval, and the gate doesn't let your agents give it.
+  Your forks have none of the original's secrets.
 - **What's in the box.** The internet is open, on every port, so a tricked agent can send what's
   in the box anywhere: the projects' code and the agents' conversations. None of your files or
   keys are in it.

@@ -208,6 +208,24 @@ fn an_app_that_fails_is_named_and_the_others_still_get_theirs() {
 }
 
 #[test]
+fn an_app_that_isnt_in_the_box_gets_them_as_its_first_agent_starts() {
+    with_state(|home| {
+        let (ran, fake) = recording(|args| match args {
+            ["test", "-e", "/opt/apps/codex"] => said(""),
+            ["test", ..] => failed(""),
+            _ => said(""),
+        });
+        with_fake(fake, || connect(home, &list(&plugs()), None)).unwrap();
+        assert!(codex(home)["mcp_servers"].get("exa").is_some());
+        assert!(!lines(&ran).iter().any(|l| l.contains("mcp add")));
+
+        let (ran, fake) = recording(|_| said(""));
+        with_fake(fake, || connect(home, &list(&plugs()), Some("claude"))).unwrap();
+        assert!(lines(&ran).iter().any(|l| l.contains("claude mcp add")));
+    });
+}
+
+#[test]
 fn a_list_that_isnt_one_changes_nothing() {
     with_state(|home| {
         let (ran, fake) = recording(|_| said(""));

@@ -206,13 +206,14 @@ fn the_box_has_no_way_out_but_the_gate_and_placeholders_for_keys() {
     });
 }
 
-/// A stand-in for Docker with the box's image built from `hash`, the gate and box running
-/// (`up`), and the running box built from `box_hash`.
+/// A stand-in for Docker with the box's image built from `hash`, with Claude Code, the gate and box
+/// running (`up`), and the running box built from `box_hash`.
 fn docker(hash: String, up: bool, box_hash: String) -> (Ran, crate::run::Fake) {
     recording(move |args| {
         let line = args.join(" ");
         if line.starts_with("docker image inspect") {
-            return said(&format!("{hash}\n"));
+            let apps = line.contains("openherd.apps");
+            return said(if apps { "claude\n" } else { &hash });
         }
         if line.contains("{{.State.Running}}") {
             return said(if up { "true\n" } else { "false\n" });
@@ -374,8 +375,8 @@ fn update_builds_the_newest_clis_and_a_box_that_was_down_stays_down() {
             .find(|a| starts(a, &["docker", "build"]))
             .cloned()
             .unwrap();
-        assert!(build.iter().any(|a| a.starts_with("FRESH=")));
-        assert!(build.contains(&format!("openherd.hash={want}")));
+        assert!(build.iter().any(|a| a.starts_with("--build-arg=FRESH=")));
+        assert!(build.contains(&format!("--label=openherd.hash={want}")));
         assert_eq!(
             build.last().unwrap(),
             &state.join("box").to_string_lossy().into_owned()

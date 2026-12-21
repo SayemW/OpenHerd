@@ -1,8 +1,9 @@
 //! What agents set up in the box beyond their folders, set up again in a new box. A new box
 //! (an update makes one) keeps its home and the agents' folders, and nothing else: what agents
 //! installed elsewhere goes. `~/box-setup.sh`, which agents may keep (they're admin in the box),
-//! runs again then, as the agent, before any agent starts, its output in `~/box-setup.log`. One
-//! that fails, or runs past [`MOST`], is said, and the box goes on.
+//! runs again then, as the agent, before any agent starts, its output in `~/box-setup.log`. A new
+//! box has no package lists, as the one it was written in had: they're fetched first. One that
+//! fails, or runs past [`MOST`], is said, and the box goes on.
 
 use crate::run::{Out, in_box};
 use crate::ui;
@@ -19,18 +20,32 @@ pub(super) fn rerun() {
     if !in_box(&["test", "-f", SCRIPT], Some(HOME)).ok() {
         return;
     }
-    ui::say(&format!(
-        "Running ~/{SCRIPT}, what your agents installed, in the new box…"
+    let step = ui::step(&format!(
+        "Running ~/{SCRIPT}, what your agents installed, in the new box"
     ));
-    let script = format!("timeout {MOST} bash {SCRIPT} >box-setup.log 2>&1; echo $?");
-    ui::say(&said(&in_box(&["bash", "-c", &script], Some(HOME))));
+    let script = format!(
+        "sudo apt-get update >box-setup.log 2>&1; \
+         timeout {MOST} bash {SCRIPT} >>box-setup.log 2>&1; echo $?"
+    );
+    match said(&in_box(&["bash", "-c", &script], Some(HOME))) {
+        Ok(went) => step.done_as(&went),
+        Err(why) => {
+            drop(step);
+            ui::say(&why);
+        }
+    }
 }
 
-/// How it went, for the person: from its exit code, which the run's last line is.
-pub(super) fn said(out: &Out) -> String {
+/// How it went, for the person: from its exit code, which the run's last line is. An `Err` when
+/// it didn't do it all.
+pub(super) fn said(out: &Out) -> Result<String, String> {
     let code = out.stdout.trim().lines().last().unwrap_or("");
-    match code {
-        "0" => format!("~/{SCRIPT} ran: what your agents installed is back."),
+    Err(match code {
+        "0" => {
+            return Ok(format!(
+                "~/{SCRIPT} ran: what your agents installed is back"
+            ));
+        }
         // `timeout`'s own code for a program it stopped.
         "124" => format!(
             "~/{SCRIPT} ran past {MOST} and was stopped. ~/box-setup.log in the box has what it \
@@ -43,7 +58,7 @@ pub(super) fn said(out: &Out) -> String {
         code => format!(
             "~/{SCRIPT} ended with {code}. ~/box-setup.log in the box says why; the box goes on."
         ),
-    }
+    })
 }
 
 #[cfg(test)]
@@ -55,15 +70,16 @@ mod tests {
 
     #[test]
     fn it_says_how_the_agents_setup_went() {
-        assert!(said(&ran("0\n")).contains("is back"));
-        assert!(said(&ran("124\n")).contains("stopped"));
-        assert!(said(&ran("some output\n100\n")).contains("ended with 100"));
+        assert!(said(&ran("0\n")).unwrap().contains("is back"));
+        assert!(said(&ran("124\n")).unwrap_err().contains("stopped"));
+        let failed = said(&ran("some output\n100\n")).unwrap_err();
+        assert!(failed.contains("ended with 100"));
         let none = Out {
             code: 1,
             stderr: "Error response from daemon: container not running".into(),
             ..Out::default()
         };
-        assert!(said(&none).contains("container not running"));
+        assert!(said(&none).unwrap_err().contains("container not running"));
     }
 
     #[test]
@@ -87,7 +103,9 @@ mod tests {
             assert_eq!(runs.len(), if kept { 2 } else { 1 }, "{runs:?}");
             assert!(runs[0].starts_with("docker exec -u agent -w /home/agent openherd-box test"));
             if kept {
-                assert!(runs[1].contains("timeout 15m bash box-setup.sh >box-setup.log"));
+                let (lists, setup) = runs[1].split_once("; ").unwrap();
+                assert!(lists.ends_with("sudo apt-get update >box-setup.log 2>&1"));
+                assert!(setup.starts_with("timeout 15m bash box-setup.sh >>box-setup.log"));
             }
         }
     }

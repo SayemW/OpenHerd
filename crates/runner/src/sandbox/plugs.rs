@@ -4,15 +4,16 @@
 //! computer, and its helper (`openherd box connect`) writes each app's config: with the app's own
 //! command where it has one that takes a header, and in its config file otherwise (Codex's,
 //! whose tools are approved there, and `OpenCode`'s). It keeps what it wrote for each app, so it
-//! adds and removes only what changed.
+//! adds and removes only what changed. An app that isn't in the box yet gets them as its first
+//! agent starts.
 
 use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 use toml_edit::{DocumentMut, InlineTable, Item, Table, value};
 
-use super::BOX_BIN;
 use super::seed::{CODEX_DEFAULTS, load, save, take_object};
+use super::{BOX_BIN, apps};
 use crate::agents::CLIS;
 use crate::connect::store::Plug;
 use crate::fail::stop;
@@ -21,7 +22,7 @@ use crate::run::{BOX, in_box, last_chars, sh};
 /// What the box made of the connections.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Plugged {
-    /// Every agent app has them.
+    /// Every agent app in the box has them.
     Done,
     /// The box isn't running: each agent gets them when it starts.
     NoBox,
@@ -49,7 +50,8 @@ fn kept(home: &Path) -> PathBuf {
     home.join(".config").join("openherd")
 }
 
-/// In the box: writes the connections (`list`) to every agent app's config, or only `cli`'s.
+/// In the box: writes the connections (`list`) to the config of every agent app there, or only
+/// `cli`'s.
 pub(super) fn connect(home: &Path, list: &str, cli: Option<&str>) -> anyhow::Result<()> {
     let plugs: Vec<Plug> = serde_json::from_str(list).map_err(|e| {
         stop!("The connections didn't read as a list ({e}): openherd connect again.")
@@ -59,7 +61,11 @@ pub(super) fn connect(home: &Path, list: &str, cli: Option<&str>) -> anyhow::Res
     std::fs::write(dir.join("connections.json"), list)?;
     let clis: Vec<&str> = match cli {
         Some(one) => vec![one],
-        None => CLIS.iter().map(|c| c.id).collect(),
+        None => CLIS
+            .iter()
+            .filter(|c| sh(&apps::has(c).each_ref().map(String::as_str)).ok())
+            .map(|c| c.id)
+            .collect(),
     };
     let failed: Vec<String> = clis
         .into_iter()

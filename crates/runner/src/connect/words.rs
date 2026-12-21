@@ -7,9 +7,6 @@ use super::store::{Plug, Secret, SignIn};
 use crate::listen::Reopened;
 use crate::sandbox::Plugged;
 
-/// Every agent app in the box.
-const APPS: &str = "Claude Code, Codex, Antigravity, Grok Build, Copilot and OpenCode";
-
 /// What the box made of the connections, and of the agents that run (`reopened`; None when their
 /// apps had them already), in a line or a few: each agent `gets` it ("gets it", "loses it").
 pub(super) fn boxed(in_box: &Plugged, reopened: Option<&Reopened>, gets: &str) -> String {
@@ -73,12 +70,12 @@ pub(super) fn connected(got: &Got) -> String {
             format!("{name} is connected: ${var} in every agent's terminal holds a placeholder.")
         }
         (None, SignIn::None) => format!(
-            "{name} is connected: every agent app in the box ({APPS}) has {}, an MCP server \
+            "{name} is connected: every agent app in the box has {}, an MCP server \
              with no sign-in.",
             plug.url
         ),
         (None, _) => format!(
-            "{name} is connected: every agent app in the box ({APPS}) has {}, an MCP server.",
+            "{name} is connected: every agent app in the box has {}, an MCP server.",
             plug.url
         ),
     };

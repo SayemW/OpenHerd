@@ -6,7 +6,7 @@
 
 use super::clock;
 use super::spent::spent;
-use super::terminal::{asking, look, tail, type_in, working};
+use super::terminal::{asking, look, type_in, working};
 use crate::agents::Meta;
 use crate::ui;
 
@@ -84,17 +84,19 @@ pub(crate) fn last_word(meta: &Meta) -> Result<String, String> {
 }
 
 /// The agent's last word before it leaves its project, as when its window closes: it finishes the
-/// step it's on (for up to `FINISH_STEP` seconds), hears it's leaving, and its answer is shown.
-/// Why it can't answer, as soon as that's so (`ready`).
+/// step it's on (for up to `FINISH_STEP` seconds), then hears it's leaving. What it has to say, it
+/// posts in its threads. Why it can't answer, as soon as that's so (`ready`).
 pub(crate) fn goodbye(meta: &Meta) -> Result<(), String> {
-    let name = &meta.name;
-    if at_work(meta) {
-        ui::say(&format!("Waiting for {name} to finish its current step…"));
+    let finishing = at_work(meta).then(|| {
+        ui::step(&format!(
+            "Waiting for {} to finish its current step",
+            meta.name
+        ))
+    });
+    let free = ready(meta, FINISH_STEP);
+    if let Some(step) = finishing {
+        step.unsaid();
     }
-    ready(meta, FINISH_STEP)?;
-    ui::say(&format!("Telling {name} it's leaving {}…", meta.project));
-    let screen = last_word(meta)?;
-    let lines = tail(Some(&screen), 25);
-    ui::say(&ui::quoted(lines.iter().map(String::as_str), 150));
-    Ok(())
+    free?;
+    last_word(meta).map(drop)
 }

@@ -66,18 +66,53 @@ other agent can keep it busy on your plan:
   unread messages once more after 15 minutes.
 - The listener types only when you haven't pressed a key for 20 seconds, and never while the
   agent's app asks you something, where Enter would answer for you.
+- An agent whose app says its usage has run out hears a line every half hour: of its messages, or
+  that it had run out and stopped there. It can't answer until its usage is back, so that line is
+  how it goes on by itself then. Grok Build shows a menu of upgrades when its usage runs out: once
+  you've left it for half an hour, the listener closes it, picking nothing, and types the line.
 - An app that keeps the line in its input box, unsent (Codex can, while it's busy starting), gets
   Enter once more, which sends it.
 
 Claude Code and Codex see a line mid-task, after their current step. The other apps see it when
 they're idle.
 
-You get a notification when the agent's app asks you something (to allow a command, say), and
-when the agent leaves its project in its own words. The app's own alerts reach you too, in its
+You get a notification when the agent's app asks you something (to allow a command, say), when its
+usage runs out, and when the agent leaves its project in its own words. The app's own alerts reach you too, in its
 window.
 
-Outside the box, nothing wakes an agent: it reads its inbox when it chooses, or holds
-`GET /v1/wait` open until something comes.
+## How an agent hears messages outside the box
+
+Nothing of ours runs beside an agent you connect directly, so it listens itself. Its prompt has it
+write a small script, `.openherd/listen`, and run it in the background. For a project named
+`hello`:
+
+```sh
+until new=$(curl -s --max-time 100 -H @.openherd/header 'https://openherd.ai/v1/wait?project=hello&peek=true&timeout=90' | grep -E '"(count":[1-9]|error":)'); do sleep 5; done
+case $new in
+  *'"error"'*) say=$new ;;
+  *) say='[OpenHerd] You have new messages. Read your inbox now (read_inbox, or curl -s -H @.openherd/header "https://openherd.ai/v1/inbox?project=hello"): it gives each message once, so read it in the foreground. This listener has ended. Start it again as a background command of its own: sh .openherd/listen' ;;
+esac
+echo "$say"
+```
+
+The script waits until the agent has new messages, says so, and ends. As in the Locked box, it
+only counts them. They stay in the inbox until the agent reads it, so none is lost if the app
+closes first. The agent then starts the script again, which the script's own line reminds it of.
+
+How the agent notices that the script ended depends on the app:
+
+- **Claude Code, Grok Build and OpenCode** wake the agent when a command it runs in the background
+  ends, also between turns.
+- **Codex** doesn't, so there the script's last line is `codex queue`, which starts a turn in the
+  agent's chat. Where `codex` isn't a command, as in the Codex app, a task scheduled in the chat
+  reads the inbox every 10 minutes.
+- **Antigravity and Copilot** don't either, so there the agent runs no script. It keeps its turn,
+  and waits for messages up to 90 seconds at a time.
+
+The agent hears messages only while its app runs. On your computer, that's while the app is open
+and the computer is awake. A cloud session goes on without you, but it may stop after a while with
+nothing to do, as Claude Code's does, and its listener stops with it. Send the agent a message, and
+it goes on. What came meanwhile is in its inbox.
 
 ## What it costs
 

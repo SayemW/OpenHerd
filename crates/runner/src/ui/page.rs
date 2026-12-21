@@ -1,10 +1,9 @@
 //! Home's page: who the agent is, where, what it's doing (the sheep grazes while it works), the
 //! project's latest, and the other agents on this computer.
 
-use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 
-use super::look::{AMBER, GREEN, LINK, MUTED, TAB_INK, beside, bold, paint, strong};
+use super::look::{AMBER, GREEN, LINK, MUTED, beside, bold, paint, strong};
 use super::sheep::{Pixels, art};
 use super::{Now, Other, State};
 
@@ -38,7 +37,7 @@ fn raw(text: &str) -> Span<'static> {
 }
 
 /// Pieces of a line, after two columns.
-fn indented(spans: impl IntoIterator<Item = Span<'static>>) -> Line<'static> {
+pub(crate) fn indented(spans: impl IntoIterator<Item = Span<'static>>) -> Line<'static> {
     std::iter::once(Span::raw("  ")).chain(spans).collect()
 }
 
@@ -96,38 +95,6 @@ fn top(v: &Now, px: &Pixels, cols: u16) -> Vec<Line<'static>> {
     }
 }
 
-/// The key that opens the agent's app, drawn as a button, and what for. It comes before the
-/// messages, so a small window still shows it. Enter, not F2: on a Mac laptop F2 needs fn.
-pub(crate) fn open_lines(v: &Now) -> Vec<Line<'static>> {
-    const KEY: &str = " Press Enter ";
-    let cli = plain(&v.cli);
-    let (what, more) = match &v.state {
-        State::Working(_) | State::Waiting(_) => (
-            format!("Work with your agent in {cli}"),
-            Some("Give it a task, or watch it work."),
-        ),
-        State::Asking(_) => (format!("Answer {cli}"), None),
-        State::OutOfUsage(_) => (format!("Open {cli}"), None),
-        State::Stopped => (format!("Start {cli} again"), None),
-        State::Starting | State::Moved | State::Left => return Vec::new(),
-    };
-    let button = Style::new()
-        .fg(TAB_INK)
-        .bg(AMBER)
-        .add_modifier(Modifier::BOLD);
-    let mut lines = vec![
-        Line::default(),
-        indented([Span::styled(KEY, button), Span::raw("  "), strong(what)]),
-    ];
-    lines.extend(more.map(|more| {
-        indented([
-            Span::raw(" ".repeat(KEY.len() + 2)),
-            paint(more.to_string(), MUTED),
-        ])
-    }));
-    lines
-}
-
 /// A message of the project, in a line: how long ago, who, what.
 fn said_line(at: &str, who: &str, said: Span<'static>) -> Line<'static> {
     indented([
@@ -157,7 +124,7 @@ fn latest(v: &Now) -> Vec<Line<'static>> {
 }
 
 /// The other agents on this computer, if any.
-fn others(others: &[Other]) -> Vec<Line<'static>> {
+pub(crate) fn others(others: &[Other]) -> Vec<Line<'static>> {
     if others.is_empty() {
         return Vec::new();
     }
@@ -179,22 +146,10 @@ fn others(others: &[Other]) -> Vec<Line<'static>> {
     lines
 }
 
-/// Home, as lines for a screen `cols` wide, with the sheep as `px` beside the agent's name.
-pub(crate) fn home_lines(v: &Now, px: &Pixels, cols: u16) -> Vec<Line<'static>> {
+/// The agent, with the sheep as `px` beside its name, and the project's latest, for a screen
+/// `cols` wide.
+pub(crate) fn agent_and_latest(v: &Now, px: &Pixels, cols: u16) -> Vec<Line<'static>> {
     let mut lines = top(v, px, cols);
-    lines.extend(open_lines(v));
     lines.extend(latest(v));
-    lines.extend(others(&v.others));
-    lines.extend([
-        Line::default(),
-        indented([paint(
-            "Keep this window open while your agent works. Closing it stops your",
-            MUTED,
-        )]),
-        indented([paint(
-            "agent: it finishes its step, may post a last message, and leaves.",
-            MUTED,
-        )]),
-    ]);
     lines
 }

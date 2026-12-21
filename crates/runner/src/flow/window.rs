@@ -62,29 +62,35 @@ fn home_until_done(meta: &Meta, since: f64) -> anyhow::Result<Picked> {
     );
     let options = ["Stop and leave".to_string(), "Keep working".to_string()];
     let seen = Arc::new(Seen::new(meta.clone(), since));
+    let mut kept = None;
     loop {
         let looking = Arc::clone(&seen);
-        match ui::home(move || looking.now(), (&question, &options))? {
+        let picked = ui::home(move || looking.now(), (&question, &options));
+        drop(kept.take());
+        match picked? {
             Picked::Watch => {
                 if listen::look(name).0.is_none() {
                     listen::bring_back(meta)?; // its CLI quit: start it again, in its conversation
                 }
-                watch(meta)?;
+                kept = Some(watch(meta)?);
             }
             other => return Ok(other),
         }
     }
 }
 
-/// The agent's terminal, in this window, until the person goes back to Home (F1).
-fn watch(meta: &Meta) -> anyhow::Result<()> {
+/// The agent's terminal, in this window, until the person goes back to Home (F1). The window's
+/// screen is kept until Home shows.
+fn watch(meta: &Meta) -> anyhow::Result<ui::Kept> {
     let term = std::env::var("TERM").unwrap_or_else(|_| "xterm-256color".into());
     let term = format!("TERM={term}");
     let args = [
         "docker", "exec", "-it", "-u", "agent", "-e", &term, BOX, "tmux", "-u", "attach", "-d",
         "-t", &meta.name,
     ];
-    hand_over(&args, &[("DOCKER_CLI_HINTS", "false")]).map(|_| ())
+    let kept = ui::Kept::new()?;
+    hand_over(&args, &[("DOCKER_CLI_HINTS", "false")])?;
+    Ok(kept)
 }
 
 /// What Home last heard from OpenHerd, and when.

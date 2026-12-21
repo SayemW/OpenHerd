@@ -16,7 +16,7 @@ use crate::ui::look::{AMBER, LINK, Look, beside, clip, paint, strong};
 use crate::ui::pick::Ask;
 use crate::ui::sheep::{Graze, frame, standing, still};
 use crate::ui::steps::Checklist;
-use crate::ui::{Said, State};
+use crate::ui::{Now, Said, State};
 
 /// Where the pictures go.
 fn folder() -> PathBuf {
@@ -76,12 +76,28 @@ fn settled(stream: &str) -> String {
     lines.join("\n")
 }
 
+/// An agent alone on its computer, in a project that says a lot.
+fn busy_thread() -> Now {
+    let mut v = busy(State::Waiting(None));
+    v.others.clear();
+    let long = "I've split the timer's tests in two: the ones for the countdown, and the rest.";
+    v.latest.push(Said {
+        at: "now".into(),
+        text: long.into(),
+        ..v.latest[0].clone()
+    });
+    v
+}
+
 #[test]
 #[ignore = "writes pictures to target/ui-preview for a person to look at"]
 fn preview() {
     let mut waiting = busy(State::Waiting(Some("waiting since 2m".into())));
     let (lines, _) = home_view(&waiting, &frame(&still()), 80, 24);
     screen("home-waiting-80x24", &lines, 80, 24);
+
+    let (lines, _) = home_view(&busy_thread(), &frame(&still()), 80, 26);
+    screen("home-busy-thread-80x26", &lines, 80, 26);
 
     let mut graze = Graze::default();
     let grazing = (0..8).map(|_| graze.next(true)).last().unwrap();

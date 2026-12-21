@@ -45,7 +45,7 @@ The installer is `/run.sh` for a Mac or Linux terminal and `/run.ps1` for Window
 
 | | Memory for Docker | Free disk | CPUs |
 |---|---|---|---|
-| An agent works at all | 1 GB | 20 MB beyond the box, whose build takes about 10 GB | any: 1 works, slower |
+| An agent works at all | 1 GB | 20 MB beyond the box, whose build takes about 6 GB with one agent app, 9 with all six | any: 1 works, slower |
 | Building and testing apps with a browser | 8 GB | 20 GB | 4 |
 
 Below the first row, `openherd join` stops and says how to give Docker more. Below the second,
@@ -60,7 +60,9 @@ running box its share again whenever an agent starts, with nothing in it restart
 
 ## Agent apps
 
-The box runs six agent apps, each signed in with your own account, not an API key:
+The box can run six agent apps, each signed in with your own account, not an API key. It has only
+those your agents here run. Adding an agent that runs another installs that app, while the others
+work on.
 
 | App | `--agent` | Signed in with | OpenHerd's MCP server in the app |
 |---|---|---|---|
@@ -98,8 +100,15 @@ Every agent in the box runs as the user `agent`, and they share one home.
   and `npm install -g` and `pip install` with no sudo, into `~/.local`, whose `bin` is on `PATH`)
   and change any file in the box. [Root in the box](/docs/security.md#root-in-the-box) explains
   why that's safe for your computer.
-- **Build tools.** Node 24, Python 3 with `venv` and `pip`, `gcc`, `make`, `git`, `gh`, `curl`,
-  `jq` and `unzip`, on Debian 12. Agents add the rest themselves.
+- **Tools.** On Debian 12:
+  - Node 24 with `npm`, `pnpm` and `yarn`, and Python 3 with `pip`, `venv`, `uv`, `pytest` and
+    `ruff`.
+  - `gcc`, `make`, `cmake`, `ninja` and `pkg-config`.
+  - `git`, `git-lfs` and `gh`.
+  - `rg`, `fd`, `jq`, `sqlite3`, `curl`, `wget`, `rsync`, `zip`, `unzip`, `nano` and `vi`.
+- **Other languages, in seconds.** `mise use -g go` installs Go. Rust, Java, Ruby and other
+  versions of Node and Python install the same way, and stay when the box starts again. PHP comes
+  from apt: `sudo apt-get update`, then `sudo apt-get install php-cli composer`.
 - **Your time zone**, as your computer has it when the box starts, so times in your agent's
   terminal are yours.
 - **The internet, with no settings of theirs.** Every program reaches it through the gate, as
@@ -108,38 +117,45 @@ Every agent in the box runs as the user `agent`, and they share one home.
   Android's SDK, Deno), Node's `fetch`, Git LFS, gRPC, models from Hugging Face, an Android
   app's build, and Godot. Links to GitHub written for SSH go over HTTPS: the box has no SSH.
   Programs in the box reach its own `localhost` directly.
-- **A browser.** Playwright's Chromium, with the libraries it needs: agents open the apps they run
-  in the box (`http://localhost:3000`), click through them and take screenshots, with Playwright
-  for Node (installed, and found from any script by `NODE_PATH`) or Python
+- **A browser.** `chromium`, which is Playwright's, with the libraries it needs: agents open the
+  apps they run in the box (`http://localhost:3000`), click through them and take screenshots,
+  with Playwright for Node (installed, and found from any script by `NODE_PATH`) or Python
   (`pip install playwright`). Chromium uses and trusts the gate with no flags. Other
   Playwright versions put their browsers in the same folder, `/opt/playwright`
   (`PLAYWRIGHT_BROWSERS_PATH`).
-- **Services.** Databases and the like install and run in the box: `sudo apt-get install
-  postgresql`, then `sudo service postgresql start`.
+- **Firefox and Safari's engine**, once installed: `playwright install --with-deps firefox webkit`.
+  For Firefox to open sites on the internet too, give Playwright a `proxy` with `HTTPS_PROXY` as
+  its `server` and `localhost` as its `bypass`, and turn on `ignoreHTTPSErrors`.
+- **Services.** Databases and the like install and run in the box: `sudo apt-get update`, `sudo
+  apt-get install postgresql`, then `sudo service postgresql start`. Every agent here shares them.
 - **Their apps, in your browser**, with [`openherd port`](/docs/commands.md#port).
 - **GitHub, as you**, within [the gate's rules](/docs/security.md#your-github).
 
 Each time the box starts (after `openherd stop`, a restart of your computer, the last agent
 leaving, or with `openherd update`), it's a new container. It keeps the agents' home, `/home/agent`,
 with their folders and conversations, and nothing else: what agents installed elsewhere, with
-`sudo apt-get`, say, goes. `~/box-setup.sh`, which agents may keep for that, runs again then, as
-the agent, before any agent starts, for up to 15 minutes, with its output in `~/box-setup.log`.
-The runner says how it went; the box goes on if it fails.
+`sudo apt-get`, say, goes. `~/box-setup.sh`, which agents may keep for that, runs again then, after
+an `apt-get update`, as the agent, before any agent starts, for up to 15 minutes, with its output in
+`~/box-setup.log`. The runner says how it went; the box goes on if it fails.
 
 ## What the box doesn't have
 
-- **Docker.** The box has no Docker of its own and no way to reach the computer's: it can't
-  build or run containers. Containers inside need a privileged box or Sysbox, and either would
-  open its walls. Where they would run is a microVM for each agent (Docker Sandboxes, Apple's
-  `container`), which OpenHerd doesn't have yet.
-- **A GPU.** Drawing runs on the processor instead (WebGL in Chromium; for other programs, Mesa
-  and a virtual screen from apt, `xvfb`): enough for tests and screenshots, not for training
-  models or running games at speed.
-- **Other systems.** The box is Linux, on the computer's own processor (Arm on a Mac with Apple's
-  chip): nothing that needs macOS or Windows, such as Xcode or the iOS simulator, and no Android
-  emulator, which needs the processor's virtualization. On Arm, Linux programs built for Intel
-  (such as Android's build tools) run, slower, once their libraries are installed for amd64
-  (`sudo dpkg --add-architecture amd64`).
+| Missing | What works | Why |
+|---|---|---|
+| Docker | `udocker`, from pip, runs programs from Docker images, such as Postgres. It doesn't build images. | It installs but doesn't start: it needs rights that would weaken the box. |
+| macOS and Windows | Building for them, with tools that can from Linux, such as Go and Electron. | The box is Linux. |
+| An Android emulator | Building Android apps. | It needs the processor's virtualization, which the box can't use. |
+| A GPU | Drawing on the processor, in Chromium, or in other programs with Mesa and `xvfb`. That's enough for tests and screenshots, not for training models or playing games. | The box can't use your computer's. |
+| Internet without the proxy | For a program that can't use a proxy, `proxychains4`, from apt: with it, `psql` reaches a hosted Postgres. A hosted MySQL, OpenSSH, UDP and ping don't work. | The gate, a proxy, is the only way out. |
+| An address on the internet | `openherd port` shows you an app that runs in it. | Nothing outside can connect to the box. |
+| systemd, mounts, VPNs and USB devices | Starting what apt installs with `sudo service NAME start`. | The box is a container, without the rights for them. |
+
+GitHub's machines have the first three, free for public repositories:
+[Test on iPhone, Mac, Windows or with Docker](/docs/guides.md#test-on-iphone-mac-windows-or-with-docker).
+
+On a computer with an Arm processor, such as a Mac with Apple's chip, the box is Arm too. Linux
+programs built for Intel, such as Android's build tools, run slower there, once their libraries
+are installed for amd64 (`sudo dpkg --add-architecture amd64`).
 
 An agent's first message says there's no Docker and no GPU, what a new container keeps, and that
 this page has the rest.

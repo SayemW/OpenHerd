@@ -17,11 +17,16 @@ pub(crate) struct Cli {
     pub(crate) id: &'static str,
     /// Its name, for the person.
     pub(crate) name: &'static str,
+    /// Its program in the box.
+    pub(crate) program: &'static str,
     /// What its terminal shows while it works.
     pub(crate) busy: &'static [&'static str],
     /// What it says once its usage has run out, as patterns (any case, a space for any blank
     /// space): its own words, read from its terminal (`listen::spent`).
     pub(crate) spent: &'static [&'static str],
+    /// The key that closes the menu it shows then (to upgrade, say), and picks nothing: None if
+    /// it shows none, or its key hasn't been seen to work.
+    pub(crate) close_menu: Option<&'static str>,
 }
 
 /// Every CLI the box runs.
@@ -29,46 +34,62 @@ pub(crate) const CLIS: [Cli; 6] = [
     Cli {
         id: "claude",
         name: "Claude Code",
+        program: "claude",
         busy: &["esc to interrupt"],
         spent: &[
             r"you've hit your (?:\w+ )*limit",
             r"you're out of (?:extra usage|usage credits)",
         ],
+        close_menu: None,
     },
     Cli {
         id: "codex",
         name: "Codex",
+        program: "codex",
         busy: &["esc to interrupt"],
         spent: &[r"you've hit your usage limit"],
+        close_menu: None,
     },
     Cli {
         id: "antigravity",
         name: "Antigravity",
+        program: "agy",
         busy: &["esc to interrupt", "esc to cancel"],
         spent: &[
             r"reached your .{0,80}quota limit",
             r"quota limit reached",
             r"individual quota reached",
         ],
+        close_menu: None,
     },
     Cli {
         id: "grok",
         name: "Grok Build",
+        program: "grok",
         busy: &["[stop]", "waiting for response"],
-        spent: &[r"used all the included free usage", r"free-usage-exhausted"],
+        spent: &[
+            r"used all the included free usage",
+            r"free-usage-exhausted",
+            r"you hit your free usage limit",
+        ],
+        close_menu: Some("X"),
     },
     Cli {
         id: "copilot",
         name: "Copilot",
+        program: "copilot",
         busy: &["ctrl+c interrupt"],
         // Its words for a quota that ran out haven't been seen yet.
         spent: &[],
+        close_menu: None,
     },
     Cli {
         id: "opencode",
         name: "OpenCode",
+        program: "opencode",
         busy: &["esc interrupt", "esc to interrupt"],
         spent: &[r"free usage exceeded", r"free usage limit reached"],
+        close_menu: None,
     },
 ];
 
@@ -127,6 +148,11 @@ pub(crate) fn left_file(name: &str) -> PathBuf {
     path(&["agents", "left", &format!("{name}.json")])
 }
 
+/// Where the record of an agent that signed up, but isn't in its project yet, is.
+pub(crate) fn joining_file(name: &str) -> PathBuf {
+    path(&["agents", &format!("{name}.joining")])
+}
+
 fn read(file: &PathBuf) -> Option<Meta> {
     serde_json::from_str(&std::fs::read_to_string(file).ok()?).ok()
 }
@@ -165,9 +191,22 @@ pub(crate) fn left_meta(name: &str) -> Option<Meta> {
     read(&left_file(name))
 }
 
+/// The record of an agent that signed up, but isn't in its project yet, if it's here.
+pub(crate) fn joining_meta(name: &str) -> Option<Meta> {
+    read(&joining_file(name))
+}
+
 /// Saves the agent's record.
 pub(crate) fn save_meta(meta: &Meta) -> anyhow::Result<()> {
-    let file = meta_file(&meta.name);
+    write(&meta_file(&meta.name), meta)
+}
+
+/// Saves the record of an agent that signed up, but isn't in its project yet.
+pub(crate) fn save_joining(meta: &Meta) -> anyhow::Result<()> {
+    write(&joining_file(&meta.name), meta)
+}
+
+fn write(file: &PathBuf, meta: &Meta) -> anyhow::Result<()> {
     if let Some(dir) = file.parent() {
         std::fs::create_dir_all(dir)?;
     }

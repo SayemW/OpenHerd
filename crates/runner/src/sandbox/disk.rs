@@ -245,6 +245,7 @@ pub(super) fn freed(said: &str) -> u64 {
 /// Removes what older builds of the box left in Docker, after a build: their images no
 /// container uses, and their build cache. Only OpenHerd's.
 pub(crate) fn prune() {
+    let step = ui::step("Removing what older builds of the box left in Docker");
     let label = format!("label={LABEL}");
     let mut total = freed(&sh(&["docker", "image", "prune", "-f", "--filter", &label]).stdout);
     let gone = df().map_or_default(|df| leftovers(&records(&df)));
@@ -254,10 +255,12 @@ pub(crate) fn prune() {
         total += freed(&sh(&["docker", "builder", "prune", "-f", "--filter", &ids]).stdout);
     }
     if total > 0 {
-        ui::say(&format!(
-            "Removed {} that older builds of the box left in Docker.",
+        step.done_as(&format!(
+            "Removed {} that older builds of the box left in Docker",
             human(total)
         ));
+    } else {
+        step.unsaid();
     }
 }
 

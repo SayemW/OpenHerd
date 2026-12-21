@@ -237,6 +237,14 @@ fn no_window(cmd: &mut std::process::Command) {
     std::os::windows::process::CommandExt::creation_flags(cmd, CREATE_NO_WINDOW);
 }
 
+/// Tells the person, on their desktop, that the agent asks them something.
+pub(super) fn tell_asking(name: &str) {
+    notify(
+        &format!("OpenHerd: {name}"),
+        &format!("{name} asks you something. Run: openherd open {name}"),
+    );
+}
+
 #[cfg(not(windows))]
 fn no_window(_: &mut std::process::Command) {}
 

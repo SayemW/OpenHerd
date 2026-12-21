@@ -244,11 +244,12 @@ impl Docker {
         }
     }
 
-    /// Checks that nothing was forced but OpenHerd's own containers, and nothing pruned.
+    /// Checks that nothing was forced but OpenHerd's own containers, and nothing of Docker's
+    /// pruned. (Colima's own `prune` clears what it downloaded.)
     fn was_careful(&self) {
         for args in &self.ran {
-            assert!(!args.iter().any(|a| a == "prune"), "{args:?}");
             let docker = args[0] == "docker";
+            assert!(!docker || !args.iter().any(|a| a == "prune"), "{args:?}");
             let forced = docker && args.iter().any(|a| a == "-f" || a == "--force");
             let own = ["id-openherd-box", "id-openherd-gate"];
             assert!(

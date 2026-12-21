@@ -1,7 +1,8 @@
 //! Running programs: Docker on this computer, and commands in the box as its agent.
 
-use std::io::Write;
+use std::io::{BufRead, BufReader, Read, Write};
 use std::process::{Command, Stdio};
+use std::sync::mpsc;
 
 use crate::fail::stop;
 
@@ -103,6 +104,67 @@ pub(crate) fn sh_input(args: &[&str], input: Option<&str>) -> Out {
             stderr: e.to_string(),
         },
     }
+}
+
+/// Runs a program as [`sh`] does, and gives `each` every line it writes as it comes.
+pub(crate) fn sh_lines(args: &[&str], mut each: impl FnMut(&str)) -> Out {
+    #[cfg(test)]
+    if let Some(out) = FAKE.with(|f| f.borrow().as_ref().map(|f| f(args, None))) {
+        out.stdout.lines().chain(out.stderr.lines()).for_each(each);
+        return out;
+    }
+    let (program, rest) = args.split_first().unwrap_or((&"", &[]));
+    let child = Command::new(program)
+        .args(rest)
+        // Docker's builder writes lines too, whatever the person set it to: not a picture it redraws.
+        .env("BUILDKIT_PROGRESS", "plain")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn();
+    let mut child = match child {
+        Ok(child) => child,
+        Err(e) => {
+            return Out {
+                code: -1,
+                stdout: String::new(),
+                stderr: e.to_string(),
+            };
+        }
+    };
+    let streams: [(bool, Option<Box<dyn Read + Send>>); 2] = [
+        (false, child.stdout.take().map(|s| Box::new(s) as _)),
+        (true, child.stderr.take().map(|s| Box::new(s) as _)),
+    ];
+    let mut out = Out::default();
+    let (tx, lines) = mpsc::channel();
+    std::thread::scope(|scope| {
+        for (errors, stream) in streams {
+            let tx = tx.clone();
+            scope.spawn(move || {
+                let mut stream = BufReader::new(stream?);
+                let mut line = Vec::new();
+                while stream.read_until(b'\n', &mut line).ok()? > 0 {
+                    let text = String::from_utf8_lossy(&line).into_owned();
+                    tx.send((errors, text)).ok()?;
+                    line.clear();
+                }
+                Some(())
+            });
+        }
+        drop(tx);
+        for (errors, line) in lines {
+            each(line.trim_end());
+            let all = if errors {
+                &mut out.stderr
+            } else {
+                &mut out.stdout
+            };
+            all.push_str(&line);
+        }
+    });
+    out.code = child.wait().ok().and_then(|s| s.code()).unwrap_or(-1);
+    out
 }
 
 /// What a test's stand-in for every program does: given the program and its arguments, and its
@@ -217,8 +279,32 @@ mod tests {
 
     #[test]
     fn a_program_that_cant_start_says_why() {
-        let out = sh(&["no-such-program-here"]);
-        assert!(!out.ok() && !out.stderr.is_empty());
+        for out in [
+            sh(&["no-such-program-here"]),
+            sh_lines(&["no-such-program-here"], |_| {}),
+        ] {
+            assert!(!out.ok() && !out.stderr.is_empty());
+        }
+    }
+
+    #[test]
+    fn a_programs_lines_come_while_it_runs() {
+        // It ends once the file is there, which its first line has made.
+        let file = std::env::temp_dir().join(format!("openherd-lines-{}", std::process::id()));
+        let script = r#"echo one; for i in $(seq 100); do [ -e "$0" ] && break; sleep 0.1; done
+            [ -e "$0" ] && echo two >&2; exit 3"#;
+        let args = ["sh", "-c", script, &file.to_string_lossy()];
+        let mut heard = Vec::new();
+        let out = sh_lines(&args, |line| {
+            heard.push(line.to_string());
+            std::fs::write(&file, "").unwrap();
+        });
+        let _ = std::fs::remove_file(&file);
+        assert_eq!(heard, ["one", "two"]);
+        assert_eq!(
+            (out.code, out.stdout.as_str(), out.stderr.as_str()),
+            (3, "one\n", "two\n")
+        );
     }
 
     #[test]

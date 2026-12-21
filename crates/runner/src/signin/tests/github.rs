@@ -43,7 +43,7 @@ fn pending() -> Value {
 }
 
 fn got() -> Value {
-    json!({"access_token": "gho_made_up", "scope": "public_repo"})
+    json!({"access_token": "gho_made_up", "scope": "public_repo,workflow"})
 }
 
 /// A sign-in where GitHub says `scopes` of the key, and answers the looks with `polls`.
@@ -64,7 +64,7 @@ fn signs_in_with(code: Value, scopes: &'static str, polls: Vec<Value>) -> Run {
         );
         match ask.url {
             DEVICE_URL => {
-                assert_eq!(field("scope").as_deref(), Some("public_repo"));
+                assert_eq!(field("scope").as_deref(), Some("public_repo workflow"));
                 Ok(super::answer(&code))
             }
             TOKEN_URL => {
@@ -109,7 +109,7 @@ fn signs_in_with(code: Value, scopes: &'static str, polls: Vec<Value>) -> Run {
 #[test]
 fn the_person_enters_githubs_code_and_the_key_is_kept_for_the_gate() {
     let run = signs_in(
-        "public_repo",
+        "public_repo, workflow",
         vec![
             pending(),
             json!({"error": "slow_down", "interval": 10}),
@@ -199,5 +199,6 @@ fn a_code_that_expires_says_so() {
 fn scopes_beyond_public_repositories_are_named_in_order() {
     assert_eq!(extra_scopes(""), Vec::<String>::new());
     assert_eq!(extra_scopes("public_repo"), Vec::<String>::new());
+    assert_eq!(extra_scopes("public_repo, workflow"), Vec::<String>::new());
     assert_eq!(extra_scopes(" repo ,public_repo,gist"), ["gist", "repo"]);
 }

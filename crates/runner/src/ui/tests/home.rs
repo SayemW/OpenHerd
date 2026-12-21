@@ -14,7 +14,7 @@ use crate::ui::look::{AMBER, GREEN, MUTED};
 use crate::ui::page::{ago, state_line};
 use crate::ui::screen::Key;
 use crate::ui::sheep::{frame, still};
-use crate::ui::tabs::{Tab, what};
+use crate::ui::tabs::{Spot, Tab, what};
 use crate::ui::{Now, State};
 
 /// Home for `v` on a test screen `cols` by `rows`.
@@ -79,7 +79,7 @@ fn a_click_on_a_tab_is_for_that_tab() {
     let (lines, spots) = home_view(&v, &frame(&still()), cols, rows);
     let buf = drawn(&lines, cols, rows);
     let bottom = rows - 1;
-    let click = |x: u16, y: u16| what(Some(Key::Click { x, y }), &spots, rows);
+    let click = |x: u16, y: u16| what(Some(Key::Click { x, y }), &spots);
     // Where each tab is drawn is where a click on it lands.
     let cli = column_of(&buf, bottom, "Claude Code").unwrap();
     assert_eq!(click(cli, bottom), Some(Tab::Watch));
@@ -93,23 +93,24 @@ fn a_click_on_a_tab_is_for_that_tab() {
     assert_eq!(click(last, bottom), Some(Tab::Stop));
     assert_eq!(click(0, bottom), None, "the name is no tab");
     assert_eq!(click(cli + 30, bottom), None, "between the tabs and stop");
-    assert_eq!(click(cli, bottom - 1), None, "a row above the tabs");
     // Each spot holds whole cells of its tab, side by side.
-    for pair in spots.windows(2) {
+    let on_bar = |s: &&Spot| s.rows == (usize::from(bottom), usize::from(bottom));
+    let tabs: Vec<&Spot> = spots.iter().filter(on_bar).collect();
+    for pair in tabs.windows(2) {
         assert!(pair[0].to < pair[1].from);
     }
-    assert_eq!(spots.last().map(|s| s.to), Some(usize::from(cols) - 1));
+    assert_eq!(tabs.last().map(|s| s.to), Some(usize::from(cols) - 1));
 }
 
 #[test]
 fn keys_on_home_watch_or_stop() {
-    let none = what(Some(Key::F1), &[], 24);
+    let none = what(Some(Key::F1), &[]);
     assert_eq!(none, None, "F1 is Home, which shows");
-    assert_eq!(what(Some(Key::F2), &[], 24), Some(Tab::Watch));
-    assert_eq!(what(Some(Key::Enter), &[], 24), Some(Tab::Watch));
-    assert_eq!(what(Some(Key::CtrlC), &[], 24), Some(Tab::Stop));
-    assert_eq!(what(Some(Key::Char('q')), &[], 24), None);
-    assert_eq!(what(None, &[], 24), None);
+    assert_eq!(what(Some(Key::F2), &[]), Some(Tab::Watch));
+    assert_eq!(what(Some(Key::Enter), &[]), Some(Tab::Watch));
+    assert_eq!(what(Some(Key::CtrlC), &[]), Some(Tab::Stop));
+    assert_eq!(what(Some(Key::Char('q')), &[]), None);
+    assert_eq!(what(None, &[]), None);
 }
 
 #[test]
@@ -135,7 +136,7 @@ fn the_state_line_is_amber_when_it_needs_you_green_when_it_works() {
 }
 
 #[test]
-fn home_shows_the_key_that_opens_the_agents_app_before_the_messages() {
+fn the_key_that_opens_the_agents_app_is_in_a_box() {
     for state in [
         State::Working(None),
         State::Waiting(None),
@@ -143,16 +144,21 @@ fn home_shows_the_key_that_opens_the_agents_app_before_the_messages() {
         State::OutOfUsage(None),
         State::Stopped,
     ] {
-        let v = busy(state.clone());
-        // Also on the smallest window that still has a few lines, and the narrowest with a sheep.
-        for (cols, rows) in [(80, 24), (60, 12)] {
+        let mut v = busy(state.clone());
+        // Also on a small window, and the narrowest with a sheep; and with more than fits.
+        for (cols, rows, others) in [(80, 24, 2), (60, 12, 2), (200, 60, 0), (80, 24, 40)] {
+            v.others = vec![busy(State::Waiting(None)).others[0].clone(); others];
             let buf = home_on(&v, cols, rows);
             let y = row_of(&buf, "Press Enter").unwrap();
             let x = column_of(&buf, y, "Press Enter").unwrap();
             assert_eq!(buf[(x, y)].bg, AMBER, "{state:?}: drawn as a button");
             let line = row(&buf, y);
-            assert!(line.contains(&v.cli) && !line.contains('…'), "{line}");
-            assert!(row_of(&buf, "Latest in").is_none_or(|latest| y < latest));
+            assert!(!line.contains('…'), "{line}");
+            assert!(cols < 80 || line.contains(&v.cli), "{line}");
+            let edges = |y: u16| (buf[(1, y)].symbol(), buf[(cols - 2, y)].symbol());
+            assert_eq!(edges(y - 1), ("╭", "╮"), "{cols}x{rows}");
+            assert_eq!(edges(y), ("│", "│"), "{cols}x{rows}");
+            assert_eq!(edges(y + 1), ("╰", "╯"), "{cols}x{rows}");
         }
     }
     let starting = home_on(&busy(State::Starting), 80, 24);
@@ -161,6 +167,44 @@ fn home_shows_the_key_that_opens_the_agents_app_before_the_messages() {
         None,
         "nothing to open yet"
     );
+}
+
+#[test]
+fn the_box_comes_right_after_the_latest_messages_however_tall_the_window() {
+    let mut v = busy(State::Waiting(None));
+    for said in &mut v.latest {
+        said.text = "A long message, which takes one row all the same. ".repeat(20);
+    }
+    for rows in [24, 60] {
+        let buf = home_on(&v, 80, rows);
+        let title = row_of(&buf, "Latest in").unwrap();
+        let last = title + u16::try_from(v.latest.len()).unwrap();
+        // A blank row, the box's edge, then the key.
+        assert_eq!(row_of(&buf, "Press Enter"), Some(last + 3), "{rows} rows");
+        let others = row_of(&buf, "Also on this computer").unwrap();
+        assert!(others > last + 3, "this window's agent comes first");
+    }
+}
+
+#[test]
+fn a_click_in_the_box_opens_the_agents_app_too() {
+    // In a box, and on its own line in a window too small for one.
+    for (cols, rows, edge) in [(80, 24, 1), (60, 8, 0)] {
+        let v = busy(State::Waiting(None));
+        let (lines, spots) = home_view(&v, &frame(&still()), cols, rows);
+        let buf = drawn(&lines, cols, rows);
+        let key = row_of(&buf, "Press Enter").unwrap();
+        let click = |x: u16, y: u16| what(Some(Key::Click { x, y }), &spots);
+        for y in key - edge..=key + edge {
+            assert_eq!(click(0, y), Some(Tab::Watch));
+            assert_eq!(click(cols - 1, y), Some(Tab::Watch));
+        }
+        assert_eq!(click(5, key - edge - 1), None, "above it");
+        assert_eq!(click(5, key + edge + 1), None, "below it");
+    }
+    let (_, spots) = home_view(&busy(State::Starting), &frame(&still()), 80, 24);
+    let anywhere = (0..23).filter_map(|y| what(Some(Key::Click { x: 5, y }), &spots));
+    assert_eq!(anywhere.count(), 0, "no app to open yet");
 }
 
 #[test]

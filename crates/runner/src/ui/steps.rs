@@ -6,24 +6,26 @@ use std::fmt;
 use std::io::Write;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-use ratatui::text::Line;
+use ratatui::text::{Line, Span};
 
-use super::look::{AMBER, GREEN, Look, RED, beside, paint};
+use super::look::{AMBER, GREEN, Look, MUTED, RED, beside, clip, paint};
 use super::sheep::standing;
 
 /// The spinner's frames.
 const SPIN: [&str; 10] = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 /// How long each frame shows.
 const TICK: Duration = Duration::from_millis(80);
+/// From when a step says how long it has run: it's slow, not stuck.
+const SLOW: Duration = Duration::from_secs(3);
 
 /// What the checklist shares with its spinner.
 struct Inner {
     /// Where it prints.
     out: Box<dyn Write + Send>,
-    /// The steps running, newest last: an id each, and its words.
-    steps: Vec<(u64, String)>,
+    /// The steps running, newest last: an id each, its words, and since when.
+    steps: Vec<(u64, String, Instant)>,
     /// The next step's id.
     next: u64,
     /// How many are holding the spinner (asking the person something).
@@ -108,7 +110,7 @@ impl Checklist {
         let id = inner.next;
         inner.next += 1;
         if self.live {
-            inner.steps.push((id, text.to_string()));
+            inner.steps.push((id, text.to_string(), Instant::now()));
             if inner.spinner.is_none() {
                 inner.turn += 1;
                 let (shared, look, turn) = (Arc::clone(&self.inner), self.look, inner.turn);
@@ -122,24 +124,26 @@ impl Checklist {
         Step {
             list: self.clone(),
             id,
+            #[cfg(test)]
             text: text.to_string(),
             over: false,
         }
     }
 
-    /// Ends step `id`: ✓ and `done` if `ok`, else ✗ and its words.
-    fn end(&self, id: u64, ok: bool, done: &str) {
+    /// Ends step `id`, with ✓ and what was done, ✗ and its words, or nothing.
+    fn end(&self, id: u64, end: &End) {
         let spinner = {
             let mut inner = self.lock();
-            let at = inner.steps.iter().position(|(i, _)| *i == id);
+            let at = inner.steps.iter().position(|(i, ..)| *i == id);
             let last = at.map(|at| inner.steps.remove(at).1);
             inner.clear();
-            if ok {
-                let line = format!("  {} {done}\n", self.paint("✓", GREEN));
-                inner.put(&line);
-            } else if let Some(last) = last {
-                let line = format!("  {} {last}\n", self.paint("✗", RED));
-                inner.put(&line);
+            let line = match (end, last) {
+                (End::Done(done), _) => Some((self.paint("✓", GREEN), (*done).to_string())),
+                (End::Failed, Some(last)) => Some((self.paint("✗", RED), last)),
+                (End::Failed, None) | (End::Unsaid, _) => None,
+            };
+            if let Some((mark, words)) = line {
+                inner.put(&format!("  {mark} {words}\n"));
             }
             if inner.steps.is_empty() {
                 inner.turn += 1;
@@ -159,7 +163,7 @@ impl Checklist {
         {
             let mut inner = self.lock();
             inner.held += 1;
-            let text = inner.steps.last().map(|(_, t)| t.clone());
+            let text = inner.steps.last().map(|(_, t, _)| t.clone());
             if let Some(text) = text.filter(|_| inner.held == 1) {
                 inner.clear();
                 let line = format!("  {} {text}\n", self.paint("·", AMBER));
@@ -219,19 +223,69 @@ fn spin(inner: &Mutex<Inner>, look: Look, turn: u64) {
             if shared.turn != turn {
                 return;
             }
-            let Some((_, text)) = shared.steps.last() else {
+            let Some((_, text, since)) = shared.steps.last() else {
                 return;
             };
             if shared.held == 0 {
-                let frame = look.ansi(&Line::from(paint(SPIN[i % SPIN.len()], AMBER)));
-                let line = format!("\r  {frame} {text}…\x1b[K");
-                shared.put(&line);
+                let line = look.ansi(&turning(text, i, since.elapsed(), columns()));
+                shared.put(&format!("\r{line}\x1b[K"));
                 shared.drawn = true;
             }
         }
         i += 1;
         thread::sleep(TICK);
     }
+}
+
+/// The spinner's line at tick `i`: `text`, which has run for `time`, cut to fit a terminal of `cols`
+/// columns with one to spare. The terminal would wrap a longer line, and each tick would then draw
+/// over its last row only, and leave the others behind.
+pub(super) fn turning(text: &str, i: usize, time: Duration, cols: usize) -> Line<'static> {
+    let time = if time < SLOW {
+        String::new()
+    } else {
+        format!(" {}", took(time))
+    };
+    let mut spans = vec![
+        Span::raw("  "),
+        paint(SPIN[i % SPIN.len()], AMBER),
+        Span::raw(" "),
+    ];
+    let room = cols.saturating_sub(5 + time.len());
+    spans.extend(clip(&Line::from(format!("{text}…")), room).spans);
+    if !time.is_empty() {
+        spans.push(paint(time, MUTED));
+    }
+    clip(&Line::from(spans), cols.saturating_sub(1))
+}
+
+/// How many columns the terminal has now, or any number where it doesn't say.
+fn columns() -> usize {
+    crossterm::terminal::size()
+        .ok()
+        .map(|(cols, _)| usize::from(cols))
+        .filter(|cols| *cols > 0)
+        .unwrap_or(usize::MAX)
+}
+
+/// How long something took, in a few letters: "12s", "1m 5s".
+pub(crate) fn took(time: Duration) -> String {
+    let s = time.as_secs();
+    if s < 60 {
+        format!("{s}s")
+    } else {
+        format!("{}m {}s", s / 60, s % 60)
+    }
+}
+
+/// How a step ends.
+enum End<'a> {
+    /// Done: ✓ and these words.
+    Done(&'a str),
+    /// Not done: ✗ and the words it had.
+    Failed,
+    /// Its line goes, and leaves none.
+    Unsaid,
 }
 
 /// Holds the spinner until dropped.
@@ -252,7 +306,8 @@ pub(crate) struct Step {
     list: Checklist,
     /// Its id there.
     id: u64,
-    /// Its words while it runs.
+    /// Its words while it runs, for tests: the checklist has them too.
+    #[cfg(test)]
     text: String,
     /// Whether it's done.
     over: bool,
@@ -263,20 +318,26 @@ impl Step {
     #[cfg(test)]
     pub(crate) fn done(mut self) {
         self.over = true;
-        self.list.end(self.id, true, &self.text);
+        self.list.end(self.id, &End::Done(&self.text));
     }
 
     /// The step is done, in these words instead.
     pub(crate) fn done_as(mut self, text: &str) {
         self.over = true;
-        self.list.end(self.id, true, text);
+        self.list.end(self.id, &End::Done(text));
+    }
+
+    /// The step is over, with nothing to say of it: it took no time.
+    pub(crate) fn unsaid(mut self) {
+        self.over = true;
+        self.list.end(self.id, &End::Unsaid);
     }
 }
 
 impl Drop for Step {
     fn drop(&mut self) {
         if !self.over {
-            self.list.end(self.id, false, &self.text);
+            self.list.end(self.id, &End::Failed);
         }
     }
 }

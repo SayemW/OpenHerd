@@ -9,14 +9,15 @@ use sha2::{Digest, Sha256};
 
 use crate::fail::stop;
 use crate::paths::path;
-use crate::run::{BOX, IMAGE, last_chars, sh, sh_input};
+use crate::run::{BOX, IMAGE, last_chars, sh, sh_input, sh_lines};
 use crate::ui;
 
-use super::BOX_BIN;
 use super::disk::OURS;
+use super::parts::Parts;
+use super::{BOX_BIN, apps};
 
 /// The box's files, as `runner/agent/` holds them, by name.
-pub(super) const FILES: [(&str, &str); 5] = [
+pub(super) const FILES: [(&str, &str); 6] = [
     (
         "Dockerfile",
         include_str!("../../../../runner/agent/Dockerfile"),
@@ -30,6 +31,10 @@ pub(super) const FILES: [(&str, &str); 5] = [
         include_str!("../../../../runner/agent/grok-managed.toml"),
     ),
     (
+        "install-apps.sh",
+        include_str!("../../../../runner/agent/install-apps.sh"),
+    ),
+    (
         "opencode.json",
         include_str!("../../../../runner/agent/opencode.json"),
     ),
@@ -41,11 +46,14 @@ pub(super) const FILES: [(&str, &str); 5] = [
 
 /// The name of this program for Linux, next to this one, where the installers put it.
 const BOX_BINARY: &str = "openherd-box";
-/// The disk building the box takes, in GB: its image and what the build keeps (9.3 measured).
-const BUILD_GB: u32 = 10;
+/// The disk building the box takes, in GB, with one app and with all: its image and what the build
+/// keeps (6.0 and 9.3 measured).
+const BUILD_GB: &str = "6 to 9";
 
 /// The image's label that holds the hash of the files it was built from.
 const HASH_LABEL: &str = r#"{{ index .Config.Labels "openherd.hash" }}"#;
+/// The image's label that says which update it's from: when that was built. Other builds keep it.
+const UPDATE_LABEL: &str = r#"{{ index .Config.Labels "openherd.update" }}"#;
 
 #[cfg(test)]
 thread_local! {
@@ -148,31 +156,28 @@ pub(crate) fn outdated() -> bool {
 }
 
 /// Since when (seconds since 1970) the box's image has been newer than the box that runs: an
-/// update built it, and it goes in when the box starts again. None when the box runs its image,
-/// or doesn't run.
+/// update built it, or newer files, and it goes in when the box starts again. None when the box
+/// runs such an image, or doesn't run. One built only for another app isn't newer: the box that
+/// runs got the app itself (`apps::put_in`).
 pub(crate) fn waiting_since() -> Option<f64> {
-    let running = labelled(&["docker", "inspect", "-f", "{{.Image}}", BOX])?;
-    let image = labelled(&[
-        "docker",
-        "image",
-        "inspect",
-        "-f",
-        "{{.Id}} {{.Created}}",
-        IMAGE,
-    ])?;
-    let (id, created) = image.split_once(' ')?;
+    let from = format!("{HASH_LABEL} {UPDATE_LABEL}");
+    let running = labelled(&["docker", "inspect", "-f", &from, BOX])?;
+    let from = format!("{{{{.Created}}}} {from}");
+    let image = labelled(&["docker", "image", "inspect", "-f", &from, IMAGE])?;
+    let (created, image) = image.split_once(' ')?;
     // A time Docker wrote that can't be read counts from now: never past a deadline.
-    (id != running).then(|| crate::listen::parse_when(created).unwrap_or_else(crate::paths::now))
+    (image != running).then(|| crate::listen::parse_when(created).unwrap_or_else(crate::paths::now))
 }
 
-fn labelled(args: &[&str]) -> Option<String> {
+/// What a label says, if Docker has what it's on.
+pub(super) fn labelled(args: &[&str]) -> Option<String> {
     let out = sh(args);
     out.ok().then(|| out.stdout.trim().to_string())
 }
 
-/// Builds the box's image, unless it's built from these files (or `fresh`: with the newest CLIs).
-/// Whether it built one.
-pub(crate) fn build(fresh: bool) -> anyhow::Result<bool> {
+/// Builds the box's image with the apps the agents here run, and `app`, at their newest, unless
+/// it's built from these files and has them (or `fresh`: an update). Whether it built one.
+pub(crate) fn build(app: Option<&str>, fresh: bool) -> anyhow::Result<bool> {
     let binary = box_binary()?;
     let bytes = std::fs::read(&binary).map_err(|e| {
         stop!(
@@ -181,34 +186,36 @@ pub(crate) fn build(fresh: bool) -> anyhow::Result<bool> {
         )
     })?;
     let want = hash_of(Some(&bytes));
-    if !fresh && image_hash().as_deref() == Some(want.as_str()) {
+    let built = image_hash();
+    let wanted = apps::ids(&apps::wanted(app, fresh));
+    let same_files = built.as_deref() == Some(want.as_str());
+    if !fresh && same_files && wanted == apps::ids(&apps::built()) {
         return Ok(false);
     }
-    ui::say(
-        "Building the box with Claude Code, Codex, Antigravity, Grok Build, Copilot and OpenCode. \
-         The first time takes a few minutes…",
-    );
+    ui::say(if built.is_some() {
+        "Building the box again, with the newest of what's in it. This takes a minute or two."
+    } else {
+        "Building the box, where your agents work. The first time takes a few minutes."
+    });
     let dir = path(&["box"]);
     write_context(&dir, &bytes)?;
-    let secs = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs());
-    let fresh_arg = format!("FRESH={secs}");
-    let label = format!("openherd.hash={want}");
-    let dir_arg = dir.to_string_lossy();
-    let mut args = vec!["docker", "build", "-q"];
-    if fresh {
-        args.extend(["--build-arg", &fresh_arg]);
+    let mut args = build_args(&want, &wanted, fresh);
+    args.push(dir.to_string_lossy().into_owned());
+    let mut command = vec!["docker", "build"];
+    command.extend(args.iter().map(String::as_str));
+    let mut parts = Parts::default();
+    let out = sh_lines(&command, |line| parts.heard(line));
+    if out.ok() {
+        parts.done();
     }
-    args.extend(["--label", &label, "--label", OURS, "-t", IMAGE, &dir_arg]);
-    let out = sh(&args);
+    drop(parts);
     // Docker has what it built from: its copy of this program needn't stay here.
     let _ = std::fs::remove_dir_all(&dir);
     if !out.ok() {
         // Out of disk is the one failure the person fixes in Docker's settings.
         let full = if out.stderr.contains("no space left on device") {
             format!(
-                "\nDocker is out of disk: building the box takes about {BUILD_GB} GB. {}",
+                "\nDocker is out of disk: building the box takes {BUILD_GB} GB. {}",
                 super::room::how_to_give_more()
             )
         } else {
@@ -220,6 +227,28 @@ pub(crate) fn build(fresh: bool) -> anyhow::Result<bool> {
         ));
     }
     Ok(true)
+}
+
+/// What `docker build` is told: the apps the image gets (`wanted`), and the labels that say what
+/// it's built from (`hash`) and has.
+fn build_args(hash: &str, wanted: &str, fresh: bool) -> Vec<String> {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    let update = if fresh {
+        now.to_string()
+    } else {
+        labelled(&["docker", "image", "inspect", "-f", UPDATE_LABEL, IMAGE]).unwrap_or_default()
+    };
+    vec![
+        format!("--build-arg=FRESH={now}"),
+        format!("--build-arg=APPS={wanted}"),
+        format!("--label=openherd.hash={hash}"),
+        format!("--label=openherd.apps={wanted}"),
+        format!("--label=openherd.update={update}"),
+        format!("--label={OURS}"),
+        format!("--tag={IMAGE}"),
+    ]
 }
 
 /// Writes what Docker builds the box from to `dir`: the box's files, and its program as

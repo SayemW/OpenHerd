@@ -90,36 +90,46 @@
   const WINDOWS = /^win/i.test(system) || /Windows NT/.test(navigator.userAgent);
   const APPLE = /^(mac|iphone|ipad|ios)/i.test(system) || /Mac OS X|iPhone|iPad/.test(navigator.userAgent);
 
-  // An agent's window: Mac / Linux and Windows are tabs over its command, the visitor's system
-  // first, and a choice holds for every window on the page. Without the script both commands
-  // show, each with its name (data-nojs), and the tabs stay hidden.
-  let chosen = WINDOWS ? "win" : "mac";
-  const choose = (os) => {
-    chosen = os;
-    for (const list of document.querySelectorAll("[data-os-tabs]")) {
+  // An agent's window has two sets of tabs: how the agent runs (way: in a sandbox, the default,
+  // or Direct), and over the sandbox's command, Mac / Linux or Windows (os), the visitor's system
+  // first. A choice holds for every window on the page. Without the script everything shows,
+  // each part with its name (data-nojs), and the tabs stay hidden.
+  const chosen = { os: WINDOWS ? "win" : "mac", way: "box" };
+  const TABS = '[data-os-tabs] [role="tab"], [data-way-tabs] [role="tab"]';
+  const choose = (set, value) => {
+    chosen[set] = value;
+    for (const list of document.querySelectorAll(`[data-${set}-tabs]`)) {
       for (const tab of list.querySelectorAll('[role="tab"]')) {
-        const on = tab.value === os;
+        const on = tab.value === value;
         tab.setAttribute("aria-selected", String(on));
         tab.tabIndex = on ? 0 : -1;
       }
-      list.closest(".add")?.querySelectorAll("[data-os]").forEach((node) => { node.hidden = node.dataset.os !== os; });
+      list.closest(".add")?.querySelectorAll(`[data-${set}]`).forEach((node) => { node.hidden = node.dataset[set] !== value; });
     }
   };
+  const setOf = (tab) => (tab.parentElement.hasAttribute("data-way-tabs") ? "way" : "os");
   const systems = (root) => {
-    for (const list of root.querySelectorAll("[data-os-tabs]")) {
+    for (const list of root.querySelectorAll("[data-os-tabs], [data-way-tabs]")) {
       list.closest(".add")?.querySelectorAll("[data-nojs]").forEach((node) => node.remove());
       list.hidden = false;
     }
-    choose(chosen);
+    for (const button of root.querySelectorAll("[data-use-way]")) button.hidden = false;
+    choose("os", chosen.os);
+    choose("way", chosen.way);
   };
   systems(document);
   document.addEventListener("click", (event) => {
-    const tab = event.target.closest('[data-os-tabs] [role="tab"]');
-    if (tab) choose(tab.value);
+    const tab = event.target.closest(TABS);
+    if (tab) choose(setOf(tab), tab.value);
+    // Direct's warning leads to the sandbox's tab.
+    const use = event.target.closest("[data-use-way]");
+    if (!use) return;
+    choose("way", use.value);
+    use.closest(".add")?.querySelector(`[data-way-tabs] [value="${use.value}"]`)?.focus();
   });
   // Arrow keys, Home and End move between the tabs, and pick the one they land on.
   document.addEventListener("keydown", (event) => {
-    const tab = event.target.closest?.('[data-os-tabs] [role="tab"]');
+    const tab = event.target.closest?.(TABS);
     if (!tab) return;
     const tabs = [...tab.parentElement.querySelectorAll('[role="tab"]')];
     const at = tabs.indexOf(tab);
@@ -127,7 +137,7 @@
     if (to === undefined) return;
     event.preventDefault();
     const next = tabs[(to + tabs.length) % tabs.length];
-    choose(next.value);
+    choose(setOf(next), next.value);
     next.focus();
   });
 

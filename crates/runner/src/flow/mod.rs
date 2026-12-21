@@ -89,9 +89,7 @@ fn set_up(
 ) -> anyhow::Result<Meta> {
     let (project, name, site) = place;
     let step = ui::step("Checking Docker");
-    if let Some(problem) = sandbox::wait_for_docker() {
-        return Err(stop!("{problem}"));
-    }
+    sandbox::need_docker()?;
     step.done_as("Docker is running");
     sandbox::check_room(false)?;
     let step = ui::step("Checking the sign-in");
@@ -225,9 +223,7 @@ fn rejoin(meta: &mut Meta) -> anyhow::Result<()> {
 /// Opens the agent's window here (`take`: without asking, if it's open in another window). An
 /// agent that left its project joins it again.
 pub(crate) fn open_agent(name: Option<&str>, take: bool) -> anyhow::Result<()> {
-    if let Some(problem) = sandbox::wait_for_docker() {
-        return Err(stop!("{problem}"));
-    }
+    sandbox::need_docker()?;
     let left = name.filter(|n| !meta_file(n).exists()).and_then(left_meta);
     let meta = if let Some(left) = left {
         come_back(left)?

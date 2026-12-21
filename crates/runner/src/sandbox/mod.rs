@@ -30,7 +30,7 @@ mod tests;
 
 // What the rest of the runner calls.
 pub(crate) use disk::{LABEL, prune};
-pub(crate) use docker::{docker_problem, installed, running, starter_path, wait_for_docker};
+pub(crate) use docker::{docker_problem, installed, need_docker, running, starter_path};
 pub(crate) use doctor::doctor;
 pub(crate) use env::box_env;
 pub(crate) use image::{INSTALL, build, current_helpers, outdated, waiting_since};

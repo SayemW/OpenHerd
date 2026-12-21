@@ -22,7 +22,8 @@ function Test-OpenHerdOnWindows {
     function Check($What, $Ok, $Got) {
         if ($Ok) { Note "ok    $What" } else { Note "FAIL  $What$(if ($Got) { ': ' + $Got })"; $count.fail++ }
     }
-    function Text { (($input | Out-String).Trim()) }
+    # What a program wrote, its errors too, as plain lines.
+    function Text { (($input | ForEach-Object { "$_" }) -join "`n").Trim() }
     function In-Linux { & wsl.exe -d OpenHerd -u root --exec @args }
     function D { In-Linux docker @args }
     # What the box gets for an HTTP request: curl's arguments after the two.
@@ -54,21 +55,41 @@ function Test-OpenHerdOnWindows {
     Note "Docker: $(D info --format '{{.ServerVersion}}, {{.NCPU}} CPUs, {{.MemTotal}} bytes, cgroup v{{.CgroupVersion}}, {{.Driver}}' 2>&1 | Text)"
 
     Note '--- The box'
-    $took = Measure-Command { & $oh up --site https://registry.npmjs.org | Out-Host }
+    $took = Measure-Command { & $oh up --agent claude --site https://registry.npmjs.org | Out-Host }
     Check "openherd up: the box built and the gate started, in $([int]$took.TotalSeconds) s" ($LASTEXITCODE -eq 0)
-    Note (D exec -u agent openherd-box sh -c 'for cli in claude codex agy grok copilot opencode; do printf ''%s: '' $cli; timeout 120 $cli --version </dev/null 2>&1 | head -n 1; done' 2>&1 | Text)
+    Note "Claude Code: $(D exec -u agent openherd-box claude --version 2>&1 | Text)"
     Note (D inspect -f 'box: {{.HostConfig.NanoCpus}} nano-CPUs, {{.HostConfig.Memory}} bytes, pids {{.HostConfig.PidsLimit}}, caps dropped {{.HostConfig.CapDrop}}' openherd-box 2>&1 | Text)
 
     Note '--- What OpenHerd''s Linux sees'
-    $mnt = In-Linux ls /mnt 2>&1 | Text
-    Check 'none of this computer''s drives in /mnt' ($mnt -notmatch '(^|\s)[a-z](\s|$)') $mnt
+    # What's mounted, not what's in /mnt: WSL leaves an empty /mnt/c from this Linux's first start,
+    # before its settings hold.
+    $mounts = @(In-Linux cat /proc/mounts 2>$null | ForEach-Object { ($_ -split ' ')[1] })
+    $drives = @($mounts | Where-Object { $_ -match '^/mnt/' -and $_ -notmatch '^/mnt/(openherd-state|wslg?)(/|$)' })
+    Check 'none of this computer''s drives is open to it' ($mounts.Count -gt 0 -and $drives.Count -eq 0) ($drives -join ', ')
     $shared = In-Linux ls /mnt/openherd-state 2>&1 | Text
     Check 'the state folder, shared' ($shared -match 'policy\.json') $shared
     Check 'the gate wrote its certificate to the state folder' (Test-Path (Join-Path $HOME '.openherd\state\gate.pem'))
-    In-Linux test -e /proc/sys/fs/binfmt_misc/WSLInterop *> $null
-    Check 'no Windows programs from it (interop off)' ($LASTEXITCODE -ne 0)
-    $drive = In-Linux sh -c 'mkdir -p /tmp/c && mount -t drvfs C: /tmp/c 2>&1 && ls /tmp/c | head -n 3; umount /tmp/c 2>/dev/null; rmdir /tmp/c' 2>&1 | Text
-    Note "(to know) root in that Linux, mounting C: itself: $drive"
+    # A Windows program, tried for real: WSL tells every Linux what to start one with, also a Linux
+    # that isn't let to.
+    $program = Join-Path $HOME '.openherd\state\windows-check.exe'
+    Copy-Item $oh $program
+    $there = '/mnt/openherd-state/windows-check.exe'
+    In-Linux test -x $there *> $null
+    $runnable = $LASTEXITCODE -eq 0
+    $ran = In-Linux $there --version 2>&1 | Text
+    Check 'it can''t start a Windows program' ($runnable -and $LASTEXITCODE -ne 0 -and $ran -notmatch '^openherd \d') "there: $runnable, it said: $ran"
+    D cp $there openherd-box:/tmp/windows-check.exe *> $null
+    $copied = $LASTEXITCODE -eq 0
+    foreach ($who in 'agent', 'root') {
+        $ran = D exec -u $who openherd-box /tmp/windows-check.exe --version 2>&1 | Text
+        Check "nor can $who in the box" ($copied -and $LASTEXITCODE -ne 0 -and $ran -notmatch '^openherd \d') "copied: $copied, it said: $ran"
+    }
+    D exec -u root openherd-box rm -f /tmp/windows-check.exe *> $null
+    Remove-Item $program
+    $mounted = D exec -u root openherd-box mount -t tmpfs none /mnt 2>&1 | Text
+    Check 'root in the box can''t mount anything' ($LASTEXITCODE -ne 0) $mounted
+    In-Linux sh -c 'mkdir -p /tmp/c && mount -t drvfs C: /tmp/c && umount /tmp/c' *> $null
+    Note "(to know) root in OpenHerd's Linux, outside the box, can mount C: itself: $($LASTEXITCODE -eq 0)"
 
     Note '--- The gate lets the box reach the internet, and nothing else'
     Expect 'a website, through the gate' '200' https://example.com
@@ -82,6 +103,7 @@ function Test-OpenHerdOnWindows {
     $route = In-Linux ip route 2>&1 | Where-Object { $_ -match '^default' } | Select-Object -First 1
     $windows = ([string]$route -split '\s+')[2]
     if ($windows) { Expect "Windows, by WSL's address for it, $windows" '403' "http://$windows/" }
+    else { Note "(to know) That Linux names no address for Windows, so it isn't tried. Its routes: $(In-Linux ip route 2>&1 | Text)" }
     $lan = Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue |
         Where-Object { $_.IPAddress -notmatch '^(127\.|169\.254\.|172\.)' } | Select-Object -First 1
     if ($lan) { Expect "Windows, by its own address, $($lan.IPAddress)" '403' "http://$($lan.IPAddress)/" }
@@ -98,7 +120,7 @@ function Test-OpenHerdOnWindows {
     $now = D inspect -f '{{.State.StartedAt}} {{.State.Running}}' openherd-box 2>&1 | Text
     Check 'the box runs on, the same, with nothing open in WSL' ($now -eq "$started true") "$started, then $now"
     wsl.exe --terminate OpenHerd *> $null
-    $took = Measure-Command { & $oh up --site https://registry.npmjs.org | Out-Host }
+    $took = Measure-Command { & $oh up --agent claude --site https://registry.npmjs.org | Out-Host }
     $running = D inspect -f '{{.State.Running}}' openherd-box 2>&1 | Text
     Check "with WSL's Linux stopped, openherd starts its Docker and the box again, in $([int]$took.TotalSeconds) s" ($running -eq 'true') $running
 
@@ -171,4 +193,13 @@ function Test-OpenHerdOnWindows {
     Write-Host "All of it is in $report"
 }
 
-Test-OpenHerdOnWindows
+# What openherd writes is UTF-8; this console reads it so while the check runs.
+& {
+    $was = [Console]::OutputEncoding
+    try {
+        [Console]::OutputEncoding = New-Object Text.UTF8Encoding $false
+        Test-OpenHerdOnWindows
+    } finally {
+        [Console]::OutputEncoding = $was
+    }
+}

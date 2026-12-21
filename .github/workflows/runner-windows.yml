@@ -76,6 +76,17 @@ jobs:
       - name: The runner's tests
         run: cargo test --locked -p openherd-runner
 
+      # A person runs it on a PC (it needs WSL 2, which these machines lack), in the PowerShell that
+      # Windows comes with: here, it only has to be read by it.
+      - name: Windows PowerShell 5.1 reads windows-check.ps1
+        shell: powershell
+        run: |
+          $text = Get-Content -Raw -Encoding UTF8 runner\tests\windows-check.ps1
+          $problems = $null
+          [void][System.Management.Automation.Language.Parser]::ParseInput($text, [ref]$null, [ref]$problems)
+          $problems | ForEach-Object { "$($_.Extent.StartLineNumber): $($_.Message)" }
+          if ($problems) { exit 1 }
+
       # The installer fetches each file from where the site sends it, the release: bin/ has the
       # same names, with this build for Windows and a stand-in for the box's Linux build.
       - name: Serve a release with this build, as the site does

@@ -254,6 +254,7 @@ pub(crate) fn update() -> anyhow::Result<i32> {
             );
         }
     }
+    sandbox::need_docker()?;
     sandbox::update()?;
     newer::box_rebuilt();
     Ok(0)

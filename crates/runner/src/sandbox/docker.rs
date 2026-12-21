@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
+use crate::fail::stop;
 use crate::run::{Out, sh};
 use crate::ui;
 
@@ -107,9 +108,14 @@ pub(super) fn problem(installed: bool, info: &Out, host: Host) -> Option<String>
     })
 }
 
-/// What's wrong with Docker, or None. Docker Desktop (or Colima) that isn't running is started,
-/// and waited for, up to 3 minutes.
-pub(crate) fn wait_for_docker() -> Option<String> {
+/// Makes sure Docker runs, for a command that needs it: one that isn't running is started, and
+/// waited for, up to 3 minutes. Else what's wrong with it, for the person.
+pub(crate) fn need_docker() -> anyhow::Result<()> {
+    wait_for_docker().map_or(Ok(()), |problem| Err(stop!("{problem}")))
+}
+
+/// What's wrong with Docker, or None. Docker that isn't running is started, and waited for.
+fn wait_for_docker() -> Option<String> {
     let problem = docker_problem()?;
     let starter = if problem.contains("isn't running") {
         docker_starter()

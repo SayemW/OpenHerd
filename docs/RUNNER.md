@@ -157,7 +157,9 @@ On Windows without Docker Desktop, `install.ps1` sets up a WSL 2 Linux of OpenHe
 3. In that Linux, as root: `apk add docker docker-cli-buildx`, then `/etc/wsl.conf` (no
    automount, no interop, nothing from Windows' PATH, root by default) and
    `/usr/local/bin/openherd-engine`. Its second line, `# openherd-engine 1`, is its version: the
-   installer writes it all again when that changes.
+   installer writes it all again when that changes. Those settings hold from that Linux's next
+   start. An empty `/mnt/c` stays from the first one. So does WSL's `binfmt_misc` entry for Windows
+   programs, which every Linux in WSL shares: with interop off, starting one fails all the same.
 
 `openherd-engine STATE`, with the state folder as Windows has it, mounts that folder at
 `/mnt/openherd-state` (`drvfs`, with `metadata`), then runs `dockerd` for as long as Docker runs,
@@ -167,9 +169,9 @@ runs, WSL keeps that Linux running.
 The runner uses that Linux once `~\.openherd\wsl\ext4.vhdx` exists (`engine.rs`). Each `docker …`
 runs as `wsl.exe -d OpenHerd -u root --exec docker …`, with no shell between. An argument that
 starts with the state folder's path, a mount's `HOST:INSIDE` too, gets `/mnt/openherd-state`
-instead. Variables the runner sets for a command it hands the terminal to reach that Linux
-through `WSLENV`. When Docker isn't running, the runner starts `openherd-engine`, detached from
-its terminal, so the box goes on after the window closes.
+instead. Variables the runner sets for a command reach that Linux through `WSLENV`. When Docker
+isn't running (WSL stopped, say), a command that needs the box starts `openherd-engine`, detached
+from its terminal, so the box goes on after the window closes.
 
 OpenHerd's own update works the same there. `openherd auto-update` gets a console of its own that
 never shows, so it outlives the listener that started it, and builds the new image in that Linux

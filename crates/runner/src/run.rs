@@ -50,6 +50,25 @@ impl Out {
     }
 }
 
+/// `args` as a command to start here, with `env`: a `docker …` one goes to OpenHerd's Docker in
+/// WSL where that's the one used ([`crate::engine`]), and `env` goes with it. Everything that runs
+/// a program and waits for it starts here.
+fn command(args: &[&str], env: &[(&str, &str)]) -> Command {
+    let all = crate::engine::command(args);
+    let (program, rest) = all.split_first().map_or(("", &[][..]), |(p, r)| (p, r));
+    let mut cmd = Command::new(program);
+    cmd.args(rest).envs(env.iter().copied());
+    if program == "wsl.exe" {
+        // What wsl.exe says itself (a Linux that's missing, say) in UTF-8, not UTF-16.
+        cmd.env("WSL_UTF8", "1");
+    }
+    let names: Vec<&str> = env.iter().map(|(name, _)| *name).collect();
+    if let Some(shared) = crate::engine::wslenv(program, &names) {
+        cmd.env("WSLENV", shared);
+    }
+    cmd
+}
+
 /// Runs a program and keeps what it writes.
 pub(crate) fn sh(args: &[&str]) -> Out {
     sh_input(args, None)
@@ -66,26 +85,14 @@ pub(crate) fn sh_input(args: &[&str], input: Option<&str>) -> Out {
         !crate::paths::has_test_home(),
         "a test with a home of its own runs nothing for real: {args:?}"
     );
-    let command = crate::engine::command(args);
-    let Some((program, rest)) = command.split_first() else {
-        return Out {
-            code: -1,
-            ..Out::default()
-        };
-    };
-    let mut cmd = Command::new(program);
-    // What wsl.exe says itself (a Linux that's missing, say) in UTF-8, not UTF-16.
-    if program == "wsl.exe" {
-        cmd.env("WSL_UTF8", "1");
-    }
-    cmd.args(rest)
-        .stdin(if input.is_some() {
-            Stdio::piped()
-        } else {
-            Stdio::null()
-        })
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
+    let mut cmd = command(args, &[]);
+    cmd.stdin(if input.is_some() {
+        Stdio::piped()
+    } else {
+        Stdio::null()
+    })
+    .stdout(Stdio::piped())
+    .stderr(Stdio::piped());
     let child = cmd.spawn().and_then(|mut child| {
         if let (Some(text), Some(mut stdin)) = (input, child.stdin.take()) {
             stdin.write_all(text.as_bytes())?;
@@ -113,11 +120,8 @@ pub(crate) fn sh_lines(args: &[&str], mut each: impl FnMut(&str)) -> Out {
         out.stdout.lines().chain(out.stderr.lines()).for_each(each);
         return out;
     }
-    let (program, rest) = args.split_first().unwrap_or((&"", &[]));
-    let child = Command::new(program)
-        .args(rest)
-        // Docker's builder writes lines too, whatever the person set it to: not a picture it redraws.
-        .env("BUILDKIT_PROGRESS", "plain")
+    // Docker's builder writes lines too, whatever the person set it to: not a picture it redraws.
+    let child = command(args, &[("BUILDKIT_PROGRESS", "plain")])
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -240,17 +244,7 @@ pub(crate) fn put(rel: &str, text: &str) -> anyhow::Result<()> {
 
 /// Hands this terminal to a program until it ends (the person types into it): its exit code.
 pub(crate) fn hand_over(args: &[&str], env: &[(&str, &str)]) -> anyhow::Result<i32> {
-    let command = crate::engine::command(args);
-    let (program, rest) = command
-        .split_first()
-        .ok_or_else(|| stop!("Nothing to run."))?;
-    let mut cmd = Command::new(program);
-    cmd.args(rest).envs(env.iter().copied());
-    let names: Vec<&str> = env.iter().map(|(name, _)| *name).collect();
-    if let Some(shared) = crate::engine::wslenv(program, &names) {
-        cmd.env("WSLENV", shared);
-    }
-    let status = cmd.status()?;
+    let status = command(args, env).status()?;
     Ok(status.code().unwrap_or(-1))
 }
 
@@ -285,6 +279,33 @@ mod tests {
         ] {
             assert!(!out.ok() && !out.stderr.is_empty());
         }
+    }
+
+    #[test]
+    fn docker_is_reached_through_wsl_where_its_openherds_own_with_the_environment_it_gets() {
+        crate::paths::with_state(|_| {
+            let env = [("BUILDKIT_PROGRESS", "plain")];
+            let started = |cmd: &Command| cmd.get_program().to_string_lossy().into_owned();
+            let get = |cmd: &Command, name: &str| {
+                let mut all = cmd.get_envs();
+                all.find_map(|(n, v)| (n == name).then(|| v?.to_str().map(String::from)))
+            };
+            assert_eq!(started(&command(&["docker", "build"], &env)), "docker");
+            let disk = crate::engine::folder();
+            std::fs::create_dir_all(&disk).unwrap();
+            std::fs::write(disk.join("ext4.vhdx"), "").unwrap();
+            let build = command(&["docker", "build"], &env);
+            assert_eq!(started(&build), "wsl.exe");
+            let last: Vec<_> = build.get_args().skip(5).collect();
+            assert_eq!(last, ["docker", "build"]);
+            let shared = get(&build, "WSLENV").flatten().unwrap();
+            assert!(
+                shared.split(':').any(|n| n == "BUILDKIT_PROGRESS"),
+                "{shared}"
+            );
+            // Anything else runs here.
+            assert_eq!(started(&command(&["tar", "-x"], &env)), "tar");
+        });
     }
 
     #[test]

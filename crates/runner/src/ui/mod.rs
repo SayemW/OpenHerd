@@ -22,8 +22,9 @@ mod tabs;
 mod tests;
 
 use std::io::{self, BufRead};
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock};
 
+use indicatif::ProgressDrawTarget;
 use ratatui::style::Color;
 
 pub(crate) use pick::{Ask, ask};
@@ -31,7 +32,7 @@ pub(crate) use screen::Kept;
 pub(crate) use steps::{Step, took};
 // Lines with colors, for the runner's other parts.
 pub(crate) use {
-    look::{beside, paint, strong},
+    look::{beside, marks, paint, strong},
     page::ago,
     ratatui::text::{Line, Span},
 };
@@ -43,7 +44,8 @@ pub(crate) const LINK: Color = look::LINK;
 
 /// The checklist on this terminal: every step, and every line said meanwhile.
 static LIST: LazyLock<steps::Checklist> = LazyLock::new(|| {
-    steps::Checklist::new(Box::new(io::stdout()), look::shows(), look::Look::here())
+    let spinners = look::shows().then(|| -> steps::Target { Arc::new(ProgressDrawTarget::stdout) });
+    steps::Checklist::new(Box::new(io::stdout()), spinners, look::Look::here())
 });
 
 /// Starts a line of the checklist.

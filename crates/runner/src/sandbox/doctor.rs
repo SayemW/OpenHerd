@@ -28,14 +28,19 @@ impl Checks {
         self.good &= good;
         ui::say(&format!(
             "  {} {}",
-            if good { '✓' } else { '✗' },
+            if good {
+                ui::marks().tick
+            } else {
+                ui::marks().cross
+            },
             if good { yes } else { no }
         ));
     }
 
     /// A line that's no check: ✓, or · (nothing wrong: not there yet, or just so).
     fn note(good: bool, text: &str) {
-        ui::say(&format!("  {} {text}", if good { '✓' } else { '·' }));
+        let mark = if good { ui::marks().tick } else { "·" };
+        ui::say(&format!("  {mark} {text}"));
     }
 }
 
@@ -82,10 +87,11 @@ pub(crate) fn doctor() -> i32 {
     if let Some(line) = super::disk::usage() {
         Checks::note(false, &line);
     }
-    ui::say(if c.good {
-        "All good."
+    ui::say(&if c.good {
+        "All good.".to_string()
     } else {
-        "Fix what's marked ✗, then run `openherd doctor` again."
+        let cross = ui::marks().cross;
+        format!("Fix what's marked {cross}, then run `openherd doctor` again.")
     });
     i32::from(!c.good)
 }

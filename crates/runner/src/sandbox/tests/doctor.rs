@@ -3,7 +3,9 @@
 use super::{failed, recording};
 use crate::paths::{now, path, with_state};
 use crate::run::{Out, said, with_fake};
-use crate::sandbox::docker::{Host, Mac, mac_starter, need_docker, problem, running};
+use crate::sandbox::docker::{
+    Host, Mac, docker_problem, mac_starter, need_docker, problem, running,
+};
 use crate::sandbox::doctor::{
     CODEX_LOGIN_EXPIRED, CODEX_OWN_EXPIRED, Checks, box_checks, codex_check, doctor, ready,
 };
@@ -52,11 +54,13 @@ fn docker_says_what_to_do_when_it_isnt_there_may_not_be_used_or_doesnt_run() {
 
 #[test]
 fn a_command_that_needs_docker_goes_on_with_it_and_stops_with_what_to_do_without() {
-    let needs = |info: Out| with_fake(Box::new(move |_, _| info.clone()), need_docker);
-    assert!(needs(said("ok")).is_ok());
-    // One the person may not use isn't one to start.
-    let denied = needs(failed("permission denied while trying to connect")).unwrap_err();
-    assert!(denied.to_string().contains("may not use it"), "{denied}");
+    let with = |info: Out| -> crate::run::Fake { Box::new(move |_, _| info.clone()) };
+    assert!(with_fake(with(said("ok")), need_docker).is_ok());
+    // One the person may not use isn't one to start. (Where there's no Docker, it says that.)
+    let denied = failed("permission denied while trying to connect");
+    let why = with_fake(with(denied.clone()), docker_problem).unwrap();
+    let stopped = with_fake(with(denied), need_docker).unwrap_err();
+    assert_eq!(stopped.to_string(), why);
 }
 
 #[test]

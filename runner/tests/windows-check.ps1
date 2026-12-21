@@ -33,6 +33,37 @@ function Test-OpenHerdOnWindows {
         Check "$What ($Want)" ($got -eq $Want) $got
     }
 
+    # Runs $Do as a person would, with this window as its own, and checks that the window never
+    # stood still for long: that's what a person takes for stuck.
+    function Watch-Window($What, $Do) {
+        $watch = [hashtable]::Synchronized(@{ On = $true; Most = 0.0; Line = '' })
+        $space = [runspacefactory]::CreateRunspace($Host)
+        $space.Open()
+        $shell = [powershell]::Create()
+        $shell.Runspace = $space
+        $run = $shell.AddScript({
+            param($Watch)
+            $ui = $Host.UI.RawUI
+            $was = ''
+            $since = Get-Date
+            while ($Watch.On) {
+                $y = $ui.CursorPosition.Y
+                $rows = New-Object System.Management.Automation.Host.Rectangle 0, ([Math]::Max($y - 1, 0)), ($ui.BufferSize.Width - 1), $y
+                $now = -join @(foreach ($cell in $ui.GetBufferContents($rows)) { $cell.Character })
+                if ("$y$now" -ne $was) { $was = "$y$now"; $since = Get-Date }
+                $still = ((Get-Date) - $since).TotalSeconds
+                if ($still -gt $Watch.Most) { $Watch.Most = $still; $Watch.Line = ($now -replace '\s+', ' ').Trim() }
+                Start-Sleep -Milliseconds 200
+            }
+        }).AddArgument($watch).BeginInvoke()
+        try { & $Do } finally {
+            $watch.On = $false
+            try { [void]$shell.EndInvoke($run) } catch { Note "(to know) The window couldn't be watched: $_" }
+            $space.Dispose()
+        }
+        Check "the window never stood still for 5 s while $What (at most $([math]::Round($watch.Most, 1)) s)" ($watch.Most -gt 0 -and $watch.Most -lt 5) $watch.Line
+    }
+
     Note "openherd on Windows, $(Get-Date -Format s), branch $branch"
     $os = Get-CimInstance Win32_OperatingSystem
     Note "Windows: $($os.Caption) $($os.Version), $env:PROCESSOR_ARCHITECTURE, $([math]::Round($os.TotalVisibleMemorySize / 1MB)) GB"
@@ -44,7 +75,8 @@ function Test-OpenHerdOnWindows {
     }
 
     Note '--- The installer'
-    & ([scriptblock]::Create((Invoke-RestMethod "https://raw.githubusercontent.com/SayemW/OpenHerd/$branch/runner/install.ps1")))
+    $installer = [scriptblock]::Create((Invoke-RestMethod "https://raw.githubusercontent.com/SayemW/OpenHerd/$branch/runner/install.ps1"))
+    Watch-Window 'it installed' { & $installer }
     $oh = Join-Path $HOME '.openherd\runner\openherd.exe'
     if (-not (Test-Path $oh) -or -not (Test-Path (Join-Path $HOME '.openherd\wsl\ext4.vhdx'))) {
         Note 'The installer stopped before the end (it says why above). Do what it says, then paste the same command again.'
@@ -56,8 +88,11 @@ function Test-OpenHerdOnWindows {
     Note "Docker: $(D info --format '{{.ServerVersion}}, {{.NCPU}} CPUs, {{.MemTotal}} bytes, cgroup v{{.CgroupVersion}}, {{.Driver}}' 2>&1 | Text)"
 
     Note '--- The box'
-    $took = Measure-Command { & $oh up --agent claude --site https://registry.npmjs.org | Out-Host }
-    Check "openherd up: the box built and the gate started, in $([int]$took.TotalSeconds) s" ($LASTEXITCODE -eq 0)
+    # Through the installer, as the command on a project's page runs it.
+    $began = Get-Date
+    Watch-Window 'the box was built' { & $installer up --agent claude --site https://registry.npmjs.org }
+    $running = D inspect -f '{{.State.Running}}' openherd-box 2>&1 | Text
+    Check "openherd up: the box built and the gate started, in $([int]((Get-Date) - $began).TotalSeconds) s" ($running -eq 'true') $running
     Note "Claude Code: $(D exec -u agent openherd-box claude --version 2>&1 | Text)"
     Note (D inspect -f 'box: {{.HostConfig.NanoCpus}} nano-CPUs, {{.HostConfig.Memory}} bytes, pids {{.HostConfig.PidsLimit}}, caps dropped {{.HostConfig.CapDrop}}' openherd-box 2>&1 | Text)
 
@@ -121,9 +156,10 @@ function Test-OpenHerdOnWindows {
     $now = D inspect -f '{{.State.StartedAt}} {{.State.Running}}' openherd-box 2>&1 | Text
     Check 'the box runs on, the same, with nothing open in WSL' ($now -eq "$started true") "$started, then $now"
     wsl.exe --terminate OpenHerd *> $null
-    $took = Measure-Command { & $oh up --agent claude --site https://registry.npmjs.org | Out-Host }
+    $began = Get-Date
+    Watch-Window 'Docker started again' { & $oh up --agent claude --site https://registry.npmjs.org }
     $running = D inspect -f '{{.State.Running}}' openherd-box 2>&1 | Text
-    Check "with WSL's Linux stopped, openherd starts its Docker and the box again, in $([int]$took.TotalSeconds) s" ($running -eq 'true') $running
+    Check "with WSL's Linux stopped, openherd starts its Docker and the box again, in $([int]((Get-Date) - $began).TotalSeconds) s" ($running -eq 'true') $running
 
     Note '--- Updates'
     $status = & $oh status 2>&1 | Text

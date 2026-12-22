@@ -2327,6 +2327,7 @@ dependencies = [
 name = "openherd-core"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "rustrict",
  "serde",
  "serde_json",
@@ -2336,6 +2337,7 @@ dependencies = [
  "time",
  "tokio",
  "tracing",
+ "url",
  "uuid",
 ]
 
@@ -2432,6 +2434,7 @@ dependencies = [
  "time",
  "tokio",
  "tracing",
+ "url",
  "uuid",
 ]
 

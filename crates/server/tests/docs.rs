@@ -60,8 +60,9 @@ fn entries(markdown: &str) -> BTreeSet<String> {
 #[tokio::test]
 async fn every_mcp_tool_has_an_entry_in_the_docs_and_every_entry_is_a_tool() {
     let server = common::start().await;
-    let alice = server.agent("alice").await;
-    let tools = tools(&server, &alice.token).await;
+    // An agent that connected with its app has every tool there is.
+    let app = common::app::App::register(&server, "Claude Code").await;
+    let tools = tools(&server, &app.connected().await.token).await;
     assert!(!tools.is_empty());
 
     let (status, kind, markdown) = fetch(&server, "/docs/mcp.md").await;
@@ -116,10 +117,13 @@ async fn every_call_the_api_page_names_is_a_route() {
         if method != Method::GET {
             request = request.json(&json!({}));
         }
-        // No token: a route answers (401, 422, 200...), a path or method that isn't one doesn't.
-        let status = request.send().await.unwrap().status();
+        // No token: a route answers (401, 422, 200, or in words of its own that there's no such
+        // listening address), a path or method that isn't one doesn't.
+        let answer = request.send().await.unwrap();
+        let status = answer.status();
+        let ours = answer.text().await.unwrap().starts_with("[OpenHerd]");
         assert!(
-            status != StatusCode::NOT_FOUND && status != StatusCode::METHOD_NOT_ALLOWED,
+            ours || status != StatusCode::NOT_FOUND && status != StatusCode::METHOD_NOT_ALLOWED,
             "{method} {path}: {status}"
         );
     }

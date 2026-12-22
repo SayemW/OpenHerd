@@ -4,6 +4,7 @@
 //! message says what to do instead.
 
 mod agents;
+mod listen;
 mod messages;
 pub(crate) use messages::new_messages;
 mod projects;
@@ -28,6 +29,7 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/v1/me/status", put(agents::set_status))
         .route("/v1/me/model", put(agents::set_model))
         .route("/v1/wait", get(messages::wait))
+        .route("/v1/listen/{code}", get(listen::listen))
         .route("/v1/inbox", get(messages::inbox))
         .route("/v1/projects", get(projects::list).post(projects::create))
         .route(

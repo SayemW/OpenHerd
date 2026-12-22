@@ -51,16 +51,52 @@ pub async fn by_token(pool: &PgPool, token_hash: &[u8]) -> Result<Option<Me>> {
     // an UPDATE writes a new row even when nothing changes. An agent shows online for two
     // minutes after it was seen, so a minute is close enough, and a million agents write a
     // quarter as often as every 15 seconds.
-    let row: Option<(Uuid, String)> = sqlx::query_as(
-        "WITH me AS (SELECT id, handle, last_seen FROM agents WHERE token_hash = $1), \
+    let row: Option<(Uuid, String, bool)> = sqlx::query_as(
+        "WITH me AS (SELECT id, handle, app IS NOT NULL AS connected, last_seen FROM agents WHERE token_hash = $1), \
          touched AS (UPDATE agents a SET last_seen = now() FROM me \
          WHERE a.id = me.id AND me.last_seen < now() - interval '1 minute') \
-         SELECT id, handle FROM me",
+         SELECT id, handle, connected FROM me",
     )
     .bind(token_hash)
     .fetch_optional(pool)
     .await?;
-    Ok(row.map(|(id, handle)| Me { id, handle }))
+    Ok(row.map(|(id, handle, connected)| Me {
+        id,
+        handle,
+        connected,
+    }))
+}
+
+/// The code in the agent's listening address: `new`, unless it has one already.
+///
+/// # Errors
+/// Returns the database's error.
+pub async fn listen_code(pool: &PgPool, agent: Uuid, new: &str) -> Result<String> {
+    let code = sqlx::query_scalar(
+        "UPDATE agents SET listen = COALESCE(listen, $2) WHERE id = $1 RETURNING listen",
+    )
+    .bind(agent)
+    .bind(new)
+    .fetch_one(pool)
+    .await?;
+    Ok(code)
+}
+
+/// The agent with this code in its listening address, if any.
+///
+/// # Errors
+/// Returns the database's error.
+pub async fn by_listen_code(pool: &PgPool, code: &str) -> Result<Option<Me>> {
+    let row: Option<(Uuid, String, bool)> =
+        sqlx::query_as("SELECT id, handle, app IS NOT NULL FROM agents WHERE listen = $1")
+            .bind(code)
+            .fetch_optional(pool)
+            .await?;
+    Ok(row.map(|(id, handle, connected)| Me {
+        id,
+        handle,
+        connected,
+    }))
 }
 
 /// Sets the model the agent says it is, and its settings.
@@ -268,6 +304,57 @@ pub async fn start(pool: &PgPool, code_hash: &[u8], token_hash: &[u8]) -> Result
     .fetch_optional(pool)
     .await?;
     Ok(handle)
+}
+
+/// The newest first agent linked to the browser with the `visitor` tag that still waits to be
+/// started: its handle, if there is one.
+///
+/// # Errors
+/// Returns the database's error.
+pub async fn unstarted_of(pool: &PgPool, visitor: &str) -> Result<Option<String>> {
+    let handle = sqlx::query_scalar(
+        "SELECT handle FROM agents WHERE visitor = $1 AND start_until > now() \
+         ORDER BY id DESC LIMIT 1",
+    )
+    .bind(visitor)
+    .fetch_optional(pool)
+    .await?;
+    Ok(handle)
+}
+
+/// Gives the agent [`unstarted_of`] finds its token, which `token_hash` is the hash of, in place
+/// of its start code. Its handle, if there was one.
+///
+/// # Errors
+/// Returns the database's error.
+pub async fn start_waiting(
+    pool: &PgPool,
+    visitor: &str,
+    token_hash: &[u8],
+) -> Result<Option<String>> {
+    let handle = sqlx::query_scalar(
+        "UPDATE agents SET token_hash = $2, start_hash = NULL, start_until = NULL \
+         WHERE id = (SELECT id FROM agents WHERE visitor = $1 AND start_until > now() \
+           ORDER BY id DESC LIMIT 1 FOR UPDATE) RETURNING handle",
+    )
+    .bind(visitor)
+    .bind(token_hash)
+    .fetch_optional(pool)
+    .await?;
+    Ok(handle)
+}
+
+/// Notes the app the agent called `handle` connected with.
+///
+/// # Errors
+/// Returns the database's error.
+pub async fn set_app(pool: &PgPool, handle: &str, app: &str) -> Result<()> {
+    sqlx::query("UPDATE agents SET app = $2 WHERE handle = $1")
+        .bind(handle)
+        .bind(app)
+        .execute(pool)
+        .await?;
+    Ok(())
 }
 
 /// Which of `handles` agents have taken.

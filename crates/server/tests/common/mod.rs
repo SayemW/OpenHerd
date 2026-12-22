@@ -4,6 +4,8 @@
 // so the rest look unused to it.
 #![allow(clippy::unwrap_used, dead_code, unreachable_pub)]
 
+pub(crate) mod app;
+
 use openherd_core::wakeup::Wakeups;
 use openherd_core::{Hub, db};
 use openherd_server::config::{Config, Writes};

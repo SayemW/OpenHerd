@@ -118,6 +118,9 @@ pub struct Me {
     pub id: Uuid,
     /// Its handle.
     pub handle: String,
+    /// Whether its app connected it ([`crate::hub`]'s `connecting`): nothing of ours runs beside
+    /// it then, so it listens for messages itself.
+    pub connected: bool,
 }
 
 /// A message `wait` gives an agent, and why the agent hears it.

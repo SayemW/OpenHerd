@@ -42,13 +42,14 @@ jobs:
     strategy:
       matrix:
         # `targets` are built one after another on one machine; `runs` is the one that runs there.
-        # Both Mac builds share one runner: GitHub's macOS runners are often short, and a job that
-        # gets none is cancelled, which stops the publish.
+        # Both Mac builds share one runner, an Intel one: GitHub is often short of the others, and
+        # a job that gets none is cancelled, which stops the publish and the site's deploy (Railway
+        # waits for every run on main). Apple's tools build for both kinds of Mac on either.
         include:
           - name: macOS
-            os: macos-latest
+            os: macos-15-intel
             targets: aarch64-apple-darwin x86_64-apple-darwin
-            runs: aarch64-apple-darwin
+            runs: x86_64-apple-darwin
           - name: x86_64-unknown-linux-musl
             os: ubuntu-latest
             targets: x86_64-unknown-linux-musl

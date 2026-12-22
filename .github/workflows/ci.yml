@@ -41,9 +41,10 @@ jobs:
   # system. Lint and test above cover it on Linux, runner-windows.yml on Windows.
   # On pull requests only, where it gates the merge: GitHub is often short of Macs, and a job that
   # gets none fails its run, which on main would stop the site's deploy (Railway waits for CI).
+  # An Intel one, as those are free more often.
   runner-macos:
     if: github.event_name == 'pull_request'
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v5
       - name: Install toolchain from rust-toolchain.toml

@@ -181,7 +181,9 @@ fn all_of_them(v: &Now) -> Vec<Line<'static>> {
             "waiting for messages",
             GREEN,
         ),
+        (count(|s| *s == State::Starting), "starting", MUTED),
         (count(|s| *s == State::Stopped), "stopped", MUTED),
+        (count(|s| *s == State::Leaving), "leaving", MUTED),
     ];
     for (n, words, color) in states.into_iter().filter(|s| s.0 > 0) {
         let dot = if words.starts_with('w') && words != "working" || color == MUTED {

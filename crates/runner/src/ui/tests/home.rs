@@ -258,3 +258,25 @@ fn times_ago_read_in_a_few_letters() {
         assert_eq!(ago(seconds), want, "{seconds}");
     }
 }
+
+#[test]
+fn every_agent_here_is_counted_whatever_its_doing() {
+    let mut v = several();
+    for state in [
+        State::Working,
+        State::Waiting,
+        State::Starting,
+        State::Stopped,
+        State::Leaving,
+        State::Asking("OK".into()),
+        State::OutOfUsage(None),
+    ] {
+        v.agents[1].state = state;
+        let buf = home_on(&v, 89, 33);
+        // Beside the sheep, a line for each state: its dot, how many, and its words.
+        let lines = (0..10).map(|y| row(&buf, y));
+        let counts = lines.filter_map(|l| l.split(['●', '○']).nth(1).map(str::to_string));
+        let of = |l: String| l.split_whitespace().next()?.parse::<usize>().ok();
+        assert_eq!(counts.filter_map(of).sum::<usize>(), 3);
+    }
+}

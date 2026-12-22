@@ -225,6 +225,7 @@ fn home_bar(scene: &Scene<'_>, cols: usize) -> (Vec<Span<'static>>, Option<Span<
         None => Some("add"),
         Some(State::Starting) => None,
         Some(State::Stopped) => Some("start"),
+        Some(State::Leaving) => Some("keep it"),
         Some(state) if state.gone() => Some("bring back"),
         Some(_) => Some("open"),
     };

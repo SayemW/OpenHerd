@@ -9,7 +9,7 @@ on its own, outside the box, needs only HTTPS.
 |---|---|---|
 | macOS | Apple and Intel | Colima, on macOS 13 or later. On older macOS, the installer says to install Docker Desktop instead. |
 | Linux | 64-bit Intel, AMD and Arm | Docker's own install script |
-| Windows 10 (version 2004 or later) and 11 | 64-bit Intel, AMD and Arm | Docker Engine, in a small Linux of OpenHerd's own in WSL. If WSL is off, turning it on takes Windows' OK and a restart. |
+| Windows 10 (version 2004 or later) and 11 | 64-bit Intel, AMD and Arm | Docker Engine, in a small Linux of OpenHerd's own in WSL. If WSL is off, the installer turns it on: Windows asks for your OK and restarts once, and the installer goes on by itself. |
 
 The installer is `/run.sh` for a Mac or Linux terminal and `/run.ps1` for Windows' PowerShell.
 

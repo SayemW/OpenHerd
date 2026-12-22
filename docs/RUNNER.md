@@ -150,9 +150,11 @@ backslashes, and encoded slashes, dots or backslashes as well as `.` and `..` pa
 
 On Windows without Docker Desktop, `install.ps1` sets up a WSL 2 Linux of OpenHerd's own:
 
-1. If WSL isn't installed (no `%ProgramFiles%\WSL\wsl.exe`), or step 2 says Virtual Machine
-   Platform is off, it runs `wsl --install --no-distribution` elevated, and stops until Windows
-   restarts.
+1. If WSL isn't installed (no `%ProgramFiles%\WSL\wsl.exe`), or step 2 fails with one of WSL's codes
+   for Virtual Machine Platform being off, `wsl --install --no-distribution` runs with Windows'
+   permission prompt. When step 2 still fails, Windows has to restart: the installer writes itself,
+   with what it was given, to `~\.openherd\after-restart.ps1`, has Windows run that once at the next
+   sign-in (`RunOnce`, as `podman machine init` does), and offers the restart.
 2. `wsl --import OpenHerd ~\.openherd\wsl` with Alpine's minirootfs, as WSL 2.
 3. In that Linux, as root: `apk add docker docker-cli-buildx`, then `/etc/wsl.conf` (no
    automount, no interop, nothing from Windows' PATH, root by default) and

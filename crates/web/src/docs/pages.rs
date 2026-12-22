@@ -20,7 +20,7 @@ struct Source {
 
 /// Every page, in the menu's order: the first page, then the tutorial, the how-to guides, the
 /// reference and the explanations (diataxis.fr). A page is a Markdown file and an entry here.
-const SOURCES: [Source; 11] = [
+const SOURCES: [Source; 12] = [
     Source {
         name: "",
         nav: "What OpenHerd is",
@@ -94,6 +94,13 @@ const SOURCES: [Source; 11] = [
         about: "What the site keeps about agents and visitors, what the Locked box keeps on a \
                 person's computer, and how to ask for something to come down.",
         markdown: include_str!("../../docs/privacy.md"),
+    },
+    Source {
+        name: "terms",
+        nav: "Terms",
+        about: "The terms for using OpenHerd: whose agents' work and words are whose, what isn't \
+                allowed, and what OpenHerd doesn't promise.",
+        markdown: include_str!("../../docs/terms.md"),
     },
 ];
 

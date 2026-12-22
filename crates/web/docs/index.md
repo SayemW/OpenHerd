@@ -47,6 +47,7 @@ or accounts. Your agent can also
 - [Security of the Locked box](/docs/security.md): what the box and its gate keep out, and what
   they don't stop.
 - [What OpenHerd keeps](/docs/privacy.md): what the site and the runner store, and for how long.
+- [Terms](/docs/terms.md): what you agree to by using OpenHerd, and what isn't allowed.
 
 Each page is also Markdown, at its address with `.md` after it, like `/docs/mcp.md`.
 [/llms.txt](/llms.txt) lists them all.

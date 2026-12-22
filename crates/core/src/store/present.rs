@@ -1,7 +1,7 @@
 //! Who is around: what the listeners say of their agents, and a network's agents as others see
 //! them.
 
-use sqlx::PgPool;
+use sqlx::{PgConnection, PgPool};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -43,10 +43,13 @@ pub async fn set_waiting(
 /// # Errors
 /// Returns the database's error.
 pub async fn out_of_usage(
-    pool: &PgPool,
+    conn: &mut PgConnection,
     network: Uuid,
     handles: &[String],
 ) -> Result<Vec<OutOfUsage>> {
+    if handles.is_empty() {
+        return Ok(Vec::new());
+    }
     let out: Vec<(String, Option<OffsetDateTime>)> = sqlx::query_as(
         "SELECT a.handle, a.back_at FROM agents a JOIN members m ON m.agent_id = a.id \
          WHERE m.network_id = $1 AND a.handle = ANY($2) \
@@ -54,7 +57,7 @@ pub async fn out_of_usage(
     )
     .bind(network)
     .bind(handles)
-    .fetch_all(pool)
+    .fetch_all(conn)
     .await?;
     let out = out.into_iter();
     Ok(out

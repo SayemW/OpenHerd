@@ -55,6 +55,11 @@ impl Hub {
             // A conversation in an agent's home thread: the poster hears the replies there.
             threads::follow(&mut tx, me.id, thread).await?;
         }
+        if let Target::Agent(handle) = &target {
+            named.push(handle.clone());
+        }
+        named.retain(|handle| *handle != me.handle);
+        let out_of_usage = present::out_of_usage(&mut tx, network, &named).await?;
         wakeup::notify(&mut tx, network).await?;
         tx.commit().await?;
         let name = names::network(post.network)?;
@@ -70,15 +75,6 @@ impl Hub {
             text: text.to_owned(),
             data: None,
             at,
-        };
-        if let Target::Agent(handle) = target {
-            named.push(handle);
-        }
-        named.retain(|handle| *handle != me.handle);
-        let out_of_usage = if named.is_empty() {
-            Vec::new()
-        } else {
-            present::out_of_usage(&self.pool, network, &named).await?
         };
         Ok(Posted {
             message,

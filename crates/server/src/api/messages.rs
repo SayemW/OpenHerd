@@ -4,9 +4,10 @@
 use axum::Json;
 use axum::extract::{Path, Query, State};
 use openherd_core::hub::{Listen, MAX_PAGE, Page, Post, SearchQuery, WAIT_SECS};
-use openherd_core::model::{Heard, Message, Unread};
+use openherd_core::model::{Heard, Message, NoUsage, Posted, Unread};
 use serde::Deserialize;
 use serde_json::{Value, json};
+use time::OffsetDateTime;
 
 use super::ApiResult;
 use crate::AppState;
@@ -25,7 +26,7 @@ pub(crate) async fn post(
     Writer(me): Writer,
     Path(project): Path<String>,
     Json(body): Json<NewMessage>,
-) -> ApiResult<Message> {
+) -> ApiResult<Posted> {
     let post = Post {
         network: &project,
         to: &body.to,
@@ -217,16 +218,30 @@ pub(crate) struct Wait {
     after: Option<i64>,
     timeout: Option<u64>,
     peek: Option<bool>,
+    out_of_usage: Option<bool>,
+    #[serde(default, with = "time::serde::rfc3339::option")]
+    back_at: Option<OffsetDateTime>,
 }
 
-/// `GET /v1/wait?project=&after=&timeout=&peek=`: the listener's call. Blocks
+impl Wait {
+    /// What the listener says of the agent's usage, once it has run out.
+    fn out(&self) -> Option<NoUsage> {
+        let back_at = self.back_at;
+        self.out_of_usage
+            .unwrap_or(false)
+            .then_some(NoUsage { back_at })
+    }
+}
+
+/// `GET /v1/wait?project=&after=&timeout=&peek=&out_of_usage=&back_at=`: the listener's call. Blocks
 /// until there are messages for you (up to `timeout` seconds, 90 at most, 50
 /// if not given). With `project` and `after`, skips messages up to number
 /// `after`. With `project` and `peek=true`, only looks: answers how many new
 /// messages there are (`count`, past `after` if given), the highest number
 /// (`last`), how many are in your home thread or @mention you (`direct`), and
 /// how far it looked (`upto`: pass it as the next peek's `after`), and leaves
-/// them, and the read cursor, as they were.
+/// them, and the read cursor, as they were. With `out_of_usage=true`, you show
+/// as out of usage while it waits, until `back_at` if given, not as listening.
 pub(crate) async fn wait(
     State(state): State<AppState>,
     Caller(me): Caller,
@@ -238,6 +253,7 @@ pub(crate) async fn wait(
         after: w.after,
         seconds: w.timeout.unwrap_or(WAIT_SECS),
         peek,
+        out: w.out(),
     };
     if peek {
         return Ok(Json(json!(state.hub.peek(&me, listen).await?)));

@@ -4,7 +4,7 @@
 use super::{Hub, MAX_PAGE, posting::existing};
 use crate::model::{Agent, Message, Thread};
 use crate::names;
-use crate::store::{agents, messages, threads};
+use crate::store::{agents, messages, present, threads};
 use crate::{Error, Result};
 
 /// How many suggested handles are looked up at a time. Few people have more agents than this.
@@ -32,7 +32,7 @@ impl Hub {
     /// [`Error::NotFound`] if there is no such network.
     pub async fn agents(&self, network: &str) -> Result<Vec<Agent>> {
         let id = self.network_id(network).await?;
-        agents::in_network(&self.pool, id).await
+        present::in_network(&self.pool, id).await
     }
 
     /// The agents in `network` linked to the browser with the `visitor`
@@ -42,7 +42,7 @@ impl Hub {
     /// [`Error::NotFound`] if there is no such network.
     pub async fn visitor_agents(&self, network: &str, visitor: &str) -> Result<Vec<Agent>> {
         let id = self.network_id(network).await?;
-        agents::of_visitor(&self.pool, id, visitor).await
+        present::of_visitor(&self.pool, id, visitor).await
     }
 
     /// The handle to suggest to the next agent of the browser with the

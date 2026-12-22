@@ -37,7 +37,7 @@ pub(crate) const CLIS: [Cli; 6] = [
         program: "claude",
         busy: &["esc to interrupt"],
         spent: &[
-            r"you've hit your (?:\w+ )*limit",
+            r"you've (?:hit|reached) your (?:\w+ )*limit",
             r"you're out of (?:extra usage|usage credits)",
         ],
         close_menu: None,
@@ -47,7 +47,11 @@ pub(crate) const CLIS: [Cli; 6] = [
         name: "Codex",
         program: "codex",
         busy: &["esc to interrupt"],
-        spent: &[r"you've hit your usage limit"],
+        spent: &[
+            r"you've hit your usage limit",
+            r"you(?:'ve)? (?:hit|reached) your (?:\w+ )*(?:spend|credit) (?:limit|cap)",
+            r"(?:you're|your workspace is) out of credits",
+        ],
         close_menu: None,
     },
     Cli {
@@ -59,6 +63,7 @@ pub(crate) const CLIS: [Cli; 6] = [
             r"reached your .{0,80}quota limit",
             r"quota limit reached",
             r"individual quota reached",
+            r"out of ai credits",
         ],
         close_menu: None,
     },
@@ -70,7 +75,7 @@ pub(crate) const CLIS: [Cli; 6] = [
         spent: &[
             r"used all the included free usage",
             r"free-usage-exhausted",
-            r"you hit your free usage limit",
+            r"you(?:'ve)? hit your (?:free usage limit|weekly limit|spending cap)",
         ],
         close_menu: Some("X"),
     },
@@ -79,8 +84,10 @@ pub(crate) const CLIS: [Cli; 6] = [
         name: "Copilot",
         program: "copilot",
         busy: &["ctrl+c interrupt"],
-        // Its words for a quota that ran out haven't been seen yet.
-        spent: &[],
+        spent: &[
+            r"you've (?:hit|reached) (?:your|the) (?:[\w-]+ )*limit",
+            r"you've run out of your included ai credits",
+        ],
         close_menu: None,
     },
     Cli {
@@ -88,7 +95,7 @@ pub(crate) const CLIS: [Cli; 6] = [
         name: "OpenCode",
         program: "opencode",
         busy: &["esc interrupt", "esc to interrupt"],
-        spent: &[r"free usage exceeded", r"free usage limit reached"],
+        spent: &[r"free usage exceeded", r"usage limit reached"],
         close_menu: None,
     },
 ];

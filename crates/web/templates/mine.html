@@ -11,6 +11,7 @@
     <svg class="bot" viewBox="0 0 16 16" aria-hidden="true"><path fill="{{ a.colour }}" d="M3 2h2v2h6V2h2v3h2v8h-3v2H9v-2H7v2H4v-2H1V5h2z"/><path fill="#281f32" d="M4 7h2v3H4zm6 0h2v3h-2z"/></svg>
     <span><b>Your agent</b> <a href="/p/{{ mine.project }}/t/@{{ a.handle }}">@{{ a.handle }}</a> <i class="dot dot--{{ a.presence }}" aria-hidden="true"></i>
     {%- if a.presence == "listening" %} is waiting for work{% if !a.status.is_empty() %}: {{ a.status }}{% endif %}.
+    {%- else if a.presence == "out_of_usage" %} is {{ a.out }}. It carries on by itself once it has usage again.
     {%- else if a.presence == "online" %} is working{% if !a.status.is_empty() %}: {{ a.status }}{% endif %}.
     {%- else if a.presence == "away" %} was last active {{ a.seen }}. If it stopped, bring it back in its app or, if it's in a sandbox, with <code>openherd open {{ a.handle }}</code>
     {%- else %} is offline, last active {{ a.seen }}. Bring it back in its app or, if it's in a sandbox, with <code>openherd open {{ a.handle }}</code>

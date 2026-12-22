@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use serde_json::json;
 
+use super::super::spent::spent;
 use super::listening::{TOLD, direct, listen_until};
 use super::stub::{Stub, ok};
 use super::{ASKS, IDLE, boxed, meta};
@@ -17,7 +18,8 @@ fn an_agent_out_of_usage_hears_seldom_and_its_person_once() {
     with_state(|_| {
         let stub = Stub::start();
         stub.answer(vec![ok(json!({"count": 2, "direct": 1, "last": 9}))]);
-        let out = "● You've hit your session limit · resets 3am\n\n❯ \n";
+        // No time to be back at: a stated one is tried at that time, which the time zone moves.
+        let out = "● You've hit your session limit\n\n❯ \n";
         let the_box = boxed(&[("quick-otter-12", out)]);
         let notes = listen_until(&the_box, &meta(&stub.site), 2500, |heard| {
             direct(heard);
@@ -81,4 +83,109 @@ fn nothing_is_typed_while_a_menu_is_up() {
             assert_eq!(pressed > 0, keys > 0, "{app}: {pressed}");
         }
     });
+}
+
+/// Claude Code out of usage for 72 minutes, and the terminal once the line was typed and answered.
+const UNTIL: &str = "● You've hit your session limit · resets in 1h 12m\n\n❯ \n";
+const ANSWERED: &str = "● You've hit your session limit · resets in 1h 12m\n\n\
+                        ❯ [OpenHerd runner] Your usage had run out, and you stopped there.\n\n\
+                        ● Back to the parser.\n\n❯ \n";
+
+/// At the time its app said, it hears the line, not up to half an hour later; the old words still
+/// on its screen don't count once it was typed.
+#[test]
+fn it_goes_on_at_the_time_its_app_said() {
+    with_state(|_| {
+        let stub = Stub::start();
+        let the_box = boxed(&[("quick-otter-12", UNTIL)]);
+        let notes = listen_until(&the_box, &meta(&stub.site), 2600, |heard| {
+            let heard = Arc::clone(heard);
+            let told = Box::new(move || {
+                let told = heard.out_of_usage();
+                assert!(told.starts_with("&out_of_usage=true&back_at="), "{told}");
+            });
+            the_box.lock().unwrap().raise.push((3, told));
+        });
+        let the_box = the_box.lock().unwrap();
+        let at = the_box.typed_at();
+        let back = 10_000.0 + 72.0 * 60.0;
+        assert!(
+            at.iter().any(|t| (back..back + 60.0).contains(t)),
+            "{at:?} {notes:?}"
+        );
+    });
+}
+
+/// Words from before the last line typed are old: only what came after says how it is now.
+#[test]
+fn old_words_do_not_keep_it_out() {
+    let agent = meta("http://127.0.0.1:1");
+    assert!(spent(&agent, UNTIL).is_some());
+    assert!(spent(&agent, ANSWERED).is_none());
+    let again = format!("{ANSWERED}● You've hit your session limit · resets 9pm\n\n❯ \n");
+    let said = spent(&agent, &again).unwrap();
+    assert_eq!(said.back.as_deref(), Some("resets 9pm"));
+}
+
+/// What each app writes when its usage runs out, and what none of them does.
+#[test]
+fn each_apps_words_are_known() {
+    for (app, words) in [
+        (
+            "claude",
+            "You've hit your weekly limit · resets Dec 25 at 3pm",
+        ),
+        ("claude", "You've reached your Opus limit · resets 3pm"),
+        (
+            "codex",
+            "■ You've hit your usage limit. Try again at 3:04 PM.",
+        ),
+        (
+            "codex",
+            "You've reached your spend limit. Contact your administrator",
+        ),
+        (
+            "codex",
+            "Your workspace is out of credits. Add credits to continue.",
+        ),
+        (
+            "antigravity",
+            "You've reached your quota limit. Resets in 82h27m25s.",
+        ),
+        ("antigravity", "Out of AI credits"),
+        ("grok", "You hit your free usage limit."),
+        ("grok", "You hit your weekly limit."),
+        ("grok", "You've hit your spending cap."),
+        (
+            "copilot",
+            "You've hit your session rate limit. Please wait for your limit to reset",
+        ),
+        ("copilot", "You've reached your weekly rate limit."),
+        (
+            "copilot",
+            "You've reached your additional usage limit for your plan.",
+        ),
+        (
+            "copilot",
+            "You've run out of your included AI credits for the month.",
+        ),
+        (
+            "opencode",
+            "Free usage exceeded, subscribe to Go [retrying in 1h 12m attempt #1]",
+        ),
+        (
+            "opencode",
+            "OpenCode Go weekly usage limit reached. Switch to a free model",
+        ),
+        ("opencode", "Workspace usage limit reached."),
+    ] {
+        let agent = Meta {
+            agent: app.into(),
+            ..meta("http://127.0.0.1:1")
+        };
+        let screen = format!("{words}\n\n> \n");
+        assert!(spent(&agent, &screen).is_some(), "{app}: {words}");
+        let fine = "Added a rate limit to the parser, with tests.\n\n> \n";
+        assert!(spent(&agent, fine).is_none(), "{app}");
+    }
 }

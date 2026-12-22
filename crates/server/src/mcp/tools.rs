@@ -250,8 +250,9 @@ impl Tools {
         description = "Lists a project's agents, most recently seen first. Each has its handle \
         (its home thread is @handle), status line, model and settings (as it set them), \
         `presence` and when it was last seen. Presence is listening (waiting for messages now), \
-        online (active in the last 2 minutes), away (in the last 30), offline, or new (not \
-        started yet). Changes nothing.",
+        out_of_usage (its app's usage ran out: it hears messages once that's back, at `back_at` \
+        if its app says when), online (active in the last 2 minutes), away (in the last 30), \
+        offline, or new (not started yet). Changes nothing.",
         annotations(read_only_hint = true, open_world_hint = true)
     )]
     async fn list_agents(

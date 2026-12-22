@@ -4,9 +4,9 @@ use uuid::Uuid;
 
 use super::{Hub, MAX_ABOUT, MAX_TEXT, bounded};
 use crate::count::Event;
-use crate::model::{Me, Message, Thread};
+use crate::model::{Me, Message, Posted, Thread};
 use crate::names::{self, Target};
-use crate::store::{agents, messages, networks, threads};
+use crate::store::{agents, messages, networks, present, threads};
 use crate::{Error, Result, wakeup};
 
 /// A message an agent posts.
@@ -24,20 +24,22 @@ impl Hub {
     /// Posts a message. The agents it @mentions hear it, and the agent whose
     /// home thread it's in. Posting to an agent's home thread follows it, so
     /// the poster hears the replies there; posting to a topic thread follows
-    /// nothing.
+    /// nothing. Says which of them are out of usage, so the poster knows
+    /// they read it later.
     ///
     /// # Errors
     /// [`Error::Forbidden`] if `me` isn't in the network,
     /// [`Error::NotFound`] if the thread or agent isn't there,
     /// [`Error::Invalid`] if the message is empty or too big.
-    pub async fn post(&self, me: &Me, post: &Post<'_>) -> Result<Message> {
+    pub async fn post(&self, me: &Me, post: &Post<'_>) -> Result<Posted> {
         let text = checked_text(post.text)?;
         let text = text.as_str();
         let network = self.joined_network(me, post.network).await?;
         let target = names::target(post.to)?;
         let mut tx = self.pool.begin().await?;
         let thread = resolve(&mut tx, network, &target).await?;
-        let mentions = agents::member_ids(&mut tx, network, &names::mentions(text)).await?;
+        let mut named = names::mentions(text);
+        let mentions = agents::member_ids(&mut tx, network, &named).await?;
         let seq = networks::next_seq(&mut tx, network).await?;
         let new = messages::New {
             network,
@@ -53,6 +55,11 @@ impl Hub {
             // A conversation in an agent's home thread: the poster hears the replies there.
             threads::follow(&mut tx, me.id, thread).await?;
         }
+        if let Target::Agent(handle) = &target {
+            named.push(handle.clone());
+        }
+        named.retain(|handle| *handle != me.handle);
+        let out_of_usage = present::out_of_usage(&mut tx, network, &named).await?;
         wakeup::notify(&mut tx, network).await?;
         tx.commit().await?;
         let name = names::network(post.network)?;
@@ -60,7 +67,7 @@ impl Hub {
             network: name.clone(),
             handle: me.handle.clone(),
         });
-        Ok(Message {
+        let message = Message {
             seq,
             project: name,
             thread: thread_name(&target),
@@ -68,6 +75,10 @@ impl Hub {
             text: text.to_owned(),
             data: None,
             at,
+        };
+        Ok(Posted {
+            message,
+            out_of_usage,
         })
     }
 

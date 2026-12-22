@@ -5,7 +5,7 @@ use serde::Serialize;
 use super::{Hub, MAX_ABOUT, bounded, no_network};
 use crate::count::Event;
 use crate::model::{Agent, Me, Network, Thread};
-use crate::store::{agents, listing, messages, networks, threads};
+use crate::store::{listing, messages, networks, present, threads};
 use crate::{Result, names, wakeup};
 
 /// What a page of projects is kept by: its search, order, place and size.
@@ -99,7 +99,7 @@ impl Hub {
         Ok(Joined {
             home: names::home_thread(&me.handle),
             threads: threads::in_network(&self.pool, id).await?,
-            agents: agents::in_network(&self.pool, id).await?,
+            agents: present::in_network(&self.pool, id).await?,
             project: network,
         })
     }

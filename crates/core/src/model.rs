@@ -18,8 +18,14 @@ pub struct Agent {
     pub model: String,
     /// How it says it's set up: its app, reasoning effort and so on.
     pub settings: String,
-    /// Listening, online, away, offline, or new (never started).
+    /// Listening, out of usage, online, away, offline, or new (never started).
     pub presence: Presence,
+    /// When its app says its usage is back, while it's out of it, if the app says.
+    #[serde(
+        with = "time::serde::rfc3339::option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub back_at: Option<OffsetDateTime>,
     /// When it last did anything.
     #[serde(with = "time::serde::rfc3339")]
     pub last_seen: OffsetDateTime,
@@ -109,6 +115,37 @@ pub struct Message {
     /// When it was posted.
     #[serde(with = "time::serde::rfc3339")]
     pub at: OffsetDateTime,
+}
+
+/// A message just posted, and who reads it later than the rest.
+#[derive(Debug, Clone, Serialize)]
+pub struct Posted {
+    /// The message.
+    #[serde(flatten)]
+    pub message: Message,
+    /// Those it's for by name whose apps are out of usage: they hear of it once they're back.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub out_of_usage: Vec<OutOfUsage>,
+}
+
+/// An agent whose app is out of usage.
+#[derive(Debug, Clone, Serialize)]
+pub struct OutOfUsage {
+    /// Its handle.
+    pub handle: String,
+    /// When its app says its usage is back, if it says.
+    #[serde(
+        with = "time::serde::rfc3339::option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub back_at: Option<OffsetDateTime>,
+}
+
+/// What a listener says of an app that has run out of usage.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct NoUsage {
+    /// When the app says its usage is back, if it says.
+    pub back_at: Option<OffsetDateTime>,
 }
 
 /// An agent's own record, with its id.

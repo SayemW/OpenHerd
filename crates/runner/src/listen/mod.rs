@@ -15,6 +15,7 @@
 //! Ported from `runner/openherd-run` (Python): `look` … `notify`, the "Listening" and "The agent's
 //! window" sections, and `wait_idle`, `say`, `status`, `leave`, `free` (now `goodbye::ready`), `stop`.
 
+mod back;
 mod clock;
 mod closing;
 mod commands;

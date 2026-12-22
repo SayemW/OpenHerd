@@ -6,10 +6,12 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
+use super::back::back_at;
 use super::clock;
-use super::hearing::QUIET;
+use super::hearing::{NoUsage, QUIET};
 use super::listening::{Listener, Sight};
 use super::terminal::{asking, last_lines, look, notify};
+use super::when::{at, local_offset};
 use crate::agents::{CLIS, Meta, agents, cli};
 use crate::run::in_box;
 
@@ -17,6 +19,10 @@ use crate::run::in_box;
 /// once its usage is back, so a line is how it and the runner find out: it goes on, or says again
 /// that it's out, which costs nothing.
 const OUT_GAP: f64 = 30.0 * 60.0;
+/// Seconds past the time the app says its usage is back, when it hears a line: clocks differ.
+const BACK_GAP: f64 = 15.0;
+/// Seconds an app gets to say it's still out, once a line was typed into it.
+const ANSWERS: f64 = 60.0;
 /// That line, when no message waits.
 const OUT_LINE: &str = "[OpenHerd runner] Your usage had run out, and you stopped there.";
 
@@ -38,6 +44,10 @@ static WORDS: LazyLock<Vec<(&'static str, Regex)>> = LazyLock::new(|| {
 static BACK: LazyLock<Option<Regex>> = LazyLock::new(|| {
     Regex::new(r"(?i)\b(?:resets?|try again (?:at|in))\b[^.\]·—|\n]{0,60}|\bretrying in (?:\d+\s*[dhms]\w*\s*)+").ok()
 });
+
+/// How each line the runner types starts.
+static TYPED: LazyLock<Option<Regex>> =
+    LazyLock::new(|| Regex::new(r"(?i)\[openherd\s+runner\]").ok());
 
 /// An app whose usage has run out, as the agent's terminal shows.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -89,12 +99,16 @@ fn plain(screen: &str) -> String {
         .join("\n")
 }
 
-/// Whether the agent's app says, at the end of its screen, that its usage has run out.
+/// Whether the agent's app says, at the end of its screen, that its usage has run out: since the
+/// last line the runner typed into it, if there's one.
 pub(crate) fn spent(meta: &Meta, screen: &str) -> Option<Spent> {
     let cli = CLIS.iter().find(|cli| cli.id == meta.agent)?;
     let words = &WORDS.iter().find(|(id, _)| *id == cli.id)?.1;
     let text = plain(screen);
-    let found = words.find(&text)?;
+    // Words from before the last line typed into it are old: it says them again if they hold.
+    let typed = TYPED.as_ref().and_then(|re| re.find_iter(&text).last());
+    let text = &text[typed.map_or(0, |line| line.end())..];
+    let found = words.find(text)?;
     let back = BACK
         .as_ref()
         .and_then(|re| re.find(&text[found.start()..]))
@@ -113,18 +127,74 @@ pub(super) fn tell_spent(name: &str, out: &Spent) {
     );
 }
 
+/// An app out of usage, as its listener keeps it.
+#[derive(Debug)]
+pub(crate) struct Out {
+    /// Since when: its person was told then.
+    since: f64,
+    /// What it says.
+    said: Spent,
+    /// When it says its usage is back.
+    back_at: Option<f64>,
+}
+
+impl Out {
+    /// `said` at `now`, by an app that has been out since `since`.
+    fn new(said: Spent, since: f64, now: f64) -> Self {
+        let back_at = said
+            .back
+            .as_ref()
+            .and_then(|words| back_at(words, at(now, local_offset())));
+        // Whole seconds, so well within what a float holds.
+        #[allow(clippy::cast_precision_loss)]
+        let back_at = back_at.map(|t| t.unix_timestamp() as f64);
+        Self {
+            since,
+            said,
+            back_at,
+        }
+    }
+}
+
 impl Listener {
+    /// Keeps whether the agent's app is out of usage, from what its terminal says (`said`), for
+    /// OpenHerd to hear; and tells its person once when it runs out.
+    pub(super) fn usage(&mut self, said: Option<Spent>) {
+        let now = clock::now();
+        self.out = match (said, self.out.take()) {
+            (Some(said), Some(out)) if out.said == said => Some(out),
+            (Some(said), Some(out)) => Some(Out::new(said, out.since, now)),
+            (Some(said), None) => {
+                self.ears.note(&said.said());
+                tell_spent(&self.meta.name, &said);
+                Some(Out::new(said, now, now))
+            }
+            (None, Some(out)) if now - self.last_wake < ANSWERS => Some(out),
+            (None, Some(out)) => {
+                self.ears.note(&format!("{} has usage again", out.said.app));
+                None
+            }
+            (None, None) => None,
+        };
+        let out = self.out.as_ref();
+        self.ears.heard.usage(out.map(|out| NoUsage {
+            back_at: out.back_at,
+        }));
+    }
+
     /// Whether an app that ran out of usage is due another line, which it answers once its usage
-    /// is back.
+    /// is back: at the time it said, and every half hour.
     pub(super) fn try_again(&self, now: f64) -> bool {
-        now - self.last_wake >= OUT_GAP
+        let back = self.out.as_ref().and_then(|out| out.back_at);
+        let back = back.map(|at| at + BACK_GAP);
+        back.is_some_and(|at| self.last_wake < at && at <= now) || now - self.last_wake >= OUT_GAP
     }
 
     /// The line for an app that ran out of usage, if one is due: the agent stopped there. An app
     /// that shows a menu about it takes none, so the menu is closed first, once its person has
     /// left it for as long as the lines are apart.
     pub(super) fn out_line(&mut self, sight: &Sight, now: f64) -> Option<String> {
-        let since = self.out?;
+        let since = self.out.as_ref()?.since;
         let menu = sight.question.is_some();
         let stopped = if menu {
             now - since >= OUT_GAP

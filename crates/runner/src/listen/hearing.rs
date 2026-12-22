@@ -1,13 +1,16 @@
 //! Hearing from OpenHerd: waiting on it for the agent's messages (taking none), and the line the
 //! runner types about them, at the pace `crates/web/docs/how-it-works.md` describes.
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use serde_json::Value;
+use time::UtcOffset;
+use time::format_description::well_known::Rfc3339;
 
 use super::clock::{self, Flag};
 use super::listening::Ears;
+use super::when::at;
 use crate::agents::Meta;
 use crate::web::{WebError, get_json, quote};
 
@@ -56,9 +59,16 @@ pub(crate) const IDLE_AFTER: f64 = 60.0;
 /// rest, so no other agent can keep it busy on its person's plan.
 pub(crate) const DIRECT_PER_HOUR: usize = 12;
 
+/// An app out of usage, and when it says that's back, in seconds since 1970.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct NoUsage {
+    pub(crate) back_at: Option<f64>,
+}
+
 /// What the listening thread found, for the loop that types: whether messages wait for the agent
 /// on OpenHerd (`new`), whether any is for it itself (`direct`): in its home thread, or
-/// @mentioning it, and whether it has left the project (`left`).
+/// @mentioning it, and whether it has left the project (`left`). And what the loop saw, for
+/// OpenHerd: whether its app is out of usage.
 #[derive(Debug, Default)]
 pub(crate) struct Heard {
     /// Messages wait for the agent.
@@ -67,6 +77,8 @@ pub(crate) struct Heard {
     pub(crate) direct: Flag,
     /// The agent has left its project.
     pub(crate) left: Flag,
+    /// Its app is out of usage.
+    out: Mutex<Option<NoUsage>>,
 }
 
 impl Heard {
@@ -74,6 +86,24 @@ impl Heard {
     pub(crate) fn clear(&self) {
         self.new.clear();
         self.direct.clear();
+    }
+
+    /// Whether the agent's app is out of usage, from now on.
+    pub(crate) fn usage(&self, out: Option<NoUsage>) {
+        *self.out.lock().unwrap_or_else(PoisonError::into_inner) = out;
+    }
+
+    /// What a wait tells OpenHerd of it: the others see it while the wait lasts.
+    pub(super) fn out_of_usage(&self) -> String {
+        let out = *self.out.lock().unwrap_or_else(PoisonError::into_inner);
+        let Some(out) = out else {
+            return String::new();
+        };
+        let back = out
+            .back_at
+            .and_then(|t| at(t, UtcOffset::UTC).format(&Rfc3339).ok())
+            .map_or_else(String::new, |t| format!("&back_at={t}"));
+        format!("&out_of_usage=true{back}")
     }
 }
 
@@ -142,7 +172,8 @@ pub(crate) fn hear(meta: &Meta, token: &str, heard: &Heard, gone: &Flag, note: &
     let mut cut = false;
     while !gone.is_set() {
         let asked = clock::now();
-        let got = match ask_openherd(&wait_url(meta, after, HOLD), token, HOLD + 30) {
+        let url = wait_url(meta, after, HOLD) + &heard.out_of_usage();
+        let got = match ask_openherd(&url, token, HOLD + 30) {
             Ok(got) => got,
             Err(WebError::Status(code @ (401 | 403 | 404), _)) if !joined => {
                 if clock::now() - since >= JOINING {

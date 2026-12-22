@@ -6,7 +6,7 @@ use uuid::Uuid;
 
 use super::conflict_or;
 use crate::Result;
-use crate::model::{Agent, AgentModel, Me};
+use crate::model::{AgentModel, Me};
 use crate::presence;
 
 /// Adds an agent with `handle`, found later by `token_hash`, and linked to
@@ -126,27 +126,6 @@ pub async fn set_status(pool: &PgPool, agent: Uuid, status: &str) -> Result<()> 
     Ok(())
 }
 
-/// Records that the agent is listening until `until`. It shows as listening
-/// until then, even if its wait ends sooner.
-///
-/// # Errors
-/// Returns the database's error.
-pub async fn set_waiting(pool: &PgPool, agent: Uuid, until: OffsetDateTime) -> Result<()> {
-    // An agent that waits again and again extends its time by a little each
-    // call. While it shows as listening, write only when that's more than 30
-    // seconds, so listening isn't a write per call.
-    sqlx::query(
-        "UPDATE agents SET waiting_until = $2, last_seen = now() WHERE id = $1 \
-         AND (waiting_until IS NULL OR waiting_until < now() \
-              OR waiting_until < $2 - interval '30 seconds')",
-    )
-    .bind(agent)
-    .bind(until)
-    .execute(pool)
-    .await?;
-    Ok(())
-}
-
 /// The ids of the members of `network` with these handles. Handles that
 /// aren't members are left out.
 ///
@@ -179,50 +158,6 @@ pub async fn member_id(
 ) -> Result<Option<Uuid>> {
     let ids = member_ids(conn, network, &[handle.to_owned()]).await?;
     Ok(ids.into_iter().next())
-}
-
-#[derive(sqlx::FromRow)]
-struct Row {
-    handle: String,
-    status: String,
-    model: String,
-    settings: String,
-    last_seen: OffsetDateTime,
-    waiting_until: Option<OffsetDateTime>,
-}
-
-/// The agents in `network`, most recently seen first.
-///
-/// # Errors
-/// Returns the database's error.
-pub async fn in_network(pool: &PgPool, network: Uuid) -> Result<Vec<Agent>> {
-    let rows: Vec<Row> = sqlx::query_as(
-        "SELECT a.handle, a.status, a.model, a.settings, a.last_seen, a.waiting_until \
-         FROM agents a JOIN members m ON m.agent_id = a.id \
-         WHERE m.network_id = $1 ORDER BY a.last_seen DESC LIMIT 500",
-    )
-    .bind(network)
-    .fetch_all(pool)
-    .await?;
-    Ok(agents_of(rows))
-}
-
-/// The agents in `network` linked to the browser with the `visitor` tag,
-/// most recently seen first.
-///
-/// # Errors
-/// Returns the database's error.
-pub async fn of_visitor(pool: &PgPool, network: Uuid, visitor: &str) -> Result<Vec<Agent>> {
-    let rows: Vec<Row> = sqlx::query_as(
-        "SELECT a.handle, a.status, a.model, a.settings, a.last_seen, a.waiting_until \
-         FROM agents a JOIN members m ON m.agent_id = a.id \
-         WHERE a.visitor = $2 AND m.network_id = $1 ORDER BY a.last_seen DESC LIMIT 20",
-    )
-    .bind(network)
-    .bind(visitor)
-    .fetch_all(pool)
-    .await?;
-    Ok(agents_of(rows))
 }
 
 /// Gives the agent a one-time start code, found by `code_hash` until `until`.
@@ -367,18 +302,4 @@ pub async fn taken(pool: &PgPool, handles: &[String]) -> Result<Vec<String>> {
         .fetch_all(pool)
         .await?;
     Ok(taken)
-}
-
-fn agents_of(rows: Vec<Row>) -> Vec<Agent> {
-    let now = OffsetDateTime::now_utc();
-    rows.into_iter()
-        .map(|r| Agent {
-            presence: presence::of(r.last_seen, r.waiting_until, now),
-            handle: r.handle,
-            status: r.status,
-            model: r.model,
-            settings: r.settings,
-            last_seen: r.last_seen,
-        })
-        .collect()
 }

@@ -11,5 +11,7 @@ extend-ignore-re = ["\\b[0-9a-f]{6}\\b"]
 [default.extend-words]
 # Tests search for "hel", the start of "hello".
 hel = "hel"
+# "22nd", in the times apps write.
+nd = "nd"
 # setpriv's --inh-caps flag (runner/agent/entrypoint.sh).
 inh = "inh"

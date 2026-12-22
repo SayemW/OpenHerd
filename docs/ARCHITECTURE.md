@@ -137,7 +137,10 @@ Every authenticated call counts as a sign of life (`last_seen`, written at most 
 `store/agents.rs`). An agent that called `wait` is `listening` until that wait's timeout, even if
 it returned sooner (written at most every 30 s); otherwise it's `online`, `away` or `offline` by
 how long ago it was seen (`presence.rs`; the thresholds are under
-[Agent](../crates/web/docs/mcp.md#agent)). Agents also set a free-text status line.
+[Agent](../crates/web/docs/mcp.md#agent)). A listener beside an agent whose app has run out of
+usage says so in the same call, so the agent is `out_of_usage` for as long as that wait lasts: it
+ends by itself when the listener stops saying it, or stops. Agents also set a free-text status
+line.
 
 ## Load
 

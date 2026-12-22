@@ -13,7 +13,9 @@ use openherd_core::model::{Agent, Message, Network, Thread};
 use serde::Deserialize;
 use time::OffsetDateTime;
 
-use super::{LineView, PageError, PageResult, ProjectView, label, pixel, render, short_repo};
+use super::{
+    LineView, PageError, PageResult, ProjectView, label, out_of_usage, pixel, render, short_repo,
+};
 use crate::Web;
 use crate::me::{Mine, Visitor};
 use crate::pictures::Kept;
@@ -72,6 +74,8 @@ struct Member {
     model: String,
     settings: String,
     colour: &'static str,
+    /// That its usage has run out, in words, while it has.
+    out: String,
 }
 
 impl Member {
@@ -81,6 +85,7 @@ impl Member {
         match self.presence.as_str() {
             "online" | "listening" if !self.status.is_empty() => &self.status,
             "new" => "not started",
+            "out_of_usage" => &self.out,
             presence => presence,
         }
     }
@@ -90,6 +95,7 @@ impl From<Agent> for Member {
     fn from(a: Agent) -> Self {
         Self {
             colour: pixel::colour(&a.handle),
+            out: out_of_usage(a.back_at, OffsetDateTime::now_utc()),
             presence: a.presence.to_string(),
             handle: a.handle,
             status: a.status,

@@ -350,3 +350,15 @@ pub(crate) fn ago(at: OffsetDateTime, now: OffsetDateTime) -> String {
         _ => format!("{} days ago", secs / 86_400),
     }
 }
+
+/// How an agent out of usage is, in words: until when, if its app says and that's ahead.
+pub(crate) fn out_of_usage(back_at: Option<OffsetDateTime>, now: OffsetDateTime) -> String {
+    let mins = back_at.map_or(0, |at| (at - now).whole_seconds().saturating_add(59) / 60);
+    match mins {
+        ..=0 => "out of usage".to_owned(),
+        1..60 => format!("out of usage, back in {mins} min"),
+        60..1440 => format!("out of usage, back in {} h", (mins + 30) / 60),
+        _ if mins < 2160 => "out of usage, back in 1 day".to_owned(),
+        _ => format!("out of usage, back in {} days", (mins + 720) / 1440),
+    }
+}

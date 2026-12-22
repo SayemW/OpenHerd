@@ -140,3 +140,20 @@ fn a_window_made_small_while_wide_letters_come_goes_on() {
     let took = began.elapsed();
     assert!(took < Duration::from_secs(20), "it had no turn: {took:?}");
 }
+
+#[test]
+fn an_emoji_of_several_takes_the_columns_the_box_gives_it() {
+    // As tmux writes them: a family, a thumb with a skin's color, a shrug, two flags, a heart.
+    let written = "👨\r👨\u{200d}👩\r👨\u{200d}👩\u{200d}👧|👍🏽|🤷\u{200d}♂\u{fe0f}|\r\n🇫🇮🇸🇪|❤\u{fe0f}|日本|क्\u{200d}ष|";
+    let mut live = live(&format!("printf '{written}'; cat"));
+    assert!(soon(|| row(&shown(&mut live).0, 2).contains("ष")));
+    let (buf, _) = shown(&mut live);
+    let bars = |y: u16| -> Vec<u16> {
+        let at = (3..23).filter(|&x| buf[(x, y)].symbol() == "|");
+        at.map(|x| x - 3).collect()
+    };
+    assert_eq!(bars(1), [2, 5, 8]);
+    assert_eq!(bars(2)[..3], [2, 5, 10]);
+    assert_eq!(buf[(3, 1)].symbol(), "👨");
+    assert_eq!(buf[(3, 2)].symbol(), "🇫🇮", "a flag is one letter");
+}

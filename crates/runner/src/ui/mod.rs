@@ -12,6 +12,8 @@
 
 mod boxes;
 mod colors;
+mod input;
+mod joined;
 mod list;
 mod live;
 mod look;

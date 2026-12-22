@@ -66,6 +66,8 @@ signal-hook = "0.3.18"
 [target.'cfg(windows)'.dependencies]
 # Has the console read escapes as colors.
 anstyle-query = "1.1.6"
+# The console's keys in whole letters (ui/input).
+crossterm_winapi = "0.9.1"
 # The handles `openherd` writes to, kept from what it leaves running (stdio.rs).
 filedescriptor = "0.8.3"
 # Windows doesn't remove a program that runs: `openherd uninstall` removes its own once it ended.

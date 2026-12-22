@@ -60,7 +60,7 @@ fn said(over: &Over) -> (Vec<Line<'static>>, Option<u16>) {
             let lines = vec![
                 Line::from(strong(format!("Stop @{}?", plain(name)))),
                 Line::default(),
-                Line::raw("It finishes what it's doing, says goodbye and leaves"),
+                Line::raw("It finishes what it's doing, then leaves"),
                 Line::raw(format!("{}. You can bring it back later.", plain(project))),
                 Line::default(),
                 answer("Keep it working", *picked == 0),

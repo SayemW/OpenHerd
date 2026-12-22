@@ -2351,6 +2351,7 @@ dependencies = [
  "bytes",
  "clap",
  "console",
+ "crossterm_winapi",
  "filedescriptor",
  "flate2",
  "fs4",

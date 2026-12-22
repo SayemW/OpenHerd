@@ -16,6 +16,7 @@ use ratatui::style::{Color, Modifier, Style};
 use vt100::Parser;
 
 use super::colors::Look;
+use super::joined::{Joined, flag_half};
 use crate::frames;
 
 /// How long a program that can't show the terminal takes to say so.
@@ -49,6 +50,8 @@ pub(crate) struct Live {
     pub(crate) name: String,
     /// Its screen.
     screen: Parser<Heard>,
+    /// What's written on it, with emoji as it can show them.
+    joined: Joined,
     /// What the program wrote that isn't on the screen yet.
     output: Receiver<Vec<u8>>,
     /// Where keys and sizes go. Once it's gone, the program ends.
@@ -104,6 +107,7 @@ impl Live {
         Ok(Self {
             name: name.to_string(),
             screen,
+            joined: Joined::default(),
             output,
             input,
             over,
@@ -125,7 +129,7 @@ impl Live {
     /// Puts what the program wrote on its screen.
     pub(crate) fn take_in(&mut self) {
         for bytes in self.output.try_iter().take(WAITING) {
-            self.screen.process(&bytes);
+            self.screen.process(&self.joined.alone(&bytes));
         }
     }
 
@@ -156,6 +160,9 @@ impl Live {
         for at in area.positions() {
             if let Some(cell) = screen.cell(at.y - area.y, at.x - area.x) {
                 draw_cell(cell, &mut buf[at], look);
+            }
+            if at.x > area.x {
+                draw_flag(buf, Position::new(at.x - 1, at.y), at);
             }
         }
         let (row, col) = screen.cursor_position();
@@ -188,6 +195,20 @@ fn draw_cell(from: &vt100::Cell, to: &mut Cell, look: Look) {
         .fg(color(from.fgcolor()))
         .bg(color(from.bgcolor()));
     to.set_style(style.add_modifier(on.collect()));
+}
+
+/// Draws a flag whose halves are at `first` and `second` as the one letter it is, two columns wide.
+fn draw_flag(buf: &mut Buffer, first: Position, second: Position) {
+    let half = |at: Position| {
+        let mut letters = buf[at].symbol().chars();
+        letters
+            .next()
+            .filter(|c| flag_half(*c) && letters.next().is_none())
+    };
+    if let (Some(a), Some(b)) = (half(first), half(second)) {
+        buf[first].set_symbol(&String::from_iter([a, b]));
+        buf[second].reset();
+    }
 }
 
 /// A size as its screen takes it: at least 1 by 1.

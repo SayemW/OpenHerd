@@ -59,12 +59,14 @@ impl State {
         !matches!(self, Self::Left(_))
     }
 
+    /// Whether it left its project, or is about to.
+    pub(crate) fn gone(&self) -> bool {
+        matches!(self, Self::Leaving | Self::Left(_))
+    }
+
     /// Whether its terminal is there to be opened.
     pub(crate) fn runs(&self) -> bool {
-        !matches!(
-            self,
-            Self::Starting | Self::Stopped | Self::Leaving | Self::Left(_)
-        )
+        !(self.gone() || matches!(self, Self::Starting | Self::Stopped))
     }
 
     /// Its dot: full while it's busy or needs its person, a ring while it isn't.

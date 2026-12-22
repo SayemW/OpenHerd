@@ -53,6 +53,9 @@ fn the_terminal_in_the_box_has_no_bar_and_takes_no_key_an_app_uses() {
     assert!(conf.contains("set -g status off"), "the window has one");
     let taken: Vec<&str> = conf.lines().filter(|l| l.starts_with("bind")).collect();
     assert_eq!(taken, ["bind F12 send-prefix"]);
+    // Codex reads Shift+Enter in this form alone, which tmux has since 3.5.
+    assert!(conf.contains("set -g extended-keys-format csi-u"));
+    assert!(file("Dockerfile").contains("tmux/bookworm-backports"));
 }
 
 /// What Docker builds the box from, as it was while Docker built it: each file's bytes, and

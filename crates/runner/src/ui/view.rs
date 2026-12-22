@@ -267,7 +267,7 @@ fn home_bar(scene: &Scene<'_>) -> (Vec<Span<'static>>, Option<Span<'static>>) {
     let enter = match target(v, scene.picked).map(|a| &a.state) {
         None => "add",
         Some(State::Stopped) => "start",
-        Some(State::Leaving | State::Left(_)) => "bring back",
+        Some(state) if state.gone() => "bring back",
         Some(_) => "open",
     };
     let mut keys = vec![("↑↓", "choose"), ("Enter", enter)];
@@ -295,7 +295,7 @@ pub(crate) fn stoppable<'a>(v: &'a Now, picked: &Row) -> Option<&'a Agent> {
         Row::Home => alone(v),
         _ => target(v, picked),
     };
-    agent.filter(|a| !matches!(a.state, State::Leaving | State::Left(_)))
+    agent.filter(|a| !a.state.gone())
 }
 
 /// The bar under an agent's terminal: the way back, and whether another agent needs its person.

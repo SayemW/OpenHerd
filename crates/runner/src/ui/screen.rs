@@ -4,7 +4,6 @@
 
 use std::fmt::Display;
 use std::io::{self, Write};
-use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use ratatui::backend::TerminaBackend;
@@ -17,9 +16,10 @@ use termina::escape::csi::{
     KittyKeyboardFlags, Mode,
 };
 use termina::event::{KeyCode, KeyEvent, KeyEventKind, Modifiers, MouseButton, MouseEventKind};
-use termina::{Event, EventReader, PlatformTerminal, Terminal as _};
+use termina::{Event, PlatformTerminal, Terminal as _};
 
 use super::colors::Look;
+use super::input::Input;
 use super::look::clip;
 
 /// A key the runner acts on, or a click.
@@ -116,7 +116,7 @@ pub(crate) struct Screen {
     /// Where it draws.
     term: Terminal<TerminaBackend<PlatformTerminal>>,
     /// Where its keys and clicks come from.
-    events: EventReader,
+    input: Input,
     /// How it shows colors.
     look: Look,
 }
@@ -128,10 +128,10 @@ impl Screen {
         let look = Look::here();
         let mut here = PlatformTerminal::new()?;
         here.enter_raw_mode()?;
-        let events = here.event_reader();
+        let input = Input::new(&here)?;
         let mut screen = Self {
             term: Terminal::new(TerminaBackend::new(here))?,
-            events,
+            input,
             look,
         };
         for code in MODES {
@@ -163,9 +163,7 @@ impl Screen {
 
     /// What ends a wait for an event from another thread.
     pub(crate) fn waker(&self) -> impl Fn() + Clone + Send + Sync + 'static {
-        let waker = Arc::new(self.events.waker());
-        // One that can't wake it: the wait ends by itself soon enough.
-        move || drop(waker.wake())
+        self.input.waker()
     }
 
     /// Draws all of it at once.
@@ -191,13 +189,7 @@ impl Screen {
 
     /// The next event, or none after `wait` or once woken ([`Screen::waker`]).
     pub(crate) fn event(&mut self, wait: Duration) -> io::Result<Option<Event>> {
-        // What a terminal answers to a question isn't the person's.
-        let theirs = |e: &Event| !e.is_escape();
-        if self.events.poll(Some(wait), theirs)? {
-            self.events.read(theirs).map(Some)
-        } else {
-            Ok(None)
-        }
+        self.input.next(wait)
     }
 
     /// The next key or click, or none after `wait` (or once the terminal changed size).
@@ -220,6 +212,13 @@ impl Screen {
 impl Drop for Screen {
     /// Gives the terminal back as it was: the person's screen, their cursor, keys as lines.
     fn drop(&mut self) {
+        #[cfg(windows)]
+        {
+            let out = self.term.backend_mut();
+            self.input.end(|question| {
+                let _ = write!(out, "{question}").and_then(|()| Write::flush(out));
+            });
+        }
         // Each is undone even if another fails: nothing more can be done about one that does.
         let _ = self.put(Csi::Keyboard(Keyboard::PopFlags(1)));
         let _ = self.term.show_cursor();

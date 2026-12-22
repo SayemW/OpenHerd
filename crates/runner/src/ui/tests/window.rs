@@ -283,7 +283,10 @@ fn one_that_isnt_running_is_brought_back() {
     let mut shown = Shown::new(v.clone(), 120, 34);
     let back = |name: &str| Some(Picked::Back(name.into()));
     assert_eq!(shown.click("cosy-sprout-66"), back("cosy-sprout-66"));
-    assert_eq!(shown.click("calm-kiwi-12"), back("calm-kiwi-12"));
+    // One that left would join its project again: a click only picks it.
+    assert_eq!(shown.click("calm-kiwi-12"), None);
+    assert!(shown.picked().concat().contains("calm-kiwi-12"));
+    assert_eq!(shown.press(KeyCode::Enter), back("calm-kiwi-12"));
     v.agents[1].state = State::Starting;
     let mut shown = Shown::new(v, 120, 34);
     assert_eq!(shown.click("cosy-sprout-66"), None, "it's on its way");

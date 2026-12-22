@@ -76,6 +76,11 @@ impl<H: Herd> Window<H> {
             }
             To::Row(row) => {
                 self.picked = row;
+                // One that left joins its project again: a click by mistake isn't enough for that.
+                if target(&self.now, &self.picked).is_some_and(|a| a.state.gone()) {
+                    self.live = None;
+                    return None;
+                }
                 self.enter()
             }
             To::Enter => self.enter(),

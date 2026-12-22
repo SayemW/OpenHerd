@@ -7,6 +7,7 @@ use termina::event::{
 };
 use termina::{Event, WindowSize};
 
+use crate::ui::input::Halves;
 use crate::ui::pass::bytes;
 use crate::ui::screen::{Key, key_of};
 
@@ -118,4 +119,16 @@ fn an_agents_terminal_gets_a_paste_whole_and_clicks_where_they_are() {
     let left = MouseEventKind::Down(MouseButton::Left);
     let got = bytes(mouse(left, 4, 2, Modifiers::NONE)).unwrap();
     assert_eq!(String::from_utf8_lossy(&got), "\x1b[<0;5;3M");
+}
+
+#[test]
+fn an_emoji_read_in_two_halves_is_one_letter() {
+    let units: Vec<u16> = "a😀é".encode_utf16().collect();
+    let mut halves = Halves::default();
+    let letters: Vec<String> = units.iter().map(|u| halves.letters([*u])).collect();
+    assert_eq!(letters, ["a", "", "😀", "é"], "as they come");
+    assert_eq!(halves.letters(units), "a😀é", "and all at once");
+    // Half a letter alone is none, and what's after it stays.
+    assert_eq!(halves.letters([0xD83D]), "");
+    assert_eq!(halves.letters([u16::from(b'x')]), "\u{fffd}x");
 }

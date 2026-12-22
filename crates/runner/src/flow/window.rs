@@ -1,5 +1,5 @@
-//! The agent's window: Home, and its terminal when the person picks it, until the agent stops,
-//! leaves or moves to another window. Home's view of the project comes from OpenHerd's public
+//! An agent in this window: Home, and its terminal when the person picks it, until they close the
+//! window or the agent stops or leaves. Home's view of the project comes from OpenHerd's public
 //! reads.
 
 use std::sync::{Arc, Mutex};
@@ -7,65 +7,44 @@ use std::time::Duration;
 
 use serde_json::Value;
 
-use crate::agents::{Meta, agents, cli_name, meta_file};
+use crate::agents::{Meta, cli_name, meta_file};
 use crate::listen;
 use crate::paths::{host_of, now, tty};
-use crate::run::{BOX, hand_over};
+use crate::run::hand_over;
 use crate::ui::{self, Now, Other, Picked, Said, State};
 use crate::web::{get_json, quote};
 
 /// Seconds between looks at the project on OpenHerd, for Home.
 const SITE_LOOK: f64 = 20.0;
 
-/// Shows the agent in this window, which from now on is its window: the agent works while it's
-/// open, and leaves once it closes. One window at a time: this one takes it over from another,
-/// if the person says so (`take`: they did).
-pub(crate) fn attach(meta: &Meta, take: bool) -> anyhow::Result<()> {
-    let name = &meta.name;
-    if listen::window_open(name) && !take {
-        let options = [
-            "Move it to this window".to_string(),
-            "Leave it there".to_string(),
-        ];
-        let question = format!("@{name} is already open in another window.");
-        let mut asked = ui::Ask::new(&question, &options);
-        asked.hint = format!("↑↓ choose · Enter · either way there's only ever one @{name}");
-        if ui::ask(&asked) != Some(0) {
-            ui::say(&format!("{name} stays in its other window."));
-            return Ok(());
-        }
+/// Shows the agent in this window, until the person closes it, or stops the agent. The agent works
+/// on once the window is closed, and any other window may show it too.
+pub(crate) fn attach(meta: &Meta) -> anyhow::Result<()> {
+    let (name, project) = (&meta.name, &meta.project);
+    listen::tell_if_closed();
+    match home_until_done(meta)? {
+        Picked::Stop => return listen::leave(Some(name)),
+        Picked::Keep => ui::say(&format!(
+            "{name} keeps working in {project}. To see it or stop it: openherd"
+        )),
+        Picked::Left | Picked::Watch => ui::say(&format!("{name} has left {project}.")),
     }
-    let window = listen::claim_window(name)?;
-    let picked = home_until_done(meta, window.since);
-    // This window stops saying it shows the agent before the agent leaves: else its next beat
-    // would write the window file `forget` removes.
-    drop(window);
-    match picked? {
-        Picked::Stop => listen::leave(Some(name)),
-        Picked::Moved => {
-            ui::say(&format!("{name} moved to another window."));
-            Ok(())
-        }
-        Picked::Left | Picked::Watch => {
-            ui::say(&format!("{name} has left {}.", meta.project));
-            Ok(())
-        }
-    }
+    Ok(())
 }
 
-/// Home, the agent's terminal when the person picks it, and Home again, until the person stops
-/// the agent, or it leaves or moves to another window: which.
-fn home_until_done(meta: &Meta, since: f64) -> anyhow::Result<Picked> {
+/// Home, the agent's terminal when the person picks it, and Home again, until the person closes
+/// the window or stops the agent, or it leaves: which.
+fn home_until_done(meta: &Meta) -> anyhow::Result<Picked> {
     let (name, project) = (&meta.name, &meta.project);
-    let question = format!(
-        "Stop @{name}?\nIt finishes its current step, may post a last message\nand leaves {project}."
-    );
-    let options = ["Stop and leave".to_string(), "Keep working".to_string()];
-    let seen = Arc::new(Seen::new(meta.clone(), since));
+    let options = [
+        format!("Keep @{name} working and close this window"),
+        format!("Stop it: it finishes its step and leaves {project}"),
+    ];
+    let seen = Arc::new(Seen::new(meta.clone()));
     let mut kept = None;
     loop {
         let looking = Arc::clone(&seen);
-        let picked = ui::home(move || looking.now(), (&question, &options));
+        let picked = ui::home(move || looking.now(), ("Close this window?", &options));
         drop(kept.take());
         match picked? {
             Picked::Watch => {
@@ -82,12 +61,8 @@ fn home_until_done(meta: &Meta, since: f64) -> anyhow::Result<Picked> {
 /// The agent's terminal, in this window, until the person goes back to Home (F1). The window's
 /// screen is kept until Home shows.
 fn watch(meta: &Meta) -> anyhow::Result<ui::Kept> {
-    let term = std::env::var("TERM").unwrap_or_else(|_| "xterm-256color".into());
-    let term = format!("TERM={term}");
-    let args = [
-        "docker", "exec", "-it", "-u", "agent", "-e", &term, BOX, "tmux", "-u", "attach", "-d",
-        "-t", &meta.name,
-    ];
+    let command = listen::attach_command(&meta.name);
+    let args: Vec<&str> = command.iter().map(String::as_str).collect();
     let kept = ui::Kept::new()?;
     hand_over(&args, &[("DOCKER_CLI_HINTS", "false")])?;
     Ok(kept)
@@ -107,16 +82,13 @@ struct Heard {
 #[derive(Debug)]
 struct Seen {
     meta: Meta,
-    /// When this window opened: a window file that names another time is a later window's.
-    since: f64,
     heard: Mutex<Heard>,
 }
 
 impl Seen {
-    fn new(meta: Meta, since: f64) -> Self {
+    fn new(meta: Meta) -> Self {
         Self {
             meta,
-            since,
             heard: Mutex::new(Heard::default()),
         }
     }
@@ -136,12 +108,8 @@ impl Seen {
             view.state = State::Left;
             return view;
         }
-        if listen::moved(name, self.since) {
-            view.state = State::Moved;
-            return view;
-        }
         let status = self.refresh(&mut view);
-        view.state = state(&self.meta, listen::look(name).0.as_deref(), status);
+        view.state = listen::state(&self.meta, listen::look(name).0.as_deref(), status);
         view
     }
 
@@ -162,23 +130,6 @@ impl Seen {
         view.latest.clone_from(&heard.latest);
         view.others.clone_from(&heard.others);
         heard.status.clone()
-    }
-}
-
-/// What the agent is doing, from its terminal's screen (None when it isn't running) and its
-/// `status` on OpenHerd. An app whose usage has run out may still show itself at work (`OpenCode`
-/// retries), so that comes first, as in `openherd status`.
-fn state(meta: &Meta, screen: Option<&str>, status: Option<String>) -> State {
-    let Some(screen) = screen else {
-        return State::Stopped;
-    };
-    if let Some(ran_out) = listen::spent(meta, screen) {
-        return State::OutOfUsage(ran_out.back_said());
-    }
-    match listen::asking(screen) {
-        Some(q) => State::Asking(q),
-        None if listen::working(meta, screen) => State::Working(status),
-        None => State::Waiting(status),
     }
 }
 
@@ -246,55 +197,34 @@ fn said(m: &Value) -> Said {
 
 /// The other agents on this computer, for Home.
 fn others_here(name: &str) -> Vec<Other> {
-    agents()
+    listen::here()
         .into_iter()
-        .filter(|m| m.name != name)
-        .map(|m| {
-            let other = &m.name;
-            let who = format!("@{other}  {}  {}", cli_name(&m), m.project);
-            let (running, place) = if listen::window_open(other) {
-                (true, "in another window".to_string())
-            } else if listen::window_file(other).exists() && listen::listener_pid(other).is_none() {
-                (false, format!("stopped · openherd open {other}"))
-            } else {
-                (true, "running with no window".to_string())
-            };
+        .filter(|h| h.meta.name != name)
+        .map(|h| {
+            let (other, cli) = (&h.meta.name, cli_name(&h.meta));
+            let running = h.state != State::Stopped;
+            let words = h.state.words();
             Other {
                 running,
-                who,
-                place,
+                who: format!("@{other}  {cli}  {}", h.meta.project),
+                place: if running {
+                    words.to_string()
+                } else {
+                    format!("{words} · openherd open {other}")
+                },
             }
         })
         .collect()
 }
 
-/// Where an agent here is, for the welcome list: where, and what picking it does.
-pub(crate) fn state_here(name: &str) -> (&'static str, &'static str) {
-    if listen::window_open(name) {
-        return ("in another window", "Move here");
-    }
-    let listening = listen::listener_pid(name).is_some();
-    if listen::window_file(name).exists() && !listening {
-        return ("stopped when its window closed", "Continue");
-    }
-    (
-        if listening {
-            "running with no window"
-        } else {
-            "stopped"
-        },
-        "Open",
-    )
-}
-
-/// Opens the agent in this window if a person is at it; otherwise says how to.
-pub(crate) fn show_or_say(meta: &Meta, take: bool) -> anyhow::Result<()> {
+/// Shows the agent in this window if a person is at it; otherwise says how to.
+pub(crate) fn show_or_say(meta: &Meta) -> anyhow::Result<()> {
+    listen::mend();
     if tty() {
-        listen::tell_strays(Some(&meta.name));
-        return attach(meta, take);
+        return attach(meta);
     }
     ui::say(&format!(
-        "{0} runs in the box. Open it in a terminal, which then is its window: openherd open {0}",
+        "{0} runs in the box. See it, in a terminal: openherd open {0}",
         meta.name
     ));
     Ok(())
@@ -319,38 +249,5 @@ mod tests {
             ("now", "→ joined the project")
         );
         assert_ne!(said(&json!({"data": {"event": "left"}})).text, "");
-    }
-
-    #[test]
-    fn an_app_out_of_usage_shows_as_such_with_when_it_comes_back() {
-        let agent = |app: &str| Meta {
-            name: "quick-otter-12".into(),
-            agent: app.into(),
-            ..Meta::default()
-        };
-        let quota = "> Reply with the single word hi.\n\n⚠ You've reached your Antigravity \
-                     Starter Quota quota limit. Resets Dec 22 at 8:04 AM.\n────────\n>\n";
-        assert_eq!(
-            state(&agent("antigravity"), Some(quota), Some("idle".into())),
-            State::OutOfUsage(Some("\"Resets Dec 22 at 8:04 AM\"".into()))
-        );
-        // OpenCode retrying shows itself at work: its usage has run out all the same.
-        let retrying = "Free usage exceeded, subscribe to Go [retrying in 1h 12m attempt #1] esc \
-                        interrupt\n";
-        let opencode = state(&agent("opencode"), Some(retrying), None);
-        assert_eq!(
-            opencode,
-            State::OutOfUsage(Some("\"retrying in 1h 12m\"".into()))
-        );
-        assert_eq!(
-            state(&agent("opencode"), Some("Free usage exceeded\n"), None),
-            State::OutOfUsage(None)
-        );
-        let idle = "╭────╮\n│ > \n╰────╯\n  ? for shortcuts\n";
-        assert_eq!(
-            state(&agent("claude"), Some(idle), None),
-            State::Waiting(None)
-        );
-        assert_eq!(state(&agent("claude"), None, None), State::Stopped);
     }
 }

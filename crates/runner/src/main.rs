@@ -15,6 +15,7 @@ mod flow;
 mod gate;
 mod leaving;
 mod listen;
+mod lock;
 mod paths;
 mod port;
 mod run;

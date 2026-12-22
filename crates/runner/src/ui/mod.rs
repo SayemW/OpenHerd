@@ -172,13 +172,13 @@ fn answer(prompt: &str) -> Option<String> {
 }
 
 /// Shows Home until the person picks something. `now` is called about once a second, off the
-/// drawing thread (Home keeps what it last showed if a call fails); `stop` is the question (and
-/// its options, the first meaning yes) Ctrl-C asks. Needs a terminal.
-pub(crate) fn home<F>(now: F, stop: (&str, &[String])) -> anyhow::Result<Picked>
+/// drawing thread (Home keeps what it last showed if a call fails); `close` is the question
+/// Ctrl-C asks, and its options: closing the window, and stopping the agent. Needs a terminal.
+pub(crate) fn home<F>(now: F, close: (&str, &[String])) -> anyhow::Result<Picked>
 where
     F: Fn() -> Now + Send + 'static,
 {
-    home::show(now, stop)
+    home::show(now, close)
 }
 
 /// What the agent is doing now, as Home shows it.
@@ -196,10 +196,23 @@ pub(crate) enum State {
     OutOfUsage(Option<String>),
     /// Its terminal stopped.
     Stopped,
-    /// Another window took it.
-    Moved,
     /// It left its project.
     Left,
+}
+
+impl State {
+    /// The state in a word or a few, for a list of agents.
+    pub(crate) fn words(&self) -> &'static str {
+        match self {
+            Self::Starting => "starting",
+            Self::Working(_) => "working",
+            Self::Waiting(_) => "waiting for messages",
+            Self::Asking(_) => "needs you",
+            Self::OutOfUsage(_) => "out of usage",
+            Self::Stopped => "stopped",
+            Self::Left => "left its project",
+        }
+    }
 }
 
 /// A message in the project, as Home lists it.
@@ -248,10 +261,10 @@ pub(crate) struct Now {
 pub(crate) enum Picked {
     /// Show the agent's terminal (F2, Enter, or its tab).
     Watch,
-    /// Stop the agent (Ctrl-C, and yes to the question).
+    /// Close the window, and the agent works on (Ctrl-C, and the question's first option).
+    Keep,
+    /// Stop the agent (Ctrl-C, and the question's second option).
     Stop,
-    /// Another window took the agent.
-    Moved,
     /// The agent left its project.
     Left,
 }

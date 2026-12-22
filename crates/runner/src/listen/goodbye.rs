@@ -1,4 +1,4 @@
-//! An agent leaving its project (`leave`, or its window closing): it finishes the step it's on,
+//! An agent leaving its project (`openherd leave`, or its listener's `parting`): it finishes the step it's on,
 //! hears that it's leaving, and may post a last message in its threads before the runner takes
 //! it off the project. Each wait has its limit, and ends as soon as the agent can't answer: its
 //! terminal isn't running, its app's usage has run out, its CLI asks its person something, or its
@@ -83,8 +83,7 @@ pub(crate) fn last_word(meta: &Meta) -> Result<String, String> {
     ready(meta, LAST_WORD)
 }
 
-/// The agent's last word before it leaves its project, as when its window closes: it finishes the
-/// step it's on (for up to `FINISH_STEP` seconds), then hears it's leaving. What it has to say, it
+/// The agent's last word before it leaves its project: it finishes the step it's on (for up to `FINISH_STEP` seconds), then hears it's leaving. What it has to say, it
 /// posts in its threads. Why it can't answer, as soon as that's so (`ready`).
 pub(crate) fn goodbye(meta: &Meta) -> Result<(), String> {
     let finishing = at_work(meta).then(|| {

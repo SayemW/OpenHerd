@@ -93,7 +93,7 @@ fn a_click_on_a_tab_is_for_that_tab() {
         .rev()
         .find(|&x| buf[(x, bottom)].symbol() != " ")
         .unwrap();
-    assert_eq!(click(last, bottom), Some(Tab::Stop));
+    assert_eq!(click(last, bottom), Some(Tab::Close));
     assert_eq!(click(0, bottom), None, "the name is no tab");
     assert_eq!(click(cli + 30, bottom), None, "between the tabs and stop");
     // Each spot holds whole cells of its tab, side by side.
@@ -111,7 +111,7 @@ fn keys_on_home_watch_or_stop() {
     assert_eq!(none, None, "F1 is Home, which shows");
     assert_eq!(what(Some(Key::F2), &[]), Some(Tab::Watch));
     assert_eq!(what(Some(Key::Enter), &[]), Some(Tab::Watch));
-    assert_eq!(what(Some(Key::CtrlC), &[]), Some(Tab::Stop));
+    assert_eq!(what(Some(Key::CtrlC), &[]), Some(Tab::Close));
     assert_eq!(what(Some(Key::Char('q')), &[]), None);
     assert_eq!(what(None, &[]), None);
 }

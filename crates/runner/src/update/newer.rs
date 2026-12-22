@@ -119,7 +119,7 @@ pub(super) fn hold() -> Option<File> {
 }
 
 /// Whether another look or update holds the lock.
-pub(super) fn held() -> bool {
+pub(crate) fn held() -> bool {
     lock().is_some_and(|lock| matches!(lock.try_lock(), Err(TryLockError::WouldBlock)))
 }
 

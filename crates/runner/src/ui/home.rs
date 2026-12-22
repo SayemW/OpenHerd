@@ -57,7 +57,7 @@ pub(crate) fn home_view(
 }
 
 /// Shows Home until the person picks something (see [`super::home`]).
-pub(crate) fn show<F>(now: F, stop: (&str, &[String])) -> anyhow::Result<Picked>
+pub(crate) fn show<F>(now: F, close: (&str, &[String])) -> anyhow::Result<Picked>
 where
     F: Fn() -> Now + Send + 'static,
 {
@@ -68,7 +68,7 @@ where
     let _ = thread::Builder::new()
         .name("home-now".into())
         .spawn(move || refresh(|| attempt(&now), &shared, &gone, REFRESH));
-    let ask = Ask::new(stop.0, stop.1);
+    let ask = Ask::new(close.0, close.1);
     let picked = super::hold(|| {
         let mut screen = Screen::open()?;
         home_loop(&mut screen, &seen, &ask)
@@ -97,16 +97,13 @@ pub(crate) fn refresh(
     }
 }
 
-/// Draws Home, and acts on keys and clicks, until the person picks something or the agent
-/// moved or left.
-fn home_loop(screen: &mut Screen, seen: &Mutex<Now>, stop: &Ask) -> io::Result<Picked> {
+/// Draws Home, and acts on keys and clicks, until the person picks something or the agent left.
+fn home_loop(screen: &mut Screen, seen: &Mutex<Now>, close: &Ask) -> io::Result<Picked> {
     let mut graze = Graze::new(screen.look());
     loop {
         let v = seen.lock().unwrap_or_else(PoisonError::into_inner).clone();
-        match v.state {
-            State::Moved => return Ok(Picked::Moved),
-            State::Left => return Ok(Picked::Left),
-            _ => {}
+        if v.state == State::Left {
+            return Ok(Picked::Left);
         }
         let (cols, rows) = screen.size();
         let sheep = graze.next(matches!(v.state, State::Working(_)));
@@ -114,7 +111,11 @@ fn home_loop(screen: &mut Screen, seen: &Mutex<Now>, stop: &Ask) -> io::Result<P
         screen.draw(&lines)?;
         match what(screen.key(TICK)?, &spots) {
             Some(Tab::Watch) => return Ok(Picked::Watch),
-            Some(Tab::Stop) if pick_on(screen, stop)? == Some(0) => return Ok(Picked::Stop),
+            Some(Tab::Close) => match pick_on(screen, close)? {
+                Some(0) => return Ok(Picked::Keep),
+                Some(_) => return Ok(Picked::Stop),
+                None => {}
+            },
             _ => {}
         }
     }

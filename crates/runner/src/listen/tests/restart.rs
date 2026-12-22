@@ -194,16 +194,12 @@ fn agents_that_left_and_their_old_files_are_left_alone() {
         let agents = crate::paths::path(&["agents"]);
         std::fs::create_dir_all(agents.join("left")).unwrap();
         std::fs::rename(agents.join("gone.json"), agents.join("left/gone.json")).unwrap();
-        for stale in [
-            "hasty-heron-26.window",
-            "witty-saffron-30.lock",
-            "zesty-fox-85.lock",
-        ] {
+        for stale in ["witty-saffron-30.lock", "zesty-fox-85.lock"] {
             std::fs::write(agents.join(stale), "").unwrap();
         }
         let the_box = boxed(&[("live", IDLE), ("gone", IDLE)]);
         assert!(
-            !crate::listen::any_starting(),
+            !crate::listen::any_marked(),
             "an old lock isn't an agent starting"
         );
         let before = in_test(&the_box, 0.0, before_restart);

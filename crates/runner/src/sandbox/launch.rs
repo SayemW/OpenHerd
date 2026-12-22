@@ -246,7 +246,7 @@ pub(super) fn status_bar(meta: &Meta) -> Vec<(&'static str, String)> {
     let project = meta.project.replace('#', "");
     let tab = format!(" F2 {} ", cli_name(meta));
     let which = format!(" {name} in {project} ·").replace(',', "#,");
-    let closing = " closing this window stops it ";
+    let closing = " keeps working if you close this window ";
     let all = [" OpenHerd  F1 Home ", &tab, &which, closing];
     let room: usize = all.iter().map(|part| part.chars().count()).sum();
     vec![

@@ -1,4 +1,4 @@
-//! The tabs at the bottom of an agent's window: OpenHerd, F1 Home, F2 its CLI, and Ctrl-C stop
+//! The tabs at the bottom of an agent's window: OpenHerd, F1 Home, F2 its CLI, and Ctrl-C close
 //! on the right. Each can be clicked.
 
 use ratatui::style::{Modifier, Style};
@@ -15,8 +15,8 @@ pub(crate) enum Tab {
     Home,
     /// The agent's terminal.
     Watch,
-    /// Stopping the agent (it asks first).
-    Stop,
+    /// Closing the window, or stopping the agent (it asks which).
+    Close,
 }
 
 /// What can be clicked, a tab or Home's key: where, in rows and columns from 0, and what for.
@@ -68,13 +68,13 @@ pub(crate) fn bar(cli: &str, cols: u16, y: usize) -> (Line<'static>, Vec<Spot>) 
         at += width;
         spans.push(tab);
     }
-    let right = " Ctrl-C stop ";
+    let right = " Ctrl-C close ";
     let pad = usize::from(cols).saturating_sub(at + right.len()).max(1);
     spots.push(Spot {
         rows: (y, y),
         from: at + pad,
         to: at + pad + right.len() - 1,
-        what: Some(Tab::Stop),
+        what: Some(Tab::Close),
     });
     spans.push(Span::styled(
         format!("{}{right}", " ".repeat(pad)),
@@ -95,11 +95,11 @@ pub(crate) fn clicked(key: Option<Key>, spots: &[Spot]) -> Option<Tab> {
         .and_then(|s| s.what)
 }
 
-/// What a key or click on Home is for: F2 and Enter show the terminal, Ctrl-C stops.
+/// What a key or click on Home is for: F2 and Enter show the terminal, Ctrl-C closes.
 pub(crate) fn what(key: Option<Key>, spots: &[Spot]) -> Option<Tab> {
     clicked(key, spots).or(match key {
         Some(Key::F2 | Key::Enter) => Some(Tab::Watch),
-        Some(Key::CtrlC) => Some(Tab::Stop),
+        Some(Key::CtrlC) => Some(Tab::Close),
         _ => None,
     })
 }

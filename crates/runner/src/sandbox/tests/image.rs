@@ -48,12 +48,11 @@ fn the_files_are_in_order_and_the_image_holds_this_program() {
 }
 
 #[test]
-fn the_terminals_bar_has_homes_tabs_and_closing_the_window_stops_the_agent() {
+fn the_terminals_bar_has_homes_tabs() {
     let conf = file("tmux.conf");
     assert!(conf.contains("bind -n F1 detach-client"));
     assert!(conf.contains("bind -n MouseDown1StatusLeft detach-client"));
-    assert!(conf.contains("F1 Home") && conf.contains("closing this window stops it"));
-    assert!(!conf.contains("keeps running"));
+    assert!(conf.contains("F1 Home"));
     assert!(
         conf.contains(r#"terminal-overrides ",*:smcup@:rmcup@""#),
         "the window's own screen holds it, with what tmux says as it ends"

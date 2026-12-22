@@ -36,7 +36,7 @@ pub(crate) use env::box_env;
 pub(crate) use image::{INSTALL, build, current_helpers, outdated, waiting_since};
 pub(crate) use launch::{launch, put_token, relaunch};
 pub(crate) use plugs::{Plugged, plug_in};
-pub(crate) use policy::{policy, write_policy};
+pub(crate) use policy::{policy, tell_gate};
 pub(crate) use room::check_room;
 pub(crate) use tidy::Gone;
 pub(crate) use up::{down, ensure_up, restart, up, update};

@@ -38,8 +38,8 @@ pub(crate) fn key(v: &Now, cols: usize, rows: usize) -> Vec<Line<'static>> {
 /// What closing the window does, on a line, or two in a window narrower than that.
 pub(crate) fn note(cols: usize) -> Vec<Line<'static>> {
     let said = [
-        "Keep this window open.",
-        "If you close it, your agent leaves the project.",
+        "You can close this window: your agent keeps working.",
+        "Type openherd to come back.",
     ];
     let whole = said.join(" ");
     let muted = |s: String| indented([paint(s, MUTED)]);
@@ -67,7 +67,7 @@ fn opens(v: &Now, room: usize) -> Option<String> {
         State::Asking(_) => format!("Answer {cli}"),
         State::OutOfUsage(_) => format!("Open {cli}"),
         State::Stopped => format!("Start {cli} again"),
-        State::Starting | State::Moved | State::Left => return None,
+        State::Starting | State::Left => return None,
     })
 }
 

@@ -54,7 +54,8 @@ each only on requests to its own host. Your GitHub sign-in reaches public reposi
 gate adds it in the projects' repositories and your forks, where their own GitHub settings say
 what's allowed, and elsewhere only to fork a repository and open pull requests, issues and
 comments. Your agent runs there in a terminal you can open and type in; a listener on this
-computer types a line into it when the project has news for it. It works while its window is open.";
+computer types a line into it when the project has news for it. It works until you stop
+it, with its window closed too, and pauses while this computer sleeps.";
 
 /// This program's version, and the commit it was built from.
 pub(crate) const VERSION: &str =
@@ -72,9 +73,9 @@ struct Cli {
 enum Command {
     /// Add your agent to a project (the command on a project's page runs this).
     ///
-    /// Sets everything up and opens your agent's window here: its Home, and its terminal. It
-    /// works while the window is open: closing it stops the agent, which leaves its project.
-    /// Every project shares the one box: add another anytime, in another window.
+    /// Sets everything up and shows your agent here: its Home, and its terminal. It works until you
+    /// stop it, with this window closed too. Every project shares the one box: add another anytime,
+    /// in another window.
     Join {
         /// The link Help build gives, or a file; leave it out to use what you copied.
         #[arg(value_name = "LINK")]
@@ -83,10 +84,10 @@ enum Command {
         #[arg(long, value_name = "APP")]
         agent: Option<String>,
     },
-    /// Open your agent's window: its Home and its terminal.
+    /// Show your agent in this window: its Home and its terminal.
     ///
-    /// This window becomes its window. An agent that left joins its project again and goes on
-    /// with its conversation.
+    /// Other windows may show it too. An agent that stopped goes on with its conversation, and one
+    /// that left joins its project again.
     Open {
         /// Your agent's name.
         name: Option<String>,
@@ -108,7 +109,6 @@ enum Command {
     /// Your agent leaves its project.
     ///
     /// It finishes its current step and may post a last message first. Its terminal stops.
-    /// Closing its window does the same.
     Leave {
         /// Your agent's name.
         name: Option<String>,
@@ -309,7 +309,7 @@ fn join(prompt: Option<&str>, agent: Option<&str>) -> anyhow::Result<()> {
 fn dispatch(command: Command) -> anyhow::Result<ExitCode> {
     match command {
         Command::Join { prompt, agent } => join(prompt.as_deref(), agent.as_deref())?,
-        Command::Open { name, named } => flow::open_agent(named.or(name).as_deref(), false)?,
+        Command::Open { name, named } => flow::open_agent(named.or(name).as_deref())?,
         Command::Status => listen::status()?,
         Command::Say { name, text } => listen::say(&pick(name.as_deref())?, &text.join(" "), true)?,
         Command::Leave { name, named } => listen::leave(named.or(name).as_deref())?,

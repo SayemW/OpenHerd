@@ -216,10 +216,10 @@ fn what_docker_wont_remove_leaves_openherds_files_to_try_again() {
 fn it_waits_for_an_agent_thats_being_started() {
     installed(|home| {
         let docker = Docker::new(openherds());
-        let mark = crate::listen::starting("wren");
+        let mark = crate::listen::mark("wren");
         let e = said(&uninstall(&docker, YES, &[]).unwrap_err());
         assert!(
-            e.starts_with("Nothing was removed: an agent is being started"),
+            e.starts_with("Nothing was removed: another window starts an agent now"),
             "{e}"
         );
         assert!(untouched(&docker, home));

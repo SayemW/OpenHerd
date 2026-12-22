@@ -187,11 +187,11 @@ fn status_says_what_each_agent_does() {
         let the_box = boxed(&[("quick-otter-12", ASKS)]);
         let said = in_test(&the_box, 0.0, || agent_status(&agent, true));
         assert!(said.starts_with("\nquick-otter-12  (Claude Code, p)\n"));
-        assert!(said.contains("  terminal: asks you something   window: none   listening: no\n"));
+        assert!(said.contains("  needs you   listening: no\n"));
         assert!(said.ends_with("  │    2. No"));
         let the_box = boxed(&[]);
         let said = in_test(&the_box, 0.0, || agent_status(&agent, false));
-        assert!(said.contains("terminal: not running"));
+        assert!(said.contains("  stopped   listening: no"));
         in_test(&the_box, 0.0, super::super::status).unwrap();
     });
 }
@@ -207,10 +207,7 @@ fn status_says_an_agents_app_has_run_out_of_usage() {
         };
         let the_box = boxed(&[("quick-otter-12", RAN_OUT)]);
         let said = in_test(&the_box, 0.0, || agent_status(&agent, true));
-        assert!(
-            said.contains("  terminal: out of usage   window: none   listening: no\n"),
-            "{said}"
-        );
+        assert!(said.contains("  out of usage   listening: no\n"), "{said}");
         assert!(
             said.contains("\n  OpenCode's usage has run out: \"retrying in 1h 12m\"\n"),
             "{said}"
@@ -222,7 +219,7 @@ fn status_says_an_agents_app_has_run_out_of_usage() {
         let claude = meta("x");
         let said = in_test(&the_box, 0.0, || agent_status(&claude, true));
         assert!(
-            said.contains("terminal: waiting"),
+            said.contains("  waiting for messages   "),
             "another app's words: {said}"
         );
     });

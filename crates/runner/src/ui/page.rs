@@ -65,7 +65,7 @@ pub(crate) fn state_line(v: &Now) -> Line<'static> {
             spans
         }
         State::Stopped => vec![paint("○ ", MUTED), Span::raw(format!("{cli} stopped."))],
-        State::Starting | State::Moved | State::Left => vec![paint("○ Starting…", MUTED)],
+        State::Starting | State::Left => vec![paint("○ Starting…", MUTED)],
     };
     Line::from(spans)
 }

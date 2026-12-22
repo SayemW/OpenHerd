@@ -106,7 +106,7 @@ fn facts(seen: &Seen, others: bool) -> Facts<'static> {
         tried: seen.tried,
         failed: seen.failed,
         ready: seen.ready,
-        busy: others || listen::any_starting(),
+        busy: others || listen::any_marked(),
         waiting: &sandbox::waiting_since,
         newer: &anything_newer,
         idle: &listen::all_idle,
@@ -325,7 +325,7 @@ fn swap(anyway: bool) -> anyhow::Result<Option<bool>> {
     // An app added since the update was built: while the listeners still hear.
     sandbox::build(None, false)?;
     let before = listen::before_restart();
-    if listen::any_starting() || !(anyway || before.all_idle()) {
+    if listen::any_marked() || !(anyway || before.all_idle()) {
         listen::after_restart(&before)?;
         return Ok(None);
     }

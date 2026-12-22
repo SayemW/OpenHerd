@@ -1,73 +1,50 @@
-//! The last agent out stops the box, and agents whose window closed while nothing could see it.
+//! Agents whose listener stopped while their terminal went on, and the last agent out, which stops
+//! the box.
 
-use super::process::{held, listener_pid};
-use super::terminal::look;
-use super::window::{window, window_open};
-use crate::agents::{Meta, agents};
-use crate::paths::path;
-use crate::run::{BOX, in_box};
+use super::mark::{any_marked, marked};
+use super::process::listener_pid;
+use super::terminal::looks;
+use crate::agents::agents;
+use crate::run::BOX;
 use crate::sandbox::{down, running};
 
-/// Whether an agent is being started: the program that starts it holds its mark.
-pub(crate) fn any_starting() -> bool {
-    let Ok(entries) = std::fs::read_dir(path(&["agents"])) else {
-        return false;
-    };
-    entries
-        .filter_map(Result::ok)
-        .any(|e| e.file_name().to_string_lossy().ends_with(".starting") && held(&e.path()))
-}
-
-/// Whether an agent here has a window open, or a terminal running.
+/// Whether an agent here has a terminal running, or a listener, which starts its terminal again
+/// when messages come for it.
 pub(crate) fn any_agent_here() -> bool {
+    let screens = looks();
     agents()
         .iter()
-        .any(|m| window_open(&m.name) || look(&m.name).0.is_some())
+        .any(|m| screens.contains_key(&m.name) || listener_pid(&m.name).is_some())
 }
 
-/// Stops the box and the gate once no agent runs in them, has a window or is being started.
+/// Stops the box and the gate once no agent runs in them, or is being started.
 pub(crate) fn last_out() {
-    if !any_starting() && running(BOX) && !any_agent_here() {
+    if !any_marked() && running(BOX) && !any_agent_here() {
         down(true);
     }
 }
 
-/// Agents whose window closed with no listener to see it: this computer turned off, or Docker or
-/// the runner stopped. Each stays in its project, offline, until it's opened again or leaves. Any
-/// terminal one left running is stopped: nothing runs with no window.
-pub(crate) fn strays() -> Vec<Meta> {
-    let mut found = Vec::new();
-    for meta in agents() {
-        let name = &meta.name;
-        if window(name).is_none() || window_open(name) || listener_pid(name).is_some() {
-            continue;
-        }
-        if running(BOX) && look(name).0.is_some() {
-            in_box(&["tmux", "kill-session", "-t", name], None);
-        }
-        found.push(meta);
+/// The agents whose terminals run with no listener: something ended it. One that's being started,
+/// or leaving, isn't one of them.
+pub(super) fn unheard() -> Vec<String> {
+    let screens = looks();
+    agents()
+        .into_iter()
+        .map(|m| m.name)
+        .filter(|name| screens.contains_key(name) && listener_pid(name).is_none() && !marked(name))
+        .collect()
+}
+
+/// Gives each agent whose terminal runs with no listener its listener back. One whose terminal
+/// stopped too, as when this computer or Docker restarted, stays stopped until its person goes on
+/// with it. Not while OpenHerd updates itself, which stops the listeners and starts them again.
+pub(crate) fn mend() {
+    if crate::update::running() {
+        return;
     }
-    found
-}
-
-/// What's said of an agent that stopped with its window, and how to go on with it or end it.
-pub(crate) fn stray_words(meta: &Meta) -> String {
-    let name = &meta.name;
-    format!(
-        "{name} stopped when its window closed while nothing could see it (this computer turned \
-         off, say). It shows as offline in {}.\n  Go on with it, in a window of its own: \
-         openherd open {name}\n  Take it off the project:            openherd leave \
-         {name}\n",
-        meta.project
-    )
-}
-
-/// Says which agents stopped with their window, and how to go on with each or end it (but
-/// `but`), and stops what's left of them.
-pub(crate) fn tell_strays(but: Option<&str>) {
-    for meta in strays() {
-        if Some(meta.name.as_str()) != but {
-            crate::ui::say(&stray_words(&meta));
+    for name in unheard() {
+        if let Err(e) = super::spawn_listener(&name) {
+            crate::ui::say(&crate::fail::said(&e));
         }
     }
 }

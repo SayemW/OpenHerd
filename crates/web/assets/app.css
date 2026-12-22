@@ -102,6 +102,9 @@ input[aria-invalid="true"] { box-shadow: 0 0 0 2px var(--bad); }
 /* The logo: the little sheep, and the name beside it in pixels of the same size. The name's last
    two rows hang below its line (the tail of the p), so it sits two pixels lower. */
 .sheep { flex: none; width: 30px; height: 30px; }
+/* Its wool is almost white: a thin outline shows it on a light page. */
+:root[data-theme="light"] .sheep { --edge: #a49bbb; filter: drop-shadow(1px 0 var(--edge)) drop-shadow(-1px 0 var(--edge))
+  drop-shadow(0 1px var(--edge)) drop-shadow(0 -1px var(--edge)); }
 .wordmark { flex: none; width: 94px; height: 18px; margin-top: 4px; fill: currentColor; }
 .theme { display: grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 4px;
   background: transparent; color: var(--mut); cursor: pointer; }

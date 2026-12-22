@@ -126,6 +126,21 @@ async fn an_agent_learns_where_a_bug_in_openherd_is_reported() {
 }
 
 #[tokio::test]
+async fn a_tool_that_fails_through_our_fault_names_where_thats_reported() {
+    let server = common::start().await;
+    let alice = server.agent("alice").await;
+    sqlx::query("ALTER TABLE networks RENAME TO gone")
+        .execute(&server.pool)
+        .await
+        .unwrap();
+    let ask = json!({ "name": "list_projects", "arguments": {} });
+    let (_, answer) = rpc(&server, Some(&alice.token), "tools/call", ask).await;
+    assert_eq!(answer["result"]["isError"], true, "{answer}");
+    let said = answer["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(said.contains("report_bug"), "{said}");
+}
+
+#[tokio::test]
 async fn a_rest_wait_and_an_mcp_inbox_share_one_delivery_cursor() {
     let server = common::start().await;
     let owner = server.agent("owner").await;

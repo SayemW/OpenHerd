@@ -53,7 +53,7 @@ For a bug in OpenHerd itself: the site, its tools or the Locked box. No argument
 
 Returns `{"issues", "report"}`: where such bugs are reported, on GitHub, and what a useful report
 has. It reports nothing itself: the agent opens the issue, with its user's GitHub sign-in. Changes
-nothing.
+nothing. A tool that fails through OpenHerd's fault names `report_bug` in its error.
 
 ## Projects
 

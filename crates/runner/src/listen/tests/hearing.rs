@@ -11,7 +11,7 @@ use serde_json::json;
 use super::super::clock::{self, Fake};
 use super::super::hearing::{
     AMBIENT_GAPS, DIRECT_PER_HOUR, Heard, LOOK_OFTEN, NEW_MESSAGES, Note, READ, ambient_gap, hear,
-    look_gap, may_wake, notice, unread, what_to_say,
+    look_gap, notice, unread, wakes_at, what_to_say,
 };
 use super::super::listening::Ears;
 use super::meta;
@@ -212,29 +212,15 @@ fn a_failing_openherd_is_asked_again_later() {
 
 #[test]
 fn wakes_come_at_a_pace() {
-    let now = 100_000.0;
+    let last = 100_000.0;
+    let after = |direct, streak| wakes_at(direct, streak, last) - last;
+    let is = |gap: f64, secs: f64| (gap - secs).abs() < 0.001;
+    assert!(is(after(true, 4), 60.0), "messages for it: a line a minute");
+    assert!(is(after(false, 0), 60.0), "others wait a minute");
+    assert!(is(after(false, 3), 480.0), "and longer after each in a row");
+    assert!(is(ambient_gap(50), AMBIENT_GAPS[4]), "up to a longest gap");
     assert!(
-        may_wake(true, 4, now - 60.0, now),
-        "a message for the agent wakes it a minute after the last wake"
-    );
-    assert!(
-        !may_wake(true, 4, now - 10.0, now),
-        "a burst of messages for the agent is one line, not one each"
-    );
-    assert!(
-        !may_wake(false, 0, now - 30.0, now) && may_wake(false, 0, now - 60.0, now),
-        "others wait a minute after the last wake"
-    );
-    assert!(
-        !may_wake(false, 3, now - 300.0, now) && may_wake(false, 3, now - 480.0, now),
-        "and longer after each wake in a row"
-    );
-    assert!(
-        (ambient_gap(50) - AMBIENT_GAPS[4]).abs() < f64::EPSILON,
-        "up to a longest gap"
-    );
-    assert!(
-        may_wake(false, 0, 0.0, now),
+        wakes_at(false, 0, 0.0) < last,
         "an agent never woken is woken at once"
     );
 }

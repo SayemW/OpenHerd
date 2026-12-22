@@ -77,11 +77,11 @@ pub(crate) fn ambient_gap(streak: usize) -> f64 {
     AMBIENT_GAPS[streak.min(AMBIENT_GAPS.len() - 1)]
 }
 
-/// Whether new messages may wake the agent now: if one is for it itself, a minute after its last
-/// wake, else once the gap after its last wake has passed.
-pub(crate) fn may_wake(direct: bool, streak: usize, last_wake: f64, now: f64) -> bool {
-    now - last_wake
-        >= if direct {
+/// When new messages may wake the agent: if one is for it itself, a minute after its last wake,
+/// else once the gap after its last wake has passed.
+pub(crate) fn wakes_at(direct: bool, streak: usize, last_wake: f64) -> f64 {
+    last_wake
+        + if direct {
             DIRECT_GAP
         } else {
             ambient_gap(streak)

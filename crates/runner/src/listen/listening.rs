@@ -7,8 +7,8 @@ use std::sync::Arc;
 use super::clock::{self, Flag};
 use super::goodbye::{FINISH_STEP, last_word, ready};
 use super::hearing::{
-    CALM, Heard, Note, QUIET, REMIND, TAKES_LINES, ambient_gap, direct_allowed, look_gap, may_wake,
-    start_hearing, what_to_say,
+    CALM, Heard, Note, QUIET, REMIND, TAKES_LINES, direct_allowed, look_gap, start_hearing,
+    wakes_at, what_to_say,
 };
 use super::process::{beat, forget_files, hold};
 use super::restart::reopen_seen;
@@ -213,14 +213,18 @@ impl Listener {
         let takes = sight.screen.is_some() && TAKES_LINES.contains(&self.meta.agent.as_str());
         let typable = sight.quiet >= QUIET && sight.question.is_none() && (!sight.busy || takes);
         let direct = heard.direct.is_set() && direct_allowed(&self.told_direct, now);
-        let ready = heard.new.is_set() && may_wake(direct, self.streak, self.last_wake, now);
+        let at = wakes_at(direct, self.streak, self.last_wake);
+        let ready = heard.new.is_set() && now >= at;
         if heard.new.is_set() && !ready && !self.held {
             self.held = true;
-            let at = clock_time(self.last_wake + ambient_gap(self.streak));
-            let name = &self.meta.name;
-            self.ears.note(&format!(
-                "new messages only in threads {name} follows; telling it at {at}"
-            ));
+            let (name, at) = (&self.meta.name, clock_time(at));
+            let what = if direct {
+                "for"
+            } else {
+                "only in threads followed by"
+            };
+            self.ears
+                .note(&format!("new messages {what} {name}; telling it at {at}"));
         }
         let remind = self.told_upto.is_some()
             && !self.reminded

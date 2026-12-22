@@ -155,11 +155,38 @@ function Test-OpenHerdOnWindows {
     if ($lan) { Expect "Windows, by its own address, $($lan.IPAddress)" '403' "http://$($lan.IPAddress)/" }
 
     Note '--- Terminals, and staying up'
-    if (-not [Console]::IsInputRedirected) {
-        wsl.exe -d OpenHerd -u root --exec docker exec -it openherd-box sh -c 'tty > /tmp/tty-check'
-        $tty = D exec openherd-box cat /tmp/tty-check 2>&1 | Text
-        Check 'a terminal into the box through wsl.exe, as the agent''s window has' ($tty -match '^/dev/pts/') $tty
+    # As the window shows an agent's: keys go in and the screen comes out through plain pipes.
+    D exec -u agent openherd-box tmux new-session -d -s window-check sh *> $null
+    $start = New-Object System.Diagnostics.ProcessStartInfo 'wsl.exe', '-d OpenHerd -u root --exec docker exec -i -u agent openherd-box /usr/local/bin/openherd box screen window-check 80 24'
+    $start.UseShellExecute = $false
+    $start.CreateNoWindow = $true
+    $start.RedirectStandardInput = $true
+    $start.RedirectStandardOutput = $true
+    $encoding = [Console]::InputEncoding
+    [Console]::InputEncoding = New-Object System.Text.UTF8Encoding $false # nothing of its own first
+    $screen = [System.Diagnostics.Process]::Start($start)
+    [Console]::InputEncoding = $encoding
+    $keys = $screen.StandardInput.BaseStream
+    # A frame (crates/runner/src/frames.rs): k, how many bytes follow, and those.
+    $typed = [System.Text.Encoding]::UTF8.GetBytes("echo $([char]0xE9)-`$((40+2))`r")
+    $frame = [byte[]](@([byte][char]'k', 0, 0, 0, $typed.Length) + $typed)
+    $buffer = New-Object byte[] 65536
+    $shown = ''
+    $began = Get-Date
+    $keys.Write($frame, 0, $frame.Length)
+    $keys.Flush()
+    while (-not $shown.Contains("$([char]0xE9)-42") -and ((Get-Date) - $began).TotalSeconds -lt 15) {
+        $read = $screen.StandardOutput.BaseStream.ReadAsync($buffer, 0, $buffer.Length)
+        if (-not $read.Wait(15000) -or $read.Result -eq 0) { break }
+        $shown += [System.Text.Encoding]::UTF8.GetString($buffer, 0, $read.Result)
     }
+    Check "a terminal in the box shows here and hears keys, in $([int]((Get-Date) - $began).TotalMilliseconds) ms" ($shown.Contains("$([char]0xE9)-42")) $shown
+    $keys.Close()
+    Check 'and what shows it ends with the window' ($screen.WaitForExit(15000))
+    $clients = D exec -u agent openherd-box tmux list-clients 2>&1 | Text
+    $pane = D exec -u agent openherd-box tmux capture-pane -p -t window-check 2>&1 | Text
+    Check 'and leaves nothing in the box, nor types anything' ($clients -eq '' -and $pane -match '-42\s+\$$') "$clients, $pane"
+    D exec -u agent openherd-box tmux kill-session -t window-check *> $null
     $started = D inspect -f '{{.State.StartedAt}}' openherd-box 2>&1 | Text
     Note 'Waiting 60 s with nothing of this check open in WSL (WSL stops a Linux idle for 15 s)…'
     Start-Sleep -Seconds 60

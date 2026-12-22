@@ -58,15 +58,15 @@ pub(crate) struct Page {
 }
 
 /// What Enter opens: the agent that's picked, or from Home the first that asks its person
-/// something, else that needs them, else of all. None when it adds one.
+/// something, else that is out of usage, else of all. None when it adds one.
 pub(crate) fn target<'a>(v: &'a Now, picked: &Row) -> Option<&'a Agent> {
     match picked {
         Row::Add => None,
         Row::Agent(name) => v.agents.iter().find(|a| a.name == *name),
         Row::Home => {
             let first = |of: fn(&State) -> bool| v.agents.iter().find(|a| of(&a.state));
-            first(|s| matches!(s, State::Asking(_)))
-                .or_else(|| first(State::needs_person))
+            first(State::needs_person)
+                .or_else(|| first(State::held_up))
                 .or_else(|| first(State::here))
         }
     }
@@ -173,6 +173,11 @@ fn all_of_them(v: &Now) -> Vec<Line<'static>> {
         (
             needs,
             if needs == 1 { "needs you" } else { "need you" },
+            AMBER,
+        ),
+        (
+            count(|s| matches!(s, State::OutOfUsage(_))),
+            "out of usage",
             AMBER,
         ),
         (count(|s| *s == State::Working), "working", GREEN),

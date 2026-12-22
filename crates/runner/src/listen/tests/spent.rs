@@ -116,6 +116,22 @@ fn it_goes_on_at_the_time_its_app_said() {
     });
 }
 
+/// The app says when its usage is back, so a message, or its listener started again, doesn't have
+/// it asked before the first half hour is over.
+#[test]
+fn it_is_not_asked_at_once_when_its_app_says_when() {
+    with_state(|_| {
+        let stub = Stub::start();
+        stub.answer(vec![ok(json!({"count": 2, "direct": 1, "last": 9}))]);
+        let the_box = boxed(&[("quick-otter-12", UNTIL)]);
+        listen_until(&the_box, &meta(&stub.site), 1200, direct);
+        let the_box = the_box.lock().unwrap();
+        let at = the_box.typed_at();
+        assert!(!at.is_empty(), "it hears of the message in time");
+        assert!(at[0] >= 10_000.0 + 1800.0, "{at:?}");
+    });
+}
+
 /// Words from before the last line typed are old: only what came after says how it is now.
 #[test]
 fn old_words_do_not_keep_it_out() {

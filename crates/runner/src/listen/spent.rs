@@ -183,11 +183,19 @@ impl Listener {
     }
 
     /// Whether an app that ran out of usage is due another line, which it answers once its usage
-    /// is back: at the time it said, and every half hour.
+    /// is back: at the time it said, and every half hour. While that time is ahead, the first
+    /// half hour starts when it ran out, so a listener started again doesn't try at once.
     pub(super) fn try_again(&self, now: f64) -> bool {
-        let back = self.out.as_ref().and_then(|out| out.back_at);
-        let back = back.map(|at| at + BACK_GAP);
-        back.is_some_and(|at| self.last_wake < at && at <= now) || now - self.last_wake >= OUT_GAP
+        let Some(out) = &self.out else {
+            return now - self.last_wake >= OUT_GAP;
+        };
+        let back = out.back_at.map(|at| at + BACK_GAP);
+        let last = if back.is_some_and(|at| at > now) {
+            self.last_wake.max(out.since)
+        } else {
+            self.last_wake
+        };
+        back.is_some_and(|at| self.last_wake < at && at <= now) || now - last >= OUT_GAP
     }
 
     /// The line for an app that ran out of usage, if one is due: the agent stopped there. An app

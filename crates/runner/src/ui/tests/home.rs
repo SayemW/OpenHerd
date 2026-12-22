@@ -222,6 +222,20 @@ fn everyone_who_needs_the_person_is_named_in_the_box() {
 }
 
 #[test]
+fn an_agent_out_of_usage_does_not_need_its_person() {
+    let mut v = several();
+    for a in v.agents.iter_mut().filter(|a| a.state.here()) {
+        a.state = State::OutOfUsage(None);
+    }
+    let buf = home_on(&v, 89, 33);
+    assert!(row_of(&buf, "● 3 out of usage").is_some());
+    assert_eq!(
+        rows_with(&buf, "need you") + rows_with(&buf, "needs you"),
+        0
+    );
+}
+
+#[test]
 fn what_isnt_known_yet_isnt_said_to_be_nothing() {
     let mut v = busy(State::Waiting);
     let under = |v: &Now| {

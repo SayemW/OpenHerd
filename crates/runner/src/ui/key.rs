@@ -19,7 +19,7 @@ pub(crate) fn key(v: &Now, picked: &Row, alone: bool, cols: usize) -> Vec<Line<'
     let next = target(v, picked);
     let wide = cols.saturating_sub(4).min(WIDE);
     let inside = wide.saturating_sub(SIDES);
-    let need: Vec<&Agent> = v.agents.iter().filter(|a| a.state.needs_person()).collect();
+    let need: Vec<&Agent> = v.agents.iter().filter(|a| a.state.held_up()).collect();
     let mut lines = Vec::new();
     let mut enter = vec![button("Enter"), Span::raw("  ")];
     if let (Some(a), Row::Home, 2..) = (next, picked, need.len()) {
@@ -53,7 +53,7 @@ fn name(a: &Agent) -> String {
     format!("@{}", plain(&a.name))
 }
 
-/// What an agent needs its person for: it "asks you something".
+/// Why an agent can't go on now: it "asks you something".
 fn need(a: &Agent) -> String {
     match &a.state {
         State::OutOfUsage(Some(back)) => {
@@ -64,7 +64,7 @@ fn need(a: &Agent) -> String {
     }
 }
 
-/// Each agent that needs its person, a line each: why, and in which project if `cols` has room.
+/// Each agent that can't go on now, a line each: why, and in which project if `cols` has room.
 fn all_who_need(all: &[&Agent], cols: usize) -> Vec<Line<'static>> {
     let some = &all[..all.len().min(NAMED)];
     let who = column(some.iter().map(|a| name(a)));

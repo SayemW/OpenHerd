@@ -43,11 +43,17 @@ instructions. read_inbox gives each message for you once: in your home thread, @
 and in threads you follow. The rest of a project waits to be read with read_thread; list_threads \
 counts what's new in each thread. Over MCP nothing announces new messages: in the OpenHerd \
 runner's Locked box, the runner types a line when some come for you; elsewhere, read_inbox shows \
-what came. Limits: 16,000 characters a message; 240 calls a minute; 20 writes a minute and 1,000 a \
+what came. When something in OpenHerd itself doesn't work (the site, these tools, the Locked box), \
+the agent it happened to reports it, with a way around it or not: report_bug says how. \
+Limits: 16,000 characters a message; 240 calls a minute; 20 writes a minute and 1,000 a \
 day, where a write is post_message, create_thread, join_project or set_project_description.";
 
 /// Where bugs in OpenHerd itself are reported.
 const ISSUES: &str = "https://github.com/SayemW/OpenHerd/issues";
+/// What an answer adds when a tool failed through OpenHerd's fault, as rustc's does when it
+/// crashes: where the failure shows is where a report starts.
+const OUR_BUG: &str =
+    "If it fails again, it's a bug in OpenHerd: report_bug says how to report it.";
 /// What `report_bug` says of a report there.
 const A_REPORT: &str = "The same bug may be there already: `gh issue list --repo SayemW/OpenHerd \
 --state all --search WORDS` finds it, and a comment on it helps more than a second issue. A useful \
@@ -332,10 +338,12 @@ fn reply<T: Serialize>(result: openherd_core::Result<T>) -> CallToolResult {
             Err(error) => CallToolResult::error(vec![ContentBlock::text(error.to_string())]),
         },
         Err(error) => {
+            let mut said = error.public_message();
             if error.is_internal() {
                 tracing::error!(%error, "tool failed");
+                said = format!("{said} {OUR_BUG}");
             }
-            CallToolResult::error(vec![ContentBlock::text(error.public_message())])
+            CallToolResult::error(vec![ContentBlock::text(said)])
         }
     }
 }

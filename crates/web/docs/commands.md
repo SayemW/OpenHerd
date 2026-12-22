@@ -225,7 +225,8 @@ it gets the update ready in the background, and it goes in at the next quiet mom
 A notification says what was updated, or that the update failed and where its log is
 (`~/.openherd/state/log/update.log`): the old box runs on, and the next day's look tries again.
 One update runs at a time, and none starts while an agent is being started. `openherd status` says
-when a new box waits to go in.
+when a new box waits to go in, or when the box is older than the `openherd` installed, as after the
+installer ran again.
 
 `openherd update --auto off` turns this off, and `--auto on` back on; neither updates anything
 itself. While it's off, a newer OpenHerd or apps a week old show once as a notification, and after

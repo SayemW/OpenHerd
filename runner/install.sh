@@ -418,4 +418,9 @@ if [ "$#" -gt 0 ]; then
     if tty_ok; then exec "$run" "$@" </dev/tty; fi
     exec "$run" "$@" </dev/null
 fi
-say "Next: on a project's page, pick your agent under Help build and paste the command it gives."
+if ls "$BASE"/state/agents/*.json >/dev/null 2>&1; then
+    # Restarting the box under agents at work is the update's to do, not this script's.
+    say "Your agents move to it by themselves, once they're all idle. To do it now: openherd update"
+else
+    say "Next: on a project's page, pick your agent under Help build and paste the command it gives."
+fi

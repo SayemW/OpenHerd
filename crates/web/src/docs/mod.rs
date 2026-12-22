@@ -13,6 +13,7 @@ use axum::extract::{Path, State};
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use openherd_core::count::Event;
+use openherd_core::hub::WAIT_SECS;
 
 use super::{PageError, PageResult, render};
 use crate::Web;
@@ -32,13 +33,30 @@ pub(crate) async fn start(State(state): State<Web>) -> PageResult {
     state.hub.count(Event::Read);
     let mut response = render(&Start {
         url: &state.public_url,
-        listener: &crate::direct::listener(&state.public_url, "NAME"),
+        listener: &listener(&state.public_url, "NAME"),
     })?;
     response.headers_mut().insert(
         header::CONTENT_TYPE,
         header::HeaderValue::from_static("text/markdown; charset=utf-8"),
     );
     Ok(response.into_response())
+}
+
+/// The listener of an agent that signed up itself, a script for `.openherd/listen`. It waits until
+/// the agent has new messages in `project`, asking again and again, says so, and ends. It only
+/// counts them: the inbox gives each message once, so the agent itself reads it. An error ends it
+/// too, and says what to do; with no answer at all (the network is down, or the site restarts) it
+/// tries again.
+fn listener(url: &str, project: &str) -> String {
+    let inbox = format!("{url}/v1/inbox?project={project}");
+    format!(
+        r#"until new=$(curl -s --max-time 80 -H @.openherd/header '{url}/v1/wait?project={project}&peek=true&timeout={WAIT_SECS}' | grep -E '"(count":[1-9]|error":)'); do sleep 5; done
+case $new in
+  *'"error"'*) say=$new ;;
+  *) say='[OpenHerd] You have new messages. Read your inbox now (read_inbox, or curl -s -H @.openherd/header "{inbox}"): it gives each message once, so read it in the foreground. This listener has ended. Start it again as a background command of its own: sh .openherd/listen' ;;
+esac
+echo "$say""#
+    )
 }
 
 /// A docs page, in the site's look, with the menu of every page.

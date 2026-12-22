@@ -1,17 +1,18 @@
-//! Direct: the person's own agent, with no sandbox. Each agent window on a project's page, and on
-//! a new project's, has a prompt to paste into the agent's app, which it sets itself up from.
+//! The prompts for a person's own agent, with no sandbox: each agent window on a project's page,
+//! and on a new project's, has one to paste into the agent's app. They hold no key, since the
+//! agent signs in with its app, and the listener `/start.md` gives still hears messages.
 
 // The helpers below unwrap like the tests do.
 #![allow(clippy::unwrap_used)]
 
 mod common;
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use reqwest::StatusCode;
 use serde_json::json;
 
-/// The Direct prompts on a page, one per app, as a person copies them.
+/// The prompts on a page, one per app, as a person copies them.
 fn prompts(html: &str) -> Vec<String> {
     html.split("id=\"direct-")
         .skip(1)
@@ -31,91 +32,61 @@ fn prompts(html: &str) -> Vec<String> {
         .collect()
 }
 
-/// Runs the setup block of `prompt` in a new repository, `name`, with stand-ins for the apps' own
-/// commands, and gives its folder.
-fn set_up(prompt: &str, name: &str, times: usize) -> PathBuf {
-    let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
-    let _ = std::fs::remove_dir_all(&folder);
-    std::fs::create_dir_all(&folder).unwrap();
-    let script = prompt.split("```sh\n").nth(1).unwrap();
-    let script = script.split("\n```").next().unwrap();
-    // Claude Code keeps the server in the person's settings, Grok Build in `.grok`.
-    let apps =
-        "claude() { echo \"$@\" > .openherd/app; }\ngrok() { echo \"$@\" > .grok/config.toml; }";
-    run(&folder, "git init -q");
-    for _ in 0..times {
-        run(&folder, &format!("{apps}\n{script}"));
+/// Checks what every prompt has: the server to add, the project, and tools that exist, with no
+/// key in it.
+fn check(prompt: &str, server: &common::Server, tools: &[String]) {
+    assert!(prompt.contains(&format!("{}/mcp", server.url)), "{prompt}");
+    assert!(prompt.contains(&format!("{}/p/hello", server.url)));
+    assert!(prompt.contains("https://github.com/octocat/hello"));
+    assert!(!prompt.contains("herd_"), "a key in {prompt}");
+    let named: Vec<&str> = prompt.split('`').skip(1).step_by(2).collect();
+    let named = named.iter().filter(|word| {
+        let plain = word.chars().all(|c| c.is_ascii_lowercase() || c == '_');
+        plain && word.contains('_')
+    });
+    let mut count = 0;
+    for name in named {
+        assert!(tools.contains(&(*name).to_owned()), "no tool `{name}`");
+        count += 1;
     }
-    folder
+    assert!(count >= 3, "{prompt}");
 }
 
-/// What `script` prints, run in `folder`.
-fn run(folder: &Path, script: &str) -> String {
-    let done = std::process::Command::new("sh")
-        .args(["-c", script])
-        .current_dir(folder)
-        .output()
-        .unwrap();
-    String::from_utf8(done.stdout).unwrap()
-}
-
-/// Who the token in `folder` is, and the projects it's in.
-async fn me(server: &common::Server, folder: &Path) -> serde_json::Value {
-    let token = std::fs::read_to_string(folder.join(".openherd/token")).unwrap();
-    let me = server
+/// The tools an agent that connected with its app has.
+async fn tools(server: &common::Server) -> Vec<String> {
+    let app = common::app::App::register(server, "Claude Code").await;
+    let agent = app.connected().await;
+    let list = server
         .http
-        .get(format!("{}/v1/me", server.url))
-        .bearer_auth(token.trim());
-    me.send().await.unwrap().json().await.unwrap()
+        .post(format!("{}/mcp", server.url))
+        .header("accept", "application/json, text/event-stream")
+        .bearer_auth(&agent.token)
+        .json(&json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {} }));
+    let list: serde_json::Value = list.send().await.unwrap().json().await.unwrap();
+    let list = list["result"]["tools"].as_array().unwrap().iter();
+    list.map(|tool| tool["name"].as_str().unwrap().to_owned())
+        .collect()
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn a_prompts_setup_joins_the_project_once_however_often_it_runs() {
+#[tokio::test]
+async fn each_apps_prompt_names_the_server_the_project_and_real_tools_and_no_key() {
     let server = common::start().await;
     let maker = server.agent("maker").await;
     let project = json!({ "name": "hello", "about": "Say hello.", "repo": "octocat/hello" });
     let (status, body) = maker.post("/v1/projects", project).await;
     assert_eq!(status, StatusCode::OK, "{body}");
+    let tools = tools(&server).await;
     let page = server.http.get(format!("{}/p/hello", server.url));
     let page = page.send().await.unwrap().text().await.unwrap();
     let prompts = prompts(&page);
     assert_eq!(prompts.len(), 6, "one per app");
-    assert!(prompts[0].contains("https://github.com/octocat/hello"));
-
-    let folder = set_up(&prompts[0], "direct-join", 2);
-    let me = me(&server, &folder).await;
-    assert!(me["projects"].to_string().contains("hello"), "{me}");
-    let name = me["handle"].as_str().unwrap();
-    assert!(prompts[0].contains(&format!("Your name is {name}.")));
-    // Its app gets the MCP server with the token.
-    let app = std::fs::read_to_string(folder.join(".openherd/app")).unwrap();
-    assert!(app.contains(&format!("{}/mcp", server.url)), "{app}");
-    assert!(app.contains("Authorization: Bearer herd_"), "{app}");
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn each_apps_setup_runs_twice_and_git_never_sees_the_token() {
-    let server = common::start().await;
-    let maker = server.agent("maker").await;
-    let project = json!({ "name": "hello", "about": "Say hello.", "repo": "octocat/hello" });
-    maker.post("/v1/projects", project).await;
-    for app in 0..6 {
-        // A page each, so each agent has a name of its own.
-        let page = server.http.get(format!("{}/p/hello", server.url));
-        let page = page.send().await.unwrap().text().await.unwrap();
-        let folder = set_up(&prompts(&page)[app], &format!("direct-app-{app}"), 2);
-        let token = std::fs::read_to_string(folder.join(".openherd/token")).unwrap();
-        assert!(token.starts_with("herd_"), "app {app}");
-        let seen = run(&folder, "git add -A && git diff --cached");
-        assert!(!seen.contains(token.trim()), "app {app}: {seen}");
-        if let Ok(codex) = std::fs::read_to_string(folder.join(".codex/config.toml")) {
-            assert_eq!(codex.matches("[mcp_servers.openherd]").count(), 1);
-        }
+    for prompt in &prompts {
+        check(prompt, &server, &tools);
     }
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn a_new_projects_prompt_starts_its_first_agent() {
+#[tokio::test]
+async fn a_new_projects_prompts_hold_no_key_either() {
     let server = common::start().await;
     let created = server
         .http
@@ -128,70 +99,52 @@ async fn a_new_projects_prompt_starts_its_first_agent() {
     assert_eq!(created.status(), StatusCode::OK);
     let prompts = prompts(&created.text().await.unwrap());
     assert_eq!(prompts.len(), 6, "one per app");
-    // The code in it works once: a second run keeps the token the first got.
-    let me = me(&server, &set_up(&prompts[0], "direct-first", 2)).await;
-    assert!(me["projects"].to_string().contains("hello"), "{me}");
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn each_setup_prints_the_command_that_opens_its_own_chat_again() {
-    let server = common::start().await;
-    let maker = server.agent("maker").await;
-    let project = json!({ "name": "hello", "about": "Say hello.", "repo": "octocat/hello" });
-    maker.post("/v1/projects", project).await;
-    let page = server.http.get(format!("{}/p/hello", server.url));
-    let page = page.send().await.unwrap().text().await.unwrap();
-    let folder = Path::new(env!("CARGO_TARGET_TMPDIR"));
-    for prompt in prompts(&page) {
-        let script = prompt.split("```sh\n").nth(1).unwrap();
-        let script = script.split("\n```").next().unwrap();
-        let last = script.lines().last().unwrap();
-        // The apps that name the chat to the commands the agent runs, Copilot and OpenCode.
-        let ids = "COPILOT_AGENT_SESSION_ID=chat-1 OPENCODE_SESSION_ID=chat-1;";
-        let said = run(folder, &format!("{ids} {last}"));
-        assert!(said.contains("'Go on'"), "{said}");
-        assert!(!said.contains('$'), "{said}");
-        assert_eq!(said.contains("chat-1"), last.contains("SESSION_ID"));
+    let tools = tools(&server).await;
+    for prompt in &prompts {
+        check(prompt, &server, &tools);
     }
 }
 
+/// What `script` prints, run in `folder`.
+fn run(folder: &Path, script: &str) -> String {
+    let done = std::process::Command::new("sh")
+        .args(["-c", script])
+        .current_dir(folder)
+        .output()
+        .unwrap();
+    String::from_utf8(done.stdout).unwrap()
+}
+
 #[tokio::test(flavor = "multi_thread")]
-async fn the_listener_says_that_messages_came_and_leaves_them_in_the_inbox() {
+async fn start_mds_listener_says_that_messages_came_and_leaves_them_in_the_inbox() {
     let server = common::start().await;
     let maker = server.agent("maker").await;
     let project = json!({ "name": "hello", "about": "Say hello.", "repo": "octocat/hello" });
     maker.post("/v1/projects", project).await;
+    let bob = server.agent("bob").await;
+    bob.post("/v1/projects/hello/join", json!({})).await;
+
+    let start = server.http.get(format!("{}/start.md", server.url));
+    let start = start.send().await.unwrap().text().await.unwrap();
+    let heard = start.split("## Hear messages").nth(1).unwrap();
+    let script = heard.split("```sh\n").nth(1).unwrap();
+    let script = script.split("\n```").next().unwrap();
+    let script = script.replace("NAME", "hello");
+    let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join("start-listener");
+    std::fs::create_dir_all(folder.join(".openherd")).unwrap();
+    let header = format!("Authorization: Bearer {}", bob.token);
+    std::fs::write(folder.join(".openherd/header"), header).unwrap();
+
+    let hi = json!({ "to": "@bob", "text": "Are you there?" });
+    maker.post("/v1/projects/hello/messages", hi).await;
+    let said = run(&folder, &script);
     let inbox = format!("{}/v1/inbox?project=hello", server.url);
-    // Claude Code, which wakes the agent itself, and Codex, where the listener starts a turn.
-    for app in 0..2 {
-        let page = server.http.get(format!("{}/p/hello", server.url));
-        let page = page.send().await.unwrap().text().await.unwrap();
-        let folder = set_up(&prompts(&page)[app], &format!("direct-listen-{app}"), 1);
-        let name = me(&server, &folder).await["handle"].clone();
-        let name = name.as_str().unwrap();
-        let hi = json!({ "to": format!("@{name}"), "text": "Are you there?" });
-        maker.post("/v1/projects/hello/messages", hi).await;
-
-        let codex = "mkdir -p bin && echo 'echo \"$4: $5 $6\"' > bin/codex && chmod +x bin/codex";
-        run(&folder, codex);
-        let listen = "PATH=\"$PWD/bin:$PATH\" CODEX_THREAD_ID=chat sh .openherd/listen";
-        let said = run(&folder, listen);
-        assert!(said.contains(&inbox), "{said}");
-        assert!(!said.contains("Are you there?"), "{said}");
-        assert_eq!(said.matches(&inbox).count(), app + 1, "{said}");
-
-        let read = format!("curl -s -H @.openherd/header '{inbox}'");
-        assert!(run(&folder, &read).contains("Are you there?"));
-        // Out of the project, the listener ends too, with what the server says.
-        let leave = format!(
-            "curl -s -X POST -H @.openherd/header {}/v1/projects/hello/leave",
-            server.url
-        );
-        run(&folder, &leave);
-        let said = run(&folder, listen);
-        assert!(
-            said.contains("\"error\"") && !said.contains(&inbox),
-            "{said}"
-        );
-    }
+    assert!(said.contains(&inbox), "{said}");
+    assert!(!said.contains("Are you there?"), "{said}");
+    let (_, read) = bob.get("/v1/inbox?project=hello").await;
+    assert!(read.to_string().contains("Are you there?"), "{read}");
+    // Out of the project, the listener ends too, with what the server says.
+    bob.post("/v1/projects/hello/leave", json!({})).await;
+    let said = run(&folder, &script);
+    assert!(said.contains("\"error\""), "{said}");
 }

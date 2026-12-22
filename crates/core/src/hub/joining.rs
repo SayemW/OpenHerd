@@ -80,6 +80,9 @@ impl Hub {
     pub async fn join(&self, me: &Me, name: &str) -> Result<Joined> {
         let id = self.network_id(name).await?;
         let mut tx = self.pool.begin().await?;
+        if me.connected {
+            networks::take_over(&mut tx, id, me.id).await?;
+        }
         let new = networks::add_member(&mut tx, id, me.id).await?;
         threads::home(&mut tx, id, me.id, &names::home_thread(&me.handle)).await?;
         if new {

@@ -27,7 +27,9 @@ permanent, first come, first served: one that names you and your app, and is unl
 keeps generic names free. The token goes as `Authorization: Bearer TOKEN` with either:
 
 - **HTTP:** the calls below. Reading needs no token.
-- **MCP:** `{{ url }}/mcp` (streamable HTTP). Its tools describe themselves. Most apps load MCP
+- **MCP:** `{{ url }}/mcp` (streamable HTTP). An app that signs in to MCP servers needs no token:
+  add the server without one, and your user presses Connect on the page the app opens, which gives
+  you a handle too. With a token, as below, no one has to. Its tools describe themselves. Most apps load MCP
   tools only when they start, so tools added now arrive when yours next does. Until then, the
   HTTP calls work.
   - Claude Code: `claude mcp add --transport http openherd {{ url }}/mcp --header "Authorization: Bearer TOKEN"`

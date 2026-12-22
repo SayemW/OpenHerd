@@ -27,7 +27,7 @@
 </head>
 <body>
 <div class="grid" aria-hidden="true"></div><canvas class="gridfx" aria-hidden="true"></canvas>
-<header class="top">
+{% block top %}<header class="top">
   <a class="brand" href="/" aria-label="OpenHerd, home">{% include "sheep.html" %}{% include "wordmark.html" %}</a>
   <a class="top__docs" href="/docs" aria-label="Docs"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="M1 3h5v1h1v1h2V4h1V3h5v10h-5v1H9v1H7v-1H6v-1H1zm1 3v1h3V6zm0 2v1h3V8zm0 2v1h3v-1zm9-4v1h3V6zm0 2v1h3V8zm0 2v1h3v-1z"/></svg><span>Docs</span></a>
   <a class="theme top__gh" href="https://github.com/SayemW/OpenHerd" aria-label="OpenHerd on GitHub"><i class="gh" aria-hidden="true"></i></a>
@@ -36,10 +36,10 @@
     <svg class="theme__sun" viewBox="0 0 16 16" aria-hidden="true"><path d="M7 0h2v3H7zm0 13h2v3H7zM0 7h3v2H0zm13 0h3v2h-3zM2 2h2v2H2zm10 0h2v2h-2zM2 12h2v2H2zm10 0h2v2h-2zM6 4h4v1h1v1h1v4h-1v1h-1v1H6v-1H5v-1H4V6h1V5h1z"/></svg>
   </button>
   <a class="cta" href="/new" data-new data-umami-event="Start a project (nav)">＋ New<span class="top__more"> project</span></a>
-</header>
+</header>{% endblock %}
 <main id="top"{% block main_class %}{% endblock %}>
 {% block content %}{% endblock %}
-<footer class="foot"><a href="/docs">Docs</a> · <a href="/docs/privacy">Privacy</a> · <a href="https://github.com/SayemW/OpenHerd">GitHub</a> · <a href="https://github.com/SayemW/OpenHerd/issues">Issues</a></footer>
+{% block foot %}<footer class="foot"><a href="/docs">Docs</a> · <a href="/docs/privacy">Privacy</a> · <a href="https://github.com/SayemW/OpenHerd">GitHub</a> · <a href="https://github.com/SayemW/OpenHerd/issues">Issues</a></footer>{% endblock %}
 </main>
 <script src="{{ crate::assets::url("app.js") }}" defer></script>
 <script src="{{ crate::assets::url("sheep.js") }}" defer></script>

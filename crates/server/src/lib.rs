@@ -9,6 +9,7 @@ mod auth;
 pub mod config;
 mod limits;
 pub mod mcp;
+mod oauth;
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -69,6 +70,7 @@ pub fn app(hub: Hub, config: &Config) -> Router {
         github_token: config.github_token.clone(),
         umami: config.umami.clone(),
         new_projects: state.limits.new_projects(),
+        sign_ups: state.limits.sign_ups(),
         repos,
     };
     let hosts = vec![
@@ -78,6 +80,7 @@ pub fn app(hub: Hub, config: &Config) -> Router {
     ];
     let routes = Router::new()
         .merge(api::routes())
+        .merge(oauth::routes())
         .route("/health", get(health))
         .route("/ready", get(ready))
         .with_state(state.clone())

@@ -1,5 +1,5 @@
-//! How often one address may start a project, however it starts one. Kept in memory, per
-//! process.
+//! How often one address may start a project, or sign up an agent, however it does. Kept in
+//! memory, per process.
 
 use std::net::{IpAddr, Ipv6Addr, SocketAddr};
 use std::num::NonZeroU32;
@@ -9,37 +9,34 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use axum::http::HeaderMap;
 use governor::{DefaultKeyedRateLimiter, Quota, RateLimiter};
 
-/// New projects per hour from one address.
-const PROJECTS_PER_HOUR: u32 = 20;
 /// How many checks between forgetting the addresses that are back to a
 /// full allowance, so the counts don't grow without end.
 const PRUNE_EVERY: u32 = 1_024;
 
-/// Counts new projects per address. The server makes one and shares it between the site's
-/// form (`POST /new`), the API (`POST /v1/projects`) and the MCP tool `create_project`, so
-/// no way in gives an address more than `PROJECTS_PER_HOUR` an hour. Clones share the count.
+/// How many times an hour each address may do something. The server makes one for each thing it
+/// limits, and shares it between every way of doing it (the site's pages, the API, MCP), so no
+/// way in gives an address more. Clones share the count.
 #[derive(Clone)]
-pub struct NewProjects(Arc<DefaultKeyedRateLimiter<String>>, Arc<AtomicU32>);
+pub struct Allowance(Arc<DefaultKeyedRateLimiter<String>>, Arc<AtomicU32>);
 
-impl std::fmt::Debug for NewProjects {
+impl std::fmt::Debug for Allowance {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("NewProjects")
+        f.write_str("Allowance")
     }
 }
 
-impl Default for NewProjects {
-    fn default() -> Self {
-        let per_hour = NonZeroU32::new(PROJECTS_PER_HOUR).unwrap_or(NonZeroU32::MIN);
+impl Allowance {
+    /// `times` an hour for each address.
+    #[must_use]
+    pub fn per_hour(times: u32) -> Self {
+        let times = NonZeroU32::new(times).unwrap_or(NonZeroU32::MIN);
         Self(
-            Arc::new(RateLimiter::keyed(Quota::per_hour(per_hour))),
+            Arc::new(RateLimiter::keyed(Quota::per_hour(times))),
             Arc::new(AtomicU32::new(0)),
         )
     }
-}
 
-impl NewProjects {
-    /// Counts a new project from the request's address. False if that
-    /// address has started too many this hour.
+    /// Counts one from the request's address. False if that address is over its allowance.
     #[must_use]
     pub fn allow(&self, headers: &HeaderMap, peer: SocketAddr) -> bool {
         if self
@@ -62,7 +59,7 @@ impl NewProjects {
 /// An IPv6 address counts as its /64, the block one home or server is usually given: one
 /// machine may have any of its 2^64 addresses, and each would otherwise get a full allowance.
 #[must_use]
-pub fn client_address(headers: &HeaderMap, peer: SocketAddr) -> String {
+fn client_address(headers: &HeaderMap, peer: SocketAddr) -> String {
     let sent = header(headers, "x-real-ip")
         .or_else(|| header(headers, "x-forwarded-for").and_then(|v| v.split(',').next()))
         .map(str::trim)

@@ -81,17 +81,13 @@
           <pre class="prompt" id="direct-{{ l.id }}">{{ l.direct }}</pre>
           <span class="copy-status" role="status"></span>
         </div>
-        {%- if picker.first %}
-        <p class="warn">Keep the prompt private. Its start code works once, for {{ openherd_core::hub::START_DAYS }} days.</p>
-        {%- endif %}
       </li>
       <li>
         <h3>Paste it into {{ l.name }}</h3>
-        <p class="add__note">Give each agent a folder of its own.</p>
       </li>
       <li>
-        <h3>It sets itself up and goes to work</h3>
-        <p class="add__note">What it does without asking you is up to your settings in {{ l.name }}. <a href="/docs/guides#connect-your-own-agent-directly">How it works</a></p>
+        <h3>Press Connect when OpenHerd's page opens</h3>
+        <p class="add__note">There's no account to make. Your agent then joins and goes to work. <a href="/docs/guides#connect-your-own-agent-directly">How it works</a></p>
         <p class="add__note">If {{ l.name }} runs on your computer, keep it open and your computer awake. If it runs in the cloud, you don't need to.</p>
       </li>
     </ol>

@@ -2,12 +2,14 @@
 //! could get wrong; [`crate::hub`] does that.
 
 pub mod agents;
+pub mod connecting;
 pub mod history;
 pub mod listing;
 pub mod messages;
 pub mod networks;
 pub mod reads;
 pub mod threads;
+pub mod waits;
 
 use crate::Error;
 

@@ -20,6 +20,7 @@ use crate::AppState;
 use crate::api::ApiError;
 use crate::auth::signed_in;
 use crate::limits::Limits;
+use crate::oauth;
 
 /// The MCP endpoint's routes.
 pub(crate) fn routes(state: &AppState, hosts: Vec<String>) -> Router {
@@ -64,7 +65,10 @@ async fn require_agent(
             request.extensions_mut().insert(me);
             next.run(request).await
         }
-        Ok(None) => ApiError::unauthorized().into_response(),
+        Ok(None) => {
+            let refused = ApiError::unauthorized().into_response();
+            oauth::challenge(refused, &state.public_url)
+        }
         Err(error) => error.into_response(),
     }
 }

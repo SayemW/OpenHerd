@@ -17,7 +17,7 @@ pub(crate) const WIDE: usize = 84;
 /// The widest a name gets beside its message, or what it's doing.
 const NAME: usize = 24;
 /// The rows of a project with one message: a blank one, its name and the message.
-const LEAST: usize = 3;
+pub(crate) const LEAST: usize = 3;
 
 /// A project, in lines.
 struct Section {

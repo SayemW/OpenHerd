@@ -39,7 +39,7 @@ fn main() -> ExitCode {
     match cli::run() {
         Ok(code) => code,
         Err(e) => {
-            eprintln!("{}", fail::said(&e));
+            eprintln!("{}", ui::fitted(&fail::said(&e), &console::Term::stderr()));
             ExitCode::FAILURE
         }
     }

@@ -2,11 +2,12 @@
 
 use ratatui::text::{Line, Span};
 
-use super::boxes::{boxed, button};
+use super::boxes::{SIDES, boxed, button};
 use super::list::Row;
 use super::look::{MUTED, paint, strong};
 use super::page::{indented, plain, raw, target};
 use super::projects::{WIDE, column, padded, widest};
+use super::wrap::wrap;
 use super::{Agent, Now, State};
 
 /// How many of the agents that need their person it names.
@@ -16,11 +17,13 @@ const NAMED: usize = 3;
 /// about that agent.
 pub(crate) fn key(v: &Now, picked: &Row, alone: bool, cols: usize) -> Vec<Line<'static>> {
     let next = target(v, picked);
+    let wide = cols.saturating_sub(4).min(WIDE);
+    let inside = wide.saturating_sub(SIDES);
     let need: Vec<&Agent> = v.agents.iter().filter(|a| a.state.needs_person()).collect();
     let mut lines = Vec::new();
     let mut enter = vec![button("Enter"), Span::raw("  ")];
     if let (Some(a), Row::Home, 2..) = (next, picked, need.len()) {
-        lines.extend(all_who_need(&need));
+        lines.extend(all_who_need(&need, inside));
         let verb = if matches!(a.state, State::Asking(_)) {
             "Answer"
         } else {
@@ -34,11 +37,12 @@ pub(crate) fn key(v: &Now, picked: &Row, alone: bool, cols: usize) -> Vec<Line<'
         let Some((why, does)) = one(next, alone) else {
             return Vec::new();
         };
-        lines.extend(why.map(|w| Line::from(strong(w))));
+        let why = why.map_or_default(|why| wrap(&why, inside));
+        lines.extend(why.into_iter().map(|w| Line::from(strong(w))));
         enter.push(strong(does));
     }
     lines.push(Line::from(enter));
-    boxed(&lines, cols.saturating_sub(4).min(WIDE))
+    boxed(&lines, wide)
         .into_iter()
         .map(|l| indented(l.spans))
         .collect()
@@ -60,19 +64,20 @@ fn need(a: &Agent) -> String {
     }
 }
 
-/// Each agent that needs its person, a line each: why, and in which project.
-fn all_who_need(all: &[&Agent]) -> Vec<Line<'static>> {
+/// Each agent that needs its person, a line each: why, and in which project if `cols` has room.
+fn all_who_need(all: &[&Agent], cols: usize) -> Vec<Line<'static>> {
     let some = &all[..all.len().min(NAMED)];
     let who = column(some.iter().map(|a| name(a)));
     let why = widest(some.iter().map(|a| need(a)));
+    let project = widest(some.iter().map(|a| plain(&a.project)));
+    let fits = who + why + project + 4 <= cols;
     let mut lines: Vec<Line<'static>> = some
         .iter()
         .map(|a| {
-            Line::from(vec![
-                strong(padded(&name(a), who)),
-                raw(&padded(&need(a), why)),
-                paint(plain(&a.project), MUTED),
-            ])
+            [strong(padded(&name(a), who)), raw(&padded(&need(a), why))]
+                .into_iter()
+                .chain(fits.then(|| paint(plain(&a.project), MUTED)))
+                .collect()
         })
         .collect();
     if all.len() > NAMED {

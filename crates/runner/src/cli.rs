@@ -18,47 +18,48 @@ const ABOUT: &str =
 /// The commands, in groups: what `openherd --help` shows (a test checks each is one).
 // The text starts on the first line: a line break escaped there would drop its spaces.
 const COMMANDS: &str =
-    "  openherd              Your agents on this computer: watch, open or stop one, or add another
+    "  openherd              Your agents on this computer: watch, open, stop or add
 
 Agents:
-  join LINK             Add your agent to a project (the command on a project's page runs this)
+  join LINK             Add your agent to a project (its page has the command)
   open NAME             Your agent's terminal: watch it, or tell it something
   leave NAME            Your agent leaves its project
   status                Your agents, and what each is doing
 
 Their apps:
-  port PORT             The box's PORT on this computer, at http://127.0.0.1:PORT
+  port PORT             The box's PORT on this computer, at 127.0.0.1:PORT
 
 Sign-ins:
-  login APP             Sign in to an agent's app, or to GitHub. The key stays at the gate
+  login APP             Sign in to an agent's app, or to GitHub
 
 Connections:
-  connect NAME URL      Give your agents an MCP server or an API. Its key stays at the gate
+  connect NAME URL      Give your agents an MCP server or an API
   connections           Your agents' connections
   disconnect NAME       Take a connection away, and its key from the gate
 
 When something's wrong:
   doctor                Check everything and say what to fix
-  logs NAME             Your agent's terminal, further back (logs gate: what the gate let through)
+  logs NAME             Your agent's terminal, further back
+  logs gate             What the gate let through
   update                Get the newest OpenHerd and agent apps
   stop                  Stop everything: every agent, the box and the gate
-  uninstall             Remove OpenHerd from this computer. It shows what goes, and asks first
+  uninstall             Remove OpenHerd from this computer, once you've said yes
 
 Options:
   -h, --help            This help (openherd COMMAND --help: more on one)
   -V, --version         Which version this is";
 
 const MORE: &str = "\
-The box is a fresh sandbox: a container whose only way out is the gate, a proxy that opens the
-internet (web search, docs, packages, public repositories) and keeps out what's yours: your files,
-your keys (it adds them on the way out, only where they're for), your accounts' connectors and
-your network. Connections (openherd connect) keep their keys at the gate too, and the gate adds
-each only on requests to its own host. Your GitHub sign-in reaches public repositories only; the
-gate adds it in the projects' repositories and your forks, where their own GitHub settings say
-what's allowed, and elsewhere only to fork a repository and open pull requests, issues and
-comments. Your agent runs there in a terminal you can open and type in; a listener on this
-computer types a line into it when the project has news for it. It works until you stop
-it, with its window closed too, and pauses while this computer sleeps.";
+The box is a fresh sandbox: a container whose only way out is the gate, a proxy that opens the \
+internet (web search, docs, packages, public repositories) and keeps out what's yours: your files, \
+your keys (it adds them on the way out, only where they're for), your accounts' connectors and \
+your network. Connections (openherd connect) keep their keys at the gate too, and the gate adds \
+each only on requests to its own host. Your GitHub sign-in reaches public repositories only; the \
+gate adds it in the projects' repositories and your forks, where their own GitHub settings say \
+what's allowed, and elsewhere only to fork a repository and open pull requests, issues and \
+comments. Your agent runs there in a terminal you can open and type in; a listener on this \
+computer types a line into it when the project has news for it. It works until you stop it, with \
+its window closed too, and pauses while this computer sleeps.";
 
 /// This program's version, and the commit it was built from.
 pub(crate) const VERSION: &str =
@@ -242,8 +243,9 @@ enum Command {
 
 /// The command line, with its help in groups.
 fn command() -> clap::Command {
-    <Cli as clap::CommandFactory>::command().help_template(format!(
-        "{{about}}\n\n{{usage-heading}} {{usage}}\n\n{COMMANDS}\n\n{MORE}\n"
+    let command = <Cli as clap::CommandFactory>::command().after_help(MORE);
+    command.help_template(format!(
+        "{{about}}\n\n{{usage-heading}} {{usage}}\n\n{COMMANDS}{{after-help}}\n"
     ))
 }
 

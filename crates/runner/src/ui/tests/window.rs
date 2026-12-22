@@ -331,3 +331,33 @@ fn an_agent_added_in_another_window_shows_and_one_gone_isnt_picked() {
     shown.news.tell(busy(State::Working));
     assert!(shown.picked().concat().contains("Home"));
 }
+
+#[test]
+fn in_a_small_window_whats_said_is_whole() {
+    let resets = "\"Resets Dec 22 at 8:04 AM (America/Los_Angeles)\"".to_string();
+    // Home and its bar, but for what others wrote: how it goes, and what one needs.
+    for state in [
+        State::Waiting,
+        State::Asking("OK".into()),
+        State::OutOfUsage(Some(resets)),
+    ] {
+        let mut v = busy(state);
+        (v.agents[0].doing, v.projects[0].latest) = (None, Ok(Vec::new()));
+        let buf = Shown::new(v, 60, 18).see();
+        assert_eq!(row_of(&buf, "…"), None, "{buf:?}");
+    }
+    // The questions in front.
+    for key in ['a', 's'] {
+        let mut shown = Shown::new(busy(State::Waiting), 60, 18);
+        shown.press(KeyCode::Char(key));
+        let buf = shown.see();
+        assert_eq!(row_of(&buf, "…"), None, "{buf:?}");
+    }
+}
+
+#[test]
+fn an_agent_thats_starting_cant_be_opened_yet() {
+    let keys = |state| row(&Shown::new(busy(state), 80, 24).see(), 23);
+    assert!(keys(State::Waiting).contains("Enter"));
+    assert!(!keys(State::Starting).contains("Enter"));
+}

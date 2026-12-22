@@ -5,6 +5,7 @@ use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
+use unicode_width::UnicodeWidthStr;
 
 use super::boxes::button;
 use super::colors::Look;
@@ -133,7 +134,7 @@ pub(crate) fn draw(scene: &Scene<'_>, frame: &mut Frame<'_>) -> Vec<(Rect, To)> 
         agent_bar(scene.now, &live.name, parts.list.is_some())
     } else {
         draw_home(scene, &parts, frame, &mut spots);
-        home_bar(scene)
+        home_bar(scene, usize::from(parts.bar.width))
     };
     let bar = across_bar(bar, usize::from(parts.bar.width));
     put_lines(frame.buffer_mut(), parts.bar, &[bar], look);
@@ -211,8 +212,8 @@ fn draw_home(scene: &Scene<'_>, parts: &Parts, frame: &mut Frame<'_>, spots: &mu
     }
 }
 
-/// The bar under Home: its keys.
-fn home_bar(scene: &Scene<'_>) -> (Vec<Span<'static>>, Option<Span<'static>>) {
+/// The bar under Home, `cols` wide: its keys.
+fn home_bar(scene: &Scene<'_>, cols: usize) -> (Vec<Span<'static>>, Option<Span<'static>>) {
     let v = scene.now;
     let working = v.agents.iter().filter(|a| a.state.runs()).count();
     let close = match working {
@@ -221,12 +222,14 @@ fn home_bar(scene: &Scene<'_>) -> (Vec<Span<'static>>, Option<Span<'static>>) {
         _ => "close, they keep working",
     };
     let enter = match target(v, scene.picked).map(|a| &a.state) {
-        None => "add",
-        Some(State::Stopped) => "start",
-        Some(state) if state.gone() => "bring back",
-        Some(_) => "open",
+        None => Some("add"),
+        Some(State::Starting) => None,
+        Some(State::Stopped) => Some("start"),
+        Some(state) if state.gone() => Some("bring back"),
+        Some(_) => Some("open"),
     };
-    let mut keys = vec![("↑↓", "choose"), ("Enter", enter)];
+    let mut keys = vec![("↑↓", "choose")];
+    keys.extend(enter.map(|does| ("Enter", does)));
     if alone(v).is_some() && v.agents.len() == 1 {
         keys.remove(0);
         keys.push(("A", "add an agent"));
@@ -234,7 +237,13 @@ fn home_bar(scene: &Scene<'_>) -> (Vec<Span<'static>>, Option<Span<'static>>) {
     if stoppable(v, scene.picked).is_some() {
         keys.push(("S", "stop"));
     }
-    keys.push(("Q", close));
+    // One space first, and three after each.
+    let used: usize = keys
+        .iter()
+        .map(|(k, does)| k.width() + does.width() + 4)
+        .sum();
+    let fits = used + "Q ".width() + close.width() < cols;
+    keys.push(("Q", if fits { close } else { "close" }));
     let on_bar = Style::new().fg(BAR_INK);
     let spans = keys.into_iter().flat_map(|(key, does)| {
         [

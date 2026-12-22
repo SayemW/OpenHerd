@@ -113,8 +113,8 @@ pub(crate) fn rows(v: &Now, home: bool) -> Vec<Row> {
 }
 
 /// The list on the left, `rows` tall: Home, adding an agent, the agents, and at the bottom those
-/// that left, by their projects alone. `picked` stands out. The name over it is in the site's letters where all of it fits
-/// under them.
+/// that left, by their projects alone. `picked` stands out. The name over it is in the site's
+/// letters where all of it fits under them.
 pub(crate) fn narrow(v: &Now, picked: &Row, rows: usize) -> Vec<Entry> {
     let cols = usize::from(COLS);
     let row = |a: &Agent, line| entry(line, Some((Row::Agent(a.name.clone()), picked, cols)));
@@ -177,9 +177,10 @@ pub(crate) fn wide(v: &Now, picked: &Row, cols: usize) -> Vec<Entry> {
         entry(indented([strong("OpenHerd"), here]), None),
         gap(),
         add(picked, cols),
-        gap(),
     ];
-    list.extend(those(v, true).map(agent));
+    let mut here = those(v, true).map(agent).peekable();
+    list.extend(here.peek().is_some().then(gap));
+    list.extend(here);
     list.extend(past(v, cols));
     list.extend(those(v, false).map(agent));
     list

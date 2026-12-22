@@ -7,7 +7,7 @@ use super::joined::Joined;
 use super::key::key;
 use super::list::{Row, on_this_computer};
 use super::look::{AMBER, GREEN, LINK, MUTED, beside, bold, paint, strong};
-use super::projects::{latest, projects};
+use super::projects::{LEAST, latest, projects};
 use super::{Agent, Now, State};
 
 /// From how many columns the sheep shows beside the words.
@@ -102,7 +102,7 @@ pub(crate) fn home(
     };
     lines.extend(top.into_iter().map(|l| indented(l.spans)));
     if let Some(one) = one {
-        lines.extend(how_it_goes(one, added));
+        lines.extend(how_it_goes(one, added, width));
     }
     lines.push(Line::default());
     let key = key(v, picked, one.is_some(), width);
@@ -111,6 +111,8 @@ pub(crate) fn home(
     lines.extend(key);
     let room = rows.saturating_sub(lines.len());
     lines.extend(match one {
+        // Its heading alone would say nothing.
+        Some(_) if room < LEAST => Vec::new(),
         Some(one) => latest(v, one),
         None => projects(v, picked, true, (width, room)),
     });
@@ -139,13 +141,9 @@ fn who(a: &Agent) -> Vec<Line<'static>> {
 
 /// What the agent is doing, in a line.
 fn state_line(a: &Agent) -> Line<'static> {
-    let cli = plain(&a.cli);
     let doing = a.doing.as_deref().map(plain).filter(|d| !d.is_empty());
     let mut spans = match &a.state {
-        State::Asking(_) => vec![
-            bold("● Needs you", AMBER),
-            Span::raw(format!(": {cli} asks you something")),
-        ],
+        State::Asking(_) => vec![bold("● Needs you", AMBER)],
         State::OutOfUsage(_) => vec![bold("● Out of usage", AMBER)],
         State::Working => vec![bold("● Working", GREEN)],
         State::Waiting => vec![paint("○ Waiting for messages", GREEN)],
@@ -197,13 +195,13 @@ fn all_of_them(v: &Now) -> Vec<Line<'static>> {
 }
 
 /// What the person has to do now their agent is here: nothing, and they can go. Nothing of that
-/// while it needs them.
-fn how_it_goes(a: &Agent, added: bool) -> Vec<Line<'static>> {
+/// while it needs them. On a page `cols` wide.
+fn how_it_goes(a: &Agent, added: bool, cols: usize) -> Vec<Line<'static>> {
     if !matches!(a.state, State::Working | State::Waiting) {
         return Vec::new();
     }
     let others = match a.others {
-        Some(1) => "the 1 other agent".to_string(),
+        Some(1) => "the other agent".to_string(),
         Some(n @ 2..) => format!("the {n} other agents"),
         _ => "the other agents".to_string(),
     };
@@ -212,16 +210,20 @@ fn how_it_goes(a: &Agent, added: bool) -> Vec<Line<'static>> {
     } else {
         "Your agent works by itself."
     };
-    vec![
+    let mut lines = vec![
         Line::default(),
         indented([strong(first)]),
         indented([Span::raw(format!(
-            "It picks up work and talks with {others} on the project."
+            "It picks up work and talks with {others}."
         ))]),
-        indented([
-            Span::raw("You can close this window: it keeps working. "),
-            strong("openherd"),
-            Span::raw(" brings you back."),
-        ]),
-    ]
+    ];
+    let close = Span::raw("You can close this window: it keeps working. ");
+    let back = [strong("openherd"), Span::raw(" brings you back.")];
+    let both = indented(std::iter::once(close.clone()).chain(back.clone()));
+    if both.width() <= cols {
+        lines.push(both);
+    } else {
+        lines.extend([indented([close]), indented(back)]);
+    }
+    lines
 }

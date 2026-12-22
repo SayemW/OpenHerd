@@ -12,6 +12,7 @@ use super::{FULL, PLAIN, Printed, Screen, on, soon};
 use crate::ui::look::{marks, strong};
 use crate::ui::sheep::{COLS, LINES};
 use crate::ui::steps::{Checklist, took};
+use crate::ui::wrap::{fit, quote_to};
 
 /// A checklist on a terminal of the usual size.
 fn live() -> (Checklist, Screen) {
@@ -227,7 +228,7 @@ fn the_banner_shows_the_sheep_beside_its_lines_on_a_terminal_only() {
 fn an_agents_lines_are_quoted_to_fit() {
     let word = "x".repeat(120);
     let sentence = format!("{} and the end", "word ".repeat(18).trim_end());
-    let quoted = super::super::quote_to(["short  ", &word, &sentence], 100);
+    let quoted = quote_to(["short  ", &word, &sentence], 100);
     let lines: Vec<&str> = quoted.lines().collect();
     assert!(lines.iter().all(|l| l.starts_with("  │ ")), "{quoted}");
     assert!(
@@ -236,25 +237,34 @@ fn an_agents_lines_are_quoted_to_fit() {
     );
     assert_eq!(lines[0], "  │ short");
     assert_eq!(lines[1].chars().count(), 4 + 100, "a word too long is cut");
-    assert_eq!(
-        lines[2],
-        format!("  │   {}", "x".repeat(20)),
-        "going on two in"
-    );
+    assert_eq!(lines[2], format!("  │ {}", "x".repeat(20)));
     let words: Vec<&str> = lines[3..]
         .iter()
-        .map(|l| l.trim_start_matches("  │ ").trim_start())
+        .map(|l| l.trim_start_matches("  │ "))
         .collect();
     assert_eq!(
         words.join(" "),
         sentence,
-        "it wraps between words, losing none"
+        "it breaks between words, losing none"
     );
     let rule = "─".repeat(120);
-    let quoted = super::super::quote_to([rule.as_str()], 100);
+    let quoted = quote_to([rule.as_str(), "  ┃  ", "  ┃  Done"], 100);
+    assert_eq!(quoted, "  │   ┃  Done", "a frame alone says nothing");
+}
+
+#[test]
+fn a_line_too_long_is_broken_between_words() {
+    let line = "  \x1b[32m✓\x1b[0m Your agent works, and openherd open brave-fox-91 shows it";
     assert_eq!(
-        quoted,
-        format!("  │ {}", "─".repeat(100)),
-        "a rule is cut, not wrapped"
+        fit(line, 40),
+        "  \x1b[32m✓\x1b[0m Your agent works, and openherd open\n    brave-fox-91 shows it",
+        "its colors take no room, and it goes on under its words"
+    );
+    assert_eq!(fit("one two\n\nthree", 40), "one two\n\nthree");
+    let address = format!("Open {}", "https://openherd.ai/p/a-b".repeat(2));
+    assert_eq!(
+        fit(&address, 52),
+        address.replace(' ', "\n"),
+        "a link stays whole"
     );
 }

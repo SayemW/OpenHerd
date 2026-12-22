@@ -84,3 +84,10 @@ fn a_wrong_command_never_points_at_one_the_help_doesnt_show() {
     assert!(read(["openherd", "list"].map(Into::into)).is_ok());
     assert!(read(["openherd", "port", "0"].map(Into::into)).is_err());
 }
+
+#[test]
+fn the_help_fits_a_terminal_of_eighty_columns() {
+    let help = command().term_width(80).render_help().to_string();
+    let long: Vec<&str> = help.lines().filter(|l| l.chars().count() > 80).collect();
+    assert_eq!(long, [""; 0]);
+}

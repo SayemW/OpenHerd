@@ -8,12 +8,14 @@ use std::io::Write;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
+use console::Term;
 use indicatif::{MultiProgress, ProgressBar, ProgressDrawTarget, ProgressState, ProgressStyle};
 use ratatui::text::Line;
 
 use super::colors::Look;
 use super::look::{AMBER, GREEN, MUTED, RED, beside, marks, paint};
 use super::sheep::standing;
+use super::wrap::fitted;
 
 /// How long each of the spinner's frames shows.
 const TICK: Duration = Duration::from_millis(80);
@@ -142,9 +144,13 @@ impl Checklist {
         f()
     }
 
-    /// Prints a line, above the spinners.
+    /// Prints a line, above the spinners: on more than one where the terminal is narrower.
     pub(crate) fn say(&self, text: &str) {
-        self.put(&format!("{text}\n"));
+        if self.target.is_some() {
+            self.put(&format!("{}\n", fitted(text, &Term::stdout())));
+        } else {
+            self.put(&format!("{text}\n"));
+        }
     }
 
     /// Prints `text` as it is, with no new line: a question's prompt, while held.
@@ -160,7 +166,8 @@ impl Checklist {
     pub(crate) fn say_lines(&self, lines: &[Line<'static>], trim: bool) {
         for line in lines {
             let text = self.look.ansi(line);
-            self.say(if trim { text.trim_end() } else { &text });
+            let text = if trim { text.trim_end() } else { &text };
+            self.put(&format!("{text}\n"));
         }
     }
 

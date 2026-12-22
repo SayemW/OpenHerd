@@ -2,7 +2,7 @@
 //! what went wrong.
 
 use ratatui::Frame;
-use ratatui::layout::{Constraint, Rect};
+use ratatui::layout::{Constraint, Margin, Rect};
 use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Clear, Widget};
@@ -13,9 +13,12 @@ use super::look::{AMBER, LINK, MUTED, PICKED, paint, strong};
 use super::page::plain;
 use super::screen::put_lines;
 use super::view::To;
+use super::wrap::wrap;
 
 /// The widest a question gets.
 const QUESTION: u16 = 64;
+/// The empty columns around it.
+const AROUND: u16 = 2;
 
 /// What's in front of the window until it's answered.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -36,12 +39,14 @@ pub(crate) fn draw_over(
     look: Look,
     spots: &mut Vec<(Rect, To)>,
 ) {
-    let (words, first) = said(over);
     let width = within.width.saturating_sub(2).min(QUESTION);
+    let (words, first) = said(over, usize::from(width).saturating_sub(SIDES));
     let lines = boxed(&words, usize::from(width));
     let height = u16::try_from(lines.len()).unwrap_or(within.height);
     let at = within.centered(Constraint::Length(width), Constraint::Length(height));
-    Clear.render(at, frame.buffer_mut());
+    // What's behind it ends a little before it, so its words aren't read with these.
+    let clear = at.outer(Margin::new(AROUND, 1)).intersection(within);
+    Clear.render(clear, frame.buffer_mut());
     put_lines(frame.buffer_mut(), at, &lines, look);
     // One line further down than among its words: the box's edge.
     for (answer, y) in first
@@ -52,8 +57,9 @@ pub(crate) fn draw_over(
     }
 }
 
-/// What a question says, and which of its lines is the first of its two answers, if it has them.
-fn said(over: &Over) -> (Vec<Line<'static>>, Option<u16>) {
+/// What a question says in lines `cols` wide, and which of them is the first of its two answers, if
+/// it has them.
+fn said(over: &Over, cols: usize) -> (Vec<Line<'static>>, Option<u16>) {
     let muted = |s: &str| Line::from(paint(s.to_string(), MUTED));
     match over {
         Over::Stop(name, project, picked) => {
@@ -63,8 +69,8 @@ fn said(over: &Over) -> (Vec<Line<'static>>, Option<u16>) {
                 Line::raw("It finishes what it's doing, then leaves"),
                 Line::raw(format!("{}. You can bring it back later.", plain(project))),
                 Line::default(),
-                answer("Keep it working", *picked == 0),
-                answer("Stop it, and leave the project", *picked == 1),
+                answer("Keep it working", *picked == 0, cols),
+                answer("Stop it, and leave the project", *picked == 1, cols),
                 Line::default(),
                 muted("↑↓ choose · Enter · Esc goes back"),
             ];
@@ -74,9 +80,9 @@ fn said(over: &Over) -> (Vec<Line<'static>>, Option<u16>) {
             let lines = vec![
                 Line::from(strong("Add an agent")),
                 Line::default(),
-                Line::raw("1. Open a project, and pick your agent under Help build:"),
+                Line::raw("1. In a project, pick your agent under Help build:"),
                 Line::from(vec![Span::raw("   "), paint(plain(url), LINK)]),
-                Line::raw("2. Paste the command it gives in a new terminal window."),
+                Line::raw("2. Paste its command in a new terminal window."),
                 Line::default(),
                 Line::raw("Your agent then shows up here by itself."),
                 Line::default(),
@@ -85,11 +91,9 @@ fn said(over: &Over) -> (Vec<Line<'static>>, Option<u16>) {
             (lines, None)
         }
         Over::Wrong(why) => {
-            let mut words = Vec::new();
-            super::wrap(&plain(why), usize::from(QUESTION) - SIDES, &mut words);
             let lines = [Line::from(strong("That didn't work")), Line::default()]
                 .into_iter()
-                .chain(words.into_iter().map(Line::raw))
+                .chain(wrap(&plain(why), cols).into_iter().map(Line::raw))
                 .chain([Line::default(), muted("Enter goes back")])
                 .collect();
             (lines, None)
@@ -97,9 +101,9 @@ fn said(over: &Over) -> (Vec<Line<'static>>, Option<u16>) {
     }
 }
 
-/// An answer's line: on a background of its own if it's the one `picked`.
-fn answer(words: &str, picked: bool) -> Line<'static> {
-    let text = format!("{words:<54}");
+/// An answer's line, `cols` wide: on a background of its own if it's the one `picked`.
+fn answer(words: &str, picked: bool, cols: usize) -> Line<'static> {
+    let text = format!("{words:<0$}", cols.saturating_sub(2));
     if picked {
         Line::from(vec![paint("› ", AMBER), strong(text)]).patch_style(Style::new().bg(PICKED))
     } else {

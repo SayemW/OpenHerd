@@ -1,6 +1,7 @@
 //! The checklist: a spinner while a step runs, then ✓ or ✗; lines said meanwhile; holding it
 //! while the person is asked something; plain lines with no terminal.
 
+use std::collections::HashSet;
 use std::sync::Arc;
 use std::thread::sleep;
 use std::time::Duration;
@@ -36,10 +37,15 @@ fn failed(words: &str) -> String {
 fn a_step_spins_then_ends_in_a_tick() {
     let (list, screen) = live();
     let step = list.step("Joining x");
-    for frame in &marks().spinner[..2] {
-        let line = format!("  {frame} Joining x…");
-        assert!(soon(|| screen.text() == line), "{:?}", screen.text());
-    }
+    // Any two of its frames: a slow machine skips some, and shows how long the step has taken.
+    let mut seen: HashSet<&str> = HashSet::new();
+    let moved = soon(|| {
+        let text = screen.text();
+        let shown = |frame: &&str| text.starts_with(&format!("  {frame} Joining x…"));
+        seen.extend(marks().spinner.iter().copied().find(shown));
+        seen.len() > 1
+    });
+    assert!(moved, "{:?}", screen.text());
     step.done_as("Joined x");
     assert_eq!(screen.text(), done("Joined x"));
     sleep(A_FEW);

@@ -10,6 +10,8 @@ use std::sync::{Arc, Mutex};
 
 use serde_json::{Value, json};
 
+use super::super::clock::Fake;
+
 /// An answer: a status, and a body (None: `{"count": 0, "last": null}` for 200, else an error).
 pub(super) type Answer = (u16, Option<Value>);
 
@@ -23,6 +25,11 @@ pub(super) fn code(status: u16) -> Answer {
     (status, None)
 }
 
+/// No answer: the connection is held for a minute, by the clock [`Stub::clock`] gave, and cut.
+pub(super) fn cut() -> Answer {
+    (0, None)
+}
+
 /// A request's query, by name.
 pub(super) type Query = HashMap<String, String>;
 
@@ -33,6 +40,7 @@ struct Seen {
     asked: Vec<Query>,
     agents: Vec<String>,
     paths: Vec<String>,
+    clock: Option<Arc<Fake>>,
 }
 
 /// The fake OpenHerd, at `site`.
@@ -67,6 +75,11 @@ impl Stub {
     /// Answers the next `GET /v1/me` with `answers`.
     pub(super) fn answer_me(&self, answers: Vec<Answer>) {
         self.seen.lock().unwrap().me = answers.into();
+    }
+
+    /// The clock of who asks, for [`cut`].
+    pub(super) fn clock(&self, clock: Arc<Fake>) {
+        self.seen.lock().unwrap().clock = Some(clock);
     }
 
     /// The queries asked since the last `answer`.
@@ -155,7 +168,12 @@ fn serve(stream: TcpStream, seen: &Mutex<Seen>) {
             seen.me.pop_front().unwrap_or((401, None))
         } else {
             seen.asked.push(query(&target));
-            seen.answers.pop_front().unwrap_or((403, None))
+            let answer = seen.answers.pop_front().unwrap_or((403, None));
+            if let ((0, _), Some(clock)) = (&answer, &seen.clock) {
+                clock.advance(60.0);
+                return;
+            }
+            answer
         }
     };
     let body = body.unwrap_or_else(|| {

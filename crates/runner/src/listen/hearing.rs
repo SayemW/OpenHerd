@@ -19,6 +19,12 @@ pub(crate) const NEW_MESSAGES: &str =
     "[OpenHerd runner] New messages on OpenHerd. Read them with read_inbox when it suits you.";
 /// Seconds without a key press before the runner types into a terminal someone has open.
 pub(crate) const QUIET: f64 = 20.0;
+/// Seconds each wait on OpenHerd lasts: under a minute, as much of what is on the way (routers,
+/// proxies, load balancers) ends a connection that's silent for 60 seconds (RFC 6202, 5.5).
+pub(crate) const HOLD: u64 = 50;
+/// A wait that was held this many seconds before it was cut had reached OpenHerd: the cut is the
+/// network's, not a failure to pause for.
+pub(crate) const HELD: f64 = 10.0;
 /// How long to wait for a new agent to join its project, and how often to look.
 pub(crate) const JOINING: f64 = 30.0 * 60.0;
 /// How often to look while a new agent hasn't joined yet.
@@ -133,8 +139,10 @@ pub(crate) type Note = Arc<dyn Fn(&str) + Send + Sync>;
 /// the newest message flagged from a site that doesn't say), so a message wakes the agent once.
 pub(crate) fn hear(meta: &Meta, token: &str, heard: &Heard, gone: &Flag, note: &Note) {
     let (mut fails, since, mut joined, mut after) = (0u32, clock::now(), false, None::<i64>);
+    let mut cut = false;
     while !gone.is_set() {
-        let got = match ask_openherd(&wait_url(meta, after, 90), token, 120) {
+        let asked = clock::now();
+        let got = match ask_openherd(&wait_url(meta, after, HOLD), token, HOLD + 30) {
             Ok(got) => got,
             Err(WebError::Status(code @ (401 | 403 | 404), _)) if !joined => {
                 if clock::now() - since >= JOINING {
@@ -167,6 +175,14 @@ pub(crate) fn hear(meta: &Meta, token: &str, heard: &Heard, gone: &Flag, note: &
                 heard.left.set();
                 gone.set();
                 return;
+            }
+            // Cut on the way: it asks again at once, so that messages aren't heard late.
+            Err(WebError::Net(_)) if clock::now() - asked >= HELD => {
+                if !std::mem::replace(&mut cut, true) {
+                    note("the network here cuts waits short; asking again at once each time");
+                }
+                fails = 0;
+                continue;
             }
             Err(e) => {
                 fails += 1;

@@ -1,6 +1,7 @@
 //! The agent's terminal in the box (its CLI in tmux): what it shows, whether the agent works or
 //! asks its person something, and typing into it. And the person's desktop notifications.
 
+use std::collections::HashMap;
 use std::sync::LazyLock;
 
 use regex::Regex;
@@ -43,6 +44,24 @@ pub(crate) fn look(name: &str) -> (Option<String>, f64) {
         _ => NEVER,
     };
     (Some(screen.to_string()), quiet)
+}
+
+/// What `looks` runs in the box: for each terminal, a line of `$1` and its name, then its screen.
+const LOOKS: &str = "tmux list-sessions -F \"#{session_name}\" 2>/dev/null | while read -r s; do \
+                     echo \"$1$s\"; tmux capture-pane -p -t \"$s\" 2>/dev/null; done";
+
+/// Every terminal that runs in the box, by its agent's name, as it shows now: one look into the
+/// box for them all.
+pub(crate) fn looks() -> HashMap<String, String> {
+    // Another each time, so nothing a terminal shows passes for the start of the next one.
+    let mark = format!("<<{}>>", uuid::Uuid::new_v4());
+    let out = in_box(&["sh", "-c", LOOKS, "sh", &mark], None).stdout;
+    out.split(&mark)
+        .skip(1)
+        .filter_map(|one| one.split_once('\n'))
+        .filter(|(_, screen)| !screen.is_empty())
+        .map(|(name, screen)| (name.to_string(), screen.to_string()))
+        .collect()
 }
 
 /// The last `n` lines of `screen`, without the blank lines at its end.

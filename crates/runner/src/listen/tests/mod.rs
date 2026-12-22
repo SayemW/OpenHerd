@@ -1,20 +1,21 @@
-//! Checks of the agent's terminal, its listener and its window, ported from
-//! `runner/tests/listener_check.py` and the listener's and window's parts of
-//! `runner/tests/windows_check.py`. Nothing real runs: a fake OpenHerd answers on 127.0.0.1
+//! Checks of the agents' terminals and listeners, many ported from
+//! `runner/tests/listener_check.py` and the listener's part of `runner/tests/windows_check.py`. Nothing real runs: a fake OpenHerd answers on 127.0.0.1
 //! (`stub`), a stand-in answers for Docker and the box (`fake_box`), each test has a state folder
 //! of its own, and time is a test clock that moves only when something waits.
 
+mod closing;
 mod commands;
 mod goodbye;
 mod hearing;
+mod here;
 mod listening;
 mod process;
 mod quoting;
 mod restart;
 mod spent;
+mod strays;
 mod stub;
 mod typing;
-mod window;
 mod work;
 
 use std::collections::HashMap;
@@ -83,6 +84,13 @@ impl Boxed {
                     .map_or(String::new(), |q| format!("{}\n", 1000 - q));
                 let screen = self.screens.get(*name).map_or("<<off>>\n", String::as_str);
                 said(&format!("1000\n{clients}<<screen>>\n{screen}"))
+            }
+            ["sh", "-c", script, "sh", mark] if script.contains("list-sessions") => {
+                let screens = self.screens.iter();
+                let all: Vec<String> = screens
+                    .map(|(name, screen)| format!("{mark}{name}\n{screen}"))
+                    .collect();
+                said(&all.concat())
             }
             ["tmux", "send-keys", "-t", name, key] => {
                 if let Some((_, then)) = self.after_key.filter(|(k, _)| k == key) {

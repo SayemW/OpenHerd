@@ -1,87 +1,114 @@
-//! The key on Home that opens the agent's app, in a box across the window right after the
-//! project's latest messages, and what closing the window does.
+//! The key to press next, in its box on Home: what Enter does, and for whom.
 
-use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 
-use super::look::{AMBER, MUTED, TAB_INK, clip, paint, strong};
-use super::page::{indented, plain};
-use super::{Now, State};
+use super::boxes::{SIDES, boxed, button};
+use super::list::Row;
+use super::look::{MUTED, paint, strong};
+use super::page::{indented, plain, raw, target};
+use super::projects::{WIDE, column, padded, widest};
+use super::wrap::wrap;
+use super::{Agent, Now, State};
 
-/// The key, drawn as a button. Enter, not F2: on a Mac laptop F2 needs fn.
-const KEY: &str = " Press Enter ";
-/// From how many rows above the tabs the key has its box: below that, the rows are for the agent's
-/// name and state.
-const ROOM_FOR_BOX: usize = 10;
-/// What the box takes of a row: a space, its side and two spaces, on the left and on the right.
-const SIDES: usize = 8;
+/// How many of the agents that need their person it names.
+const NAMED: usize = 3;
 
-/// The key for a window `cols` wide with `rows` above the tabs; nothing when there's no app to
-/// open yet.
-pub(crate) fn key(v: &Now, cols: usize, rows: usize) -> Vec<Line<'static>> {
-    let inside = cols.saturating_sub(SIDES);
-    let Some(what) = opens(v, inside.saturating_sub(KEY.len() + 2)) else {
-        return Vec::new();
-    };
-    let button = Style::new()
-        .fg(TAB_INK)
-        .bg(AMBER)
-        .add_modifier(Modifier::BOLD);
-    let line = [Span::styled(KEY, button), Span::raw("  "), strong(what)];
-    if rows < ROOM_FOR_BOX {
-        vec![indented(line)]
+/// The box, on a page `cols` wide. Nothing while the agent that's picked starts. `alone`: Home is
+/// about that agent.
+pub(crate) fn key(v: &Now, picked: &Row, alone: bool, cols: usize) -> Vec<Line<'static>> {
+    let next = target(v, picked);
+    let wide = cols.saturating_sub(4).min(WIDE);
+    let inside = wide.saturating_sub(SIDES);
+    let need: Vec<&Agent> = v.agents.iter().filter(|a| a.state.needs_person()).collect();
+    let mut lines = Vec::new();
+    let mut enter = vec![button("Enter"), Span::raw("  ")];
+    if let (Some(a), Row::Home, 2..) = (next, picked, need.len()) {
+        lines.extend(all_who_need(&need, inside));
+        let verb = if matches!(a.state, State::Asking(_)) {
+            "Answer"
+        } else {
+            "Open"
+        };
+        enter.extend([
+            strong(format!("{verb} {}", name(a))),
+            paint("   ↑↓ for the others", MUTED),
+        ]);
     } else {
-        boxed(&Line::from_iter(line), inside)
+        let Some((why, does)) = one(next, alone) else {
+            return Vec::new();
+        };
+        let why = why.map_or_default(|why| wrap(&why, inside));
+        lines.extend(why.into_iter().map(|w| Line::from(strong(w))));
+        enter.push(strong(does));
     }
+    lines.push(Line::from(enter));
+    boxed(&lines, wide)
+        .into_iter()
+        .map(|l| indented(l.spans))
+        .collect()
 }
 
-/// What closing the window does, on a line, or two in a window narrower than that.
-pub(crate) fn note(cols: usize) -> Vec<Line<'static>> {
-    let said = [
-        "Keep this window open.",
-        "If you close it, your agent leaves the project.",
-    ];
-    let whole = said.join(" ");
-    let muted = |s: String| indented([paint(s, MUTED)]);
-    if whole.len() + 2 <= cols {
-        vec![muted(whole)]
-    } else {
-        said.map(|s| muted(s.to_string())).to_vec()
-    }
+/// An agent's name, as it's mentioned.
+fn name(a: &Agent) -> String {
+    format!("@{}", plain(&a.name))
 }
 
-/// What the key is for, without the app's name if that's over `room` columns; None when there's no
-/// app to open yet.
-fn opens(v: &Now, room: usize) -> Option<String> {
-    let cli = plain(&v.cli);
-    Some(match &v.state {
-        State::Working(_) | State::Waiting(_) => {
-            let what = "Work with or watch your agent";
-            let whole = format!("{what} in {cli}");
-            if Span::raw(whole.as_str()).width() <= room {
-                whole
-            } else {
-                what.to_string()
-            }
+/// What an agent needs its person for: it "asks you something".
+fn need(a: &Agent) -> String {
+    match &a.state {
+        State::OutOfUsage(Some(back)) => {
+            format!("is out of usage: {} says {}", plain(&a.cli), plain(back))
         }
-        State::Asking(_) => format!("Answer {cli}"),
-        State::OutOfUsage(_) => format!("Open {cli}"),
-        State::Stopped => format!("Start {cli} again"),
-        State::Starting | State::Moved | State::Left => return None,
-    })
+        State::OutOfUsage(None) => "is out of usage".into(),
+        _ => "asks you something".into(),
+    }
 }
 
-/// `line` in a box with room for `inside` columns.
-fn boxed(line: &Line<'static>, inside: usize) -> Vec<Line<'static>> {
-    let edge = |left: &str, right: &str| {
-        let across = "─".repeat(inside + 4);
-        Line::from(paint(format!(" {left}{across}{right}"), AMBER))
-    };
-    let line = clip(line, inside);
-    let pad = " ".repeat(inside.saturating_sub(line.width()));
-    let middle = std::iter::once(paint(" │  ", AMBER))
-        .chain(line.spans)
-        .chain([Span::raw(pad), paint("  │", AMBER)])
+/// Each agent that needs its person, a line each: why, and in which project if `cols` has room.
+fn all_who_need(all: &[&Agent], cols: usize) -> Vec<Line<'static>> {
+    let some = &all[..all.len().min(NAMED)];
+    let who = column(some.iter().map(|a| name(a)));
+    let why = widest(some.iter().map(|a| need(a)));
+    let project = widest(some.iter().map(|a| plain(&a.project)));
+    let fits = who + why + project + 4 <= cols;
+    let mut lines: Vec<Line<'static>> = some
+        .iter()
+        .map(|a| {
+            [strong(padded(&name(a), who)), raw(&padded(&need(a), why))]
+                .into_iter()
+                .chain(fits.then(|| paint(plain(&a.project), MUTED)))
+                .collect()
+        })
         .collect();
-    vec![edge("╭", "╮"), middle, edge("╰", "╯")]
+    if all.len() > NAMED {
+        let more = format!("and {} more", all.len() - NAMED);
+        lines.push(Line::from(paint(more, MUTED)));
+    }
+    lines
+}
+
+/// Why to press it, if there's a reason, and what it does with this agent. None while it starts.
+fn one(target: Option<&Agent>, alone: bool) -> Option<(Option<String>, String)> {
+    let Some(a) = target else {
+        return Some((None, "Add an agent".into()));
+    };
+    let (who, project) = (name(a), plain(&a.project));
+    Some(match &a.state {
+        State::Working | State::Waiting if alone => {
+            (None, "Watch it work, or tell it something".into())
+        }
+        State::Working | State::Waiting => (None, format!("Watch {who}, or tell it something")),
+        State::Asking(_) => (Some(format!("{who} {}", need(a))), "Answer it".into()),
+        State::OutOfUsage(_) => (Some(format!("{who} {}", need(a))), "Open it".into()),
+        State::Stopped => (Some(format!("{who} stopped")), "Start it again".into()),
+        State::Leaving => (
+            Some(format!("{who} is leaving {project}")),
+            "Keep it here".into(),
+        ),
+        State::Left(ago) => (
+            Some(format!("{who} left {project} {ago}")),
+            "Bring it back".into(),
+        ),
+        State::Starting => return None,
+    })
 }

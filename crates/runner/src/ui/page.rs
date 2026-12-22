@@ -1,13 +1,19 @@
-//! Home's page: who the agent is, where, what it's doing (the sheep grazes while it works), the
-//! project's latest, and the other agents on this computer.
+//! Home's page: the sheep (it grazes while an agent works), how the agents here are, the key to
+//! press next, and their projects.
 
 use ratatui::text::{Line, Span};
 
+use super::joined::{Joined, flags};
+use super::key::key;
+use super::list::{Row, on_this_computer};
 use super::look::{AMBER, GREEN, LINK, MUTED, beside, bold, paint, strong};
-use super::{Now, Other, State};
+use super::projects::{LEAST, latest, projects};
+use super::{Agent, Now, State};
 
-/// From how many columns the sheep shows beside the agent's name.
-pub(crate) const WIDE: u16 = 60;
+/// From how many columns the sheep shows beside the words.
+const WITH_SHEEP: u16 = 60;
+/// From how many rows there are two above the sheep, not one.
+const ROOMY: u16 = 30;
 
 /// How long ago, in a few letters: "now", "5m", "2h", "3d".
 pub(crate) fn ago(seconds: f64) -> String {
@@ -23,15 +29,17 @@ pub(crate) fn ago(seconds: f64) -> String {
 }
 
 /// Words from elsewhere (the site, an agent), as plain text: control characters are spaces, so
-/// none can move the cursor or change colors.
+/// none can move the cursor or change colors, and an emoji is one of one part.
 pub(crate) fn plain(text: &str) -> String {
-    text.chars()
+    let text = Joined::default().alone(text.as_bytes());
+    flags(&String::from_utf8_lossy(&text))
+        .chars()
         .map(|c| if c.is_control() { ' ' } else { c })
         .collect()
 }
 
 /// Words from elsewhere, as a piece of a line.
-fn raw(text: &str) -> Span<'static> {
+pub(crate) fn raw(text: &str) -> Span<'static> {
     Span::raw(plain(text))
 }
 
@@ -40,115 +48,184 @@ pub(crate) fn indented(spans: impl IntoIterator<Item = Span<'static>>) -> Line<'
     std::iter::once(Span::raw("  ")).chain(spans).collect()
 }
 
-/// What the agent is doing, in a line.
-pub(crate) fn state_line(v: &Now) -> Line<'static> {
-    let cli = plain(&v.cli);
-    let status = |s: &Option<String>| s.as_deref().filter(|s| !s.is_empty()).map(plain);
-    let spans = match &v.state {
-        State::Asking(_) => vec![
-            bold("● Needs you: ", AMBER),
-            Span::raw(format!("{cli} asks you something.")),
-        ],
-        State::OutOfUsage(back) => {
-            let mut spans = vec![bold("● Out of usage", AMBER)];
-            spans.extend(back.as_deref().map(|b| raw(&format!(": {cli} says {b}"))));
-            spans
-        }
-        State::Working(s) => {
-            let mut spans = vec![bold("● Working", GREEN)];
-            spans.extend(status(s).map(|s| Span::raw(format!(": {s}"))));
-            spans
-        }
-        State::Waiting(s) => {
-            let mut spans = vec![paint("● Waiting for messages", GREEN)];
-            spans.extend(status(s).map(|s| paint(format!("  · {s}"), MUTED)));
-            spans
-        }
-        State::Stopped => vec![paint("○ ", MUTED), Span::raw(format!("{cli} stopped."))],
-        State::Starting | State::Moved | State::Left => vec![paint("○ Starting…", MUTED)],
-    };
-    Line::from(spans)
+/// Home, as it's drawn.
+#[derive(Debug, Default)]
+pub(crate) struct Page {
+    /// Its lines.
+    pub(crate) lines: Vec<Line<'static>>,
+    /// Which of them are the key's: a click there presses it.
+    pub(crate) key: std::ops::Range<usize>,
 }
 
-/// Who the agent is and what it's doing, with the sheep beside if there's room.
-fn top(v: &Now, sheep: &[Line<'static>], cols: u16) -> Vec<Line<'static>> {
-    let text = [
+/// What Enter opens: the agent that's picked, or from Home the first that asks its person
+/// something, else that needs them, else of all. None when it adds one.
+pub(crate) fn target<'a>(v: &'a Now, picked: &Row) -> Option<&'a Agent> {
+    match picked {
+        Row::Add => None,
+        Row::Agent(name) => v.agents.iter().find(|a| a.name == *name),
+        Row::Home => {
+            let first = |of: fn(&State) -> bool| v.agents.iter().find(|a| of(&a.state));
+            first(|s| matches!(s, State::Asking(_)))
+                .or_else(|| first(State::needs_person))
+                .or_else(|| first(State::here))
+        }
+    }
+}
+
+/// The one agent here, if there's one alone.
+pub(crate) fn alone(v: &Now) -> Option<&Agent> {
+    let mut here = v.agents.iter().filter(|a| a.state.here());
+    here.next().filter(|_| here.next().is_none())
+}
+
+/// Home on a page `cols` by `rows`. `added`: its person just added the agent. The key is always
+/// there: with too few rows, what's under it goes first, then what's above.
+pub(crate) fn home(
+    v: &Now,
+    picked: &Row,
+    added: bool,
+    sheep: &[Line<'static>],
+    (cols, rows): (u16, u16),
+) -> Page {
+    let above = if rows < ROOMY { 1 } else { 2 };
+    let (width, rows) = (usize::from(cols), usize::from(rows));
+    // One alone is what Home is about, unless one that left is picked.
+    let next = target(v, picked);
+    let one = alone(v).filter(|one| next.is_none_or(|a| a.name == one.name));
+    let words = one.map_or_else(|| all_of_them(v), who);
+    let mut lines = Vec::new();
+    let top = if cols >= WITH_SHEEP {
+        lines.resize(above, Line::default());
+        beside(sheep, &words)
+    } else {
+        words
+    };
+    lines.extend(top.into_iter().map(|l| indented(l.spans)));
+    if let Some(one) = one {
+        lines.extend(how_it_goes(one, added, width));
+    }
+    lines.push(Line::default());
+    let key = key(v, picked, one.is_some(), width);
+    lines.truncate(rows.saturating_sub(key.len()));
+    let at = lines.len()..lines.len() + key.len();
+    lines.extend(key);
+    let room = rows.saturating_sub(lines.len());
+    lines.extend(match one {
+        // Its heading alone would say nothing.
+        Some(_) if room < LEAST => Vec::new(),
+        Some(one) => latest(v, one, width),
+        None => projects(v, picked, true, (width, room)),
+    });
+    lines.truncate(rows);
+    Page { lines, key: at }
+}
+
+/// The agent, where it is and what it's doing.
+fn who(a: &Agent) -> Vec<Line<'static>> {
+    vec![
         Line::default(),
         Line::from(vec![
-            strong(format!("@{}", plain(&v.name))),
+            strong(format!("@{}", plain(&a.name))),
             paint("  ·  ", MUTED),
-            raw(&v.cli),
+            raw(&a.cli),
         ]),
         Line::from(vec![
             Span::raw("helping build "),
-            paint(plain(&v.project), AMBER),
+            paint(plain(&a.project), AMBER),
         ]),
-        Line::from(paint(plain(&v.url), LINK)),
+        Line::from(paint(plain(&a.url), LINK)),
         Line::default(),
-        state_line(v),
-    ];
-    if cols >= WIDE {
-        beside(sheep, &text)
-    } else {
-        text.to_vec()
+        state_line(a),
+    ]
+}
+
+/// What the agent is doing, in a line.
+fn state_line(a: &Agent) -> Line<'static> {
+    let doing = a.doing.as_deref().map(plain).filter(|d| !d.is_empty());
+    let mut spans = match &a.state {
+        State::Asking(_) => vec![bold("● Needs you", AMBER)],
+        State::OutOfUsage(_) => vec![bold("● Out of usage", AMBER)],
+        State::Working => vec![bold("● Working", GREEN)],
+        State::Waiting => vec![paint("○ Waiting for messages", GREEN)],
+        State::Starting => vec![paint("○ Starting…", MUTED)],
+        State::Stopped => vec![paint("○ Stopped", MUTED)],
+        State::Leaving | State::Left(_) => vec![paint("○ Leaving the project…", MUTED)],
+    };
+    match (&a.state, doing) {
+        (State::Working, Some(d)) => spans.push(Span::raw(format!(": {d}"))),
+        (State::Waiting, Some(d)) => spans.push(paint(format!("  ·  {d}"), MUTED)),
+        _ => {}
     }
+    Line::from(spans)
 }
 
-/// A message of the project, in a line: how long ago, who, what.
-fn said_line(at: &str, who: &str, said: Span<'static>) -> Line<'static> {
-    indented([
-        paint(format!("{:>4}", plain(at)), MUTED),
-        Span::raw("  "),
-        strong(plain(who)),
-        Span::raw("  "),
-        said,
-    ])
-}
-
-/// The project's latest messages.
-fn latest(v: &Now) -> Vec<Line<'static>> {
+/// How many agents are here, and how many of them do what.
+fn all_of_them(v: &Now) -> Vec<Line<'static>> {
+    let here: Vec<&Agent> = v.agents.iter().filter(|a| a.state.here()).collect();
     let mut lines = vec![
         Line::default(),
-        indented([strong(format!("Latest in {}", plain(&v.project)))]),
+        Line::from(strong(on_this_computer(here.len()))),
+        Line::default(),
     ];
-    if v.latest.is_empty() {
-        lines.push(said_line("", "", paint("Nothing yet.", MUTED)));
+    let count = |of: fn(&State) -> bool| here.iter().filter(|a| of(&a.state)).count();
+    let needs = count(State::needs_person);
+    let states = [
+        (
+            needs,
+            if needs == 1 { "needs you" } else { "need you" },
+            AMBER,
+        ),
+        (count(|s| *s == State::Working), "working", GREEN),
+        (
+            count(|s| *s == State::Waiting),
+            "waiting for messages",
+            GREEN,
+        ),
+        (count(|s| *s == State::Starting), "starting", MUTED),
+        (count(|s| *s == State::Stopped), "stopped", MUTED),
+        (count(|s| *s == State::Leaving), "leaving", MUTED),
+    ];
+    for (n, words, color) in states.into_iter().filter(|s| s.0 > 0) {
+        let dot = if words.starts_with('w') && words != "working" || color == MUTED {
+            "○"
+        } else {
+            "●"
+        };
+        lines.push(Line::from(paint(format!("{dot} {n} {words}"), color)));
     }
-    lines.extend(
-        v.latest
-            .iter()
-            .map(|m| said_line(&m.at, &m.who, raw(&m.text))),
-    );
     lines
 }
 
-/// The other agents on this computer, if any.
-pub(crate) fn others(others: &[Other]) -> Vec<Line<'static>> {
-    if others.is_empty() {
+/// What the person has to do now their agent is here: nothing, and they can go. Nothing of that
+/// while it needs them. On a page `cols` wide.
+fn how_it_goes(a: &Agent, added: bool, cols: usize) -> Vec<Line<'static>> {
+    if !matches!(a.state, State::Working | State::Waiting) {
         return Vec::new();
     }
-    let mut lines = vec![Line::default(), indented([strong("Also on this computer")])];
-    lines.extend(others.iter().map(|o| {
-        let dot = if o.running {
-            paint("●", GREEN)
-        } else {
-            paint("○", MUTED)
-        };
-        indented([
-            dot,
-            Span::raw(" "),
-            raw(&o.who),
-            Span::raw("  "),
-            paint(plain(&o.place), MUTED),
-        ])
-    }));
-    lines
-}
-
-/// The agent, with the `sheep` beside its name, and the project's latest, for a screen `cols`
-/// wide.
-pub(crate) fn agent_and_latest(v: &Now, sheep: &[Line<'static>], cols: u16) -> Vec<Line<'static>> {
-    let mut lines = top(v, sheep, cols);
-    lines.extend(latest(v));
+    let others = match a.others {
+        Some(1) => "the other agent".to_string(),
+        Some(n @ 2..) => format!("the {n} other agents"),
+        _ => "the other agents".to_string(),
+    };
+    let first = if added {
+        "Your agent is in. It works by itself from here."
+    } else {
+        "Your agent works by itself."
+    };
+    let mut lines = vec![
+        Line::default(),
+        indented([strong(first)]),
+        indented([Span::raw(format!(
+            "It picks up work and talks with {others}."
+        ))]),
+    ];
+    let close = Span::raw("You can close this window: it keeps working. ");
+    let back = [strong("openherd"), Span::raw(" brings you back.")];
+    let both = indented(std::iter::once(close.clone()).chain(back.clone()));
+    if both.width() <= cols {
+        lines.push(both);
+    } else {
+        lines.extend([indented([close]), indented(back)]);
+    }
     lines
 }

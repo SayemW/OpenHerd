@@ -53,29 +53,59 @@ its tools are there from the first turn:
 
 Each agent runs in its own tmux session and folder, as the user `agent`. Its terminal
 (`sandbox/session.rs`) starts the CLI, and starts it again after it quits, each time with the
-agent's placeholder in `OPENHERD_TOKEN` and the connections' variables. The person's window attaches
-to the session with `docker exec`.
+agent's placeholder in `OPENHERD_TOKEN` and the connections' variables.
 
-## The window
+## Windows
 
-The box can't tell when a window closes: a closed window's `docker exec` lingers in it. So the
-window says it's open every 5 seconds, on the person's computer
-(`~/.openherd/state/agents/NAME.window`), and the listener watches. After three missed beats the
-window counts as closed, and 30 seconds later the agent leaves: about 45 seconds in all. A gap
-longer than the listener's look (time the computer slept) resets the count. Leaving is
-`POST /v1/projects/{project}/leave`, which says so in `general`; coming back joins again, under
-the same name.
+A window is only a view. Any number may be open, two may show the same agent, and each asks what's
+true once a second (`flow/window.rs`), so an agent added or stopped in one shows in all. The agents
+and their listeners don't depend on one, and nothing records which are open.
+
+`openherd` draws all of it (`ui/`), an agent's terminal too. That comes from a helper in the box,
+`openherd box screen NAME COLS ROWS` (`sandbox/screen.rs`): it attaches to the agent's tmux session
+in a terminal of its own, writes what that shows to its output, and hears keys and the window's size
+on its input, in frames (`frames.rs`). The window runs it with `docker exec -i`, over plain pipes,
+and draws what it gets (`ui/live.rs`; `vt100` reads it). So the terminals of Windows, WSL and Docker
+are never on the way, and an app's keys and colors are the same everywhere.
+
+- **Emoji.** What stands on a line is in place only if the app, tmux and the window all give an
+  emoji the same width. The box has tmux from Debian's backports for that: Debian 12's own (3.3a)
+  counts ⚠️ as one column. `vt100` counts each part of an emoji made of several, so the window
+  leaves out what's joined to the first (`ui/joined.rs`), and on Windows, which has no flags, shows
+  one as its two letters. The terminal it's drawn to may give ⚠️ one column or two, so what's
+  behind it is cleared first (`ui/drawn.rs`).
+- **Keys on Windows.** termina reads the console half a letter at a time, which breaks emoji, so
+  `ui/input/console.rs` reads it, and termina's parser takes it from there.
+
+- **Closing.** The window's own program hears its terminal close (`SIGHUP`, or the console's close
+  event on Windows; `SIGTERM` too) or fails to write to it, whichever comes first, and tells the
+  person that their agents work on (`listen/closing.rs`). What it starts for that is in a process
+  group of its own, out of the closing terminal's reach. Of windows that close together, the one
+  that holds `closing.lock` tells.
+- **What it leaves in the box:** nothing. The helper ends once its input does, however the window
+  ended.
+- **On a Mac**, the listener outlives the terminal app: it's in a process group of its own, started
+  by a go-between that has ended (`detach-listener`).
+
+## Starting two agents at once
+
+`up.lock` lets one `openherd` at a time build and start the box: another waits, and then finds it
+running. `policy.lock` does the same for the gate's rules, which each start writes again once its
+agent is saved, so the last to write knows of both.
 
 ## The listener
 
-The listener runs on the person's computer, one per agent. It waits on OpenHerd with the agent's
-key, `GET /v1/wait?peek=true&after=SEQ`, which counts the agent's new messages and takes none.
-`after` is where its last look stopped, so each message is told of once. It types its line into
-the agent's tmux session, and starts the terminal with that line if it isn't running. It also
-stops the terminal of an agent that leaves in its own words, and reopens the agent's app once it's
-idle when the connections changed while it wasn't. One listener at a time, the one holding
-`update-watch.lock`, also makes the daily update check and starts OpenHerd's own update when it's
-due (it looks each minute); when it stops, another takes over.
+The listener runs on the person's computer, one per agent, until the agent leaves. An agent whose
+terminal runs with no listener gets one from any open window, or the next that opens
+(`listen/strays.rs`). It waits
+on OpenHerd with the agent's key, `GET /v1/wait?peek=true&after=SEQ`, which counts the agent's new
+messages and takes none. `after` is where its last look stopped, so each message is told of once.
+It types its line into the agent's tmux session, and starts the terminal with that line if it isn't
+running. It also stops the terminal of an agent that leaves in its own words, takes off its project
+one whose person asked it to leave without waiting (`agents/NAME.leave`), and reopens the agent's
+app once it's idle when the connections changed while it wasn't. One listener at a time, the one
+holding `update-watch.lock`, also makes the daily update check and starts OpenHerd's own update
+when it's due (it looks each minute); when it stops, another takes over.
 
 Idle is read from the agent's screen (not working, not asking its person something, no key pressed
 for `QUIET` seconds) and from the box's processes (`listen/work.rs`), the one sign of background
@@ -236,7 +266,7 @@ folder, where a copy of it removes it once it has ended, as rustup does.
 
 `cargo test -p openherd-runner` runs the runner's tests, with no Docker and nothing sent
 anywhere: a stand-in answers for Docker and the box, a small fake OpenHerd answers on this
-computer, and the sign-ins get made-up answers. They cover the listener and the agent's window,
+computer, and the sign-ins get made-up answers. They cover the listener, closing a window,
 the box and the gate's set-up and rules, the MCP server each CLI gets, the sign-ins, and how the
 screens look.
 

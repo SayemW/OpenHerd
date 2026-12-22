@@ -7,7 +7,8 @@ use ratatui::text::{Line, Span};
 use super::{BARE, FULL, NEAREST, PLAIN};
 use crate::ui::colors::{Colors, Look, full_color};
 use crate::ui::look::{
-    AMBER, BAR, BAR_INK, GREEN, INK, LINK, MUTED, RED, TAB_INK, beside, bold, clip, paint, strong,
+    AMBER, BAR, BAR_INK, GREEN, INK, LINK, MUTED, PICKED, RED, TAB_INK, beside, bold, clip, paint,
+    strong,
 };
 use crate::ui::sheep::COLS;
 
@@ -134,11 +135,13 @@ fn words_can_be_read_on_a_dark_and_on_a_light_background() {
             let c = contrast(shown, behind);
             assert!(c >= 4.0, "{color:?} on {behind:?}: {c:.1}");
         }
-        // On the tabs' bar and its amber tab.
-        for (word, bar) in [(INK, BAR), (BAR_INK, BAR), (MUTED, BAR), (TAB_INK, AMBER)] {
-            let shown = look.style(fg(word).bg(bar));
+        // On the bar and its amber key; and in bold, which reads with less, on the row that's picked.
+        let bar = [(INK, BAR), (BAR_INK, BAR), (TAB_INK, AMBER)].map(|pair| (pair, 4.0));
+        let picked = [AMBER, GREEN, MUTED].map(|word| ((word, PICKED), 3.5));
+        for ((word, on), least) in bar.into_iter().chain(picked) {
+            let shown = look.style(fg(word).bg(on));
             let c = contrast(shown.fg.unwrap(), shown.bg.unwrap());
-            assert!(c >= 4.0, "{word:?} on {bar:?}: {c:.1}");
+            assert!(c >= least, "{word:?} on {on:?}: {c:.1}");
         }
     }
     // Names and headings are in the terminal's own color, whatever its background.

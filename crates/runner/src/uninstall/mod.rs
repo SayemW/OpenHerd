@@ -23,7 +23,7 @@ use std::path::{Path, PathBuf};
 
 use crate::agents::{Meta, agents};
 use crate::fail::{said, stop};
-use crate::listen::{any_starting, take_off};
+use crate::listen::{any_marked, take_off};
 use crate::paths::{host_of, path, tilde};
 use crate::sandbox::{INSTALL, installed};
 use crate::signin::GITHUB_LOGIN;
@@ -122,13 +122,13 @@ struct Here {
 
 impl Here {
     /// Looks for all of it. Stops when nothing should be removed now: OpenHerd's folder may not be
-    /// its own, or (unless it's forced) an agent is being started, or Docker doesn't answer.
+    /// its own, or (unless it's forced) an agent is being started or leaving, or Docker doesn't answer.
     fn find(how: How) -> anyhow::Result<Self> {
         let files = Files::find()?;
-        if any_starting() && !how.force {
+        if any_marked() && !how.force {
             return Err(stop!(
-                "Nothing was removed: an agent is being started, in another window. Run `openherd \
-                 uninstall` again once it runs."
+                "Nothing was removed: another window starts an agent now, or takes one off its \
+                 project. Run `openherd uninstall` again once it's done."
             ));
         }
         let docker = docker::find();

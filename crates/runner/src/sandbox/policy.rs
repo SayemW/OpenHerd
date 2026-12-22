@@ -1,5 +1,5 @@
-//! The gate's rules, `state/policy.json`: every project's repository and site. The gate reads
-//! them again on its next request.
+//! The gate's rules, `state/policy.json`: every project's repository and site; and the sign-ins it
+//! adds. The gate reads them again on its next request.
 
 use std::collections::BTreeSet;
 use std::io::{Seek, SeekFrom, Write};
@@ -18,8 +18,18 @@ pub(crate) fn policy() -> Value {
         .unwrap_or_else(|| json!({}))
 }
 
+/// Tells the gate of the agents here, and of `new`, which isn't saved yet: its rules, and the
+/// sign-ins it adds. One program at a time, so of two that start an agent each, the last to save its
+/// own tells of both.
+pub(crate) fn tell_gate(new: Option<&Meta>) -> anyhow::Result<Value> {
+    let _one = crate::lock::wait("policy.lock", || {})?;
+    let rules = write_policy(new)?;
+    crate::signin::save_keys(new)?;
+    Ok(rules)
+}
+
 /// Writes the gate's rules: every project's repository and site (the agents here, and `new`).
-pub(crate) fn write_policy(new: Option<&Meta>) -> anyhow::Result<Value> {
+pub(super) fn write_policy(new: Option<&Meta>) -> anyhow::Result<Value> {
     let mut metas = agents();
     metas.extend(new.cloned());
     let repos: BTreeSet<String> = metas

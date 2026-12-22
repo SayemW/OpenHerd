@@ -24,13 +24,17 @@ pub(crate) const LINK: Color = Color::Rgb(0x93, 0xb6, 0xff);
 pub(crate) const RED: Color = Color::Rgb(0xf2, 0x3f, 0x43);
 /// The sheep's wool.
 pub(crate) const WOOL: Color = Color::Rgb(0xff, 0xfa, 0xf0);
-/// The name on the tabs bar.
+/// Bold words where the background is the runner's own.
 pub(crate) const INK: Color = Color::Rgb(0xf5, 0xf2, 0xfc);
-/// The tabs bar.
+/// The bar at the bottom.
 pub(crate) const BAR: Color = Color::Rgb(0x2b, 0x27, 0x3d);
-/// The words of a tab that isn't the one showing.
+/// Behind the row that's picked in the list.
+pub(crate) const PICKED: Color = Color::Rgb(0x35, 0x2f, 0x4e);
+/// The line between the list and the rest.
+pub(crate) const RULE: Color = Color::Rgb(0x4a, 0x44, 0x62);
+/// The words on the bottom bar.
 pub(crate) const BAR_INK: Color = Color::Rgb(0xdc, 0xd7, 0xea);
-/// The words of the tab that is showing, on amber.
+/// The words of a key to press, on amber.
 pub(crate) const TAB_INK: Color = Color::Rgb(0x23, 0x15, 0x03);
 
 /// Whether this is a terminal a person looks at.

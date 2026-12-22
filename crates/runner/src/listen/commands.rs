@@ -4,11 +4,13 @@ use serde_json::Value;
 
 use super::clock;
 use super::goodbye::goodbye;
+use super::here::state;
+use super::mark::mark;
+use super::parting::leave_file;
 use super::process::{halt_listener, listener_pid};
 use super::spent::spent;
 use super::strays::last_out;
 use super::terminal::{asking, look, tail, type_in, working};
-use super::window::{window, window_open};
 use crate::agents::{Meta, agent_key, agents, cli_name, lately_left, pick};
 use crate::fail::stop;
 use crate::leaving::{forget, leave_project};
@@ -34,8 +36,10 @@ pub(crate) fn wait_idle(meta: &Meta, limit: f64, quiet_needed: f64) -> Option<St
     None
 }
 
-/// Makes sure the box, the agent's terminal and its listener run, as they were.
+/// Makes sure the box, the agent's terminal and its listener run, as they were. If the agent was
+/// asked to leave its project, it stays.
 pub(crate) fn bring_back(meta: &Meta) -> anyhow::Result<()> {
+    let _ = std::fs::remove_file(leave_file(&meta.name)); // there may be none
     ensure_up(meta)?;
     if look(&meta.name).0.is_none() {
         launch(meta, None)?;
@@ -101,31 +105,18 @@ fn box_status(is_up: bool) -> String {
     )
 }
 
-/// What `status` says of an agent: its terminal, window and listener, whether its app's usage
+/// What `status` says of an agent: what it's doing, its listener, whether its app's usage
 /// has run out, and its last lines.
 pub(crate) fn agent_status(meta: &Meta, is_up: bool) -> String {
     let name = &meta.name;
     let pid = listener_pid(name);
     let screen = if is_up { look(name).0 } else { None };
     let ran_out = screen.as_deref().and_then(|s| spent(meta, s));
-    let state = match screen.as_deref() {
-        None => "not running",
-        Some(_) if ran_out.is_some() => "out of usage",
-        Some(s) if working(meta, s) => "working",
-        Some(s) if asking(s).is_some() => "asks you something",
-        Some(_) => "waiting",
-    };
-    let win = if window_open(name) {
-        "open"
-    } else if window(name).is_some_and(|w| !w.is_empty()) {
-        "closed"
-    } else {
-        "none"
-    };
+    let state = state(meta, screen.as_deref());
     let listening = pid.map_or_else(|| "no".to_string(), |pid| format!("yes, pid {pid}"));
     let mut lines = vec![
         format!("\n{name}  ({}, {})", cli_name(meta), meta.project),
-        format!("  terminal: {state}   window: {win}   listening: {listening}"),
+        format!("  {}   listening: {listening}", state.words()),
     ];
     if let Some(ran_out) = ran_out {
         lines.push(format!("  {}", ran_out.said()));
@@ -151,7 +142,7 @@ pub(crate) fn status() -> anyhow::Result<()> {
     }
     let left = lately_left();
     if !left.is_empty() {
-        ui::say("\nLeft their project. To bring one back: openherd open NAME");
+        ui::say("\nPast agents, which left their project. To bring one back: openherd open NAME");
         for (when, m) in &left {
             let (name, cli, project) = (&m.name, cli_name(m), &m.project);
             ui::say(&format!("  {name}  ({cli}, {project})  {}", ago(*when)));
@@ -224,6 +215,7 @@ pub(crate) fn leave(name: Option<&str>) -> anyhow::Result<()> {
 /// stay here, to take it off later.
 pub(crate) fn take_off(meta: &Meta) -> anyhow::Result<bool> {
     let (name, project) = (&meta.name, &meta.project);
+    let _mark = mark(name);
     let leaving = ui::step(&format!("{name} is leaving {project}"));
     let token = agent_key(meta);
     halt_listener(name)?; // before it's asked, so the listener doesn't tidy up meanwhile

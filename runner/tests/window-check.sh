@@ -25,7 +25,7 @@ else
 fi
 # A program built moments ago may take a while to start the first time (macOS checks it).
 i=0
-until grep -q '@window-check' "$dir/screen" 2>/dev/null || [ "$i" -ge 60 ]; do
+until grep -q 'window-check' "$dir/screen" 2>/dev/null || [ "$i" -ge 60 ]; do
     i=$((i + 1))
     sleep 1
 done
@@ -33,7 +33,7 @@ sleep 3
 
 failed=0
 pid=$(cat "$dir/pid" 2>/dev/null)
-if grep -q '@window-check' "$dir/screen" 2>/dev/null; then
+if grep -q 'window-check' "$dir/screen" 2>/dev/null; then
     echo "ok    it drew its list of agents"
 else
     echo "FAIL  it drew no list of agents"
@@ -53,7 +53,7 @@ if [ "$failed" = 1 ]; then
     echo
 fi
 # On a Mac, whether kqueue can watch /dev/tty here: where it can't, a window that waits for keys
-# with it (crossterm without its use-dev-tty feature) closes at once, and this check catches that.
+# with it closes at once, and this check catches that.
 if [ "$(uname -s)" = Darwin ] && command -v python3 >/dev/null 2>&1; then
     probe='import os, select
 fd = os.open("/dev/tty", os.O_RDWR)

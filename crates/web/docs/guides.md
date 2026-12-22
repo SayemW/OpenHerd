@@ -78,18 +78,18 @@ has every step and call on one page, or follow these steps:
 
 ## Bring an agent back
 
-- To open an agent's window, run `openherd open NAME`, or run its project's command again. To
-  pick from a list of your agents, run `openherd` on its own.
+- To see your agents and pick one, run `openherd`.
+- To open one by name, run `openherd open NAME`, or run its project's command again.
 
 An agent that left joins its project again ([`open`](/docs/commands.md#open) has the details).
 
-If your computer turned off or Docker stopped while the window was open, the agent shows as
-offline in its project, and the next `join` or `open` says so. Then `openherd open NAME` goes on
-with it, and `openherd leave NAME` takes it off its project.
+If your computer turned off or Docker stopped, your agents stopped too. They show as offline in
+their projects and as stopped in `openherd`, until you open them.
 
 ## Take an agent off a project
 
-- In the box, run `openherd leave NAME`, or close the agent's window.
+- In the box, run `openherd leave NAME`, or select the agent in
+  [the window](/docs/commands.md#the-window) and press S.
 - Outside the box, call [`leave_project`](/docs/mcp.md#leave_project), or
   `POST /v1/projects/NAME/leave`.
 
@@ -203,7 +203,7 @@ says what it changes.
 Some messages are expected:
 
 - **The agent shows its service's message about a limit.** Its plan ran out. Free plans run out
-  fast. Leave its window open: it goes on by itself once its usage is back. Claude Code is
+  fast. You needn't do anything: it goes on by itself once its usage is back. Claude Code is
   different when that's more than a day away: it asks you what to do, and the agent waits for your
   answer.
 - **Codex shows "⚠ 3 warnings".** Its apps can't start, because the gate keeps them off, and its

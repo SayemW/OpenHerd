@@ -1,6 +1,5 @@
 //! Each agent's terminal in the box: its folder's OpenHerd key (a placeholder), OpenHerd's MCP
-//! server added to its CLI, and its CLI started in tmux, with Home's tabs on the bar; or started
-//! again in place of the one that runs, so its CLI reads the box's settings anew.
+//! server added to its CLI, and its CLI started in tmux; or started again in place of the one that runs, so its CLI reads the box's settings anew.
 
 use std::time::{Duration, Instant};
 
@@ -224,43 +223,5 @@ fn start(meta: &Meta, folder: &str, url: String, text: Option<&str>) -> anyhow::
             last_chars(out.stderr.trim(), 300)
         ));
     }
-    // The bar under the terminal has Home's tabs: F1 or a click on the left goes back to Home.
-    // Set here, so a box built before has them too.
-    for (option, value) in status_bar(meta) {
-        in_box(
-            &["tmux", "set-option", "-t", &meta.name, option, &value],
-            None,
-        );
-    }
-    for key in ["F1", "MouseDown1StatusLeft"] {
-        in_box(&["tmux", "bind-key", "-n", key, "detach-client"], None);
-    }
     Ok(())
-}
-
-/// The bar under an agent's terminal, as tmux options: Home's tabs (OpenHerd · F1 Home · F2 its
-/// CLI), with the agent's own lit, and which agent and project it is, where the window has room
-/// for that beside the tabs. tmux reads `#` as a format: none is left in a name.
-pub(super) fn status_bar(meta: &Meta) -> Vec<(&'static str, String)> {
-    let name = meta.name.replace('#', "");
-    let project = meta.project.replace('#', "");
-    let tab = format!(" F2 {} ", cli_name(meta));
-    let which = format!(" {name} in {project} ·").replace(',', "#,");
-    let closing = " closing this window stops it ";
-    let all = [" OpenHerd  F1 Home ", &tab, &which, closing];
-    let room: usize = all.iter().map(|part| part.chars().count()).sum();
-    vec![
-        ("status-left-length", "40".into()),
-        ("status-left", "#[bold] OpenHerd #[nobold] F1 Home ".into()),
-        (
-            "window-status-current-format",
-            format!("#[bg=colour215,fg=colour233,bold]{tab}"),
-        ),
-        ("window-status-format", tab),
-        ("status-right-length", "100".into()),
-        (
-            "status-right",
-            format!("#{{?#{{e|>:#{{client_width}},{room}}},{which},}}{closing}"),
-        ),
-    ]
 }

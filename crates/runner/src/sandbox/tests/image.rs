@@ -48,16 +48,14 @@ fn the_files_are_in_order_and_the_image_holds_this_program() {
 }
 
 #[test]
-fn the_terminals_bar_has_homes_tabs_and_closing_the_window_stops_the_agent() {
+fn the_terminal_in_the_box_has_no_bar_and_takes_no_key_an_app_uses() {
     let conf = file("tmux.conf");
-    assert!(conf.contains("bind -n F1 detach-client"));
-    assert!(conf.contains("bind -n MouseDown1StatusLeft detach-client"));
-    assert!(conf.contains("F1 Home") && conf.contains("closing this window stops it"));
-    assert!(!conf.contains("keeps running"));
-    assert!(
-        conf.contains(r#"terminal-overrides ",*:smcup@:rmcup@""#),
-        "the window's own screen holds it, with what tmux says as it ends"
-    );
+    assert!(conf.contains("set -g status off"), "the window has one");
+    let taken: Vec<&str> = conf.lines().filter(|l| l.starts_with("bind")).collect();
+    assert_eq!(taken, ["bind F12 send-prefix"]);
+    // Codex reads Shift+Enter in this form alone, which tmux has since 3.5.
+    assert!(conf.contains("set -g extended-keys-format csi-u"));
+    assert!(file("Dockerfile").contains("tmux/bookworm-backports"));
 }
 
 /// What Docker builds the box from, as it was while Docker built it: each file's bytes, and

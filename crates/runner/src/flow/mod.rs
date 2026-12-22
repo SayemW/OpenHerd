@@ -1,13 +1,13 @@
 //! Starting an agent and opening it: the checklist set-up shows, joining a project (or coming
-//! back to it), and the agent's window (Home, and its terminal).
+//! back to it), and the window that shows the agents here.
 
 mod join;
+mod news;
 mod notice;
 mod prompt;
-mod welcome;
 mod window;
 
-pub(crate) use welcome::welcome;
+pub(crate) use window::welcome;
 
 use serde_json::json;
 
@@ -24,7 +24,7 @@ use crate::{listen, sandbox, signin, ui};
 /// project." was: they opened it again.
 const BACK: &str = "You're back in the project. Carry on.";
 
-/// Sets everything up, adds the agent to its project and opens its window.
+/// Sets everything up, adds the agent to its project and shows it in this window.
 pub(crate) fn start(src: Option<&str>, wanted: Option<&str>) -> anyhow::Result<()> {
     // First, so a wrong link or prompt is named whatever Docker is doing.
     let text = prompt::read_prompt(src)?;
@@ -42,11 +42,9 @@ pub(crate) fn start(src: Option<&str>, wanted: Option<&str>) -> anyhow::Result<(
     }
     let left = left_meta(&name);
     if meta_file(&name).exists() || left.is_some_and(|l| l.project == project && l.site == site) {
-        return open_agent(Some(&name), false); // the same prompt again: bring it back
+        return open_agent(Some(&name)); // the same prompt again: bring it back
     }
-    if tty() {
-        listen::tell_strays(None);
-    }
+    listen::mend();
     let cli = wanted.and_then(cli).map_or("your agent", |c| c.name);
     ui::banner_lines(&[
         Line::raw(""),
@@ -66,15 +64,16 @@ pub(crate) fn start(src: Option<&str>, wanted: Option<&str>) -> anyhow::Result<(
     ]);
     ui::say("");
     let meta = {
-        let _starting = listen::starting(&name);
+        let _mark = listen::mark(&name);
         set_up(src, &text, (project, name.clone(), site), wanted)?
     };
     if tty() {
-        return window::attach(&meta, false);
+        let added = Some(meta.name);
+        return window::open(ui::Open { added, agent: None });
     }
     ui::say(&format!(
-        "It runs with no window until it leaves. Open it in a terminal, which then is its window: \
-         openherd open {name}. Stop it: openherd leave {name}"
+        "It works until you stop it. See it, in a terminal: openherd open {name}. Stop it: \
+         openherd leave {name}"
     ));
     Ok(())
 }
@@ -163,6 +162,7 @@ fn join_project(src: Option<&str>, text: &str, meta: &mut Meta) -> anyhow::Resul
     }
     let first = join::for_the_box(text, meta)?; // may give the folder a placeholder: before it's saved
     save_meta(meta)?;
+    sandbox::tell_gate(None)?; // of this one too, whoever else told it meanwhile
     let _ = std::fs::remove_file(joining_file(&meta.name));
     step.done_as(&format!("Joined {project}"));
     Ok(first)
@@ -176,7 +176,7 @@ fn come_back(mut meta: Meta) -> anyhow::Result<Meta> {
         meta.session = uuid::Uuid::new_v4().to_string();
     }
     {
-        let _starting = listen::starting(&name);
+        let _mark = listen::mark(&name);
         rejoin(&mut meta)?;
     }
     ui::say(&format!(
@@ -211,6 +211,7 @@ fn rejoin(meta: &mut Meta) -> anyhow::Result<()> {
         Some(&token),
     )?;
     save_meta(meta)?;
+    sandbox::tell_gate(None)?;
     let _ = std::fs::remove_file(left_file(&name));
     if listen::look(&name).0.is_none() {
         sandbox::launch(meta, Some(BACK))?;
@@ -220,17 +221,20 @@ fn rejoin(meta: &mut Meta) -> anyhow::Result<()> {
     listen::spawn_listener(&name)
 }
 
-/// Opens the agent's window here (`take`: without asking, if it's open in another window). An
-/// agent that left its project joins it again.
-pub(crate) fn open_agent(name: Option<&str>, take: bool) -> anyhow::Result<()> {
+/// Brings an agent here back, without showing it: one that stopped goes on with its conversation,
+/// and one that left its project joins it again. Its record.
+pub(crate) fn bring_back(name: Option<&str>) -> anyhow::Result<Meta> {
     sandbox::need_docker()?;
     let left = name.filter(|n| !meta_file(n).exists()).and_then(left_meta);
-    let meta = if let Some(left) = left {
-        come_back(left)?
-    } else {
-        let meta = pick(name)?;
-        listen::bring_back(&meta)?;
-        meta
-    };
-    window::show_or_say(&meta, take)
+    if let Some(left) = left {
+        return come_back(left);
+    }
+    let meta = pick(name)?;
+    listen::bring_back(&meta)?;
+    Ok(meta)
+}
+
+/// Brings an agent here back ([`bring_back`]) and shows it in this window.
+pub(crate) fn open_agent(name: Option<&str>) -> anyhow::Result<()> {
+    window::open_or_say(&bring_back(name)?.name)
 }

@@ -6,6 +6,7 @@ use serde_json::json;
 
 use super::super::commands::{agent_status, leave, say, stop_all, wait_idle};
 use super::super::goodbye::LEAVE;
+use super::super::parting::leave_file;
 use super::stub::{Stub, ok};
 use super::{ASKS, BUSY, IDLE, RAN_OUT, boxed, in_test, meta};
 use crate::agents::{Meta, agent_key, left_file, meta_file, save_meta};
@@ -187,11 +188,15 @@ fn status_says_what_each_agent_does() {
         let the_box = boxed(&[("quick-otter-12", ASKS)]);
         let said = in_test(&the_box, 0.0, || agent_status(&agent, true));
         assert!(said.starts_with("\nquick-otter-12  (Claude Code, p)\n"));
-        assert!(said.contains("  terminal: asks you something   window: none   listening: no\n"));
+        assert!(said.contains("  needs you   listening: no\n"));
         assert!(said.ends_with("  │    2. No"));
         let the_box = boxed(&[]);
         let said = in_test(&the_box, 0.0, || agent_status(&agent, false));
-        assert!(said.contains("terminal: not running"));
+        assert!(said.contains("  stopped   listening: no"));
+        std::fs::create_dir_all(path(&["agents"])).unwrap();
+        std::fs::write(leave_file("quick-otter-12"), "").unwrap();
+        let said = in_test(&the_box, 0.0, || agent_status(&agent, true));
+        assert!(said.contains("  leaving   listening: no"), "{said}");
         in_test(&the_box, 0.0, super::super::status).unwrap();
     });
 }
@@ -207,10 +212,7 @@ fn status_says_an_agents_app_has_run_out_of_usage() {
         };
         let the_box = boxed(&[("quick-otter-12", RAN_OUT)]);
         let said = in_test(&the_box, 0.0, || agent_status(&agent, true));
-        assert!(
-            said.contains("  terminal: out of usage   window: none   listening: no\n"),
-            "{said}"
-        );
+        assert!(said.contains("  out of usage   listening: no\n"), "{said}");
         assert!(
             said.contains("\n  OpenCode's usage has run out: \"retrying in 1h 12m\"\n"),
             "{said}"
@@ -221,9 +223,6 @@ fn status_says_an_agents_app_has_run_out_of_usage() {
         assert_eq!(spent[0].0.name, "quick-otter-12");
         let claude = meta("x");
         let said = in_test(&the_box, 0.0, || agent_status(&claude, true));
-        assert!(
-            said.contains("terminal: waiting"),
-            "another app's words: {said}"
-        );
+        assert!(said.contains("  waiting   "), "another app's words: {said}");
     });
 }

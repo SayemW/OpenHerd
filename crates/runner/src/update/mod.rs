@@ -17,7 +17,7 @@ mod newer;
 
 pub(crate) use auto::watch;
 pub(crate) use auto::{on as auto_on, run as auto_update, set as set_auto, status as auto_status};
-pub(crate) use newer::{CHANGES, news};
+pub(crate) use newer::{CHANGES, held as running, news};
 
 /// Where OpenHerd's files are when the installer didn't say.
 const SOURCE: &str = "https://openherd.ai/run";

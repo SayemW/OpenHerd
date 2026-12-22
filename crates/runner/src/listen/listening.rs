@@ -1,25 +1,20 @@
 //! The listener (`openherd listen`): it listens to OpenHerd for the agent and types a fixed
 //! line into its terminal when messages come for it (the agent reads them itself), or at the time
-//! it asked for; and once the agent's window has closed, it has the agent leave.
+//! it asked for. How it takes the agent off its project is in `parting`.
 
 use std::sync::Arc;
 
 use super::clock::{self, Flag};
-use super::goodbye::{FINISH_STEP, last_word, ready};
 use super::hearing::{
     CALM, Heard, Note, QUIET, REMIND, TAKES_LINES, direct_allowed, look_gap, start_hearing,
     wakes_at, what_to_say,
 };
-use super::process::{beat, forget_files, hold};
+use super::process::{beat, hold};
 use super::restart::reopen_seen;
 use super::spent::{spent, tell_spent};
-use super::strays::last_out;
-use super::terminal::{asking, look, notify, tell_asking, type_in, working};
+use super::terminal::{asking, look, tell_asking, type_in, working};
 use super::when::{clock_time, utc_hour_minute, wake_at};
-use super::window::{WINDOW_GONE, Watch, window_open};
 use crate::agents::{Meta, agent_key, load_meta, meta_file};
-use crate::leaving::leave_project;
-use crate::paths::host_of;
 use crate::run::{WAKE_AT, WORK, in_box};
 
 /// What the listener hears with: what the listening thread found, whether it stopped, and where
@@ -93,14 +88,11 @@ pub(crate) struct Listener {
     pub(crate) asked: Option<String>,
     /// Since when its app says its usage has run out: its person was told then.
     pub(super) out: Option<f64>,
-    /// Its window.
-    watch: Watch,
 }
 
 impl Listener {
     /// A listener for the agent, with its key, hearing with `ears`.
     pub(crate) fn new(meta: Meta, token: String, ears: Ears) -> Self {
-        let watch = Watch::new(&meta.name);
         Self {
             meta,
             token,
@@ -115,7 +107,6 @@ impl Listener {
             seen: (None, clock::now()),
             asked: None,
             out: None,
-            watch,
         }
     }
 
@@ -124,7 +115,7 @@ impl Listener {
         let name = self.meta.name.clone();
         while !self.ears.gone.is_set() && meta_file(&name).exists() {
             beat(&name);
-            if self.watch.closed() && self.depart() {
+            if self.leaves() {
                 break;
             }
             self.step();
@@ -284,59 +275,6 @@ impl Listener {
                 crate::fail::said(&e)
             )),
         }
-    }
-
-    /// The agent's window closed: what `leave` does, out of sight. It finishes its step (for up
-    /// to `FINISH_STEP` seconds), hears it's leaving and may post a last message (`last_word`),
-    /// and is taken off its project, at once if it can't answer (`ready`). False, and it stays,
-    /// if a window shows it again meanwhile.
-    fn depart(&self) -> bool {
-        let (meta, left) = (&self.meta, &self.ears.heard.left);
-        let (name, project) = (&meta.name, &meta.project);
-        self.ears.note(&format!(
-            "{name}'s window closed {WINDOW_GONE} s ago: it leaves {project}"
-        ));
-        let ready = ready(meta, FINISH_STEP);
-        if window_open(name) {
-            self.ears
-                .note(&format!("{name}'s window is open again; it stays"));
-            return false;
-        }
-        if let Err(why) = ready.and_then(|_| last_word(meta)) {
-            self.ears.note(&format!(
-                "{name} can't answer ({why}): it leaves {project} now"
-            ));
-        }
-        if !left.is_set() && !leave_project(meta, &self.token) {
-            self.ears.note(&format!(
-                "couldn't reach {} to take {name} off {project}; it shows as offline there",
-                host_of(&meta.site)
-            ));
-        }
-        left.set();
-        true
-    }
-
-    /// Once the agent has left in its own words (its person told it to, or its window closed):
-    /// tidies up as `leave` would.
-    pub(crate) fn tidy(&self) {
-        let (name, project) = (&self.meta.name, &self.meta.project);
-        if !self.ears.heard.left.is_set() || !meta_file(name).exists() {
-            return;
-        }
-        if let Err(e) = crate::leaving::forget(&self.meta) {
-            self.ears
-                .note(&format!("couldn't tidy up after {name}: {e:#}"));
-        }
-        forget_files(name);
-        self.ears.note(&format!(
-            "{name} has left {project}; its terminal is stopped"
-        ));
-        notify(
-            &format!("OpenHerd: {name}"),
-            &format!("{name} has left {project}."),
-        );
-        last_out();
     }
 }
 

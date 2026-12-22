@@ -25,7 +25,7 @@ fn arrows_move_around_enter_and_space_pick() {
     assert_eq!(pick_from(3, 1, Some(Key::Enter), 5), (1, true));
     assert_eq!(pick_from(3, 1, Some(Key::Space), 5), (1, true));
     assert_eq!(pick_from(3, 1, None, 5), (1, false));
-    assert_eq!(pick_from(3, 1, Some(Key::F2), 5), (1, false));
+    assert_eq!(pick_from(3, 1, Some(Key::F1), 5), (1, false));
 }
 
 #[test]

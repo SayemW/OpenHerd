@@ -15,7 +15,7 @@ use crate::sandbox::limits::{CAPS, Size};
 use crate::sandbox::up::{
     GATE_CA, box_command, down, ensure_up, gate_command, keeps_box, up, update,
 };
-use crate::sandbox::{BOX_BIN, policy, write_policy};
+use crate::sandbox::{BOX_BIN, policy, tell_gate};
 
 /// The gate's certificate, as the gate writes it once it starts.
 const CA: &str = "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n";
@@ -28,7 +28,7 @@ fn a_policy_holds_only_the_repositories_and_sites() {
         save_meta(&one).unwrap();
         let mut new = agent("two", "codex");
         new.site = "http://localhost:8091/p/x".into();
-        let pol = write_policy(Some(&new)).unwrap();
+        let pol = tell_gate(Some(&new)).unwrap();
         let want =
             json!({"repos": ["owner/game"], "sites": ["localhost:8091", "openherd.example"]});
         assert_eq!(pol, want);
@@ -46,9 +46,9 @@ fn a_policy_holds_only_the_repositories_and_sites() {
 fn the_policy_is_written_in_place_so_the_gates_mount_follows_it() {
     use std::os::unix::fs::MetadataExt;
     with_state(|_| {
-        write_policy(None).unwrap();
+        tell_gate(None).unwrap();
         let before = std::fs::metadata(path(&["policy.json"])).unwrap().ino();
-        write_policy(Some(&agent("one", "claude"))).unwrap();
+        tell_gate(Some(&agent("one", "claude"))).unwrap();
         assert_eq!(
             std::fs::metadata(path(&["policy.json"])).unwrap().ino(),
             before

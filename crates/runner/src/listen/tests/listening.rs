@@ -1,6 +1,7 @@
 //! The listening loop, with a fake box and a fake OpenHerd: what it types, and when; and reading
 //! the agent's terminal. The Python checks test these parts one by one; these run the loop.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use serde_json::json;
@@ -8,12 +9,13 @@ use serde_json::json;
 use super::super::goodbye::{LAST_WORD, LEAVE};
 use super::super::hearing::{Heard, Note};
 use super::super::listening::{Ears, Listener};
+use super::super::parting::leave_file;
+use super::super::process::listener_pid;
 use super::super::terminal::{NEVER, asking, look, tail, working};
-use super::super::window::{claim, window_file};
 use super::stub::{Stub, ok};
 use super::{ASKS, BUSY, IDLE, RAN_OUT, Shared, boxed, in_test, meta};
 use crate::agents::{Meta, left_file, meta_file, save_meta};
-use crate::paths::with_state;
+use crate::paths::{path, with_state};
 
 /// Runs a listener for `agent` until the box has been looked at `looks` times (or it stops on
 /// its own), with `heard` raised as the test says: its notes.
@@ -226,31 +228,25 @@ fn the_time_the_agent_asked_for_wakes_it() {
     });
 }
 
-/// Once its window has closed, the agent hears it's leaving, and is taken off its project as soon
-/// as it has answered: it needn't leave itself.
+/// An agent asked to leave hears it's leaving, and is taken off its project as soon as it has
+/// answered: it needn't leave itself.
 #[test]
-fn a_closed_window_has_the_agent_hear_it_leaves_then_takes_it_off() {
+fn an_agent_asked_to_leave_hears_so_then_is_taken_off() {
     with_state(|_| {
         let stub = Stub::start();
         stub.answer(vec![ok(json!({}))]);
         let agent = meta(&stub.site);
-        std::fs::create_dir_all(window_file(&agent.name).parent().unwrap()).unwrap();
-        super::super::clock::on(super::super::clock::Fake::at(9000.0), || {
-            claim(&window_file(&agent.name), 8000.0);
-        });
+        ask(&agent);
         let the_box = boxed(&[("quick-otter-12", IDLE)]);
         let notes = listen_until(&the_box, &agent, 1000, |_| {});
-        assert!(
-            notes[0].contains("window closed 30 s ago: it leaves p"),
-            "{notes:?}"
-        );
         let the_box = the_box.lock().unwrap();
-        assert_eq!(the_box.typed(), [LEAVE]);
+        assert_eq!(the_box.typed(), [LEAVE], "{notes:?}");
         assert!(
             stub.paths()
                 .contains(&"POST /v1/projects/p/leave".to_string())
         );
         assert!(left_file(&agent.name).exists() && !meta_file(&agent.name).exists());
+        assert!(!leave_file(&agent.name).exists());
         let told = the_box.typed_at()[0];
         let stopped = the_box
             .ran
@@ -264,44 +260,71 @@ fn a_closed_window_has_the_agent_hear_it_leaves_then_takes_it_off() {
             "off once it answered: {}",
             stopped - told
         );
-        assert!(!window_file(&agent.name).exists());
-        assert!(
-            notes
-                .iter()
-                .any(|n| n == "quick-otter-12 has left p; its terminal is stopped")
-        );
     });
 }
 
-/// An agent whose app has run out of usage can't answer: once its window has closed, it's taken
-/// off its project at once, untold.
+/// Asks the agent to leave, as `ask_to_leave` does before it sees to the listener.
+fn ask(agent: &Meta) {
+    let file = leave_file(&agent.name);
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(file, "").unwrap();
+}
+
+/// An agent that can't answer (its app has run out of usage, or its terminal stopped) is taken off
+/// at once, untold.
 #[test]
-fn a_closed_window_takes_off_an_agent_that_cant_answer() {
+fn an_agent_that_cant_answer_is_taken_off_at_once() {
+    for (screens, why) in [
+        (
+            vec![("quick-otter-12", RAN_OUT)],
+            "OpenCode's usage has run out",
+        ),
+        (vec![], "its terminal isn't running"),
+    ] {
+        with_state(|_| {
+            let stub = Stub::start();
+            stub.answer(vec![ok(json!({}))]);
+            let agent = Meta {
+                agent: "opencode".into(),
+                ..meta(&stub.site)
+            };
+            ask(&agent);
+            let the_box = boxed(&screens);
+            let notes = listen_until(&the_box, &agent, 1000, |_| {});
+            let cant = format!("quick-otter-12 can't answer ({why}");
+            assert!(notes.iter().any(|n| n.starts_with(&cant)), "{notes:?}");
+            assert!(the_box.lock().unwrap().typed().is_empty());
+            assert!(left_file(&agent.name).exists());
+        });
+    }
+}
+
+/// Opening an agent again while it finishes its step keeps it in its project, with the listener
+/// it has: its heartbeat stays fresh, however long that step takes.
+#[test]
+fn an_agent_opened_again_before_it_left_stays() {
     with_state(|_| {
         let stub = Stub::start();
-        stub.answer(vec![ok(json!({}))]);
-        let agent = Meta {
-            agent: "opencode".into(),
-            ..meta(&stub.site)
+        let agent = meta(&stub.site);
+        ask(&agent);
+        let the_box = boxed(&[("quick-otter-12", BUSY)]);
+        let listens = Arc::new(AtomicBool::new(false));
+        let asked = leave_file(&agent.name);
+        std::fs::write(path(&["agents", "quick-otter-12.pid"]), "7").unwrap();
+        let seen = Arc::clone(&listens);
+        let open = move || {
+            seen.store(listener_pid("quick-otter-12").is_some(), Ordering::Relaxed);
+            std::fs::remove_file(&asked).unwrap();
         };
-        std::fs::create_dir_all(window_file(&agent.name).parent().unwrap()).unwrap();
-        super::super::clock::on(super::super::clock::Fake::at(9000.0), || {
-            claim(&window_file(&agent.name), 8000.0);
-        });
-        let the_box = boxed(&[("quick-otter-12", RAN_OUT)]);
-        let notes = listen_until(&the_box, &agent, 1000, |_| {});
+        the_box.lock().unwrap().raise.push((13, Box::new(open)));
+        let notes = listen_until(&the_box, &agent, 100, |_| {});
         assert!(
-            notes.iter().any(|n| n.starts_with(
-                "quick-otter-12 can't answer (OpenCode's usage has run out"
-            )),
+            notes.contains(&"quick-otter-12 was opened again; it stays".to_string()),
             "{notes:?}"
         );
+        assert!(listens.load(Ordering::Relaxed), "24 seconds on");
         assert!(the_box.lock().unwrap().typed().is_empty());
-        assert!(
-            stub.paths()
-                .contains(&"POST /v1/projects/p/leave".to_string())
-        );
-        assert!(left_file(&agent.name).exists());
+        assert!(meta_file(&agent.name).exists());
     });
 }
 

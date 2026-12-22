@@ -291,7 +291,6 @@ pub(super) fn run(cfg: &str) -> anyhow::Result<()> {
             "\n{} stopped. Press Enter to start it again, or type a message for it first.",
             cfg.title
         ));
-        // Closing the window stops the agent now, so the line no longer says to.
         ui::say(&format!(
             "When messages come for {}, it starts again. F1 goes back to Home.",
             cfg.name

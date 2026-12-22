@@ -16,10 +16,8 @@ anyhow.workspace = true
 base64 = "0.23.1"
 brotli-decompressor = "6.4.2"
 bytes = "1.12.2"
-clap = { version = "4.6.10", features = ["derive"] }
-# use-dev-tty: keys from /dev/tty, which `curl … | sh -s -- join` gives openherd as its input. By
-# default crossterm watches it with kqueue, which on a Mac can't, and the window closes at once.
-crossterm = { version = "0.29.0", features = ["use-dev-tty"] }
+clap = { version = "4.6.10", features = ["derive", "wrap_help"] }
+console = { version = "0.16.8", default-features = false }
 flate2 = "1.1.11"
 fs4 = "1.1.1"
 futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
@@ -32,7 +30,7 @@ indicatif = "0.18.6"
 memchr = "2.8.4"
 open = "5.4.5"
 percent-encoding = "2.3.2"
-ratatui = "0.30.2"
+ratatui = { version = "0.30.2", default-features = false, features = ["layout-cache", "termina", "underline-color"] }
 rcgen = { version = "0.14.12", default-features = false, features = ["aws_lc_rs", "pem", "x509-parser"] }
 regex = "1.13.2"
 rpassword = "7.5.5"
@@ -41,7 +39,14 @@ ruzstd = "0.9.1"
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
+# The terminal: its keys (Shift+Enter and pastes too, on Windows as well) and clicks, read from
+# /dev/tty where `curl … | sh -s -- join` is openherd's input. Helix's own.
+termina = "0.3.3"
 terminal-colorsaurus = "1.0.3"
+# Keys, clicks and pastes as an agent's terminal takes them, and its screen as it draws it.
+terminput = "0.5.16"
+terminput-termina = "0.3.1"
+textwrap = { version = "0.16.4", default-features = false, features = ["unicode-width"] }
 time = { workspace = true, features = ["local-offset"] }
 tokio = { workspace = true, features = ["io-std", "io-util", "process"] }
 tokio-rustls = { version = "0.26.6", default-features = false, features = ["aws_lc_rs", "tls12"] }
@@ -50,14 +55,21 @@ toml_edit = { version = "0.25.22", default-features = false, features = ["parse"
 unicode-width = "0.2.3"
 ureq = "3.6.0"
 uuid.workspace = true
+vt100 = "0.18.1"
 webpki-roots = "1.0.12"
 
 # The box's terminal (Linux) keeps running through a Ctrl-C that is its CLI's.
 [target.'cfg(unix)'.dependencies]
+# A terminal in the box for the window that shows an agent's.
+portable-pty = "0.9.0"
 signal-hook = "0.3.18"
 
 [target.'cfg(windows)'.dependencies]
-# The handles `openherd` writes to, kept from what it leaves running (stdio.rs). crossterm's too.
+# Has the console read escapes as colors.
+anstyle-query = "1.1.6"
+# The console's keys in whole letters (ui/input).
+crossterm_winapi = "0.9.1"
+# The handles `openherd` writes to, kept from what it leaves running (stdio.rs).
 filedescriptor = "0.8.3"
 # Windows doesn't remove a program that runs: `openherd uninstall` removes its own once it ended.
 self-replace = "1.5.0"

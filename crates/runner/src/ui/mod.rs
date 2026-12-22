@@ -1,40 +1,54 @@
-//! How the runner looks in a terminal: the checklist set-up shows, the sheep, pickers, and Home
-//! (the agent's page, with tabs at the bottom: F1 Home, F2 its CLI). Drawn with ratatui and
-//! crossterm, so it works the same on macOS, Linux and Windows.
+//! How the runner looks in a terminal: the checklist set-up shows, the sheep, pickers, and the
+//! window: Home, the agents on this computer in a list, and the live terminal of the one that's
+//! open. All of it is drawn here, with ratatui and termina, so it works the same on macOS, Linux
+//! and Windows, and nothing flickers between one agent and the next.
 //!
 //! Nothing here talks to Docker or OpenHerd: the runner passes in what to show, and acts on what
-//! the person picks.
+//! the person picks ([`Herd`], [`Picked`]).
 //!
 //! Lines with colors are ratatui's [`Line`]s, made with [`paint`], [`bold`] and [`strong`].
 //! Every line for the person goes through [`say`] (or [`say_lines`]), so the checklist's
 //! spinner stays tidy.
 
+mod boxes;
 mod colors;
-mod home;
+mod drawn;
+mod input;
+mod joined;
 mod key;
+mod letters;
+mod list;
+mod live;
 mod look;
+mod over;
 mod page;
+mod pass;
 mod pick;
+mod projects;
 mod screen;
 mod sheep;
 mod steps;
-mod tabs;
 #[cfg(test)]
 mod tests;
+mod view;
+mod window;
+mod wrap;
 
 use std::io::{self, BufRead};
+use std::process::Child;
 use std::sync::{Arc, LazyLock};
 
 use indicatif::ProgressDrawTarget;
 use ratatui::style::Color;
 
 pub(crate) use pick::{Ask, ask};
-pub(crate) use screen::Kept;
 pub(crate) use steps::{Step, took};
+pub(crate) use wrap::{fitted, quoted};
 // Lines with colors, for the runner's other parts.
 pub(crate) use {
-    look::{beside, marks, paint, strong},
+    look::{marks, paint, strong},
     page::ago,
+    projects::MESSAGES,
     ratatui::text::{Line, Span},
 };
 
@@ -63,62 +77,6 @@ pub(crate) fn hold<T>(f: impl FnOnce() -> T) -> T {
 /// Prints a line for the person, keeping the checklist tidy.
 pub(crate) fn say(text: &str) {
     LIST.say(text);
-}
-
-/// `lines` from an agent's terminal, quoted: each after a rule, and wrapped to fit the terminal with
-/// a column to spare (to `most` characters where it isn't one), so the terminal wraps none.
-pub(crate) fn quoted<'a>(lines: impl IntoIterator<Item = &'a str>, most: usize) -> String {
-    let fits = crossterm::terminal::size()
-        .ok()
-        .filter(|_| std::io::IsTerminal::is_terminal(&std::io::stdout()))
-        .map_or(most, |(width, _)| {
-            usize::from(width).saturating_sub(5).min(most)
-        });
-    quote_to(lines, fits)
-}
-
-/// `lines` quoted, each wrapped to `fits` characters.
-fn quote_to<'a>(lines: impl IntoIterator<Item = &'a str>, fits: usize) -> String {
-    let fits = fits.max(20);
-    let mut out = Vec::new();
-    for line in lines {
-        wrap(line, fits, &mut out);
-    }
-    out.iter()
-        .map(|line| format!("  │ {line}"))
-        .collect::<Vec<_>>()
-        .join("\n")
-}
-
-/// `line` in lines of `fits` characters at most, onto `out`: broken at the last space in the
-/// second half of a line, else where it must, and going on two columns in from where it began.
-/// What's left of a rule or a frame, with no letter or digit, isn't worth a line.
-fn wrap(line: &str, fits: usize, out: &mut Vec<String>) {
-    let indent = " ".repeat((line.len() - line.trim_start().len() + 2).min(fits / 2));
-    let mut rest: Vec<char> = line.trim_end().chars().collect();
-    let mut lead = String::new();
-    loop {
-        let room = fits - lead.len();
-        if rest.len() <= room {
-            out.push(format!("{lead}{}", rest.iter().collect::<String>()));
-            return;
-        }
-        let at = (room / 2..room)
-            .rev()
-            .find(|&i| rest[i] == ' ')
-            .unwrap_or(room);
-        let piece: String = rest[..at].iter().collect();
-        out.push(format!("{lead}{}", piece.trim_end()));
-        rest = rest[at..]
-            .iter()
-            .copied()
-            .skip_while(|c| *c == ' ')
-            .collect();
-        if !rest.iter().any(|c| c.is_alphanumeric()) {
-            return;
-        }
-        lead.clone_from(&indent);
-    }
 }
 
 /// The sheep, with these lines (with colors) beside it. Where it isn't a terminal: the lines
@@ -160,10 +118,9 @@ fn answer(prompt: &str) -> Option<String> {
         if !crate::paths::tty() {
             return None;
         }
-        // A program that was killed can leave a Windows console reading single keys, unseen:
-        // there, this has it read lines again.
-        let _ = crossterm::terminal::disable_raw_mode();
-        LIST.put(prompt);
+        let _lines = screen::lines_again();
+        let term = console::Term::stdout();
+        LIST.put(&format!("{} ", fitted(prompt.trim_end(), &term)));
         let mut said = String::new();
         // Nothing read: the input ended, and no one answered.
         let read = io::stdin().lock().read_line(&mut said).ok()?;
@@ -171,38 +128,88 @@ fn answer(prompt: &str) -> Option<String> {
     })
 }
 
-/// Shows Home until the person picks something. `now` is called about once a second, off the
-/// drawing thread (Home keeps what it last showed if a call fails); `stop` is the question (and
-/// its options, the first meaning yes) Ctrl-C asks. Needs a terminal.
-pub(crate) fn home<F>(now: F, stop: (&str, &[String])) -> anyhow::Result<Picked>
-where
-    F: Fn() -> Now + Send + 'static,
-{
-    home::show(now, stop)
+/// Shows the agents here, and the live terminal of one the person opens, until they pick what the
+/// window can't do itself: [`Picked`]. Needs a terminal.
+pub(crate) fn window(herd: &Arc<impl Herd>, open: Open) -> anyhow::Result<Picked> {
+    hold(|| window::show(herd, open))
 }
 
-/// What the agent is doing now, as Home shows it.
+/// What the window shows, and has done: the runner's part.
+pub(crate) trait Herd: Send + Sync + 'static {
+    /// The agents here and their projects' latest. Called about once a second, off the drawing
+    /// thread; the window keeps what it last showed if a call fails.
+    fn now(&self) -> Now;
+
+    /// A program that shows the agent's terminal on its output, for a screen `cols` by `rows`, and
+    /// hears keys and sizes on its input (`crate::frames`): both are pipes.
+    fn terminal(&self, name: &str, cols: u16, rows: u16) -> io::Result<Child>;
+
+    /// Has the agent leave its project, without waiting for it.
+    fn stop(&self, name: &str) -> anyhow::Result<()>;
+
+    /// Opens the page where the person finds the command that adds an agent: its address.
+    fn add(&self) -> String;
+}
+
+/// What a window shows first.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Open {
+    /// The agent its person just added, if one.
+    pub(crate) added: Option<String>,
+    /// The agent whose terminal it shows at once, if one.
+    pub(crate) agent: Option<String>,
+}
+
+/// Why the window ended.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Picked {
+    /// The person closed it: the agents work on.
+    Close,
+    /// They want this agent back: one that stopped, left or is leaving.
+    Back(String),
+}
+
+/// What an agent is doing now.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum State {
     /// Its terminal is starting.
     Starting,
-    /// It works; what its CLI says it does, if anything.
-    Working(Option<String>),
-    /// It waits for messages; when it last heard, if known.
-    Waiting(Option<String>),
-    /// Its CLI asks its person this. Home says only that its CLI asks something.
+    /// It works.
+    Working,
+    /// It waits for messages.
+    Waiting,
+    /// Its app asks its person this. The window says only that it asks something.
     Asking(String),
     /// Its app's usage has run out; when the app says it comes back, in its words, quoted.
     OutOfUsage(Option<String>),
     /// Its terminal stopped.
     Stopped,
-    /// Another window took it.
-    Moved,
-    /// It left its project.
-    Left,
+    /// It was asked to leave its project, and is on its way.
+    Leaving,
+    /// It left its project, this long ago.
+    Left(String),
 }
 
-/// A message in the project, as Home lists it.
+/// An agent on this computer, as the window lists it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Agent {
+    /// Its name.
+    pub(crate) name: String,
+    /// Its app's name.
+    pub(crate) cli: String,
+    /// Its project.
+    pub(crate) project: String,
+    /// Its project's page.
+    pub(crate) url: String,
+    /// What it's doing.
+    pub(crate) state: State,
+    /// What it says it's doing: its status on OpenHerd, if it set one.
+    pub(crate) doing: Option<String>,
+    /// How many others are online in its project, if known.
+    pub(crate) others: Option<usize>,
+}
+
+/// A message in a project.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Said {
     /// How long ago: "now", "5m", "2h", "3d" ([`ago`]).
@@ -213,45 +220,24 @@ pub(crate) struct Said {
     pub(crate) text: String,
 }
 
-/// Another agent on this computer, as Home lists it.
+/// A project the agents here are in.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Other {
-    /// Whether its terminal runs.
-    pub(crate) running: bool,
+pub(crate) struct Project {
     /// Its name.
-    pub(crate) who: String,
-    /// Its project, and its state in words.
-    pub(crate) place: String,
-}
-
-/// What Home shows.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Now {
-    /// The agent's name.
     pub(crate) name: String,
-    /// Its CLI's name.
-    pub(crate) cli: String,
-    /// Its project.
-    pub(crate) project: String,
-    /// Its project's page.
+    /// Its page: the same as its agents'.
     pub(crate) url: String,
-    /// What it's doing.
-    pub(crate) state: State,
-    /// The project's latest messages, newest last.
-    pub(crate) latest: Vec<Said>,
-    /// The other agents here.
-    pub(crate) others: Vec<Other>,
+    /// How many agents are online in it, those here too; None until it's known.
+    pub(crate) online: Option<usize>,
+    /// Its latest messages, the newest first, or why they aren't known.
+    pub(crate) latest: Result<Vec<Said>, String>,
 }
 
-/// What the person picked on Home, or what ended it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Picked {
-    /// Show the agent's terminal (F2, Enter, or its tab).
-    Watch,
-    /// Stop the agent (Ctrl-C, and yes to the question).
-    Stop,
-    /// Another window took the agent.
-    Moved,
-    /// The agent left its project.
-    Left,
+/// What the window shows.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct Now {
+    /// The agents here, those of a project together; then those that left lately.
+    pub(crate) agents: Vec<Agent>,
+    /// The projects they're in, in the same order.
+    pub(crate) projects: Vec<Project>,
 }

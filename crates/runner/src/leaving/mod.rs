@@ -35,7 +35,7 @@ pub(crate) fn leave_project(meta: &Meta, token: &str) -> bool {
 /// the last agent running Copilot.
 pub(crate) fn forget(meta: &Meta) -> anyhow::Result<()> {
     in_box(&["tmux", "kill-session", "-t", &meta.name], None);
-    let _ = std::fs::remove_file(crate::listen::window_file(&meta.name));
+    let _ = std::fs::remove_file(crate::listen::leave_file(&meta.name));
     let _ = std::fs::remove_file(crate::listen::reopen_file(&meta.name));
     // Its listener, if it's the one forgetting it, ends now.
     let _ = std::fs::remove_file(crate::listen::lock_file(&meta.name));
@@ -48,10 +48,8 @@ pub(crate) fn forget(meta: &Meta) -> anyhow::Result<()> {
         .open(left_file(&meta.name))
         .and_then(|f| f.set_modified(SystemTime::now()));
     withdraw_key(&left_meta(&meta.name).unwrap_or_else(|| meta.clone()))?;
-    if path(&["policy.json"]).exists() {
-        crate::sandbox::write_policy(None)?; // its repository closes, unless another agent works there
-    }
-    crate::signin::save_keys(None)
+    // Its repository closes, unless another agent works there.
+    crate::sandbox::tell_gate(None).map(drop)
 }
 
 /// Where an agent that left keeps its OpenHerd key: beside its record, where the gate can't read
@@ -86,8 +84,8 @@ pub(crate) fn withdraw_key(meta: &Meta) -> std::io::Result<()> {
     std::fs::rename(at_gate, kept_key(&meta.name))
 }
 
-/// Takes the agents that left here off their projects once more, for good measure: one whose
-/// window closed while OpenHerd couldn't be reached is still listed there, and one that's off
+/// Takes the agents that left here off their projects once more, for good measure: one that
+/// left while OpenHerd couldn't be reached is still listed there, and one that's off
 /// already stays as it is. Those OpenHerd couldn't be reached for now either.
 pub(crate) fn leave_again() -> Vec<Meta> {
     tidy::left_agents()

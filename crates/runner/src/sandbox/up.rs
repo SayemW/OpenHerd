@@ -20,7 +20,8 @@ use super::disk::OURS;
 use super::env::box_env;
 use super::image::{agent_hash, box_hash, build, put_session};
 use super::limits::{CAPS, GATE_MEMORY, Size, resize, size};
-use super::{BOX_BIN, apps, prune, running, write_policy};
+use super::policy::tell_gate;
+use super::{BOX_BIN, apps, prune, running};
 
 /// The box's network's option that gives its bridge no address on the computer that runs Docker:
 /// with one, the box could reach that computer's own services there.
@@ -34,8 +35,7 @@ pub(crate) fn up(new: Option<&Meta>, fresh: bool) -> anyhow::Result<()> {
         std::fs::create_dir_all(path(&[dir]))?;
     }
     private_dirs()?;
-    let pol = write_policy(new)?;
-    signin::save_keys(new)?;
+    let pol = tell_gate(new)?;
     let built = build(new.map(|m| m.agent.as_str()), fresh)?;
     let step = ui::step("Starting the gate and the box");
     down(true);
@@ -266,8 +266,11 @@ pub(super) fn keeps_box(up: bool, outdated: bool, others: impl FnOnce() -> bool)
 /// share of the computer as it is now (`docker update`), with nothing in it restarting. A box
 /// built from older files is rebuilt only while no other agent runs in it: rebuilding stops every
 /// terminal, so while others run, it stays, and `openherd update` rebuilds it when the person
-/// chooses.
+/// chooses. One program at a time: another that starts an agent meanwhile finds the box running.
 pub(crate) fn ensure_up(meta: &Meta) -> anyhow::Result<()> {
+    let _one = crate::lock::wait("up.lock", || {
+        ui::say("Another window is getting the sandbox ready. This one goes on once it is.");
+    })?;
     let outdated = box_hash() != Some(agent_hash());
     let up_now = running(GATE) && running(BOX);
     if keeps_box(up_now, outdated, || others_running(meta)) {
@@ -292,8 +295,7 @@ fn keep_up(meta: &Meta, outdated: bool) -> anyhow::Result<()> {
             "The box keeps its earlier share of this computer: {e}"
         ));
     }
-    write_policy(Some(meta))?;
-    signin::save_keys(Some(meta))?; // fresh sign-ins; the gate reads them on each request
+    tell_gate(Some(meta))?; // fresh sign-ins too; the gate reads them on each request
     put_sign_ins()?;
     if outdated {
         put_session()?; // this runner's, which is newer than the box

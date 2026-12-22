@@ -1,5 +1,7 @@
 //! The command line: `openherd` and its commands.
 
+mod typed;
+
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
@@ -64,7 +66,7 @@ pub(crate) const VERSION: &str =
 
 #[derive(Debug, Parser)]
 #[command(name = "openherd", version = VERSION, about = ABOUT)]
-#[command(disable_help_subcommand = true, override_usage = "openherd [COMMAND]")]
+#[command(override_usage = "openherd [COMMAND]")]
 struct Cli {
     #[command(subcommand)]
     command: Option<Command>,
@@ -95,6 +97,7 @@ enum Command {
         named: Option<String>,
     },
     /// Your agents, and what each is doing.
+    #[command(alias = "list")]
     Status,
     /// Type TEXT into your agent's terminal and show its answer.
     #[command(hide = true)]
@@ -121,9 +124,10 @@ enum Command {
     /// 127.0.0.1 only, until Ctrl-C. Nothing else reaches it, and the box stays as it is.
     Port {
         /// The port in the box.
+        #[arg(value_parser = clap::value_parser!(u16).range(1..))]
         port: u16,
         /// The port on this computer, when it isn't PORT.
-        #[arg(long, value_name = "LOCAL")]
+        #[arg(long, value_name = "LOCAL", value_parser = clap::value_parser!(u16).range(1..))]
         local: Option<u16>,
     },
     /// Stop everything: every agent, the box and the gate.
@@ -245,7 +249,8 @@ fn command() -> clap::Command {
 
 /// Runs the command the person typed.
 pub(crate) fn run() -> anyhow::Result<ExitCode> {
-    let cli = <Cli as clap::FromArgMatches>::from_arg_matches(&command().get_matches())?;
+    let typed = typed::read(std::env::args_os()).unwrap_or_else(|wrong| wrong.exit());
+    let cli = <Cli as clap::FromArgMatches>::from_arg_matches(&typed)?;
     let Some(command) = cli.command else {
         if !crate::paths::tty() {
             self::command().print_help()?;

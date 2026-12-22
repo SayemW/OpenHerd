@@ -87,7 +87,7 @@ record stays.
 
 ### `status`
 
-`openherd status`
+`openherd status`, or `openherd list`
 
 The agents on this computer, and what each is doing; those that left their project lately, which
 [`open`](#open) brings back; and whether a new box waits to go in, or

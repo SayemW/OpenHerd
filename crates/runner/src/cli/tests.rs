@@ -1,5 +1,6 @@
 //! The help: what each command says, and that the docs have an entry for each.
 
+use super::typed::read;
 use super::{COMMANDS, command};
 
 /// The commands the grouped help lists.
@@ -65,4 +66,21 @@ fn updating_itself_is_turned_on_and_off_and_its_run_is_hidden() {
         .find(|c| c.get_name() == "auto-update")
         .map(clap::Command::is_hide_set);
     assert_eq!(run, Some(true));
+}
+
+#[test]
+fn a_wrong_command_never_points_at_one_the_help_doesnt_show() {
+    let said = |name: &str| {
+        let typed = ["openherd", name].map(Into::into);
+        read(typed).unwrap_err().to_string()
+    };
+    assert!(said("statu").contains("'status'"));
+    // Closest to `shell` and `gate`, which only the runner itself uses.
+    for wrong in ["shel", "gat"] {
+        let said = said(wrong);
+        assert!(!said.contains("similar"), "{said}");
+    }
+    assert!(said("help").contains("Agents:"), "it's the help itself");
+    assert!(read(["openherd", "list"].map(Into::into)).is_ok());
+    assert!(read(["openherd", "port", "0"].map(Into::into)).is_err());
 }

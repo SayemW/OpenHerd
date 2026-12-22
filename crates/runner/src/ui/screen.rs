@@ -14,7 +14,8 @@ use ratatui::backend::CrosstermBackend;
 use ratatui::buffer::Buffer;
 use ratatui::text::Line;
 
-use super::look::{Look, clip};
+use super::colors::Look;
+use super::look::clip;
 
 /// A key the runner acts on, or a click.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -100,6 +101,8 @@ pub(crate) struct Screen {
 impl Screen {
     /// Takes the terminal over: its own screen, raw keys, clicks, no cursor.
     pub(crate) fn open() -> io::Result<Self> {
+        // First: it may ask the terminal, whose answer comes in like keys.
+        let look = Look::here();
         terminal::enable_raw_mode()?;
         let made = (|| {
             // Cleared here, not with ratatui's `clear`: that asks the terminal where its cursor
@@ -115,15 +118,17 @@ impl Screen {
             Terminal::new(CrosstermBackend::new(io::stdout()))
         })();
         match made {
-            Ok(term) => Ok(Self {
-                term,
-                look: Look::here(),
-            }),
+            Ok(term) => Ok(Self { term, look }),
             Err(e) => {
                 restore();
                 Err(e)
             }
         }
+    }
+
+    /// How it shows colors.
+    pub(crate) fn look(&self) -> Look {
+        self.look
     }
 
     /// Its size: columns and rows, at least 20 by 8.

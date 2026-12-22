@@ -11,6 +11,7 @@ name = "openherd"
 path = "src/main.rs"
 
 [dependencies]
+anstyle-lossy = "1.1.6"
 anyhow.workspace = true
 base64 = "0.23.1"
 brotli-decompressor = "6.4.2"
@@ -40,6 +41,7 @@ ruzstd = "0.9.1"
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
+terminal-colorsaurus = "1.0.3"
 time = { workspace = true, features = ["local-offset"] }
 tokio = { workspace = true, features = ["io-std", "io-util", "process"] }
 tokio-rustls = { version = "0.26.6", default-features = false, features = ["aws_lc_rs", "tls12"] }

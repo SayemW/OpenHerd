@@ -6,6 +6,7 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;
 
+use ratatui::buffer::Cell;
 use ratatui::style::{Color, Modifier};
 
 use super::{busy, column_of, drawn, row, row_of};
@@ -24,9 +25,9 @@ fn home_on(v: &Now, cols: u16, rows: u16) -> ratatui::buffer::Buffer {
     drawn(&lines, cols, rows)
 }
 
-/// Whether a cell is part of the sheep: a half block.
-fn half_block(symbol: &str) -> bool {
-    symbol == "▀" || symbol == "▄"
+/// Whether a cell is part of the sheep: a half block, or a space on a color of its own.
+fn of_the_sheep(cell: &Cell) -> bool {
+    cell.symbol() == "▄" || (cell.symbol() == " " && cell.bg != Color::Reset)
 }
 
 #[test]
@@ -37,7 +38,7 @@ fn from_sixty_columns_the_sheep_is_beside_the_agents_name() {
         assert_eq!(column_of(&buf, name, "@brave-fox-91"), Some(19), "{cols}");
         let sheep: Vec<(u16, u16)> = (0..8)
             .flat_map(|y| (0..cols).map(move |x| (x, y)))
-            .filter(|&p| half_block(buf[p].symbol()))
+            .filter(|&p| of_the_sheep(&buf[p]))
             .collect();
         assert!(sheep.len() > 40, "{cols}: {}", sheep.len());
         assert!(
@@ -52,7 +53,8 @@ fn below_sixty_columns_there_is_no_sheep() {
     let buf = home_on(&busy(State::Working(Some("Reviewing #64".into()))), 59, 30);
     let name = row_of(&buf, "@brave-fox-91").unwrap();
     assert_eq!(column_of(&buf, name, "@brave-fox-91"), Some(0));
-    assert!(buf.content().iter().all(|c| !half_block(c.symbol())));
+    let beside_the_name = &buf.content()[..8 * 59];
+    assert!(!beside_the_name.iter().any(of_the_sheep));
 }
 
 #[test]

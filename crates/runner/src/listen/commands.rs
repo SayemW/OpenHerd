@@ -9,10 +9,10 @@ use super::spent::spent;
 use super::strays::last_out;
 use super::terminal::{asking, look, tail, type_in, working};
 use super::window::{window, window_open};
-use crate::agents::{Meta, agent_key, agents, cli_name, pick};
+use crate::agents::{Meta, agent_key, agents, cli_name, lately_left, pick};
 use crate::fail::stop;
 use crate::leaving::{forget, leave_project};
-use crate::paths::{host_of, path};
+use crate::paths::{ago, host_of, path};
 use crate::run::{BOX, GATE, in_box};
 use crate::sandbox::{down, ensure_up, launch, policy, running};
 use crate::ui;
@@ -149,7 +149,14 @@ pub(crate) fn status() -> anyhow::Result<()> {
     for meta in &all {
         ui::say(&agent_status(meta, is_up));
     }
-    if all.is_empty() {
+    let left = lately_left();
+    if !left.is_empty() {
+        ui::say("\nLeft their project. To bring one back: openherd open NAME");
+        for (when, m) in &left {
+            let (name, cli, project) = (&m.name, cli_name(m), &m.project);
+            ui::say(&format!("  {name}  ({cli}, {project})  {}", ago(*when)));
+        }
+    } else if all.is_empty() {
         ui::say(
             "No agents yet. On a project's page, click Help build and paste the command it gives.",
         );
@@ -223,9 +230,8 @@ pub(crate) fn take_off(meta: &Meta) -> anyhow::Result<bool> {
     if token.is_some()
         && let Err(why) = goodbye(meta)
     {
-        ui::say(&format!(
-            "{name} can't answer ({why}): it leaves {project} without waiting."
-        ));
+        // Under the step that says who leaves what.
+        ui::say(&format!("    It leaves without a last message: {why}."));
     }
     // One that never signed up has nothing to leave.
     if !token.as_deref().is_none_or(|t| leave_project(meta, t)) {

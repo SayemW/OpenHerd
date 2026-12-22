@@ -3,7 +3,7 @@
 
 use ratatui::text::Line;
 
-use super::{column_of, drawn, row_of};
+use super::{FULL, column_of, drawn, row_of};
 use crate::ui::look::{AMBER, beside, strong};
 use crate::ui::pick::{Ask, pick_from, said_yes};
 use crate::ui::screen::Key;
@@ -52,7 +52,7 @@ fn a_click_on_an_option_picks_it() {
 
 #[test]
 fn options_are_drawn_where_clicks_find_them() {
-    for above in [Vec::new(), standing()] {
+    for above in [Vec::new(), standing(FULL)] {
         let mut ask = stop();
         ask.above.clone_from(&above);
         for chosen in 0..2 {
@@ -73,7 +73,7 @@ fn options_are_drawn_where_clicks_find_them() {
 fn the_sheep_and_its_words_sit_above_the_question() {
     let mut ask = Ask::new("Pick one to open in this window.", &["@a".into()]);
     ask.above = beside(
-        &standing(),
+        &standing(FULL),
         &[Line::default(), Line::from(strong("Welcome back"))],
     );
     ask.hint = "↑↓ choose · Enter · Esc quits".into();

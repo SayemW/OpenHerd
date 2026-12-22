@@ -100,7 +100,7 @@ pub(crate) fn refresh(
 /// Draws Home, and acts on keys and clicks, until the person picks something or the agent
 /// moved or left.
 fn home_loop(screen: &mut Screen, seen: &Mutex<Now>, stop: &Ask) -> io::Result<Picked> {
-    let mut graze = Graze::default();
+    let mut graze = Graze::new(screen.look());
     loop {
         let v = seen.lock().unwrap_or_else(PoisonError::into_inner).clone();
         match v.state {

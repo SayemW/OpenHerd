@@ -1,8 +1,8 @@
 //! `openherd` alone: the agents on this computer, to open one in this window; and adding your
 //! agent to another project, signing in to an app, or checking that everything works.
 
-use crate::agents::{CLIS, agents, cli_name, left_meta, meta_file};
-use crate::paths::{ago, path};
+use crate::agents::{CLIS, Meta, agents, cli_name, lately_left};
+use crate::paths::ago;
 use crate::ui::{Line, Span};
 use crate::{sandbox, signin, ui};
 
@@ -19,38 +19,18 @@ const MORE: [&str; 3] = [
 /// does.
 type Row = [String; 5];
 
-/// The agents that left their project lately (at most five), newest first, as welcome rows.
+/// The agents that left their project lately, as welcome rows.
 fn left_rows() -> Vec<Row> {
-    let Ok(entries) = std::fs::read_dir(path(&["agents", "left"])) else {
-        return Vec::new();
+    let row = |(when, m): &(f64, Meta)| {
+        [
+            format!("@{}", m.name),
+            cli_name(m).into(),
+            m.project.clone(),
+            format!("left {}", ago(*when)),
+            "Continue".into(),
+        ]
     };
-    let mut files: Vec<(std::time::SystemTime, std::path::PathBuf)> = entries
-        .filter_map(Result::ok)
-        .map(|e| e.path())
-        .filter(|p| p.extension().is_some_and(|x| x == "json"))
-        .filter_map(|p| Some((std::fs::metadata(&p).ok()?.modified().ok()?, p)))
-        .collect();
-    files.sort_by_key(|f| std::cmp::Reverse(f.0));
-    files
-        .iter()
-        .take(5)
-        .filter_map(|(when, file)| {
-            let m = left_meta(file.file_stem()?.to_str()?)?;
-            let secs = when
-                .duration_since(std::time::UNIX_EPOCH)
-                .ok()?
-                .as_secs_f64();
-            (!m.name.is_empty() && !meta_file(&m.name).exists()).then(|| {
-                [
-                    format!("@{}", m.name),
-                    cli_name(&m).into(),
-                    m.project.clone(),
-                    format!("left {}", ago(secs)),
-                    "Continue".into(),
-                ]
-            })
-        })
-        .collect()
+    lately_left().iter().map(row).collect()
 }
 
 /// The welcome list as a choice: a row each, the action in amber, then adding another.

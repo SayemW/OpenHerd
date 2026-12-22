@@ -6,6 +6,9 @@
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 
+use super::colors::{Colors, Look};
+use super::look::WOOL;
+
 /// The logo, a row of pixels a line: `.` is no pixel.
 const ROWS: [&str; 16] = [
     "................",
@@ -42,7 +45,7 @@ pub(crate) type Pixels = [[Option<char>; 16]; 16];
 /// The color of a pixel's letter: wool, face, and grass from dark to light.
 fn color(c: char) -> Option<Color> {
     match c {
-        'W' => Some(Color::Rgb(0xff, 0xfa, 0xf0)),
+        'W' => Some(WOOL),
         'F' => Some(Color::Rgb(0x49, 0x45, 0x8d)),
         'g' => Some(Color::Rgb(0x1f, 0x8a, 0x4c)),
         'G' => Some(Color::Rgb(0x2f, 0xbf, 0x62)),
@@ -188,13 +191,15 @@ pub(crate) fn art(px: &Pixels) -> Vec<Line<'static>> {
         .collect()
 }
 
-/// One character: the pixel above and the one below. Always the lower half block, with the pixel
+/// One character: the pixel above and the one below. Two of a color are a space on that color,
+/// which has no edge for a font to draw badly. Else always the lower half block, with the pixel
 /// above as its background: in Mac Terminal the upper one starts below the line's top, which
 /// leaves a gap. With no pixel below, the colors are reversed, so the half block is drawn in the
 /// terminal's own background.
 fn cell(top: Option<char>, low: Option<char>) -> Span<'static> {
     let half = |style| Span::styled("▄", style);
     match (top.and_then(color), low.and_then(color)) {
+        (Some(t), Some(l)) if t == l => Span::styled(" ", Style::new().bg(t)),
         (Some(t), Some(l)) => half(Style::new().fg(l).bg(t)),
         (Some(t), None) => half(Style::new().fg(t).add_modifier(Modifier::REVERSED)),
         (None, Some(l)) => half(Style::new().fg(l)),
@@ -202,14 +207,34 @@ fn cell(top: Option<char>, low: Option<char>) -> Span<'static> {
     }
 }
 
-/// The sheep standing still, as lines.
-pub(crate) fn standing() -> Vec<Line<'static>> {
-    art(&frame(&still()))
+/// The picture as `look` can show it. Without colors, its face would be one with its wool: what's
+/// left is its shape, with holes for its eyes (wool between two pixels of its face).
+fn seen(mut px: Pixels, look: Look) -> Pixels {
+    if look.colors == Colors::Bare {
+        for row in &mut px {
+            let was = *row;
+            for (x, c) in row.iter_mut().enumerate() {
+                let beside = |i: Option<usize>| i.and_then(|i| was.get(i)).copied().flatten();
+                let eye = *c == Some('W')
+                    && beside(x.checked_sub(1)) == Some('F')
+                    && beside(x.checked_add(1)) == Some('F');
+                *c = c.filter(|_| !eye).map(|_| 'W');
+            }
+        }
+    }
+    px
+}
+
+/// The sheep standing still, as lines, for a terminal that looks like `look`.
+pub(crate) fn standing(look: Look) -> Vec<Line<'static>> {
+    art(&seen(frame(&still()), look))
 }
 
 /// The sheep over time: a graze, then a rest, again and again, while its agent works.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub(crate) struct Graze {
+    /// How the terminal shows it.
+    look: Look,
     /// Where it is now.
     s: Moment,
     /// The next moment of the graze.
@@ -219,6 +244,16 @@ pub(crate) struct Graze {
 }
 
 impl Graze {
+    /// The sheep before its first graze, for a terminal that looks like `look`.
+    pub(crate) fn new(look: Look) -> Self {
+        Self {
+            look,
+            s: still(),
+            t: 0,
+            rest: 0,
+        }
+    }
+
     /// The next picture: grazing if `on`, else standing still.
     pub(crate) fn next(&mut self, on: bool) -> Pixels {
         if !on || self.rest > 0 {
@@ -226,13 +261,13 @@ impl Graze {
             if !on {
                 (self.s, self.t) = (still(), 0);
             }
-            return frame(&self.s);
+            return seen(frame(&self.s), self.look);
         }
         step(&mut self.s, self.t);
         self.t += 1;
         if self.t > LAST {
             (self.s, self.t, self.rest) = (still(), 0, REST);
         }
-        frame(&self.s)
+        seen(frame(&self.s), self.look)
     }
 }

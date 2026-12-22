@@ -10,35 +10,58 @@ use std::time::Duration;
 
 use ratatui::text::{Line, Span};
 
-use super::{busy, drawn, on, row};
+use super::{BARE, FULL, NEAREST, busy, drawn, on, row};
+use crate::ui::colors::Look;
 use crate::ui::home::home_view;
-use crate::ui::look::{AMBER, LINK, Look, beside, clip, paint, strong};
+use crate::ui::look::{AMBER, LINK, beside, clip, paint, strong};
 use crate::ui::pick::Ask;
-use crate::ui::sheep::{Graze, frame, standing, still};
+use crate::ui::sheep::{Graze, standing};
 use crate::ui::{Now, Said, State};
 
-/// Where the pictures go.
-fn folder() -> PathBuf {
+/// The terminals the pictures are for, and their folders.
+const LOOKS: [(&str, Look); 5] = [
+    ("dark", FULL),
+    (
+        "light",
+        Look {
+            light: true,
+            ..FULL
+        },
+    ),
+    ("dark-256", NEAREST),
+    (
+        "light-256",
+        Look {
+            light: true,
+            ..NEAREST
+        },
+    ),
+    ("no-color", BARE),
+];
+
+/// Where the pictures for a terminal go.
+fn folder(terminal: &str) -> PathBuf {
     let target = std::env::var_os("CARGO_TARGET_DIR").map_or_else(
         || Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target"),
         PathBuf::from,
     );
-    let dir = target.join("ui-preview");
+    let dir = target.join("ui-preview").join(terminal);
     fs::create_dir_all(&dir).unwrap();
     dir
 }
 
 /// A full screen of `lines`, `cols` by `rows`, as `name.txt` and `name.ans`.
-fn screen(name: &str, lines: &[Line<'static>], cols: u16, rows: u16) {
+fn screen((terminal, look): (&str, Look), name: &str, lines: &[Line<'static>], size: (u16, u16)) {
+    let (cols, rows) = size;
     let buf = drawn(lines, cols, rows);
     let text: Vec<String> = (0..rows)
         .map(|y| row(&buf, y).trim_end().to_string())
         .collect();
     let ansi: Vec<String> = lines
         .iter()
-        .map(|l| Look::Full.ansi(&clip(l, usize::from(cols))))
+        .map(|l| look.ansi(&clip(l, usize::from(cols))))
         .collect();
-    let dir = folder();
+    let dir = folder(terminal);
     fs::write(dir.join(format!("{name}.txt")), text.join("\n") + "\n").unwrap();
     fs::write(dir.join(format!("{name}.ans")), ansi.join("\n") + "\n").unwrap();
 }
@@ -59,47 +82,55 @@ fn busy_thread() -> Now {
 #[test]
 #[ignore = "writes pictures to target/ui-preview for a person to look at"]
 fn preview() {
-    let mut waiting = busy(State::Waiting(Some("waiting since 2m".into())));
-    let (lines, _) = home_view(&waiting, &frame(&still()), 80, 24);
-    screen("home-waiting-80x24", &lines, 80, 24);
+    for at in LOOKS {
+        homes(at);
+        questions(at);
+        checklist(at);
+    }
+}
 
-    let (lines, _) = home_view(&busy_thread(), &frame(&still()), 80, 26);
-    screen("home-busy-thread-80x26", &lines, 80, 26);
-
-    let mut graze = Graze::default();
+/// Home, in each state it has.
+fn homes(at: (&str, Look)) {
+    let mut graze = Graze::new(at.1);
+    let still = graze.next(false);
     let grazing = (0..8).map(|_| graze.next(true)).last().unwrap();
+    let shot = |name: &str, v: &Now, size: (u16, u16)| {
+        let working = matches!(v.state, State::Working(_));
+        let px = if working { &grazing } else { &still };
+        let (lines, _) = home_view(v, px, size.0, size.1);
+        screen(at, name, &lines, size);
+    };
+    let mut waiting = busy(State::Waiting(Some("waiting since 2m".into())));
+    shot("home-waiting", &waiting, (80, 24));
+    shot("home-busy-thread", &busy_thread(), (80, 26));
     let working = busy(State::Working(Some("Reviewing PR #64 (stdin)".into())));
-    let (lines, _) = home_view(&working, &grazing, 100, 30);
-    screen("home-working-100x30", &lines, 100, 30);
+    shot("home-working", &working, (100, 30));
 
-    let mut spent = busy(State::OutOfUsage(Some(
-        "\"Resets Dec 22 at 8:04 AM\"".into(),
-    )));
+    let resets = "\"Resets Dec 22 at 8:04 AM\"".to_string();
+    let mut spent = busy(State::OutOfUsage(Some(resets)));
     spent.cli = "Antigravity".into();
-    let (lines, _) = home_view(&spent, &frame(&still()), 100, 30);
-    screen("home-out-of-usage-100x30", &lines, 100, 30);
-    let (lines, _) = home_view(&spent, &frame(&still()), 80, 24);
-    screen("home-out-of-usage-80x24", &lines, 80, 24);
+    shot("home-out-of-usage-wide", &spent, (100, 30));
+    shot("home-out-of-usage", &spent, (80, 24));
 
     waiting.state = State::Asking("Do you want to proceed".into());
     waiting.others.clear();
-    let (lines, _) = home_view(&waiting, &frame(&still()), 59, 20);
-    screen("home-asking-59x20", &lines, 59, 20);
-
+    shot("home-asking", &waiting, (59, 20));
     waiting.state = State::Stopped;
     waiting.latest = Vec::<Said>::new();
-    let (lines, _) = home_view(&waiting, &frame(&still()), 72, 20);
-    screen("home-stopped-nothing-yet-72x20", &lines, 72, 20);
+    shot("home-stopped-nothing-yet", &waiting, (72, 20));
+}
 
+/// The questions: whether to stop, and which agent to open.
+fn questions(at: (&str, Look)) {
     let stop = Ask::new(
         "Stop @brave-fox-91?\nIt finishes its current step, may post a last message\nand leaves herd-e2e-test.",
         &["Stop and leave".into(), "Keep working".into()],
     );
-    screen("stop-question-80x24", &stop.lines(0), 80, 24);
+    screen(at, "stop-question", &stop.lines(0), (80, 24));
 
     let mut welcome = Ask::new("Pick one to open in this window.", &[]);
     welcome.above = beside(
-        &standing(),
+        &standing(at.1),
         &[
             Line::default(),
             Line::from(strong("Welcome back")),
@@ -120,14 +151,12 @@ fn preview() {
         Line::raw("Check that everything works"),
     ];
     welcome.hint = "↑↓ choose · Enter · Esc quits".into();
-    screen("welcome-90x24", &welcome.lines(1), 90, 24);
-
-    checklist();
+    screen(at, "welcome", &welcome.lines(1), (90, 24));
 }
 
 /// The checklist as `start` shows it: the banner, steps done, a question held, one that fails.
-fn checklist() {
-    let (list, screen) = on(80, Look::Full);
+fn checklist((terminal, look): (&str, Look)) {
+    let (list, screen) = on(80, look);
     list.banner(&[
         Line::default(),
         Line::from(strong("OpenHerd")),
@@ -159,7 +188,7 @@ fn checklist() {
     let spinning = screen.text();
     step.done_as("Joined herd-e2e-test");
     drop(list.step("Starting Claude Code"));
-    let dir = folder();
+    let dir = folder(terminal);
     fs::write(dir.join("checklist.ans"), screen.formatted()).unwrap();
     fs::write(dir.join("checklist.txt"), screen.text()).unwrap();
     fs::write(dir.join("checklist-spinning.txt"), spinning).unwrap();

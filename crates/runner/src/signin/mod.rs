@@ -10,6 +10,7 @@
 //! (`AGY_KEEP`, `GROK_KEEP`) are this binary's own helpers there: `openherd signin-helper`.
 
 mod agy;
+mod browser;
 mod claude;
 mod codex;
 mod github;

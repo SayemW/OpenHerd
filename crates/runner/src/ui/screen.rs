@@ -13,12 +13,14 @@ use ratatui::text::Line;
 use ratatui::{Frame, Terminal};
 use termina::escape::csi::{
     Csi, DecPrivateMode, DecPrivateModeCode as Code, Edit, EraseInDisplay, Keyboard,
-    KittyKeyboardFlags, Mode,
+    KittyKeyboardFlags, Mode, Window,
 };
+use termina::escape::osc::Osc;
 use termina::event::{KeyCode, KeyEvent, KeyEventKind, Modifiers, MouseButton, MouseEventKind};
 use termina::{Event, PlatformTerminal, Terminal as _};
 
 use super::colors::Look;
+use super::drawn::Drawn;
 use super::input::Input;
 use super::look::clip;
 
@@ -111,10 +113,23 @@ fn mode(code: Code, on: bool) -> Csi {
     })
 }
 
+/// Names the terminal's tab, and has the terminal remember what it was called.
+fn named() -> String {
+    let remember = Csi::Window(Box::new(Window::PushIconAndWindowTitle));
+    format!("{remember}{}", Osc::SetIconNameAndWindowTitle("OpenHerd"))
+}
+
+/// Gives the tab its name back. One that remembers none gets an empty name, for which it shows its
+/// own, as after Microsoft's `edit`.
+fn unnamed() -> String {
+    let back = Csi::Window(Box::new(Window::PopIconAndWindowTitle));
+    format!("{}{back}", Osc::SetIconNameAndWindowTitle(""))
+}
+
 /// The terminal, taken over until dropped.
 pub(crate) struct Screen {
     /// Where it draws.
-    term: Terminal<TerminaBackend<PlatformTerminal>>,
+    term: Terminal<Drawn<TerminaBackend<PlatformTerminal>>>,
     /// Where its keys and clicks come from.
     input: Input,
     /// How it shows colors.
@@ -130,10 +145,11 @@ impl Screen {
         here.enter_raw_mode()?;
         let input = Input::new(&here)?;
         let mut screen = Self {
-            term: Terminal::new(TerminaBackend::new(here))?,
+            term: Terminal::new(Drawn(TerminaBackend::new(here)))?,
             input,
             look,
         };
+        screen.put(named())?;
         for code in MODES {
             screen.put(mode(code, true))?;
         }
@@ -151,7 +167,7 @@ impl Screen {
 
     /// Writes an escape, or anything else, to the terminal as it is.
     pub(crate) fn put(&mut self, what: impl Display) -> io::Result<()> {
-        let out = self.term.backend_mut();
+        let out = &mut self.term.backend_mut().0;
         write!(out, "{what}")?;
         Write::flush(out)
     }
@@ -170,7 +186,7 @@ impl Screen {
     pub(crate) fn frame(&mut self, draw: impl FnOnce(&mut Frame<'_>)) -> io::Result<()> {
         // A terminal that can holds what it shows until all of it is drawn.
         write!(
-            self.term.backend_mut(),
+            self.term.backend_mut().0,
             "{}",
             mode(Code::SynchronizedOutput, true)
         )?;
@@ -214,7 +230,7 @@ impl Drop for Screen {
     fn drop(&mut self) {
         #[cfg(windows)]
         {
-            let out = self.term.backend_mut();
+            let out = &mut self.term.backend_mut().0;
             self.input.end(|question| {
                 let _ = write!(out, "{question}").and_then(|()| Write::flush(out));
             });
@@ -225,6 +241,7 @@ impl Drop for Screen {
         for code in MODES.into_iter().rev() {
             let _ = self.put(mode(code, false));
         }
+        let _ = self.put(unnamed());
     }
 }
 
@@ -234,4 +251,15 @@ pub(crate) fn lines_again() -> Option<impl Sized> {
     let mut here = PlatformTerminal::new().ok()?;
     here.enter_cooked_mode().ok()?;
     Some(here)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{named, unnamed};
+
+    #[test]
+    fn the_tab_is_named_and_gets_its_name_back() {
+        assert_eq!(named(), "\x1b[22;0t\x1b]0;OpenHerd\x1b\\");
+        assert_eq!(unnamed(), "\x1b]0;\x1b\\\x1b[23;0t");
+    }
 }

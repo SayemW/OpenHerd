@@ -4,7 +4,7 @@
 //! three, a thumb with its skin's color, two flags in a row. The screen that reads it here
 //! ([`vt100`]) gives each its own columns, so all that follows on the line would be off. So what's
 //! joined to an emoji is left out before: the family shows as its first member, the thumb as a
-//! thumb.
+//! thumb. The same goes for words from elsewhere, as terminals differ on it too.
 
 use unicode_width::UnicodeWidthChar;
 
@@ -64,14 +64,14 @@ impl Joined {
             // A skin's color. An emoji that's narrow by itself is wide with one.
             '\u{1f3fb}'..='\u{1f3ff}' if fits && self.before > 1 => Some(AS_EMOJI),
             // Half a flag: after the first, or after a whole one.
-            '\u{1f1e6}'..='\u{1f1ff}' if fits && self.before > 1 => half.then_some(c),
+            '\u{1f1e6}'..='\u{1f1ff}' if fits && self.before > 1 => half.then(|| as_shown(c)),
             // Letters some languages join stay: none is to be lost.
             _ if joins && fits && !c.is_alphanumeric() && !c.is_control() => None,
             _ if fits && c.width() == Some(0) => Some(c),
             _ => {
                 self.before = if c.is_control() { 0 } else { c.len_utf8() };
                 self.half = flag_half(c);
-                return Some(c);
+                return Some(as_shown(c));
             }
         };
         self.before = joined;
@@ -82,4 +82,36 @@ impl Joined {
 /// Whether `c` is half a flag: two of them, the letters of its country, are the flag.
 pub(crate) fn flag_half(c: char) -> bool {
     ('\u{1f1e6}'..='\u{1f1ff}').contains(&c)
+}
+
+/// `c`, or on Windows the letter that half a flag stands for. Windows has no flags to show, and
+/// its console gives each half two columns, so what follows would be off.
+fn as_shown(c: char) -> char {
+    if cfg!(windows) { letter(c) } else { c }
+}
+
+/// The letter `c` stands for if it's half a flag: F and I are Finland's. Else `c`.
+fn letter(c: char) -> char {
+    let nth = u32::from(c).checked_sub(0x1f1e6);
+    let small = nth.and_then(|n| char::from_digit(n.checked_add(10)?, 36));
+    small.map_or(c, |l| l.to_ascii_uppercase())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Joined, letter};
+
+    #[test]
+    fn a_flag_is_two_letters_on_windows() {
+        let shown = |c: char| -> String { [c].into_iter().map(letter).collect() };
+        assert_eq!(shown('\u{1f1e6}') + &shown('\u{1f1ff}'), "AZ");
+        assert_eq!(shown('a') + &shown('\u{1f600}'), "a\u{1f600}");
+        let flag = Joined::default().alone("\u{1f1eb}\u{1f1ee}|".as_bytes());
+        let right = if cfg!(windows) {
+            "FI|"
+        } else {
+            "\u{1f1eb}\u{1f1ee}|"
+        };
+        assert_eq!(String::from_utf8_lossy(&flag), right);
+    }
 }

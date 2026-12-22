@@ -5,6 +5,7 @@ use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
 use super::boxes::{boxed, button};
+use super::joined::Joined;
 use super::list::{Row, on_this_computer};
 use super::look::{AMBER, GREEN, LINK, MUTED, beside, bold, clip, paint, strong};
 use super::{Agent, Now, Said, State};
@@ -32,9 +33,11 @@ pub(crate) fn ago(seconds: f64) -> String {
 }
 
 /// Words from elsewhere (the site, an agent), as plain text: control characters are spaces, so
-/// none can move the cursor or change colors.
+/// none can move the cursor or change colors, and an emoji is one of one part.
 pub(crate) fn plain(text: &str) -> String {
-    text.chars()
+    let text = Joined::default().alone(text.as_bytes());
+    String::from_utf8_lossy(&text)
+        .chars()
         .map(|c| if c.is_control() { ' ' } else { c })
         .collect()
 }

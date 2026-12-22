@@ -142,7 +142,7 @@ pub(crate) fn status() -> anyhow::Result<()> {
     }
     let left = lately_left();
     if !left.is_empty() {
-        ui::say("\nLeft their project. To bring one back: openherd open NAME");
+        ui::say("\nPast agents, which left their project. To bring one back: openherd open NAME");
         for (when, m) in &left {
             let (name, cli, project) = (&m.name, cli_name(m), &m.project);
             ui::say(&format!("  {name}  ({cli}, {project})  {}", ago(*when)));

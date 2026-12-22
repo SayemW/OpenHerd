@@ -12,6 +12,7 @@
 
 mod boxes;
 mod colors;
+mod drawn;
 mod input;
 mod joined;
 mod list;

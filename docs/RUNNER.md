@@ -71,7 +71,9 @@ are never on the way, and an app's keys and colors are the same everywhere.
 - **Emoji.** What stands on a line is in place only if the app, tmux and the window all give an
   emoji the same width. The box has tmux from Debian's backports for that: Debian 12's own (3.3a)
   counts ⚠️ as one column. `vt100` counts each part of an emoji made of several, so the window
-  leaves out what's joined to the first (`ui/joined.rs`).
+  leaves out what's joined to the first (`ui/joined.rs`), and on Windows, which has no flags, shows
+  one as its two letters. The terminal it's drawn to may give ⚠️ one column or two, so what's
+  behind it is cleared first (`ui/drawn.rs`).
 - **Keys on Windows.** termina reads the console half a letter at a time, which breaks emoji, so
   `ui/input/console.rs` reads it, and termina's parser takes it from there.
 

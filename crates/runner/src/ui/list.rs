@@ -176,7 +176,7 @@ fn agents(list: &mut Vec<Entry>, v: &Now, line: impl Fn(&Agent) -> Entry) {
         let group = if a.state.here() {
             plain(&a.project)
         } else {
-            "Left lately".to_string()
+            "Past agents".to_string()
         };
         if under.as_ref() != Some(&group) {
             if under.is_some() {

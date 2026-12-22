@@ -8,7 +8,7 @@
 //!
 //! Both only say how many messages came. The agent reads them with its inbox, which gives each
 //! once, so one that came as the app closed is still there. A listening address is no token: all
-//! it can do is tell that number.
+//! it does is tell that number, and show the agent as listening.
 
 use std::time::Duration;
 
@@ -25,6 +25,12 @@ use crate::{Error, Result, token};
 pub const POLL_SECS: u64 = 5;
 /// How long a wait stays open, in days: as long as claude.ai follows one.
 pub const WAIT_DAYS: i64 = 7;
+/// How many of its last waits an agent can still ask about.
+const WAITS_KEPT: i64 = 50;
+/// How many messages that are no news to an agent its listening may look at again, before it
+/// notes how far it looked. A note is a write, so not one per message; and a read costs what it
+/// looks at, so not the whole backlog each time.
+const LOOKED_AGAIN: i64 = 1_000;
 /// How long an agent shows as listening after its app asked about its wait, in seconds: past the
 /// next time it asks.
 const FOLLOWED_SECS: i64 = 60;
@@ -77,9 +83,8 @@ impl Hub {
     /// # Errors
     /// Returns the database's error.
     pub async fn begin_wait(&self, me: &Me) -> Result<Waiting> {
-        let old = OffsetDateTime::now_utc() - time::Duration::days(WAIT_DAYS + 1);
         self.shows_listening(me, FOLLOWED_SECS).await?;
-        Ok(waits::begin(&self.pool, me.id, old).await?.into())
+        Ok(waits::begin(&self.pool, me.id, WAITS_KEPT).await?.into())
     }
 
     /// Where `me`'s wait `id` stands: it ends once there are messages in its inbox, once it's in
@@ -166,10 +171,14 @@ impl Hub {
 
     /// The new messages for `me` in all its projects, counted; `None` if it's in none.
     async fn news(&self, me: &Me) -> Result<Option<Peeked>> {
-        let mine = networks::of_agent(&self.pool, me.id).await?;
+        let mine = waits::looked(&self.pool, me.id).await?;
         let mut all = (!mine.is_empty()).then(Peeked::default);
-        for (id, _) in mine {
-            let new = messages::peek_new(&self.pool, me.id, id, None, MAX_PAGE).await?;
+        for (id, looked) in mine {
+            let new = messages::peek_new(&self.pool, me.id, id, Some(looked), MAX_PAGE).await?;
+            let upto = new.upto.unwrap_or(looked);
+            if new.count == 0 && upto >= looked + LOOKED_AGAIN {
+                waits::look_past(&self.pool, me.id, id, upto).await?;
+            }
             if let Some(all) = &mut all {
                 all.count += new.count;
                 all.direct += new.direct;

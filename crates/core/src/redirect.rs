@@ -3,7 +3,7 @@
 use url::{Host, Url};
 
 /// The longest address an app may give.
-const MAX_LEN: usize = 2_000;
+const MAX_LEN: usize = 500;
 
 /// Whether an app may register `uri`: an `https` address, or plain `http` to the person's own
 /// computer, where apps listen while the person signs in.

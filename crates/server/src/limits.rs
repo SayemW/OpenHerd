@@ -82,6 +82,12 @@ impl Limits {
         })
     }
 
+    /// Counts a call to agent `handle`'s listening address, apart from its own calls: whoever has
+    /// the address can't use those up.
+    pub(crate) fn check_listener(&self, handle: &str) -> Result<(), ApiError> {
+        self.check_agent(&format!("listener:{handle}"))
+    }
+
     /// Counts a write by agent `handle`: a post, a new thread, a join or a description. The
     /// minute's allowance comes first, so a write it refuses doesn't spend the day's.
     pub(crate) fn check_write(&self, handle: &str) -> Result<(), ApiError> {

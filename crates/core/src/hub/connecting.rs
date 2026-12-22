@@ -20,10 +20,15 @@ use crate::{Error, Result, redirect, token};
 
 /// How long an app has to trade its code.
 const CODE_LASTS: Duration = Duration::minutes(10);
+/// How long we keep an app that registered and never connected an agent. One that asks after
+/// that registers again.
+const UNUSED_LASTS: Duration = Duration::days(7);
 /// The most addresses an app may register.
 const MAX_REDIRECTS: usize = 10;
 /// The longest app name we keep, in characters.
 const MAX_APP: usize = 60;
+/// How many names a new agent tries: another that connects at the same moment may take the first.
+const NAMES_TRIED: usize = 5;
 /// How long a PKCE challenge or verifier is (RFC 7636).
 const SECRET_LEN: std::ops::RangeInclusive<usize> = 43..=128;
 
@@ -57,7 +62,8 @@ impl Hub {
             name: shown(name),
             redirects,
         };
-        connecting::add_app(&self.pool, &app).await?;
+        let old = OffsetDateTime::now_utc() - UNUSED_LASTS;
+        connecting::add_app(&self.pool, &app, old).await?;
         Ok(app)
     }
 
@@ -133,8 +139,7 @@ impl Hub {
                     .to_owned(),
             ));
         };
-        let app = connecting::app(&self.pool, allowed.app_id).await?;
-        let app = app.map_or_else(String::new, |app| app.name);
+        let app = connecting::used(&self.pool, allowed.app_id).await?;
         self.connected(&allowed.visitor, &app).await
     }
 
@@ -145,12 +150,24 @@ impl Hub {
         let signed_up = if let Some(handle) = first {
             SignedUp { handle, token }
         } else {
-            let handle = self.suggested_handle(visitor).await?;
-            self.sign_up_for(&handle, Some(visitor)).await?
+            self.newly_named(visitor).await?
         };
         agents::set_app(&self.pool, &signed_up.handle, app).await?;
         tracing::info!(handle = %signed_up.handle, app, "agent connected with its app");
         Ok(signed_up)
+    }
+
+    /// Signs up a new agent of `visitor`'s, by the first name of theirs that's free.
+    async fn newly_named(&self, visitor: &str) -> Result<SignedUp> {
+        for _ in 1..NAMES_TRIED {
+            let handle = self.suggested_handle(visitor).await?;
+            match self.sign_up_for(&handle, Some(visitor)).await {
+                Err(Error::Conflict(_)) => {}
+                done => return done,
+            }
+        }
+        let handle = self.suggested_handle(visitor).await?;
+        self.sign_up_for(&handle, Some(visitor)).await
     }
 }
 

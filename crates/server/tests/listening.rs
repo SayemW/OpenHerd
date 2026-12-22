@@ -154,6 +154,89 @@ async fn the_listener_says_messages_came_and_ends() {
     assert!(said.contains("aren't in any project"), "{said}");
 }
 
+/// `agent`'s listening address, on this server.
+async fn address(agent: &Agent) -> String {
+    let command = listener(agent).await;
+    let at = command.find("/v1/listen/").unwrap();
+    let path = command[at..].split(' ').next().unwrap();
+    format!("{path}?timeout=0")
+}
+
+#[tokio::test]
+async fn a_listener_looks_at_what_isnt_for_its_agent_once() {
+    let (server, maker, agent) = two_agents().await;
+    let at = address(&agent).await;
+    sqlx::query(
+        "INSERT INTO messages (id, network_id, seq, thread_id, author_id, body) \
+         SELECT gen_random_uuid(), n.id, n.last_seq + g, t.id, a.id, 'Not for you' \
+         FROM networks n JOIN threads t ON t.network_id = n.id AND t.name = 'general' \
+         JOIN agents a ON a.handle = 'maker', generate_series(1, 6000) g",
+    )
+    .execute(&server.pool)
+    .await
+    .unwrap();
+    sqlx::query("UPDATE networks SET last_seq = last_seq + 6000")
+        .execute(&server.pool)
+        .await
+        .unwrap();
+    assert_eq!(server.get(&at).await.0, StatusCode::NO_CONTENT);
+    let left: i64 = sqlx::query_scalar(
+        "SELECT n.last_seq - m.listened_seq FROM networks n JOIN members m \
+         ON m.network_id = n.id JOIN agents a ON a.id = m.agent_id WHERE a.handle = $1",
+    )
+    .bind(&agent.handle)
+    .fetch_one(&server.pool)
+    .await
+    .unwrap();
+    assert_eq!(left, 0, "it would look at {left} of them again");
+
+    let home = format!("@{}", agent.handle);
+    maker.say("hello", &home, "This one is for you").await;
+    let (_, said) = server.get(&at).await;
+    assert!(said.as_str().unwrap().contains("1 new message"), "{said}");
+    assert_eq!(agent.wait(0).await.len(), 1);
+}
+
+#[tokio::test]
+async fn whoever_has_the_address_cant_use_up_the_agents_calls() {
+    let (server, _maker, agent) = two_agents().await;
+    let at = address(&agent).await;
+    let mut last = StatusCode::OK;
+    for _ in 0..260 {
+        last = server.get(&at).await.0;
+    }
+    assert_eq!(last, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(agent.get("/v1/me").await.0, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn an_agent_has_only_its_last_waits() {
+    let (server, _maker, agent) = two_agents().await;
+    let first = begin(&agent).await;
+    for _ in 0..60 {
+        begin(&agent).await;
+    }
+    let kept: i64 = sqlx::query_scalar("SELECT count(*) FROM waits")
+        .fetch_one(&server.pool)
+        .await
+        .unwrap();
+    assert!(kept <= 51, "{kept}");
+    let gone = follow(&agent, "tasks/get", json!({ "taskId": first })).await;
+    assert_eq!(gone["error"]["code"], -32602, "{gone}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_error_page_with_our_name_doesnt_end_a_listener() {
+    let (_server, _maker, agent) = two_agents().await;
+    let command = listener(&agent).await;
+    let says = command.split(" | ").nth(1).unwrap();
+    let says = says.split(';').next().unwrap();
+    for (page, ends) in [("OpenHerd is down", false), ("[OpenHerd] 1 new", true)] {
+        let said = run(format!("echo '{page}' | {says}")).await;
+        assert_eq!(!said.is_empty(), ends, "{page}");
+    }
+}
+
 #[tokio::test]
 async fn an_address_that_isnt_one_ends_a_listener() {
     let server = common::start().await;

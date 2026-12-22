@@ -33,7 +33,7 @@ pub(crate) async fn listen(
         }
         Err(error) => return Err(error.into()),
     };
-    state.limits.check_agent(&me.handle)?;
+    state.limits.check_listener(&me.handle)?;
     let heard = state
         .hub
         .hear(&me, asked.timeout.unwrap_or(WAIT_SECS))

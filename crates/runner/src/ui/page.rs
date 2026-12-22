@@ -3,7 +3,7 @@
 
 use ratatui::text::{Line, Span};
 
-use super::joined::Joined;
+use super::joined::{Joined, flags};
 use super::key::key;
 use super::list::{Row, on_this_computer};
 use super::look::{AMBER, GREEN, LINK, MUTED, beside, bold, paint, strong};
@@ -32,7 +32,7 @@ pub(crate) fn ago(seconds: f64) -> String {
 /// none can move the cursor or change colors, and an emoji is one of one part.
 pub(crate) fn plain(text: &str) -> String {
     let text = Joined::default().alone(text.as_bytes());
-    String::from_utf8_lossy(&text)
+    flags(&String::from_utf8_lossy(&text))
         .chars()
         .map(|c| if c.is_control() { ' ' } else { c })
         .collect()
@@ -113,7 +113,7 @@ pub(crate) fn home(
     lines.extend(match one {
         // Its heading alone would say nothing.
         Some(_) if room < LEAST => Vec::new(),
-        Some(one) => latest(v, one),
+        Some(one) => latest(v, one, width),
         None => projects(v, picked, true, (width, room)),
     });
     lines.truncate(rows);

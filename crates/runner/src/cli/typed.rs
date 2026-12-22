@@ -12,12 +12,14 @@ pub(super) fn read(
     command().try_get_matches_from(typed).map_err(|mut wrong| {
         let of = ContextKind::SuggestedSubcommand;
         if let Some(ContextValue::Strings(mut names)) = wrong.remove(of) {
-            let shown = |name: &str| {
-                let all = command();
-                all.find_subcommand(name).is_some_and(|c| !c.is_hide_set())
-            };
+            let mut all = command();
+            all.build(); // with `help`, which is clap's own
+            let shown = |name: &str| all.find_subcommand(name).is_some_and(|c| !c.is_hide_set());
             names.retain(|name| shown(name));
-            if !names.is_empty() {
+            if names.is_empty() {
+                // Its other tips: none, for which clap leaves a blank line.
+                wrong.remove(ContextKind::Suggested);
+            } else {
                 wrong.insert(of, ContextValue::Strings(names));
             }
         }

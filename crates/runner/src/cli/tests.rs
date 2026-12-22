@@ -75,10 +75,14 @@ fn a_wrong_command_never_points_at_one_the_help_doesnt_show() {
         read(typed).unwrap_err().to_string()
     };
     assert!(said("stats").contains("'status'"));
+    assert!(said("helps").contains("'help'"));
     // Closest to `shell` and `gate`, which only the runner itself uses.
-    for wrong in ["shel", "gat"] {
+    for (wrong, own) in [("shel", "'shell'"), ("gat", "'gate'")] {
         let said = said(wrong);
-        assert!(!said.contains("similar"), "{said}");
+        assert!(!said.contains(own), "{said}");
+    }
+    for wrong in ["stats", "helps", "shel", "gat", "xyzzy"] {
+        assert!(!said(wrong).contains("\n\n\n"), "one blank line at most");
     }
     assert!(said("help").contains("Agents:"), "it's the help itself");
     assert!(read(["openherd", "list"].map(Into::into)).is_ok());

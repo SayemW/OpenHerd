@@ -20,7 +20,7 @@ use termina::event::{KeyCode, KeyEvent, KeyEventKind, Modifiers, MouseButton, Mo
 use termina::{Event, PlatformTerminal, Terminal as _};
 
 use super::colors::Look;
-use super::drawn::{Drawn, behind_emoji};
+use super::drawn::{Drawn, behind_signs};
 use super::input::Input;
 use super::look::clip;
 
@@ -196,7 +196,7 @@ impl Screen {
         )?;
         self.term.draw(|f| {
             draw(f);
-            behind_emoji(f.buffer_mut());
+            behind_signs(f.buffer_mut());
         })?;
         self.put(mode(Code::SynchronizedOutput, false))
     }

@@ -280,3 +280,24 @@ fn every_agent_here_is_counted_whatever_its_doing() {
         assert_eq!(counts.filter_map(of).sum::<usize>(), 3);
     }
 }
+
+#[test]
+fn messages_end_where_the_box_does() {
+    let mut v = several();
+    let long = "Merged, and now a long story about it. ".repeat(9);
+    v.projects[0].latest = Ok(vec![said("1m", "@tidy-owl-8", &long)]);
+    v.agents[0].doing = Some(long);
+    for cols in [60, 89, 149, 202] {
+        for v in [&v, &busy(State::Waiting)] {
+            let buf = home_on(v, cols, 40);
+            let last = |y| (0..cols).rev().find(|&x| buf[(x, y)].symbol() != " ");
+            let key = row_of(&buf, "╭").unwrap();
+            let edge = last(key).unwrap();
+            let ends: Vec<_> = (key..40).filter_map(last).collect();
+            assert!(ends.iter().all(|x| *x <= edge), "{cols}: {ends:?}");
+        }
+        let buf = home_on(&v, cols, 40);
+        let cut = |y: &u16| row(&buf, *y).trim_end().ends_with('…');
+        assert_eq!((0..40).filter(cut).count(), 2, "{cols}");
+    }
+}

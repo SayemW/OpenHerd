@@ -16,7 +16,7 @@ use ratatui::style::{Color, Modifier, Style};
 use vt100::Parser;
 
 use super::colors::Look;
-use super::joined::{Joined, flag_half};
+use super::joined::{Joined, flags};
 use crate::frames;
 
 /// How long a program that can't show the terminal takes to say so.
@@ -157,24 +157,26 @@ impl Live {
     /// Draws it in `area`: where its cursor is, if it shows one.
     pub(crate) fn draw(&self, buf: &mut Buffer, area: Rect, look: Look) -> Option<Position> {
         let screen = self.screen.screen();
-        for at in area.positions() {
-            if let Some(cell) = screen.cell(at.y - area.y, at.x - area.x) {
-                draw_cell(cell, &mut buf[at], look);
-            }
-            if at.x > area.x {
-                draw_flag(buf, Position::new(at.x - 1, at.y), at);
-            }
-        }
+        draw_screen(screen, buf, area, look);
         let (row, col) = screen.cursor_position();
         let at = Position::new(area.x + col, area.y + row);
         (!screen.hide_cursor() && area.contains(at)).then_some(at)
     }
 }
 
+/// Draws what's on `screen` in `area`.
+pub(crate) fn draw_screen(screen: &vt100::Screen, buf: &mut Buffer, area: Rect, look: Look) {
+    for at in area.positions() {
+        if let Some(cell) = screen.cell(at.y - area.y, at.x - area.x) {
+            draw_cell(cell, &mut buf[at], look);
+        }
+    }
+}
+
 /// Draws a cell of its screen as one of ours.
 fn draw_cell(from: &vt100::Cell, to: &mut Cell, look: Look) {
     if from.has_contents() {
-        to.set_symbol(from.contents());
+        to.set_symbol(&flags(from.contents()));
     }
     let color = |c| {
         look.theirs(match c {
@@ -195,20 +197,6 @@ fn draw_cell(from: &vt100::Cell, to: &mut Cell, look: Look) {
         .fg(color(from.fgcolor()))
         .bg(color(from.bgcolor()));
     to.set_style(style.add_modifier(on.collect()));
-}
-
-/// Draws a flag whose halves are at `first` and `second` as the one letter it is, two columns wide.
-fn draw_flag(buf: &mut Buffer, first: Position, second: Position) {
-    let half = |at: Position| {
-        let mut letters = buf[at].symbol().chars();
-        letters
-            .next()
-            .filter(|c| flag_half(*c) && letters.next().is_none())
-    };
-    if let (Some(a), Some(b)) = (half(first), half(second)) {
-        buf[first].set_symbol(&String::from_iter([a, b]));
-        buf[second].reset();
-    }
 }
 
 /// A size as its screen takes it: at least 1 by 1.

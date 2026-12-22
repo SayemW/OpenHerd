@@ -113,7 +113,7 @@ pub(crate) fn rows(v: &Now, home: bool) -> Vec<Row> {
 }
 
 /// The list on the left, `rows` tall: Home, adding an agent, the agents, and at the bottom those
-/// that left, by their projects alone. `picked` stands out. The name over it is in the site's
+/// that left, by their names alone. `picked` stands out. The name over it is in the site's
 /// letters where all of it fits under them.
 pub(crate) fn narrow(v: &Now, picked: &Row, rows: usize) -> Vec<Entry> {
     let cols = usize::from(COLS);
@@ -126,12 +126,12 @@ pub(crate) fn narrow(v: &Now, picked: &Row, rows: usize) -> Vec<Entry> {
     for a in those(v, true) {
         list.extend([
             gap(),
-            row(a, project_line(a, cols)),
+            row(a, state_line(a, &a.project, cols)),
             row(a, name_line(a, cols)),
         ]);
     }
     let mut past = past(v, cols);
-    past.extend(those(v, false).map(|a| row(a, project_line(a, cols))));
+    past.extend(those(v, false).map(|a| row(a, state_line(a, &a.name, cols))));
     let mut all = name_over(rows.saturating_sub(list.len() + past.len()));
     all.extend(list);
     // What's free is above those that left, but for a row under them.
@@ -228,8 +228,8 @@ fn past(v: &Now, cols: usize) -> Vec<Entry> {
     vec![gap(), entry(title, None)]
 }
 
-/// A project's name in the list: muted for an agent that left it.
-fn project(a: &Agent, name: String) -> Span<'static> {
+/// What an agent's row starts with, a name: muted for one that left.
+fn shade(a: &Agent, name: String) -> Span<'static> {
     if a.state.here() {
         strong(name)
     } else {
@@ -237,17 +237,17 @@ fn project(a: &Agent, name: String) -> Span<'static> {
     }
 }
 
-/// An agent in the list on the left: its project and its state.
-fn project_line(a: &Agent, cols: usize) -> Line<'static> {
+/// An agent in the list on the left: what it's `called` there and its state.
+fn state_line(a: &Agent, called: &str, cols: usize) -> Line<'static> {
     let said = a.state.said();
     // Two columns, the dot and a space; one before the state, and two after it.
     let room = cols.saturating_sub(said.width() + 7);
-    let name = clip(&Line::raw(plain(&a.project)), room).to_string();
+    let name = clip(&Line::raw(plain(called)), room).to_string();
     let pad = " ".repeat(room.saturating_sub(name.width()) + 1);
     indented([
         a.state.dot(),
         Span::raw(" "),
-        project(a, name),
+        shade(a, name),
         Span::raw(pad),
         said,
     ])
@@ -272,7 +272,7 @@ fn one_line(a: &Agent, widths: (usize, usize), cols: usize) -> Line<'static> {
     let line = indented([
         a.state.dot(),
         Span::raw(" "),
-        project(a, padded(&plain(&a.project), widths.0)),
+        shade(a, padded(&plain(&a.project), widths.0)),
         paint(
             doing
                 .as_ref()

@@ -224,8 +224,8 @@ fn one_that_isnt_running_is_brought_back() {
     let back = |name: &str| Some(Picked::Back(name.into()));
     assert_eq!(shown.click("cosy-sprout-66"), back("cosy-sprout-66"));
     // One that left would join its project again: a click only picks it.
-    assert_eq!(shown.click("old-maps"), None);
-    assert!(shown.picked().concat().contains("old-maps"));
+    assert_eq!(shown.click("calm-kiwi-12"), None);
+    assert!(shown.picked().concat().contains("calm-kiwi-12"));
     assert_eq!(shown.press(KeyCode::Enter), back("calm-kiwi-12"));
     v.agents[1].state = State::Starting;
     let mut shown = Shown::new(v, 120, 34);
@@ -327,7 +327,7 @@ fn an_agent_added_in_another_window_shows_and_one_gone_isnt_picked() {
     assert!(row_of(&shown.see(), "quick-cocoa-96").is_none());
     shown.news.tell(several());
     assert!(row_of(&shown.see(), "quick-cocoa-96").is_some());
-    shown.click("old-maps");
+    shown.click("calm-kiwi-12");
     shown.news.tell(busy(State::Working));
     assert!(shown.picked().concat().contains("Home"));
 }

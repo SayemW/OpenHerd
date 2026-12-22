@@ -41,7 +41,7 @@ fn the_wheel_goes_through_the_rows_and_stops_at_the_ends() {
     };
     assert!(wheel(MouseEventKind::ScrollUp, 3).contains("Home"));
     assert!(wheel(MouseEventKind::ScrollDown, 1).contains("Add an agent"));
-    assert!(wheel(MouseEventKind::ScrollDown, 30).contains("old-maps"));
+    assert!(wheel(MouseEventKind::ScrollDown, 30).contains("calm-kiwi-12"));
 }
 
 #[test]
@@ -89,7 +89,7 @@ fn a_wide_window_lists_every_agent_beside_home() {
         "brave-fox-91",
         "cosy-sprout-66",
         "quick-cocoa-96",
-        "old-maps",
+        "calm-kiwi-12",
     ] {
         let y = (0..34).find(|&y| column_of(&buf, y, name).is_some_and(|x| x < 30));
         assert!(y.is_some_and(|y| y > last), "{name}");

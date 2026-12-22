@@ -122,27 +122,34 @@ fn share(most: &[usize], mut left: usize) -> Vec<usize> {
     shares
 }
 
+/// How wide a line of a page `cols` wide gets, with the two columns before it: to where the box
+/// around the key ends.
+fn end(cols: usize) -> usize {
+    cols.saturating_sub(4).min(WIDE) + 2
+}
+
 /// The latest messages in the project of `a`, the only agent here: the rest is above them.
-pub(crate) fn latest(v: &Now, a: &Agent) -> Vec<Line<'static>> {
+pub(crate) fn latest(v: &Now, a: &Agent, cols: usize) -> Vec<Line<'static>> {
     let Some(p) = v.projects.iter().find(|p| p.url == a.url) else {
         return Vec::new();
     };
     let title = strong(format!("Latest in {}", plain(&p.name)));
     let mut lines = vec![Line::default(), indented([title])];
-    lines.extend(news(v, p));
+    lines.extend(news(v, p, end(cols)));
     lines
 }
 
 /// A project's lines.
 fn section(v: &Now, p: &Project, cols: usize) -> Section {
     let wide = column(here(v).map(|a| plain(&a.name)));
+    let end = end(cols);
     Section {
-        title: title(p, cols.saturating_sub(4).min(WIDE)),
+        title: title(p, end - 2),
         agents: here(v)
             .filter(|a| a.url == p.url)
-            .map(|a| doing(a, wide))
+            .map(|a| clip(&doing(a, wide), end))
             .collect(),
-        news: news(v, p),
+        news: news(v, p, end),
     }
 }
 
@@ -192,9 +199,9 @@ fn doing(a: &Agent, wide: usize) -> Line<'static> {
     ])
 }
 
-/// A project's latest messages, the newest first: those of the agents here with their names in
-/// bold.
-fn news(v: &Now, p: &Project) -> Vec<Line<'static>> {
+/// A project's latest messages, the newest first, each `end` columns wide at most: those of the
+/// agents here with their names in bold.
+fn news(v: &Now, p: &Project, end: usize) -> Vec<Line<'static>> {
     let none = |words: &str| vec![indented([paint(words.to_string(), MUTED)])];
     let all = match &p.latest {
         Ok(all) if all.is_empty() => return none("Nothing yet"),
@@ -213,11 +220,12 @@ fn news(v: &Now, p: &Project) -> Vec<Line<'static>> {
         .take(MESSAGES)
         .map(|m| {
             let who = padded(&plain(&m.who), wide);
-            indented([
+            let line = indented([
                 paint(format!("{:>4}  ", plain(&m.at)), MUTED),
                 if ours(m) { strong(who) } else { Span::raw(who) },
                 raw(&m.text),
-            ])
+            ]);
+            clip(&line, end)
         })
         .collect()
 }

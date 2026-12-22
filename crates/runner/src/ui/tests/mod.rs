@@ -13,6 +13,7 @@ mod live;
 mod picks;
 mod preview;
 mod sheep;
+mod signs;
 mod window;
 
 use std::io::{self, Write};

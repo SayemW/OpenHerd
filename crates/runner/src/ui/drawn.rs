@@ -5,8 +5,9 @@
 //! and what follows on the line with it. So it's cleared before, as ratatui's own fix does
 //! (<https://github.com/ratatui/ratatui/pull/2839>): once that's released, this can go.
 //!
-//! Windows' classic console keeps what makes an emoji of ⚠ (U+FE0F) in that column. ratatui sees a
-//! blank there, with the emoji and after it, so it would stay: [`behind_emoji`] has it drawn again.
+//! A sign made of several characters, a flag's two or ⚠ and what makes an emoji of it (U+FE0F), some
+//! terminals show as those characters, the last in that column. ratatui sees a blank there, with the
+//! sign and after it, so it would stay: [`behind_signs`] has it drawn again.
 
 use std::num::NonZeroU16;
 
@@ -22,12 +23,13 @@ type At<'a> = (u16, u16, &'a Cell);
 #[derive(Debug)]
 pub(crate) struct Drawn<B>(pub(crate) B);
 
-/// Marks the column behind each emoji like ⚠️, so that it's drawn again once the emoji is gone.
-pub(crate) fn behind_emoji(buf: &mut Buffer) {
+/// Marks the column behind each sign made of several characters, so that it's drawn again once the
+/// sign is gone.
+pub(crate) fn behind_signs(buf: &mut Buffer) {
     let cols = usize::from(buf.area.width);
     for i in 1..buf.content.len() {
-        let emoji = buf.content[i - 1].symbol();
-        if i % cols != 0 && emoji.contains('\u{fe0f}') && emoji.width() > 1 {
+        let sign = buf.content[i - 1].symbol();
+        if i % cols != 0 && sign.chars().nth(1).is_some() && sign.width() > 1 {
             // One column wide, as it is: only the mark is new.
             buf.content[i].set_diff_option(CellDiffOption::ForcedWidth(NonZeroU16::MIN));
         }
@@ -35,7 +37,7 @@ pub(crate) fn behind_emoji(buf: &mut Buffer) {
 }
 
 /// `cells` as they're to be drawn: the column behind an emoji before the emoji.
-fn in_order<'a>(cells: impl Iterator<Item = At<'a>>) -> Vec<At<'a>> {
+pub(crate) fn in_order<'a>(cells: impl Iterator<Item = At<'a>>) -> Vec<At<'a>> {
     let mut cells: Vec<_> = cells.collect();
     for i in 1..cells.len() {
         let ((x, y, cell), (next, row, _)) = (cells[i - 1], cells[i]);
@@ -98,7 +100,7 @@ impl<B: Backend> Backend for Drawn<B> {
 mod tests {
     use ratatui::buffer::Buffer;
 
-    use super::{behind_emoji, in_order};
+    use super::{behind_signs, in_order};
 
     #[test]
     fn the_column_behind_an_emoji_is_cleared_before_it() {
@@ -125,7 +127,7 @@ mod tests {
     fn the_column_behind_an_emoji_is_drawn_again_once_its_gone() {
         let marked = |line: &str| {
             let mut buf = Buffer::with_lines([line]);
-            behind_emoji(&mut buf);
+            behind_signs(&mut buf);
             buf
         };
         let columns = |before: &str, after: &str| -> Vec<u16> {
@@ -136,6 +138,7 @@ mod tests {
         assert_eq!(columns(emoji, "a |"), [0, 1]);
         assert_eq!(columns(emoji, "  |"), [0, 1]);
         assert_eq!(columns(emoji, emoji), [0; 0], "it's still there");
+        assert_eq!(columns("\u{1f1eb}\u{1f1ee}|", "a |"), [0, 1], "a flag");
         assert_eq!(columns("a |", "b |"), [0], "nothing was behind it");
     }
 }

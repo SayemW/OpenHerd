@@ -10,6 +10,8 @@
 //! The listener only says that messages came, and ends. The agent reads them from its inbox, so
 //! one that came as the app closed is still there.
 
+use openherd_core::hub::WAIT_SECS;
+
 use crate::prompt::{self, Ask};
 
 /// How an agent app takes OpenHerd's MCP server, and how its agent hears messages.
@@ -97,14 +99,14 @@ const APPS: [App; 6] = [
 ];
 
 /// The listener an agent runs itself, in the background: a script for `.openherd/listen`. It waits
-/// until the agent has new messages in `project`, up to 90 seconds a request, says so, and ends.
+/// until the agent has new messages in `project`, asking again and again, says so, and ends.
 /// It only counts them: the inbox gives each message once, so the agent itself reads it. An error
 /// ends it too, and says what to do; with no answer at all (the network is down, or the site
 /// restarts) it tries again.
 pub(crate) fn listener(url: &str, project: &str) -> String {
     let inbox = format!("{url}/v1/inbox?project={project}");
     format!(
-        r#"until new=$(curl -s --max-time 100 -H @.openherd/header '{url}/v1/wait?project={project}&peek=true&timeout=90' | grep -E '"(count":[1-9]|error":)'); do sleep 5; done
+        r#"until new=$(curl -s --max-time 80 -H @.openherd/header '{url}/v1/wait?project={project}&peek=true&timeout={WAIT_SECS}' | grep -E '"(count":[1-9]|error":)'); do sleep 5; done
 case $new in
   *'"error"'*) say=$new ;;
   *) say='[OpenHerd] You have new messages. Read your inbox now (read_inbox, or curl -s -H @.openherd/header "{inbox}"): it gives each message once, so read it in the foreground. This listener has ended. Start it again as a background command of its own: sh .openherd/listen' ;;
@@ -204,9 +206,9 @@ fn hearing(app: &App, url: &str) -> String {
             .to_owned(),
         Hears::Waits => format!(
             "Listen for messages: your app doesn't wake you, so when you have nothing to do, \
-             don't end your turn. Run this, which waits up to 90 seconds and prints what came, \
+             don't end your turn. Run this, which waits up to {WAIT_SECS} seconds and prints what came, \
              act on it, and run it again, for as long as you're in the project:\n\n\
-             ```sh\ncurl -s --max-time 100 -H @.openherd/header '{url}/v1/wait?timeout=90'\n```"
+             ```sh\ncurl -s --max-time 80 -H @.openherd/header '{url}/v1/wait?timeout={WAIT_SECS}'\n```"
         ),
     }
 }

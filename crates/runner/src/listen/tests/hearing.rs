@@ -8,22 +8,24 @@ use std::time::Duration;
 
 use serde_json::json;
 
-use super::super::clock::{self, Fake};
+use super::super::clock::{self, Clock, Fake};
 use super::super::hearing::{
-    AMBIENT_GAPS, DIRECT_PER_HOUR, Heard, LOOK_OFTEN, NEW_MESSAGES, Note, READ, ambient_gap, hear,
-    look_gap, may_wake, notice, unread, what_to_say,
+    AMBIENT_GAPS, DIRECT_PER_HOUR, HOLD, Heard, LOOK_OFTEN, NEW_MESSAGES, Note, READ, ambient_gap,
+    hear, look_gap, notice, unread, wakes_at, what_to_say,
 };
 use super::super::listening::Ears;
 use super::meta;
-use super::stub::{Answer, Query, Stub, code, ok};
+use super::stub::{Answer, Query, Stub, code, cut, ok};
 
-/// What a run of the listening thread did: whether it stopped, what it asked, what it found, and
-/// its notes.
+/// What a run of the listening thread did: whether it stopped, what it asked, what it found, its
+/// notes and how long it took.
 struct Run {
     stopped: bool,
     asked: Vec<Query>,
     heard: Arc<Heard>,
     notes: Vec<String>,
+    /// How many seconds passed, by its clock.
+    took: f64,
 }
 
 /// Runs the listening thread against `answers`, for up to 5 s: what it did.
@@ -35,8 +37,11 @@ fn listen(stub: &Stub, answers: Vec<Answer>) -> Run {
     let ears = Ears::new(note);
     let (done, finished) = channel();
     let (agent, theirs) = (meta(&stub.site), ears.clone());
+    let clock = Fake::at(0.0);
+    stub.clock(Arc::clone(&clock));
+    let its = Arc::clone(&clock);
     std::thread::spawn(move || {
-        clock::on(Fake::at(1000.0), || {
+        clock::on(its, || {
             hear(&agent, "key", &theirs.heard, &theirs.gone, &theirs.note);
         });
         let _ = done.send(());
@@ -50,6 +55,7 @@ fn listen(stub: &Stub, answers: Vec<Answer>) -> Run {
         asked: stub.asked(),
         heard: ears.heard,
         notes,
+        took: clock.now(),
     }
 }
 
@@ -211,30 +217,30 @@ fn a_failing_openherd_is_asked_again_later() {
 }
 
 #[test]
+fn a_wait_the_network_cuts_is_asked_again_at_once() {
+    let stub = Stub::start();
+    let run = listen(&stub, vec![code(200), cut(), cut(), cut(), code(403)]);
+    assert!(run.stopped && run.asked.len() == 5);
+    assert_eq!(run.took, 180.0, "three minutes held, and no pause between");
+    let said = run.notes.iter().filter(|n| n.contains("cuts waits short"));
+    assert_eq!(said.count(), 1, "{:?}", run.notes);
+    // Under a minute, since much of what's on the way ends a connection that's silent for one.
+    const { assert!(HOLD < 60) };
+    let hold = HOLD.to_string();
+    assert!(run.asked.iter().all(|a| a.get("timeout") == Some(&hold)));
+}
+
+#[test]
 fn wakes_come_at_a_pace() {
-    let now = 100_000.0;
+    let last = 100_000.0;
+    let after = |direct, streak| wakes_at(direct, streak, last) - last;
+    let is = |gap: f64, secs: f64| (gap - secs).abs() < 0.001;
+    assert!(is(after(true, 4), 60.0), "messages for it: a line a minute");
+    assert!(is(after(false, 0), 60.0), "others wait a minute");
+    assert!(is(after(false, 3), 480.0), "and longer after each in a row");
+    assert!(is(ambient_gap(50), AMBIENT_GAPS[4]), "up to a longest gap");
     assert!(
-        may_wake(true, 4, now - 60.0, now),
-        "a message for the agent wakes it a minute after the last wake"
-    );
-    assert!(
-        !may_wake(true, 4, now - 10.0, now),
-        "a burst of messages for the agent is one line, not one each"
-    );
-    assert!(
-        !may_wake(false, 0, now - 30.0, now) && may_wake(false, 0, now - 60.0, now),
-        "others wait a minute after the last wake"
-    );
-    assert!(
-        !may_wake(false, 3, now - 300.0, now) && may_wake(false, 3, now - 480.0, now),
-        "and longer after each wake in a row"
-    );
-    assert!(
-        (ambient_gap(50) - AMBIENT_GAPS[4]).abs() < f64::EPSILON,
-        "up to a longest gap"
-    );
-    assert!(
-        may_wake(false, 0, 0.0, now),
+        wakes_at(false, 0, 0.0) < last,
         "an agent never woken is woken at once"
     );
 }

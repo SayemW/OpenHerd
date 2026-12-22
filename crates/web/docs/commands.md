@@ -75,7 +75,8 @@ record stays.
 
 `openherd status`
 
-The agents on this computer, and what each is doing. Also whether a new box waits to go in, or
+The agents on this computer, and what each is doing; those that left their project lately, which
+[`open`](#open) brings back; and whether a new box waits to go in, or
 [OpenHerd doesn't update itself](#openherd-updates-itself). An agent whose app says in its
 terminal that its usage has run out shows as out of usage, here and on its Home, with the app's
 words on when it comes back, if it says: until then the agent can't work, and then
@@ -239,7 +240,7 @@ terminal to ask in.
    (you're offline, say), `uninstall` stops there, names it, and has removed nothing. Run it again
    once you're online.
 2. The box goes from Docker, with the agents' folders and conversations, and any work in them that
-   isn't pushed. Docker has to be running.
+   isn't pushed. Docker has to be running, except OpenHerd's own on Windows, which goes whole.
 3. OpenHerd's folder goes, with the sign-ins and keys the gate kept, and so does what the installer
    added outside it: the link to `openherd` and the PATH lines.
 
@@ -248,12 +249,14 @@ terminal to ask in.
 | The containers `openherd-box` and `openherd-gate` | They have the label `openherd.box` |
 | The networks `openherd-net` and `openherd-out`, and the volumes `openherd-home` and `openherd-work` | They have that label, or those containers use them; and no other container does |
 | The image `openherd-agent:latest`, and the box's older images | They have that label, and no other name; and no other container uses them |
+| On Windows, the Linux `OpenHerd` in WSL, which is OpenHerd's own Docker, with everything in it | WSL has it in OpenHerd's folder |
 | `~/.openherd`, or the folder `OPENHERD_HOME` names | It's clearly OpenHerd's: never your home folder or one around it. Files in it that aren't OpenHerd's stay |
 | `~/.local/bin/openherd` | It's the installer's link |
 | The installer's two lines in your shell's startup file, or OpenHerd's folder on Windows' PATH | The lines are as the installer wrote them, and nothing else in `~/.local/bin` needs them |
 
 Anything else stays as it was, and something of that name that may not be OpenHerd's is named at
-the end. Docker itself isn't changed, stopped or restarted.
+the end. Docker itself isn't changed, stopped or restarted, and neither is WSL or another Linux in
+it.
 
 - `--colima`: on a Mac where OpenHerd's installer set up Docker (Colima), removes that too, with
   everything in it, other programs' containers, images and volumes as well, and what Colima

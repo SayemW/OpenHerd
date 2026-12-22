@@ -67,6 +67,8 @@ pub(super) struct Room {
     pub(super) memory: u64,
     /// Its free disk, in bytes, when the box runs to ask.
     pub(super) free: Option<u64>,
+    /// Whether that's all this computer has, less than Docker's virtual disk could grow to.
+    pub(super) all: bool,
     /// Which Docker it is, for how to give it more.
     pub(super) kind: Kind,
 }
@@ -95,13 +97,31 @@ pub(super) fn room() -> Option<Room> {
         "{{.NCPU}} {{.MemTotal}} {{.Name}} {{.OperatingSystem}}",
     ]);
     let (cpus, memory, name, os) = parse_info(&info.stdout)?;
+    let kind = kind(os, name);
     let df = sh(&["docker", "exec", BOX, "df", "-Pk", "/"]);
+    let linux = df.ok().then(|| parse_df(&df.stdout)).flatten();
+    let (free, all) = free(kind, linux, fs4::available_space(crate::paths::home()).ok());
     Some(Room {
         cpus,
         memory,
-        free: df.ok().then(|| parse_df(&df.stdout)).flatten(),
-        kind: kind(os, name),
+        free,
+        all,
+        kind,
     })
+}
+
+/// The free disk, and whether that's all `computer` has. Outside Linux, Docker's disk is a file in
+/// the person's own folder that grows as it fills: its Linux sees how big it may get (1 TB in
+/// WSL), whatever this computer has left for it.
+fn free(kind: Kind, linux: Option<u64>, computer: Option<u64>) -> (Option<u64>, bool) {
+    match (kind, linux, computer) {
+        (Kind::Desktop | Kind::Colima | Kind::Wsl, Some(linux), Some(computer))
+            if computer < linux =>
+        {
+            (Some(computer), true)
+        }
+        _ => (linux, false),
+    }
 }
 
 /// CPUs, memory, the machine's name and its system's, from `docker info` as `room` asks.
@@ -157,9 +177,14 @@ impl Room {
 
     /// What it has, in a line.
     fn has(&self) -> String {
+        let all = if self.all {
+            " (all this computer has left)"
+        } else {
+            ""
+        };
         let free = self
             .free
-            .map_or_else(String::new, |f| format!(" and {} of free disk", gb(f)));
+            .map_or_else(String::new, |f| format!(" and {} of free disk{all}", gb(f)));
         let cpus = match self.cpus {
             1 => "1 CPU".to_string(),
             n => format!("{n} CPUs"),
@@ -251,8 +276,32 @@ mod tests {
             cpus,
             memory: memory_gib * GIB,
             free: free_gib.map(|g| g * GIB),
+            all: false,
             kind,
         }
+    }
+
+    #[test]
+    fn a_virtual_disk_has_no_more_room_than_the_computer_its_on() {
+        let (big, small) = (Some(950 * GIB), Some(12 * GIB));
+        for vm in [Kind::Desktop, Kind::Colima, Kind::Wsl] {
+            assert_eq!(free(vm, big, small), (small, true), "the computer's less");
+            assert_eq!(free(vm, small, big), (small, false), "the disk's less");
+            assert_eq!(free(vm, big, None), (big, false));
+            assert_eq!(free(vm, None, small), (None, false), "no box runs to ask");
+        }
+        // Docker's data may be on another disk than the person's folder.
+        assert_eq!(free(Kind::Linux, big, small), (big, false));
+        let full = Room {
+            all: true,
+            ..room(8, 12, Some(12), Kind::Wsl)
+        };
+        assert_eq!(full.level(), Level::Low);
+        let said = full.said();
+        assert!(
+            said.contains("12 GB of free disk (all this computer"),
+            "{said}"
+        );
     }
 
     #[test]

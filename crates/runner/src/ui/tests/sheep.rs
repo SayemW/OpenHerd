@@ -1,94 +1,106 @@
 //! The sheep: the site's logo, and its grazing, moment by moment as on the site.
 
-use ratatui::style::Modifier;
+use ratatui::style::{Color, Modifier};
+use ratatui::text::{Line, Span};
 
-use crate::ui::look::Look;
-use crate::ui::sheep::{Graze, Pixels, art, frame, standing, step, still};
+use super::{BARE, FULL, PLAIN};
+use crate::ui::colors::Look;
+use crate::ui::look::WOOL;
+use crate::ui::sheep::{COLS, Graze, LINES, standing};
+
+/// The logo, in characters.
+const LOGO: [&str; LINES] = [
+    "......WWWW..WWWW....",
+    "...WWWWWWWWWWWWWWW..",
+    ".WWWWWWWWWWWWFWWWFF.",
+    ".WWWWWWWWFFFFFFFFFFF",
+    ".WWWWWWWWFFFFFWFFFWF",
+    "WWWWWWWWWWWFFFFFFFFF",
+    ".WWWWWWWWWWWWWW.....",
+    "....FF.......FF.....",
+];
+
+/// The site's logo is 16 by 13 pixels, and square ones.
+const SITE: f64 = 16.0 / 13.0;
+
+/// A picture's rows, by its colors: `W` wool, `F` face, `G` grass, `T` its tips, `.` nothing.
+fn rows(lines: &[Line<'static>]) -> Vec<String> {
+    let letter = |s: &Span<'static>| match s.style.bg {
+        None => '.',
+        Some(WOOL) => 'W',
+        Some(Color::Rgb(0x49, 0x45, 0x8d)) => 'F',
+        Some(Color::Rgb(0x2f, 0xbf, 0x62)) => 'G',
+        Some(_) => 'T',
+    };
+    let row = |l: &Line<'static>| l.spans.iter().map(letter).collect();
+    lines.iter().map(row).collect()
+}
 
 #[test]
-fn no_picture_uses_the_upper_half_block() {
-    // In Mac Terminal it starts below the top of its line: a gap in the sheep.
-    let mut graze = Graze::default();
-    for _ in 0..60 {
-        let lines = art(&graze.next(true));
-        assert!(lines.iter().all(|l| !l.to_string().contains('▀')));
+fn standing_still_it_is_the_logo() {
+    assert_eq!(rows(&standing(FULL)), LOGO);
+}
+
+#[test]
+fn it_has_the_shape_of_the_sites_logo() {
+    // A terminal's character is twice as tall as it's wide, or a little more: in Mac Terminal
+    // 7 by 15. In either the sheep is as wide for its height as on the site: not squeezed.
+    let count = |n: usize| f64::from(u32::try_from(n).unwrap());
+    for (wide, tall) in [(1.0, 2.0), (7.0, 15.0)] {
+        let shape = count(COLS) * wide / (count(LINES) * tall);
+        assert!((shape / SITE - 1.0).abs() < 0.06, "{shape} for {SITE}");
+    }
+    // It fills all of that: no empty column or row.
+    let drawn = rows(&standing(FULL));
+    assert!(drawn.iter().all(|r| r.contains(['W', 'F'])));
+    for edge in [0, COLS - 1] {
+        assert!(drawn.iter().any(|r| r.as_bytes()[edge] != b'.'));
     }
 }
 
-/// The logo, as `crates/web/assets/sheep.js` has it.
-const SITE: [&str; 16] = [
-    "................",
-    "................",
-    ".....WWW..WWW...",
-    "....WWWWWWWWWW..",
-    "..WWWWWWWWWWWW..",
-    ".WWWWWWWWWFWWFF.",
-    ".WWWWWWFFFFFFFFF",
-    ".WWWWWWFFFFWFFWF",
-    "WWWWWWWWWFFWFFWF",
-    "WWWWWWWWWFFFFFFF",
-    ".WWWWWWWWWFFFFF.",
-    ".WWWWWWWWWWW....",
-    "..WWWWWWWWWF....",
-    "...FF.....FF....",
-    "...FF.....FF....",
-    "................",
-];
-
-/// A picture's rows, `.` for no pixel.
-fn rows(px: &Pixels) -> Vec<String> {
-    px.iter()
-        .map(|r| r.iter().map(|c| c.unwrap_or('.')).collect())
-        .collect()
-}
-
 #[test]
-fn standing_still_it_is_the_sites_logo() {
-    assert_eq!(rows(&frame(&still())), SITE);
-}
-
-#[test]
-fn it_grazes_the_same_pictures_every_time() {
-    // Sixty moments grazing and five still, each picture's letters, summed: the same sum means
-    // the same pictures.
-    let mut graze = Graze::default();
-    let mut pictures: Vec<Pixels> = (0..60).map(|_| graze.next(true)).collect();
-    pictures.extend((0..5).map(|_| graze.next(false)));
-    let letters: String = pictures.iter().flat_map(rows).collect();
-    assert_eq!(letters.len(), 16_640);
-    let sum = letters.chars().zip(0u64..).fold(0u64, |sum, (c, i)| {
-        (sum * 31 + u64::from(c) * (i % 7 + 1)) % 1_000_000_007
-    });
-    assert_eq!(sum, 431_351_259);
+fn no_font_draws_any_of_it() {
+    // Block characters leave gaps between lines, as in Mac Terminal: every pixel is a space.
+    let mut graze = Graze::new(FULL);
+    for _ in 0..60 {
+        for line in graze.next(true) {
+            assert_eq!(line.to_string(), " ".repeat(COLS));
+        }
+    }
 }
 
 #[test]
 fn it_lowers_its_head_grabs_a_tuft_chews_and_blinks() {
-    let mut s = still();
-    for t in 0..=6 {
-        step(&mut s, t);
-    }
-    // Head down by three, a tuft in its mouth, grass torn.
-    let down = rows(&frame(&s));
-    assert_eq!(&down[12], "..WWWWWWWFFFTFFF");
-    assert_eq!(&down[15], ".............T.T");
-    for t in 7..=21 {
-        step(&mut s, t);
-    }
-    // Head up again, eyes shut.
-    let blink = rows(&frame(&s));
-    assert_eq!(&blink[7], ".WWWWWWFFFFFFFFF");
-    assert_eq!(&blink[8], SITE[8]);
+    let mut graze = Graze::new(FULL);
+    let moments: Vec<Vec<String>> = (0..27).map(|_| rows(&graze.next(true))).collect();
+    // Its head goes down in front of the grass, and comes up with a tuft in its mouth.
+    assert_eq!(
+        moments[5][4..],
+        [
+            ".WWWWWWWWWWWWFWWWFFW",
+            "WWWWWWWWWFFFFFFFFFFF",
+            ".WWWWWWWWFFFFFWTFTWF",
+            "....FF.....FFFFGTGTT",
+        ]
+    );
+    assert_eq!(moments[9][..6], LOGO[..6]);
+    assert_eq!(moments[9][6], ".WWWWWWWWWWWWWWT..GG");
+    // Then the tuft sways as it chews, and is gone.
+    assert_eq!(moments[10][6], ".WWWWWWWWWWWWWWT.GG.");
+    assert_eq!(moments[20][6], ".WWWWWWWWWWWWWWT....");
+    // It blinks, and the grass goes.
+    assert_eq!(moments[21][4], ".WWWWWWWWFFFFFFFFFFF");
+    assert_eq!(moments[26], LOGO);
 }
 
 #[test]
 fn it_rests_between_grazes_and_stands_still_when_its_agent_stops() {
-    let mut graze = Graze::default();
-    let logo = frame(&still());
-    let first: Vec<Pixels> = (0..27).map(|_| graze.next(true)).collect();
-    assert!(first[..26].iter().any(|p| *p != logo));
-    // Its last moment is the logo again, then fourteen moments of rest.
-    assert_eq!(first[26], logo);
+    let mut graze = Graze::new(FULL);
+    let logo = standing(FULL);
+    for _ in 0..27 {
+        graze.next(true);
+    }
+    // Fourteen moments of rest.
     for _ in 0..14 {
         assert_eq!(graze.next(true), logo);
     }
@@ -98,27 +110,47 @@ fn it_rests_between_grazes_and_stands_still_when_its_agent_stops() {
     assert_eq!(graze.next(false), logo);
 }
 
+/// What a terminal without colors shows of the sheep: `#` for reverse video, else the character.
+fn uncolored(lines: &[Line<'static>]) -> Vec<String> {
+    let shown = |s: &Span<'static>| {
+        if s.style.add_modifier.contains(Modifier::REVERSED) {
+            "#".repeat(s.width())
+        } else {
+            s.content.to_string()
+        }
+    };
+    let row = |l: &Line<'static>| BARE.line(l).spans.iter().map(shown).collect();
+    lines.iter().map(row).collect()
+}
+
 #[test]
-fn it_is_drawn_with_half_blocks_two_pixels_to_a_character() {
-    let lines = standing();
-    assert_eq!(lines.len(), 8);
-    for line in &lines {
-        assert_eq!(line.width(), 16);
+fn without_colors_its_wool_and_face_are_two_greys() {
+    assert_eq!(
+        uncolored(&standing(BARE)),
+        [
+            "      ####  ####    ",
+            "   ###############  ",
+            " ############▒###▒▒ ",
+            " ########▒▒▒▒▒▒▒▒▒▒▒",
+            " ########▒▒▒▒▒#▒▒▒#▒",
+            "###########▒▒▒▒▒▒▒▒▒",
+            " ##############     ",
+            "    ▒▒       ▒▒     ",
+        ]
+    );
+    // On a light background too, the wool is the paler one.
+    let light = Look {
+        light: true,
+        ..BARE
+    };
+    assert_eq!(uncolored(&standing(light))[4], " ░░░░░░░░#####░###░#");
+    let mut graze = Graze::new(BARE);
+    assert!((0..20).any(|_| uncolored(&graze.next(true))[7].contains('░')));
+}
+
+#[test]
+fn where_it_isnt_a_terminal_nothing_colors_it() {
+    for line in standing(PLAIN) {
+        assert_eq!(PLAIN.ansi(&line).trim(), "");
     }
-    // Row 0 holds pixel rows 0 and 1: empty.
-    assert_eq!(lines[0].to_string(), " ".repeat(16));
-    // Pixel (4, 3) is wool with nothing above it: a lower half block in wool.
-    let cell = &lines[1].spans[4];
-    assert_eq!(cell.content, "▄");
-    assert_eq!(cell.style.bg, None);
-    // Pixel (10, 10) is face over wool (10, 11): the one above is the background.
-    let (face, wool) = (lines[7].spans[3].style.fg, lines[1].spans[4].style.fg);
-    let cell = &lines[5].spans[10];
-    assert_eq!((cell.style.bg, cell.style.fg), (face, wool));
-    // The last row (pixels 14 and 15): legs over nothing, so the terminal's own background is
-    // drawn over the legs' color.
-    let cell = &lines[7].spans[3];
-    assert!(cell.style.add_modifier.contains(Modifier::REVERSED));
-    assert!(Look::Nearest.ansi(&lines[7]).contains("\x1b[7;38;5;60m▄"));
-    assert_eq!(art(&[[None; 16]; 16]).len(), 8);
 }

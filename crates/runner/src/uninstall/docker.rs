@@ -54,8 +54,12 @@ pub(super) struct Found {
     pub(super) stays: Vec<String>,
 }
 
-/// Looks for OpenHerd's things in Docker. Stops if Docker doesn't answer.
+/// Looks for OpenHerd's things in Docker. Stops if Docker doesn't answer. OpenHerd's own Docker on
+/// Windows isn't looked in: it goes whole (`wsl`).
 pub(super) fn find() -> anyhow::Result<Found> {
+    if crate::engine::ours() {
+        return Ok(Found::default());
+    }
     if let Some(problem) = docker_problem() {
         return Err(stop!("{problem}"));
     }
@@ -368,6 +372,18 @@ fn inspected(kind: Kind, id: &str) -> anyhow::Result<Option<Value>> {
 fn missing(out: &Out) -> bool {
     let said = out.stderr.to_lowercase();
     out.code > 0 && (said.contains("no such") || said.contains("not found"))
+}
+
+/// The containers that aren't OpenHerd's in the Docker that the command `docker` reaches; none when
+/// it doesn't answer.
+pub(super) fn others(docker: &[&str]) -> Vec<String> {
+    let ls = ["container", "ls", "-a", "--format", "{{.Names}}"];
+    let out = sh(&[docker, &ls[..]].concat());
+    let names = out.stdout.lines().filter(|_| out.ok()).map(str::trim);
+    names
+        .filter(|name| ![BOX, GATE, ""].contains(name))
+        .map(str::to_string)
+        .collect()
 }
 
 /// Runs Docker's command, the one the runner uses.

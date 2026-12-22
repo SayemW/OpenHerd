@@ -174,10 +174,17 @@ pub(crate) fn load_meta(name: &str) -> anyhow::Result<Meta> {
 }
 
 fn none_yet() -> anyhow::Error {
-    stop!(
-        "No agent here yet. On a project's page, pick your agent under Help build and paste the \
-         command it gives."
-    )
+    match lately_left().first() {
+        Some((_, m)) => stop!(
+            "No agent is in a project now. To bring back {0}, which left {1}: openherd open {0}",
+            m.name,
+            m.project
+        ),
+        None => stop!(
+            "No agent here yet. On a project's page, pick your agent under Help build and paste \
+             the command it gives."
+        ),
+    }
 }
 
 /// The agents' names, for the person to pick one.
@@ -189,6 +196,28 @@ fn names(agents: &[Meta]) -> String {
 /// The record of an agent that left its project, if it's here.
 pub(crate) fn left_meta(name: &str) -> Option<Meta> {
     read(&left_file(name))
+}
+
+/// The agents that left their project lately (at most five) and aren't back, newest first, with
+/// when each left (seconds since 1970).
+pub(crate) fn lately_left() -> Vec<(f64, Meta)> {
+    let Ok(entries) = std::fs::read_dir(path(&["agents", "left"])) else {
+        return Vec::new();
+    };
+    let mut left: Vec<(f64, Meta)> = entries
+        .filter_map(Result::ok)
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x == "json"))
+        .filter_map(|p| {
+            let when = std::fs::metadata(&p).ok()?.modified().ok()?;
+            let when = when.duration_since(std::time::UNIX_EPOCH).ok()?;
+            Some((when.as_secs_f64(), read(&p)?))
+        })
+        .filter(|(_, m)| !m.name.is_empty() && !meta_file(&m.name).exists())
+        .collect();
+    left.sort_by(|a, b| b.0.total_cmp(&a.0));
+    left.truncate(5);
+    left
 }
 
 /// The record of an agent that signed up, but isn't in its project yet, if it's here.
@@ -262,6 +291,33 @@ pub(crate) fn agent_key(meta: &Meta) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_agent_that_left_can_be_brought_back_until_it_is() {
+        crate::paths::with_state(|_| {
+            assert!(load_meta("calm-kiwi-58").is_err_and(|e| !e.to_string().contains("open ")));
+            let of = |name: &str| {
+                let text = format!(
+                    r#"{{"name":"{name}","agent":"claude","project":"p","site":"https://openherd.ai",
+                    "repo":"","session":"s","started":1.5}}"#
+                );
+                serde_json::from_str::<Meta>(&text).unwrap()
+            };
+            for (name, secs) in [("calm-kiwi-58", 100), ("brave-fox-91", 200)] {
+                write(&left_file(name), &of(name)).unwrap();
+                let when = std::time::UNIX_EPOCH + std::time::Duration::from_secs(secs);
+                let file = std::fs::File::options().write(true).open(left_file(name));
+                file.unwrap().set_modified(when).unwrap();
+            }
+            let left = || -> Vec<String> { lately_left().into_iter().map(|l| l.1.name).collect() };
+            assert_eq!(left(), ["brave-fox-91", "calm-kiwi-58"], "newest first");
+            let none = pick(None).unwrap_err().to_string();
+            assert!(none.ends_with("openherd open brave-fox-91"), "{none}");
+            // Back in its project: not among those that left.
+            save_meta(&of("brave-fox-91")).unwrap();
+            assert_eq!(left(), ["calm-kiwi-58"]);
+        });
+    }
 
     #[test]
     fn a_record_keeps_what_the_runner_doesnt_know() {

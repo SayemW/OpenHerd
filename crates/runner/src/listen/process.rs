@@ -140,7 +140,7 @@ fn on_its_own(cmd: &mut Command) {
 /// outlives this one and the programs it runs (docker, powershell) open no windows; in a process
 /// group of its own.
 #[cfg(windows)]
-fn on_its_own(cmd: &mut Command) {
+pub(crate) fn on_its_own(cmd: &mut Command) {
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
     std::os::windows::process::CommandExt::creation_flags(

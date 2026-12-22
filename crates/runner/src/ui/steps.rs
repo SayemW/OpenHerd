@@ -11,7 +11,8 @@ use std::time::Duration;
 use indicatif::{MultiProgress, ProgressBar, ProgressDrawTarget, ProgressState, ProgressStyle};
 use ratatui::text::Line;
 
-use super::look::{AMBER, GREEN, Look, MUTED, RED, beside, marks, paint};
+use super::colors::Look;
+use super::look::{AMBER, GREEN, MUTED, RED, beside, marks, paint};
 use super::sheep::standing;
 
 /// How long each of the spinner's frames shows.
@@ -166,7 +167,7 @@ impl Checklist {
     /// The sheep, with `lines` beside it; where it isn't a terminal, the lines alone.
     pub(crate) fn banner(&self, lines: &[Line<'static>]) {
         if self.target.is_some() {
-            self.say_lines(&beside(&standing(), lines), false);
+            self.say_lines(&beside(&standing(self.look), lines), false);
         } else {
             self.say_lines(lines, true);
         }

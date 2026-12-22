@@ -21,10 +21,27 @@ use ratatui::backend::TestBackend;
 use ratatui::buffer::Buffer;
 use ratatui::text::Line;
 
-use super::look::Look;
+use super::colors::{Colors, Look};
 use super::screen::put_lines;
 use super::steps::Checklist;
 use super::{Now, Other, Said, State};
+
+/// Not a terminal.
+pub(super) const PLAIN: Look = on_dark(Colors::Plain);
+/// A terminal with `NO_COLOR`.
+pub(super) const BARE: Look = on_dark(Colors::Bare);
+/// A terminal of 256 colors.
+pub(super) const NEAREST: Look = on_dark(Colors::Nearest);
+/// A terminal of any color.
+pub(super) const FULL: Look = on_dark(Colors::Full);
+
+/// A dark terminal with these colors.
+const fn on_dark(colors: Colors) -> Look {
+    Look {
+        colors,
+        light: false,
+    }
+}
 
 /// What a checklist printed, for a test to read.
 #[derive(Clone, Default)]
@@ -106,7 +123,7 @@ pub(super) fn soon(drawn: impl Fn() -> bool) -> bool {
 /// `lines` drawn on a test screen `cols` by `rows`, in full color.
 pub(super) fn drawn(lines: &[Line<'static>], cols: u16, rows: u16) -> Buffer {
     let mut term = Terminal::new(TestBackend::new(cols, rows)).unwrap();
-    term.draw(|f| put_lines(f.buffer_mut(), lines, Look::Full))
+    term.draw(|f| put_lines(f.buffer_mut(), lines, FULL))
         .unwrap();
     term.backend().buffer().clone()
 }

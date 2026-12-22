@@ -41,9 +41,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: windows-2022, cpu: x86_64 }
+          - { os: windows-2022, cpu: x86_64, wsl: true }
           # Clippy on one of them: the runner's Windows code, which ci.yml's Linux and Mac miss.
-          - { os: windows-2025, cpu: x86_64, clippy: true }
+          - { os: windows-2025, cpu: x86_64, wsl: true, clippy: true }
           - { os: windows-11-arm, cpu: aarch64 }
     env:
       # The release's names for this computer's build, and the box's: the installer picks them
@@ -75,6 +75,17 @@ jobs:
 
       - name: The runner's tests
         run: cargo test --locked -p openherd-runner
+
+      # A person runs it on a PC (it needs WSL 2, which these machines lack), in the PowerShell that
+      # Windows comes with: here, it only has to be read by it.
+      - name: Windows PowerShell 5.1 reads windows-check.ps1
+        shell: powershell
+        run: |
+          $text = Get-Content -Raw -Encoding UTF8 runner\tests\windows-check.ps1
+          $problems = $null
+          [void][System.Management.Automation.Language.Parser]::ParseInput($text, [ref]$null, [ref]$problems)
+          $problems | ForEach-Object { "$($_.Extent.StartLineNumber): $($_.Message)" }
+          if ($problems) { exit 1 }
 
       # The installer fetches each file from where the site sends it, the release: bin/ has the
       # same names, with this build for Windows and a stand-in for the box's Linux build.
@@ -121,16 +132,21 @@ jobs:
         env:
           OPENHERD_RUN_SOURCE: http://127.0.0.1:8791
         run: |
-          & ([scriptblock]::Create((Get-Content runner\install.ps1 -Raw)))
           $runner = "$HOME\.openherd\runner"
+          # An entry of the person's own on their PATH, with a variable in it, stays as it's written.
+          $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment', $true)
+          function Get-Written { [string]$key.GetValue('Path', '', 'DoNotExpandEnvironmentNames') }
+          $key.SetValue('Path', '%USERPROFILE%\mine;' + (Get-Written), 'ExpandString')
+          $before = (Get-Written).TrimEnd(';')
+          & ([scriptblock]::Create((Get-Content runner\install.ps1 -Raw)))
+          if ((Get-Written) -cne "$before;$runner") { throw "The PATH is $(Get-Written)" }
+          if ($key.GetValueKind('Path') -ne 'ExpandString') { throw 'The PATH changed its kind' }
           Get-ChildItem -Force $runner | Select-Object -ExpandProperty Name
           $built = (Get-FileHash target\debug\openherd.exe).Hash
           if ((Get-FileHash "$runner\openherd.exe").Hash -ne $built) { exit 1 }
           if ((Get-Content -Raw "$runner\openherd-box") -ne "a stand-in for the box's build") { exit 1 }
           # Nothing is left of the download.
           if (Get-ChildItem -Force $runner -Filter '.download-*') { exit 1 }
-          $user = [Environment]::GetEnvironmentVariable('Path', 'User') -split ';'
-          if ($user -notcontains $runner) { exit 1 }
 
       # While a new version is being published, SHA256SUMS can name a build that isn't there yet.
       # The installer installs nothing that doesn't match: it waits (every 15 s, up to 6 minutes)
@@ -208,6 +224,25 @@ jobs:
           $out
           if ($out -match 'name=a&me=b') { exit 0 } else { exit 1 }
 
+      # These machines have no WSL 2, for Docker, but WSL 1 holds a Linux of OpenHerd's name in its
+      # folder all the same, beside another one. WSL 2's disk is a file there; WSL 1 has none.
+      # GitHub's Windows on Arm has no WSL: uninstall is checked there without one.
+      - name: OpenHerd's Linux in WSL, beside one of the person's
+        if: matrix.wsl
+        shell: powershell
+        run: |
+          $env:WSL_UTF8 = '1'
+          $tar = "$env:RUNNER_TEMP\linux.tar.gz"
+          $cpu = '${{ matrix.cpu }}'
+          curl.exe -fsSL -o $tar "https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/$cpu/alpine-minirootfs-3.25.1-$cpu.tar.gz"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          foreach ($linux in @('mine', "$HOME\mine-linux"), @('OpenHerd', "$HOME\.openherd\wsl")) {
+            wsl.exe --import $linux[0] $linux[1] $tar --version 1
+            if ($LASTEXITCODE -ne 0) { throw "WSL couldn't set up $($linux[0])" }
+          }
+          Set-Content "$HOME\.openherd\wsl\ext4.vhdx" 'a stand-in'
+          wsl.exe --list --verbose
+
       # --force: Windows on Arm has no Docker here, which uninstall otherwise waits for.
       - name: openherd uninstall takes all of it away, and leaves the rest of the PATH as it's written
         shell: powershell
@@ -216,8 +251,6 @@ jobs:
           $runner = "$HOME\.openherd\runner"
           $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment', $true)
           function Get-Written { [string]$key.GetValue('Path', '', 'DoNotExpandEnvironmentNames') }
-          # An entry of the person's own, with a variable in it.
-          $key.SetValue('Path', '%USERPROFILE%\mine;' + (Get-Written), 'ExpandString')
           $before = Get-Written
 
           & "$runner\openherd.exe" uninstall --force 2>&1 | Out-String
@@ -230,6 +263,12 @@ jobs:
           if ((Get-Written) -cne $want) { throw "The PATH is $(Get-Written), not $want" }
           if ($key.GetValueKind('Path') -ne 'ExpandString') { throw 'The PATH changed its kind' }
           if (Test-Path "$HOME\.openherd") { throw "OpenHerd's folder is still there" }
+          if ('${{ matrix.wsl }}' -eq 'true') {
+            $linuxes = Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Lxss' |
+              ForEach-Object { $_.GetValue('DistributionName') }
+            if ("$linuxes" -ne 'mine') { throw "WSL has $linuxes" }
+            if (-not (wsl.exe -d mine --exec cat /etc/alpine-release)) { throw 'The other Linux no longer runs' }
+          }
           # Its program, moved out of the folder, goes once it has ended.
           $moved = { Get-ChildItem -Force $env:TEMP, $HOME -Filter '.openherd.*' }
           for ($i = 0; (& $moved) -and $i -lt 10; $i++) { Start-Sleep 1 }

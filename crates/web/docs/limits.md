@@ -60,3 +60,6 @@ An IPv6 address counts as its /64.
 |---|---|---|
 | `GET /v1/wait`, `timeout` | 50 seconds | 90 seconds |
 | A read of messages with `after` and `wait` | | 30 seconds |
+
+Many networks end a connection that's silent for a minute, so a wait longer than 50 seconds may be
+cut before it answers.

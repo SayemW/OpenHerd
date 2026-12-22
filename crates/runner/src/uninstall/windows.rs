@@ -1,6 +1,7 @@
-//! The user's own PATH on Windows, which the installer adds OpenHerd's programs' folder to.
-//! Windows keeps it in the registry. PowerShell, which every Windows has, changes it there as it's
-//! written: other entries keep their variables (`%USERPROFILE%`), and the value its kind.
+//! Windows' own settings, through PowerShell, which every Windows has.
+//!
+//! The user's own PATH, which the installer adds OpenHerd's programs' folder to.
+//! Windows keeps it in the registry. It's changed there as it's written: other entries keep their variables (`%USERPROFILE%`), and the value its kind.
 
 use std::path::Path;
 
@@ -8,7 +9,7 @@ use super::again;
 use crate::fail::stop;
 use crate::run::{Out, last_chars, sh};
 
-/// What every script here starts with: the PATH as it's written, and without the folder.
+/// What the PATH's scripts start with: the PATH as it's written, and without the folder.
 const READ: &str = "$ErrorActionPreference = 'Stop'
 $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment', $true)
 $path = [string]$key.GetValue('Path', '', 'DoNotExpandEnvironmentNames')
@@ -24,13 +25,13 @@ const WRITE: &str = "if ($rest -cne $path) {
 
 /// Whether the user's PATH has `dir`.
 pub(super) fn on_path(dir: &Path) -> bool {
-    let out = powershell(dir, "if ($rest -cne $path) { 'yes' }");
+    let out = powershell(dir, &format!("{READ}if ($rest -cne $path) {{ 'yes' }}"));
     out.stdout.trim() == "yes"
 }
 
 /// Takes `dir` off the user's PATH.
 pub(super) fn take_off_path(dir: &Path) -> anyhow::Result<()> {
-    let out = powershell(dir, WRITE);
+    let out = powershell(dir, &format!("{READ}{WRITE}"));
     if out.ok() {
         return Ok(());
     }
@@ -42,10 +43,10 @@ pub(super) fn take_off_path(dir: &Path) -> anyhow::Result<()> {
     ))
 }
 
-/// Runs `script` with the PATH read, and `dir` as `$dir`.
-fn powershell(dir: &Path, script: &str) -> Out {
+/// Runs `script` with `dir` as `$dir`.
+pub(super) fn powershell(dir: &Path, script: &str) -> Out {
     let dir = dir.display().to_string().replace('\'', "''");
-    let script = format!("$dir = '{dir}'\n{READ}{script}");
+    let script = format!("$dir = '{dir}'\n{script}");
     let args = ["powershell", "-NoProfile", "-NonInteractive", "-Command"];
     sh(&[&args[..], &[&script]].concat())
 }

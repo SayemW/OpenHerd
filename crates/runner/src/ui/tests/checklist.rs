@@ -8,13 +8,14 @@ use std::time::Duration;
 use indicatif::ProgressDrawTarget;
 use ratatui::text::Line;
 
-use super::{Printed, Screen, on, soon};
-use crate::ui::look::{Look, marks, strong};
+use super::{FULL, PLAIN, Printed, Screen, on, soon};
+use crate::ui::look::{marks, strong};
+use crate::ui::sheep::{COLS, LINES};
 use crate::ui::steps::{Checklist, took};
 
 /// A checklist on a terminal of the usual size.
 fn live() -> (Checklist, Screen) {
-    on(80, Look::Plain)
+    on(80, PLAIN)
 }
 
 /// Long enough for the spinner to draw a few frames.
@@ -66,7 +67,7 @@ fn a_step_unsaid_leaves_no_line() {
     step.unsaid();
     assert_eq!(screen.text(), "");
     let plain = Printed::default();
-    Checklist::new(Box::new(plain.clone()), None, Look::Plain)
+    Checklist::new(Box::new(plain.clone()), None, PLAIN)
         .step("Linux")
         .unsaid();
     assert_eq!(plain.text(), "", "nor where there's no terminal");
@@ -107,7 +108,7 @@ fn a_slow_step_says_how_long_it_has_run() {
 /// A line wider than the terminal wraps: it leaves no copy behind when it's drawn again.
 #[test]
 fn a_long_step_in_a_narrow_terminal_leaves_nothing_behind() {
-    let (list, screen) = on(24, Look::Plain);
+    let (list, screen) = on(24, PLAIN);
     let step = list.step("Removing what older builds of the box left in Docker");
     assert!(soon(|| screen.text().contains("Removing")));
     sleep(A_FEW);
@@ -118,7 +119,7 @@ fn a_long_step_in_a_narrow_terminal_leaves_nothing_behind() {
 
 #[test]
 fn the_marks_are_colored_where_colors_show() {
-    let (list, screen) = on(80, Look::Full);
+    let (list, screen) = on(80, FULL);
     list.step("a").done();
     let b = list.step("b");
     assert!(screen.shows("b…"));
@@ -184,7 +185,7 @@ fn holding_stops_the_spinner_and_leaves_the_step_with_a_dot() {
 #[test]
 fn with_no_terminal_it_prints_plain_lines() {
     let out = Printed::default();
-    let list = Checklist::new(Box::new(out.clone()), None, Look::Plain);
+    let list = Checklist::new(Box::new(out.clone()), None, PLAIN);
     let step = list.step("Checking Docker");
     sleep(Duration::from_millis(200));
     assert_eq!(out.text(), "", "no spinner");
@@ -208,15 +209,18 @@ fn the_banner_shows_the_sheep_beside_its_lines_on_a_terminal_only() {
     ];
     let out = Printed::default();
     let hidden = Arc::new(ProgressDrawTarget::hidden);
-    Checklist::new(Box::new(out.clone()), Some(hidden), Look::Plain).banner(&lines);
+    Checklist::new(Box::new(out.clone()), Some(hidden), PLAIN).banner(&lines);
     let shown: Vec<String> = out.text().lines().map(str::to_string).collect();
-    assert_eq!(shown.len(), 8);
-    assert!(shown.iter().any(|l| l.contains('▄')));
+    assert_eq!(shown.len(), LINES);
     let at = shown[1].find("OpenHerd").unwrap();
-    assert_eq!(shown[1][..at].chars().count(), 16 + 3, "beside the sheep");
+    assert_eq!(shown[1][..at].chars().count(), COLS + 3, "beside the sheep");
     let out = Printed::default();
-    Checklist::new(Box::new(out.clone()), None, Look::Plain).banner(&lines);
+    Checklist::new(Box::new(out.clone()), None, PLAIN).banner(&lines);
     assert_eq!(out.text(), "\nOpenHerd\nas @x\n");
+    let out = Printed::default();
+    let hidden = Arc::new(ProgressDrawTarget::hidden);
+    Checklist::new(Box::new(out.clone()), Some(hidden), FULL).banner(&lines);
+    assert!(out.text().contains("\x1b[48;2;255;250;240m"), "its wool");
 }
 
 #[test]

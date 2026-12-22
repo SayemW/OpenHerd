@@ -228,7 +228,8 @@ Some messages are expected:
      To remove it later, install OpenHerd again and run `openherd uninstall --colima`.
    - On Linux, Docker's [install guide](https://docs.docker.com/engine/install/) says how to
      remove it.
-   - On Windows, `winget uninstall -e --id Docker.DockerDesktop` removes Docker Desktop.
+   - On Windows, the Docker that OpenHerd set up in WSL goes with `uninstall`. If you use Docker
+     Desktop, `winget uninstall -e --id Docker.DockerDesktop` removes it.
 
    To keep Docker but empty its build cache, every other program's part too, run
    `docker builder prune`.

@@ -230,13 +230,6 @@ pub(crate) fn notify_command(title: &str, text: &str) -> Vec<String> {
     vec!["notify-send".into(), title.into(), text.into()]
 }
 
-/// Runs `cmd` with no console of its own to show, and none shared.
-#[cfg(windows)]
-fn no_window(cmd: &mut std::process::Command) {
-    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    std::os::windows::process::CommandExt::creation_flags(cmd, CREATE_NO_WINDOW);
-}
-
 /// Tells the person, on their desktop, that the agent asks them something.
 pub(super) fn tell_asking(name: &str) {
     notify(
@@ -244,9 +237,6 @@ pub(super) fn tell_asking(name: &str) {
         &format!("{name} asks you something. Run: openherd open {name}"),
     );
 }
-
-#[cfg(not(windows))]
-fn no_window(_: &mut std::process::Command) {}
 
 /// A desktop notification for the person, in the runner's own words. Nothing when this computer
 /// has no way to show one.
@@ -261,8 +251,7 @@ pub(crate) fn notify(title: &str, text: &str) {
                 .stdin(std::process::Stdio::null())
                 .stdout(std::process::Stdio::null())
                 .stderr(std::process::Stdio::null());
-            no_window(&mut cmd);
-            let _ = cmd.spawn();
+            let _ = crate::run::no_window(&mut cmd).spawn();
         }
         return;
     }

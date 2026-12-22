@@ -9,6 +9,7 @@ mod flow;
 mod folder;
 #[cfg(unix)]
 mod shell;
+mod wsl;
 
 use std::cell::RefCell;
 use std::path::Path;
@@ -40,6 +41,8 @@ struct Docker {
     ran: Vec<Vec<String>>,
     /// What Colima says of its machines.
     machines: String,
+    /// Where WSL has OpenHerd's Linux, as `uninstall::wsl` is told; `unknown`: Windows can't say.
+    wsl: String,
 }
 
 /// It, shared with the stand-in for every program.
@@ -224,6 +227,17 @@ impl Docker {
             ["env", _, _, "list", "--json"] => said(&self.machines),
             ["env", _, _, "delete", ..] => {
                 self.machines.clear();
+                said("")
+            }
+            ["powershell", .., script] if script.contains("Lxss") => match self.wsl.as_str() {
+                "unknown" => failed("Access is denied"),
+                at => said(at),
+            },
+            ["wsl.exe", "--unregister", name] if self.stuck.iter().any(|s| s == name) => {
+                failed("it won't")
+            }
+            ["wsl.exe", "--unregister", _] => {
+                self.wsl.clear();
                 said("")
             }
             _ => said(""),

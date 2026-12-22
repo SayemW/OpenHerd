@@ -376,6 +376,7 @@ fn small(command: Command) -> anyhow::Result<ExitCode> {
                 repo,
                 ..crate::agents::Meta::default()
             };
+            sandbox::need_docker()?;
             sandbox::up(Some(&meta), false)?;
             println!("The box and the gate are up.");
         }

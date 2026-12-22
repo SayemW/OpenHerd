@@ -167,9 +167,37 @@ fn messages_only_in_followed_threads_wait_for_their_gap() {
         );
         let held: Vec<_> = notes
             .iter()
-            .filter(|n| n.contains("only in threads quick-otter-12 follows"))
+            .filter(|n| n.contains("only in threads followed by quick-otter-12"))
             .collect();
         assert_eq!(held.len(), 1, "the log says when, once");
+    });
+}
+
+#[test]
+fn messages_for_the_agent_itself_are_a_line_a_minute() {
+    with_state(|_| {
+        let stub = Stub::start();
+        let one = |last| ok(json!({"count": 1, "direct": 1, "last": last}));
+        stub.answer(vec![one(9), one(11), one(11)]);
+        let the_box = boxed(&[("quick-otter-12", IDLE)]);
+        let notes = listen_until(&the_box, &meta(&stub.site), 100, |heard| {
+            direct(heard);
+            let more = Arc::clone(heard);
+            the_box
+                .lock()
+                .unwrap()
+                .raise
+                .push((3, Box::new(move || direct(&more))));
+        });
+        let at = the_box.lock().unwrap().typed_at();
+        assert_eq!(at.len(), 2);
+        assert!((60.0..65.0).contains(&(at[1] - at[0])), "{at:?}");
+        let held: Vec<_> = notes.iter().filter(|n| n.contains("telling it")).collect();
+        assert_eq!(held.len(), 1);
+        assert!(
+            held[0].contains("new messages for quick-otter-12;"),
+            "{held:?}"
+        );
     });
 }
 

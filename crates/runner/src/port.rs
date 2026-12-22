@@ -65,11 +65,9 @@ fn on_runtime<T>(work: impl Future<Output = anyhow::Result<T>>) -> anyhow::Resul
 /// The command that carries one connection into a container of the box's image, to `port` there.
 fn relay_command(container: &str, port: u16) -> Vec<String> {
     let port = port.to_string();
-    [
+    crate::engine::command(&[
         "docker", "exec", "-i", "-u", "agent", container, BOX_BIN, "box", "relay", &port,
-    ]
-    .map(String::from)
-    .to_vec()
+    ])
 }
 
 /// A port on this computer that's carried into a container, until this is dropped.
@@ -114,7 +112,9 @@ async fn pipe(conn: TcpStream, cmd: &[String]) -> std::io::Result<()> {
     let Some((program, args)) = cmd.split_first() else {
         return Ok(());
     };
-    let mut child = Command::new(program)
+    let mut cmd = Command::new(program);
+    crate::run::no_window(cmd.as_std_mut());
+    let mut child = cmd
         .args(args)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())

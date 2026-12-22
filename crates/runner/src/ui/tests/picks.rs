@@ -3,11 +3,11 @@
 
 use ratatui::text::Line;
 
-use super::{column_of, drawn, row_of};
+use super::{FULL, column_of, drawn, row_of};
 use crate::ui::look::{AMBER, beside, strong};
 use crate::ui::pick::{Ask, pick_from, said_yes};
 use crate::ui::screen::Key;
-use crate::ui::sheep::standing;
+use crate::ui::sheep::{COLS, standing};
 
 /// The stop question, as Home asks it.
 fn stop() -> Ask {
@@ -52,7 +52,7 @@ fn a_click_on_an_option_picks_it() {
 
 #[test]
 fn options_are_drawn_where_clicks_find_them() {
-    for above in [Vec::new(), standing()] {
+    for above in [Vec::new(), standing(FULL)] {
         let mut ask = stop();
         ask.above.clone_from(&above);
         for chosen in 0..2 {
@@ -73,13 +73,14 @@ fn options_are_drawn_where_clicks_find_them() {
 fn the_sheep_and_its_words_sit_above_the_question() {
     let mut ask = Ask::new("Pick one to open in this window.", &["@a".into()]);
     ask.above = beside(
-        &standing(),
+        &standing(FULL),
         &[Line::default(), Line::from(strong("Welcome back"))],
     );
     ask.hint = "↑↓ choose · Enter · Esc quits".into();
     let buf = drawn(&ask.lines(0), 60, 20);
     let welcome = row_of(&buf, "Welcome back").unwrap();
-    assert_eq!(column_of(&buf, welcome, "Welcome back"), Some(19));
+    let at = column_of(&buf, welcome, "Welcome back").map(usize::from);
+    assert_eq!(at, Some(COLS + 3), "beside the sheep");
     let question = row_of(&buf, "Pick one").unwrap();
     assert_eq!(usize::from(question), ask.above.len() + 1);
     assert_eq!(row_of(&buf, "@a").map(usize::from), Some(ask.top()));

@@ -11,7 +11,7 @@ use crate::run::{IMAGE, said, with_fake};
 use crate::sandbox::BOX_BIN;
 use crate::sandbox::disk::LABEL;
 use crate::sandbox::image::{
-    FILES, agent_hash, build, hash_of, put_session, waiting_since, with_box_binary,
+    FILES, agent_hash, build, building, hash_of, put_session, waiting_since, with_box_binary,
 };
 
 /// One of the box's files.
@@ -217,4 +217,12 @@ fn a_new_image_waits_for_the_box_to_start_again_from_when_docker_built_it() {
     // Also when the image was built since for another app, which the box got itself.
     assert_eq!(with_fake(image("files2 update2\n"), waiting_since), None);
     assert_eq!(with_fake(Box::new(|_, _| failed("")), waiting_since), None);
+}
+
+#[test]
+fn a_build_says_which_app_it_is_for() {
+    // `openherd login codex` first puts Codex in the box: it says so, before the wait.
+    assert!(building(true, Some("codex")).contains("Codex"));
+    assert_ne!(building(true, None), building(false, None));
+    assert_eq!(building(false, Some("codex")), building(false, None));
 }

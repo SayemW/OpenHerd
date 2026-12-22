@@ -9,6 +9,7 @@
 //! Every line for the person goes through [`say`] (or [`say_lines`]), so the checklist's
 //! spinner stays tidy.
 
+mod colors;
 mod home;
 mod key;
 mod look;
@@ -45,7 +46,7 @@ pub(crate) const LINK: Color = look::LINK;
 /// The checklist on this terminal: every step, and every line said meanwhile.
 static LIST: LazyLock<steps::Checklist> = LazyLock::new(|| {
     let spinners = look::shows().then(|| -> steps::Target { Arc::new(ProgressDrawTarget::stdout) });
-    steps::Checklist::new(Box::new(io::stdout()), spinners, look::Look::here())
+    steps::Checklist::new(Box::new(io::stdout()), spinners, colors::Look::here())
 });
 
 /// Starts a line of the checklist.
@@ -126,10 +127,9 @@ pub(crate) fn banner_lines(lines: &[Line<'static>]) {
     LIST.banner(lines);
 }
 
-/// The sheep standing still, eight lines of sixteen columns: to show above a choice, with
-/// [`beside`].
+/// The sheep standing still: to show above a choice, with [`beside`].
 pub(crate) fn sheep() -> Vec<Line<'static>> {
-    sheep::standing()
+    sheep::standing(colors::Look::here())
 }
 
 /// Asks the person to pick one of `options` (↑↓, Enter; Esc goes back), with the sheep above if
@@ -138,7 +138,7 @@ pub(crate) fn sheep() -> Vec<Line<'static>> {
 pub(crate) fn choose(question: &str, options: &[String], sheep: bool) -> Option<usize> {
     let mut asked = Ask::new(question, options);
     if sheep {
-        asked.above = sheep::standing();
+        asked.above = self::sheep();
     }
     ask(&asked)
 }
@@ -160,6 +160,9 @@ fn answer(prompt: &str) -> Option<String> {
         if !crate::paths::tty() {
             return None;
         }
+        // A program that was killed can leave a Windows console reading single keys, unseen:
+        // there, this has it read lines again.
+        let _ = crossterm::terminal::disable_raw_mode();
         LIST.put(prompt);
         let mut said = String::new();
         // Nothing read: the input ended, and no one answered.

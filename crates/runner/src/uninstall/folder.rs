@@ -7,9 +7,9 @@ use std::path::{Path, PathBuf};
 use super::{Report, again, and, base, home, shown};
 use crate::fail::stop;
 
-/// What OpenHerd keeps in its folder: its state, the Docker its installer set up, and the
-/// programs.
-const PARTS: [&str; 3] = ["state", "docker", "runner"];
+/// What OpenHerd keeps in its folder: its state, the Docker its installer set up (on a Mac, and in
+/// WSL), and the programs.
+const PARTS: [&str; 4] = ["state", "docker", "wsl", "runner"];
 /// OpenHerd's program, as the installer names it.
 const PROGRAM: &str = if cfg!(windows) {
     "openherd.exe"
@@ -142,7 +142,7 @@ impl Folder {
         if at.is_symlink() {
             return Ok(());
         }
-        gone(std::fs::remove_dir_all(&at), &at)
+        gone(clear(&at), &at)
     }
 
     /// Removes what's in a part of it, but not the part.
@@ -183,6 +183,23 @@ impl Folder {
         }
         Ok(())
     }
+}
+
+/// Removes a folder with all that's in it. Windows can keep what a program had open (WSL, a
+/// listener) for a moment after it ended, so there it tries for a few seconds.
+fn clear(dir: &Path) -> std::io::Result<()> {
+    let mut done = std::fs::remove_dir_all(dir);
+    let mut tries = if cfg!(windows) { 20 } else { 0 };
+    while tries > 0
+        && done
+            .as_ref()
+            .is_err_and(|e| e.kind() != ErrorKind::NotFound)
+    {
+        std::thread::sleep(std::time::Duration::from_millis(250));
+        done = std::fs::remove_dir_all(dir);
+        tries -= 1;
+    }
+    done
 }
 
 /// What came of removing `at`: one that's gone already is as good.

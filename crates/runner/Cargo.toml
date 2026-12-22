@@ -11,6 +11,7 @@ name = "openherd"
 path = "src/main.rs"
 
 [dependencies]
+anstyle-lossy = "1.1.6"
 anyhow.workspace = true
 base64 = "0.23.1"
 brotli-decompressor = "6.4.2"
@@ -20,6 +21,7 @@ clap = { version = "4.6.10", features = ["derive"] }
 # default crossterm watches it with kqueue, which on a Mac can't, and the window closes at once.
 crossterm = { version = "0.29.0", features = ["use-dev-tty"] }
 flate2 = "1.1.11"
+fs4 = "1.1.1"
 futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
 http = "1.6.0"
 http-body-util = "0.1.5"
@@ -39,6 +41,7 @@ ruzstd = "0.9.1"
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
+terminal-colorsaurus = "1.0.3"
 time = { workspace = true, features = ["local-offset"] }
 tokio = { workspace = true, features = ["io-std", "io-util", "process"] }
 tokio-rustls = { version = "0.26.6", default-features = false, features = ["aws_lc_rs", "tls12"] }
@@ -53,8 +56,10 @@ webpki-roots = "1.0.12"
 [target.'cfg(unix)'.dependencies]
 signal-hook = "0.3.18"
 
-# Windows doesn't remove a program that runs: `openherd uninstall` removes its own once it ended.
 [target.'cfg(windows)'.dependencies]
+# The handles `openherd` writes to, kept from what it leaves running (stdio.rs). crossterm's too.
+filedescriptor = "0.8.3"
+# Windows doesn't remove a program that runs: `openherd uninstall` removes its own once it ended.
 self-replace = "1.5.0"
 
 [lints]

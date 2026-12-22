@@ -12,11 +12,11 @@
 
 use std::fs::{File, TryLockError};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
-use super::{assets, differ, installed_in, newest_sums, source, sum_for};
+use super::{assets, differ, installed_in, newest_sums, program_in, source, sum_for};
 use crate::paths::path;
 use crate::run::{IMAGE, sh};
 
@@ -70,6 +70,9 @@ pub(super) struct Seen {
     /// The newest `SHA256SUMS`.
     #[serde(default)]
     pub(super) sums: String,
+    /// When they were fetched, in seconds since 1970.
+    #[serde(default)]
+    sums_at: f64,
     /// The newest OpenHerd a notification told of: its sums for this computer and the box.
     #[serde(default)]
     told: String,
@@ -159,15 +162,27 @@ fn newest(sums: &str) -> String {
     })
 }
 
-/// Whether `sums` names an OpenHerd newer than the one in `dir`.
-fn newer_than(dir: &Path, sums: &str) -> bool {
-    !sums.is_empty() && differ(dir, sums).is_some_and(|(here, boxed)| here || boxed)
+/// When the OpenHerd in `dir` was put there, in seconds since 1970: 0 when that can't be read.
+fn placed(dir: &Path) -> f64 {
+    std::fs::metadata(program_in(dir))
+        .and_then(|program| program.modified())
+        .ok()
+        .and_then(|at| at.duration_since(UNIX_EPOCH).ok())
+        .map_or(0.0, |since| since.as_secs_f64())
+}
+
+/// Whether what the looks found names an OpenHerd newer than the one in `dir`. Sums fetched before
+/// that one was put there say nothing of it: the installer ran since, and got the newest.
+fn newer_than(dir: &Path, seen: &Seen) -> bool {
+    !seen.sums.is_empty()
+        && seen.sums_at >= placed(dir)
+        && differ(dir, &seen.sums).is_some_and(|(here, boxed)| here || boxed)
 }
 
 /// What there is to tell at `now`, by `seen`, for the OpenHerd in `dir` (None for one that
 /// didn't come from OpenHerd's installer: it's updated the way it came).
 fn news_in(seen: &Seen, dir: Option<&Path>, now: f64) -> Option<News> {
-    if dir.is_some_and(|dir| newer_than(dir, &seen.sums)) {
+    if dir.is_some_and(|dir| newer_than(dir, seen)) {
         return Some(News::Newer);
     }
     (!seen.image.is_empty() && now - seen.image_since >= WEEK).then_some(News::OldApps)
@@ -211,6 +226,7 @@ fn update_seen(
     seen.checked = now;
     if let Some(sums) = sums {
         seen.sums = sums;
+        seen.sums_at = now;
     }
     see_image(seen, image, now);
     match news_in(seen, dir, now)? {
@@ -259,6 +275,7 @@ pub(super) fn saw_sums(sums: &str) {
     let file = seen_file();
     let mut seen = read(&file);
     sums.clone_into(&mut seen.sums);
+    seen.sums_at = crate::paths::now();
     write(&file, &seen);
 }
 
@@ -272,120 +289,4 @@ pub(crate) fn box_rebuilt() {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// Whether the box runs this very build, as on Linux: then the two are one file's copies.
-    fn shared() -> bool {
-        let (mine, theirs) = assets().unwrap();
-        mine == theirs
-    }
-
-    /// A folder like the installer's: this program and the box's, with these bytes.
-    fn installed(here: &[u8], boxed: &[u8]) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("openherd-newer-{}", uuid::Uuid::new_v4()));
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(super::super::program_in(&dir), here).unwrap();
-        let boxed = if shared() { here } else { boxed };
-        std::fs::write(dir.join("openherd-box"), boxed).unwrap();
-        dir
-    }
-
-    /// A `SHA256SUMS` naming these bytes for this computer and the box.
-    fn sums_for(here: &[u8], boxed: &[u8]) -> String {
-        use sha2::{Digest, Sha256};
-        let (mine, theirs) = assets().unwrap();
-        let hex = |b: &[u8]| super::super::hex(&Sha256::digest(b));
-        if shared() {
-            return format!("{}  {mine}\n", hex(here));
-        }
-        format!("{}  {mine}\n{}  {theirs}\n", hex(here), hex(boxed))
-    }
-
-    #[test]
-    fn a_newer_openherd_is_told_of_once() {
-        let dir = installed(b"old", b"old box");
-        let at = Some(dir.as_path());
-        let mut seen = Seen::default();
-        let same = Some(sums_for(b"old", b"old box"));
-        assert_eq!(update_seen(&mut seen, 1.0, same, None, at), None);
-        let newer = sums_for(b"new", b"old box");
-        let told = update_seen(&mut seen, 2.0, Some(newer.clone()), None, at);
-        assert_eq!(told, Some(News::Newer));
-        assert_eq!(
-            news_in(&seen, at, 2.0),
-            Some(News::Newer),
-            "said after commands"
-        );
-        assert_eq!(
-            update_seen(&mut seen, 3.0, Some(newer), None, at),
-            None,
-            "once"
-        );
-        assert_eq!(
-            update_seen(&mut seen, 4.0, None, None, at),
-            None,
-            "a look that fetched nothing keeps what it knew, and tells nothing again"
-        );
-        assert_eq!(news_in(&seen, at, 4.0), Some(News::Newer));
-        assert_eq!(
-            news_in(&seen, None, 4.0),
-            None,
-            "not for a build of one's own"
-        );
-        if !shared() {
-            let newest = Some(sums_for(b"old", b"new box"));
-            let told = update_seen(&mut seen, 5.0, newest, None, at);
-            assert_eq!(told, Some(News::Newer), "a newer box is a newer OpenHerd");
-            std::fs::write(dir.join("openherd-box"), b"new box").unwrap();
-            assert_eq!(
-                news_in(&seen, at, 5.0),
-                None,
-                "once updated, nothing to say"
-            );
-        }
-        std::fs::remove_dir_all(&dir).unwrap();
-    }
-
-    #[test]
-    fn apps_a_week_old_are_told_of_once_a_box() {
-        let mut seen = Seen::default();
-        let image = || Some("sha256:a".to_string());
-        assert_eq!(update_seen(&mut seen, 0.0, None, image(), None), None);
-        assert_eq!(update_seen(&mut seen, DAY, None, image(), None), None);
-        let told = update_seen(&mut seen, WEEK, None, image(), None);
-        assert_eq!(
-            told,
-            Some(News::OldApps),
-            "a week after the box was first seen"
-        );
-        assert_eq!(news_in(&seen, None, WEEK + DAY), Some(News::OldApps));
-        assert_eq!(update_seen(&mut seen, WEEK + DAY, None, None, None), None);
-        let rebuilt = Some("sha256:b".to_string());
-        see_image(&mut seen, rebuilt.clone(), WEEK + DAY);
-        assert_eq!(news_in(&seen, None, WEEK + 2.0 * DAY), None, "a new box");
-        let told = update_seen(&mut seen, 2.0 * WEEK + DAY, None, rebuilt, None);
-        assert_eq!(told, Some(News::OldApps), "and a week later, again");
-    }
-
-    #[test]
-    fn what_a_look_found_is_kept_whole() {
-        let dir = installed(b"", b"");
-        let file = dir.join("update.json");
-        assert_eq!(read(&file), Seen::default(), "no look yet");
-        let seen = Seen {
-            checked: 7.0,
-            sums: "ab  openherd-x\n".into(),
-            told: "ab cd".into(),
-            image: "sha256:a".into(),
-            image_since: 3.0,
-            told_image: String::new(),
-            tried: 0.0,
-            failed: 0.0,
-            ready: 0.0,
-        };
-        write(&file, &seen);
-        assert_eq!(read(&file), seen);
-        std::fs::remove_dir_all(&dir).unwrap();
-    }
-}
+mod tests;

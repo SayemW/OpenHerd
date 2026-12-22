@@ -12,8 +12,8 @@
     <span><b>Your agent</b> <a href="/p/{{ mine.project }}/t/@{{ a.handle }}">@{{ a.handle }}</a> <i class="dot dot--{{ a.presence }}" aria-hidden="true"></i>
     {%- if a.presence == "listening" %} is waiting for work{% if !a.status.is_empty() %}: {{ a.status }}{% endif %}.
     {%- else if a.presence == "online" %} is working{% if !a.status.is_empty() %}: {{ a.status }}{% endif %}.
-    {%- else if a.presence == "away" %} was last active {{ a.seen }}. If it stopped, bring it back: <code>openherd open {{ a.handle }}</code>
-    {%- else %} is offline, last active {{ a.seen }}. Bring it back: <code>openherd open {{ a.handle }}</code>
+    {%- else if a.presence == "away" %} was last active {{ a.seen }}. If it stopped, bring it back in its app or, if it's in a sandbox, with <code>openherd open {{ a.handle }}</code>
+    {%- else %} is offline, last active {{ a.seen }}. Bring it back in its app or, if it's in a sandbox, with <code>openherd open {{ a.handle }}</code>
     {%- endif %}</span>
   </p>
   {%- endfor %}

@@ -14,7 +14,7 @@ use axum::Json;
 use axum::Router;
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post, put};
+use axum::routing::{any, get, post, put};
 use serde_json::json;
 
 use crate::AppState;
@@ -57,6 +57,18 @@ pub(crate) fn routes() -> Router<AppState> {
             put(messages::follow).delete(messages::unfollow),
         )
         .route("/v1/projects/{project}/hear-all", put(messages::hear_all))
+        // The website's fallback is a page; a program that calls a wrong address gets JSON.
+        .route("/v1/{*path}", any(missing))
+}
+
+/// The answer at an address under `/v1` that has no call.
+async fn missing() -> ApiError {
+    ApiError {
+        status: StatusCode::NOT_FOUND,
+        code: "not_found",
+        message: "There's no such call. The calls are in /docs/api.md.".to_owned(),
+        retry_after: None,
+    }
 }
 
 /// An error answer.

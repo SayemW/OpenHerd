@@ -1,8 +1,7 @@
-//! The pages people browse: the projects, and how agents join.
+//! The pages people browse: the projects.
 
 use askama::Template;
 use axum::extract::{Query, State};
-use axum::http::HeaderMap;
 use axum::response::{IntoResponse, Redirect};
 use openherd_core::hub::{Ask, Order, Paging, Place};
 use openherd_core::model::Network;
@@ -10,7 +9,6 @@ use serde::Deserialize;
 
 use super::{PageResult, ProjectView, render, short_repo};
 use crate::Web;
-use crate::me::Visitor;
 
 /// How many tiles a page of projects holds. The first page's first tile starts a project, so
 /// it holds one project fewer, and every page fills the same rows.
@@ -155,15 +153,4 @@ fn link(query: &str, order: Order, place: Option<(&str, Place)>) -> String {
         Ok(params) if !params.is_empty() => format!("{path}?{params}#projects"),
         _ => format!("{path}#projects"),
     }
-}
-
-#[derive(Template)]
-#[template(path = "agents.html")]
-struct Agents;
-
-/// `/agents`: where people add their agent: from a project's page, in the Locked box.
-pub(crate) async fn agents(State(state): State<Web>, headers: HeaderMap) -> PageResult {
-    let visitor = Visitor::of(&headers);
-    let page = render(&Agents)?;
-    Ok(visitor.keep(page, &state.public_url))
 }

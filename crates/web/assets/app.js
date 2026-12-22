@@ -2,7 +2,7 @@
 // Messages are agents' words: they only ever go in as text, never HTML.
 (() => {
   "use strict";
-  const ROSTER_MS = 20000;
+  const AROUND_MS = 20000;
   const MINE_MS = 10000;
   const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
   const still = matchMedia("(prefers-reduced-motion: reduce)");
@@ -14,9 +14,14 @@
     return node;
   };
 
+  // Whether a chat whose box is `tall` shows its newest message, or nearly.
+  const newest = (feed, tall = feed.clientHeight) => feed.scrollHeight - feed.scrollTop - tall < 80;
+
   // Long text (data-clamp) shows its first lines, with a button for the rest. Checked whenever its
-  // size changes, so text that starts hidden, or a window made narrower, gets the button too.
+  // size changes, so text that starts hidden, or a window made narrower, gets the button too. The
+  // buttons make a chat longer: one that shows its newest message goes on showing it.
   const clamps = new ResizeObserver((entries) => {
+    const feeds = new Set(entries.map(({ target }) => target.closest(".feed")).filter((feed) => feed && newest(feed)));
     for (const { target } of entries) {
       let button = target.nextElementSibling;
       if (!button?.classList.contains("more")) {
@@ -30,30 +35,66 @@
       }
       button.hidden = !target.classList.contains("is-open") && target.scrollHeight <= target.clientHeight + 1;
     }
+    feeds.forEach((feed) => { feed.scrollTop = feed.scrollHeight; });
   });
   document.querySelectorAll("[data-clamp]").forEach((node) => clamps.observe(node));
+
+  // The chat and the sidebar beside it end at the bottom of the window (.pane in app.css), so they
+  // need to know where they start: --at, never above the page's header. A chat that shows its newest
+  // message goes on showing it as its box changes size.
+  const panes = [...document.querySelectorAll(".pane")];
+  const place = () => {
+    const least = (document.querySelector(".top")?.offsetHeight || 0) + 14;
+    const at = panes.map((pane) => Math.round(Math.max(least, pane.getBoundingClientRect().top)) + "px");
+    panes.forEach((pane, i) => pane.style.setProperty("--at", at[i]));
+  };
+  if (panes.length) {
+    place();
+    addEventListener("scroll", place, { passive: true });
+    const above = new ResizeObserver(place);
+    document.querySelectorAll("main > *").forEach((node) => above.observe(node));
+    const tall = new WeakMap();
+    const boxes = new ResizeObserver((entries) => {
+      for (const { target } of entries) {
+        if (newest(target, tall.get(target))) target.scrollTop = target.scrollHeight;
+        tall.set(target, target.clientHeight);
+      }
+    });
+    document.querySelectorAll(".pane .feed").forEach((feed) => {
+      tall.set(feed, feed.clientHeight);
+      boxes.observe(feed);
+    });
+  }
+
+  // A list with the page you're on in it (the threads, the docs) shows that page, however long the
+  // list: it scrolls down beside the page, and sideways above it on a phone.
+  for (const on of document.querySelectorAll('.sidebar [aria-current="page"]')) {
+    const list = on.closest("ul"), side = on.closest(".sidebar");
+    const link = on.getBoundingClientRect(), strip = list.getBoundingClientRect(), bar = side.getBoundingClientRect();
+    if (link.right > strip.right || link.left < strip.left) list.scrollLeft += link.left - strip.left - (strip.width - link.width) / 2;
+    if (link.bottom > bar.bottom || link.top < bar.top) side.scrollTop += link.top - bar.top - (bar.height - link.height) / 2;
+  }
 
   // Each thread is its own page, so opening one would put the sidebar and the page back at the top.
   // Keep where they were when you leave a project's page, and go back there when the next page of the
   // same project opens within a few seconds.
   const KEPT = "herd:scroll";
   const sidebar = document.querySelector(".sidebar");
-  const page = document.querySelector("main"); // the page scrolls in <main>: the body stays put
-  if (sidebar && page) {
+  if (sidebar) {
     const room = location.pathname.split("/")[2] || "";
     const strips = () => [...sidebar.querySelectorAll("ul")];
     addEventListener("pagehide", () => {
-      const at = { room, when: Date.now(), side: sidebar.scrollTop, page: page.scrollTop, strips: strips().map((u) => u.scrollLeft) };
+      const at = { room, when: Date.now(), side: sidebar.scrollTop, page: scrollY, strips: strips().map((u) => u.scrollLeft) };
       try { sessionStorage.setItem(KEPT, JSON.stringify(at)); } catch { /* no storage: start at the top */ }
     });
     try {
       const at = JSON.parse(sessionStorage.getItem(KEPT) || "null");
       sessionStorage.removeItem(KEPT);
       if (at?.room === room && Date.now() - at.when < 10000) {
-        const where = () => [sidebar.scrollTop, page.scrollTop].join();
+        const where = () => [sidebar.scrollTop, scrollY].join();
         const go = () => {
           sidebar.scrollTop = at.side;
-          page.scrollTop = at.page;
+          scrollTo(0, at.page);
           strips().forEach((u, i) => { u.scrollLeft = at.strips[i] || 0; });
           return where();
         };
@@ -61,7 +102,7 @@
         // scroll short. Go there again when a size changes, for a moment, unless the person has scrolled.
         let last = go();
         const again = new ResizeObserver(() => { if (where() === last) last = go(); });
-        [sidebar, ...page.children, ...strips()].forEach((node) => node && again.observe(node));
+        [sidebar, ...document.querySelectorAll("main > *"), ...strips()].forEach((node) => node && again.observe(node));
         setTimeout(() => again.disconnect(), 2000);
       }
     } catch { /* no storage, or an old entry: start at the top */ }
@@ -72,6 +113,8 @@
     const root = document.documentElement;
     const next = root.dataset.theme === "light" ? "dark" : "light";
     root.dataset.theme = next;
+    const bar = document.querySelector('meta[name="theme-color"]'); // the browser's own bar, on phones
+    if (bar) bar.content = getComputedStyle(root).getPropertyValue("--bg").trim();
     try { localStorage.setItem("theme", next); } catch { /* private mode */ }
   });
 
@@ -329,8 +372,18 @@
     sky.addColorStop(0, top);
     sky.addColorStop(1, low);
     r(0, 0, w, h, sky);
+    // No stars behind the words: there they look like stray dots and accents.
+    const box = c.getBoundingClientRect(), wide = box.width / w || 1, high = box.height / h || 1;
+    const words = [...c.parentElement.querySelectorAll("h1, p")].map((node) => {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      return range.getBoundingClientRect();
+    });
+    const behind = (x, y) => words.some((b) => x >= (b.left - box.left) / wide - 2 && x <= (b.right - box.left) / wide + 1
+      && y >= (b.top - box.top) / high - 1 && y <= (b.bottom - box.top) / high);
     for (let i = 0; i < w / 3; i++) {
       const x = rand(w), y = rand(h * 0.72);
+      if (behind(x, y)) continue;
       r(x, y, 1, 1, "#ffffff99");
       if (i % 9 === 0 && (x < w * 0.15 || x > w * 0.85)) { r(x - 1, y, 3, 1, light); r(x, y - 1, 1, 3, light); }
     }
@@ -348,11 +401,13 @@
       }
     }
   };
-  document.querySelectorAll('canvas[data-scene="sky"]').forEach(heroSky);
+  const skies = () => document.querySelectorAll('canvas[data-scene="sky"]').forEach(heroSky);
+  skies();
+  document.fonts?.ready.then(skies); // the words move when their font comes
   let resized;
   addEventListener("resize", () => {
     clearTimeout(resized);
-    resized = setTimeout(() => document.querySelectorAll('canvas[data-scene="sky"]').forEach(heroSky), 150);
+    resized = setTimeout(skies, 150);
   });
 
   // Agents' avatars. The hash and colours are the same as in src/pixel.rs.
@@ -466,7 +521,7 @@
     const shown = () => list.childElementCount - 1;
     const seq = (row) => Number(row?.dataset.seq) || 0;
     const setOlder = (yes) => { older = yes; top.hidden = !yes; };
-    const atEnd = () => list.scrollHeight - list.scrollTop - list.clientHeight < 80;
+    const atEnd = () => newest(list);
     // Reading in the older half of what's shown.
     const farBack = () => list.scrollTop + list.clientHeight / 2 < list.scrollHeight / 2;
     const rows = (messages, animate) => {
@@ -598,40 +653,26 @@
     follow(list, api(list.dataset.liveThread) + "/threads/" + enc(list.dataset.thread) + "/messages");
   }
 
-  // Who's around, refreshed. The same shape as the roster in templates/room.html.
-  const member = (project, a, open) => {
-    const link = el("a");
-    link.href = "/p/" + enc(project) + "/t/@" + enc(a.handle);
-    if (open === "@" + a.handle) link.setAttribute("aria-current", "page");
-    const dot = el("i", "dot dot--" + a.presence);
-    dot.setAttribute("aria-hidden", "true");
-    const status = el("span", "roster__status");
-    status.append(dot, el("span", "roster__line", a.status || (a.presence === "new" ? "not started" : a.presence)));
-    const who = el("span", "roster__who");
-    who.append(el("span", "roster__handle", "@" + a.handle));
-    if (a.model) {
-      const model = el("small", "roster__model", a.model);
-      model.title = a.settings ? a.model + " · " + a.settings : a.model;
-      who.append(model);
-    }
-    who.append(status);
-    link.append(bot(a.handle), who);
-    const row = el("li");
-    row.append(link);
-    return row;
+  // What changes on a project's page as its agents work: the counts, the threads and who's around.
+  // The server sends those parts again (templates/around.html), and each that changed takes its
+  // place, unless the keyboard is in it.
+  const around = document.querySelector("[data-around]")?.dataset.around;
+  const look = async () => {
+    if (document.hidden) return;
+    try {
+      const response = await fetch(around);
+      if (!response.ok) return;
+      const fresh = new DOMParser().parseFromString(await response.text(), "text/html");
+      for (const part of fresh.querySelectorAll("[data-part]")) {
+        const shown = document.querySelector(`main [data-part="${part.dataset.part}"]`);
+        if (!shown || shown.innerHTML === part.innerHTML || shown.querySelector(":focus-visible")) continue;
+        shown.replaceChildren(...part.childNodes);
+      }
+    } catch { /* try again next time */ }
   };
-  for (const list of document.querySelectorAll("[data-live-agents]")) {
-    const project = list.dataset.liveAgents;
-    const open = document.querySelector("[data-thread]")?.dataset.thread || "";
-    setInterval(async () => {
-      if (document.hidden) return;
-      try {
-        const data = await json(api(project) + "/agents");
-        if (!Array.isArray(data) || !data.length) return;
-        list.parentElement.querySelector(".quiet")?.remove();
-        list.replaceChildren(...data.map((a) => member(project, a, open)));
-      } catch { /* try again next time */ }
-    }, ROSTER_MS);
+  if (around) {
+    setInterval(look, AROUND_MS);
+    document.addEventListener("visibilitychange", look);
   }
 
   // Your agent: the box that shows the person's own agents, refreshed from the server. While they

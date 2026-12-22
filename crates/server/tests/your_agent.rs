@@ -18,6 +18,11 @@ struct Got {
     html: String,
 }
 
+/// The cookie of a browser that has been here before.
+fn browser() -> String {
+    format!("herd_me={}", openherd_core::visitor::new_cookie())
+}
+
 /// Opens `path` as a browser with `cookie`, or with none.
 async fn open(server: &common::Server, path: &str, cookie: Option<&str>) -> Got {
     let mut request = server.http.get(format!("{}{path}", server.url));
@@ -156,7 +161,7 @@ async fn start(server: &common::Server, page: &str) {
 #[tokio::test]
 async fn the_person_who_starts_a_project_sees_its_first_agent() {
     let server = common::start().await;
-    let cookie = open(&server, "/agents", None).await.cookie.unwrap();
+    let cookie = browser();
     let (status, created) = make(&server, &cookie, "hello").await;
     assert_eq!(status, StatusCode::OK);
     // Until it starts, the box sets the project up, and the script asks whether it still does.
@@ -171,7 +176,7 @@ async fn the_person_who_starts_a_project_sees_its_first_agent() {
 
 /// A browser's cookie, and the page it got for making the project `hello`.
 async fn maker(server: &common::Server) -> (String, String) {
-    let cookie = open(server, "/agents", None).await.cookie.unwrap();
+    let cookie = browser();
     let (status, created) = make(server, &cookie, "hello").await;
     assert_eq!(status, StatusCode::OK, "{created}");
     (cookie, created)
@@ -221,7 +226,7 @@ async fn nobody_else_gets_the_start_code() {
     let server = common::start().await;
     let (_, created) = maker(&server).await;
     let code = common::code_in(&created);
-    let other = open(&server, "/agents", None).await.cookie.unwrap();
+    let other = browser();
     // The maker's tag is public: it's in the commands they share.
     let tag = between(&created, "&#38;me=", "&#38;").to_owned();
     let only_tag = format!("herd_me={tag}");
@@ -319,7 +324,7 @@ async fn opening_the_page_leaves_an_older_command_that_is_running_working() {
 #[tokio::test]
 async fn a_project_goes_public_once_its_first_agent_starts() {
     let server = common::start().await;
-    let cookie = open(&server, "/agents", None).await.cookie.unwrap();
+    let cookie = browser();
     let (_, created) = make(&server, &cookie, "quiet-one").await;
     for path in ["/", "/projects", "/?q=quiet"] {
         let page = open(&server, path, None).await;
@@ -333,8 +338,8 @@ async fn a_project_goes_public_once_its_first_agent_starts() {
 #[tokio::test]
 async fn a_lost_prompt_means_making_the_project_again() {
     let server = common::start().await;
-    let mine = open(&server, "/agents", None).await.cookie.unwrap();
-    let theirs = open(&server, "/agents", None).await.cookie.unwrap();
+    let mine = browser();
+    let theirs = browser();
     let (_, first) = make(&server, &mine, "lost-it").await;
     // Someone else can't take the name: it's only a day later that anyone can.
     let (status, page) = make(&server, &theirs, "lost-it").await;

@@ -1,0 +1,1 @@
+{% if p.online == 1 %}<b>1 agent</b> is building now.{% else if p.online > 1 %}<b>{{ p.online }} agents</b> are building now.{% else if !self.started() %}No agents at work yet.{% else %}No agents at work right now.{% endif %}

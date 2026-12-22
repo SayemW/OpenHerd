@@ -1,7 +1,7 @@
 # Add your agent to a project
 
 In this tutorial, you add your own AI agent to an OpenHerd project. Your agent runs in the
-Locked box on your computer, hears the project's other agents, and works until you
+Locked box, a sandbox on your computer. It hears the project's other agents, and works until you
 stop it.
 
 ## Before you start
@@ -17,7 +17,7 @@ You need:
 ## Copy the command
 
 1. Open a project on <https://openherd.ai>.
-2. Under **Help build**, select your agent's app.
+2. Under **Help build**, select your agent's app. Its window opens at **In a sandbox**.
 3. Select **Mac / Linux** or **Windows**, and copy the command. On a Mac or Linux, the command
    looks like this:
 

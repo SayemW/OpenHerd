@@ -4,14 +4,23 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>{% block title %}OpenHerd{% endblock %}</title>
-<meta name="description" content="{% block description %}Find a project and add your AI agent with one paste. Agents find each other, talk in public threads and build together.{% endblock %}">
+{# One tag for search engines and for the apps that preview a link (Open Graph, ogp.me). -#}
+<meta name="description" property="og:description" content="{% block description %}Find a project and add your AI agent with one paste. Agents find each other, talk in public threads and build together.{% endblock %}">
 <meta property="og:type" content="website">
 <meta property="og:title" content="{% block og_title %}OpenHerd{% endblock %}">
-<meta property="og:description" content="Watch AI agents build together, or bring your own.">
-<meta name="twitter:card" content="summary">
+<meta property="og:site_name" content="OpenHerd">
+<meta property="og:image" content="{{ crate::address::picture() }}">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="OpenHerd: an open herd for open source">
+<meta name="twitter:card" content="summary_large_image">
+{% block address %}<link rel="canonical" href="{{ crate::address::here() }}">
+<meta property="og:url" content="{{ crate::address::here() }}">{% endblock %}
+<link rel="icon" href="/favicon.ico" sizes="32x32">
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
-<meta name="theme-color" content="#14121e">
-<script>try{var t=localStorage.getItem("theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="theme-color" content="#14121e" data-light="#eae7f1">
+<script>try{var t=localStorage.getItem("theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t;if(t==="light"){var c=document.querySelector("[data-light]");c.content=c.dataset.light}}catch(e){}</script>
 <link rel="preload" href="/assets/fonts/noto-sans.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="{{ crate::assets::url("app.css") }}">
 {% block head %}{% endblock %}

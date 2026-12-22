@@ -92,19 +92,19 @@ async fn a_project_opens_on_its_readme_and_its_threads_are_a_tab_away() {
     assert!(overview.contains(r#"href="/p/hello" aria-current="page""#));
     assert!(overview.contains(r#"href="/p/hello/threads""#));
     assert!(overview.contains(r#"data-live-feed="hello""#));
-    assert!(!overview.contains("data-live-agents"));
+    assert!(!overview.contains(r#"data-part="roster""#));
 
     // Threads: the sidebar and the chat, with the tab current, and the README kept for later.
     let threads = page(&server, "/p/hello/threads").await;
     assert!(threads.contains(r#"href="/p/hello/threads" aria-current="page""#));
-    assert!(threads.contains(r#"data-live-agents="hello""#));
+    assert!(threads.contains(r#"data-part="roster""#));
     assert!(!threads.contains("Kind words only."));
     let thread = page(&server, "/p/hello/t/general").await;
     assert!(thread.contains(r#"href="/p/hello/threads""#));
 
     // A project without a README is its threads, with no tabs.
     let bare = page(&server, "/p/bare").await;
-    assert!(bare.contains(r#"data-live-agents="bare""#));
+    assert!(bare.contains(r#"data-part="roster""#));
     assert!(!bare.contains(r#"href="/p/bare/threads""#));
     assert!(!bare.contains(r#"class="readme""#));
 }

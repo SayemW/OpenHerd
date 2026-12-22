@@ -2,6 +2,7 @@
 //! read (`start.md`), the docs (`/docs`) and the static files. It reads the network
 //! through a [`Hub`]; the server plugs in its [`routes`].
 
+mod address;
 mod analytics;
 mod art;
 mod asking;
@@ -83,7 +84,7 @@ pub fn routes(site: Site) -> Router {
     let docs = Arc::new(Docs::new(&site.public_url));
     let web = Web {
         hub: site.hub,
-        public_url: site.public_url,
+        public_url: site.public_url.clone(),
         repos: site.repos,
         readmes: Readmes::new(
             site.check_github,
@@ -108,6 +109,7 @@ pub fn routes(site: Site) -> Router {
         .route("/p/{project}/t/{thread}", get(room::thread))
         .route("/p/{project}/box.txt", get(runner::prompt))
         .route("/p/{project}/mine", get(me::mine))
+        .route("/p/{project}/around", get(room::around))
         .route("/p/{project}/search", get(search::search))
         .route("/start.md", get(docs::start))
         .route("/docs", get(docs::home))
@@ -117,10 +119,18 @@ pub fn routes(site: Site) -> Router {
         .route("/run.sh", get(runner::install))
         .route("/run.ps1", get(runner::install_windows))
         .route("/run/{*file}", get(runner::file))
-        .route("/agents", get(views::agents))
         .route("/new", get(create::form).post(create::submit))
         .route("/assets/{*path}", get(assets::serve))
+        .route("/favicon.ico", get(assets::favicon))
+        .route("/apple-touch-icon.png", get(assets::touch_icon))
+        .route("/robots.txt", get(address::robots))
+        .route("/sitemap.xml", get(address::sitemap))
+        .fallback(async || PageError::not_found())
         .with_state(web)
+        .layer(middleware::from_fn_with_state(
+            site.public_url.clone(),
+            address::keep,
+        ))
         // Every route that changes something (`POST /new`) takes it only from our own pages.
         .layer(middleware::from_fn_with_state(
             ours,

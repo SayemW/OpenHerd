@@ -264,7 +264,13 @@ fn home_bar(scene: &Scene<'_>) -> (Vec<Span<'static>>, Option<Span<'static>>) {
         1 => "close, it keeps working",
         _ => "close, they keep working",
     };
-    let mut keys = vec![("↑↓", "choose"), ("Enter", "open")];
+    let enter = match target(v, scene.picked).map(|a| &a.state) {
+        None => "add",
+        Some(State::Stopped) => "start",
+        Some(State::Leaving | State::Left(_)) => "bring back",
+        Some(_) => "open",
+    };
+    let mut keys = vec![("↑↓", "choose"), ("Enter", enter)];
     if alone(v).is_some() && v.agents.len() == 1 {
         keys.remove(0);
         keys.push(("A", "add an agent"));

@@ -205,7 +205,7 @@ pub(super) fn several() -> Now {
             "calm-kiwi-12",
             "Codex",
             "tidepool",
-            State::Left("2h".into()),
+            State::Left("2 h ago".into()),
         ),
     ]);
     v.latest

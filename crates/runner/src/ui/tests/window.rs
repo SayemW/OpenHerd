@@ -291,6 +291,24 @@ fn one_that_isnt_running_is_brought_back() {
 }
 
 #[test]
+fn home_is_about_the_agent_thats_picked() {
+    let mut v = busy(State::Waiting);
+    let mut left = several().agents.remove(3);
+    left.name = "sunny-maple-10".into();
+    v.agents.push(left);
+    let mut shown = Shown::new(v, 120, 34);
+    assert!(row_of(&shown.see(), "@brave-fox-91  ·").is_some());
+    shown.press(KeyCode::Up);
+    shown.press(KeyCode::Up);
+    let buf = shown.see();
+    assert!(row_of(&buf, "@brave-fox-91  ·").is_none(), "it's the other");
+    assert!(row_of(&buf, "@sunny-maple-10 left").is_some());
+    assert!(row(&buf, 33).contains("Enter bring back"));
+    let listed = shown.picked().concat();
+    assert!(listed.contains("2 h ago"), "{listed}");
+}
+
+#[test]
 fn stopping_an_agent_asks_first_and_shows_at_once() {
     let mut shown = Shown::new(several(), 120, 34);
     shown.press(KeyCode::Char('s'));

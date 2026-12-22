@@ -88,7 +88,9 @@ pub(crate) fn home(
     (cols, rows): (u16, u16),
 ) -> Page {
     let (width, rows) = (usize::from(cols), usize::from(rows));
-    let one = alone(v);
+    // One alone is what Home is about, unless one that left is picked.
+    let next = target(v, picked);
+    let one = alone(v).filter(|one| next.is_none_or(|a| a.name == one.name));
     let words = one.map_or_else(|| all_of_them(v), who);
     let mut lines = if cols >= WITH_SHEEP {
         beside(sheep, &words)
@@ -105,7 +107,7 @@ pub(crate) fn home(
         lines.extend(how_it_goes(one, added));
     }
     lines.push(Line::default());
-    let key = key(target(v, picked), one.is_some(), width);
+    let key = key(next, one.is_some(), width);
     lines.truncate(rows.saturating_sub(key.len()));
     let at = lines.len()..lines.len() + key.len();
     lines.extend(key);

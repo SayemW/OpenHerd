@@ -77,11 +77,11 @@ impl State {
         }
     }
 
-    /// Its words, in its color; when it left, for one that did.
+    /// Its words, in its color; for one that left, how long ago: its group says that it did.
     fn said(&self) -> Span<'static> {
         match self {
             Self::Working => paint(self.words(), GREEN),
-            Self::Left(ago) => paint(format!("left {ago}"), MUTED),
+            Self::Left(ago) => paint(ago.clone(), MUTED),
             s if s.needs_person() => bold(s.words(), AMBER),
             _ => paint(self.words(), MUTED),
         }

@@ -7,7 +7,7 @@ use std::sync::Once;
 
 use super::clock;
 use super::process::listener_pid;
-use super::terminal::{detach_window, notify};
+use super::terminal::notify;
 use crate::agents::agents;
 
 /// Seconds within which windows close together.
@@ -67,7 +67,6 @@ pub(super) fn closing() -> io::Result<impl Future<Output = io::Result<()>>> {
 /// What's left to do as this window closes. Of windows that close together (their terminal app was
 /// quit), one tells the person.
 pub(super) fn closed() {
-    detach_window();
     let one = crate::lock::now("closing.lock").ok().flatten();
     if one.is_some() {
         let all = agents();
@@ -84,7 +83,7 @@ pub(super) fn closed() {
 }
 
 /// What the person hears of the agents that work on.
-pub(super) fn works_on(agents: &[&str]) -> Option<String> {
+pub(crate) fn works_on(agents: &[&str]) -> Option<String> {
     match agents {
         [] => None,
         [one] => Some(format!("{one} keeps working. Type openherd to see it.")),

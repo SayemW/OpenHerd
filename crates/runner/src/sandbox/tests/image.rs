@@ -48,15 +48,11 @@ fn the_files_are_in_order_and_the_image_holds_this_program() {
 }
 
 #[test]
-fn the_terminals_bar_has_homes_tabs() {
+fn the_terminal_in_the_box_has_no_bar_and_takes_no_key_an_app_uses() {
     let conf = file("tmux.conf");
-    assert!(conf.contains("bind -n F1 detach-client"));
-    assert!(conf.contains("bind -n MouseDown1StatusLeft detach-client"));
-    assert!(conf.contains("F1 Home"));
-    assert!(
-        conf.contains(r#"terminal-overrides ",*:smcup@:rmcup@""#),
-        "the window's own screen holds it, with what tmux says as it ends"
-    );
+    assert!(conf.contains("set -g status off"), "the window has one");
+    let taken: Vec<&str> = conf.lines().filter(|l| l.starts_with("bind")).collect();
+    assert_eq!(taken, ["bind F12 send-prefix"]);
 }
 
 /// What Docker builds the box from, as it was while Docker built it: each file's bytes, and

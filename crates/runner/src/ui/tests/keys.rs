@@ -1,15 +1,17 @@
-//! Keys and clicks, from crossterm's events: the same on macOS, Linux and Windows, where keys let
-//! go and mouse moves are reported too.
+//! Keys and clicks, from termina's events: the same on macOS, Linux and Windows, where keys let
+//! go and mouse moves are reported too. And what an agent's terminal gets for them.
 
-use crossterm::event::{
-    Event, KeyCode, KeyEvent, KeyEventKind, KeyEventState, KeyModifiers, MouseButton, MouseEvent,
+use termina::event::{
+    KeyCode, KeyEvent, KeyEventKind, KeyEventState, Modifiers, MouseButton, MouseEvent,
     MouseEventKind,
 };
+use termina::{Event, WindowSize};
 
+use crate::ui::pass::bytes;
 use crate::ui::screen::{Key, key_of};
 
 /// A key pressed (or let go, `kind`), with `modifiers`.
-fn pressed(code: KeyCode, modifiers: KeyModifiers, kind: KeyEventKind) -> Event {
+fn pressed(code: KeyCode, modifiers: Modifiers, kind: KeyEventKind) -> Event {
     Event::Key(KeyEvent {
         code,
         modifiers,
@@ -18,13 +20,13 @@ fn pressed(code: KeyCode, modifiers: KeyModifiers, kind: KeyEventKind) -> Event 
     })
 }
 
-/// A key pressed alone.
-fn press(code: KeyCode) -> Event {
-    pressed(code, KeyModifiers::NONE, KeyEventKind::Press)
+/// A key pressed with `modifiers`.
+fn press(code: KeyCode, modifiers: Modifiers) -> Event {
+    pressed(code, modifiers, KeyEventKind::Press)
 }
 
 /// The mouse doing `kind` at a column and row, with `modifiers`.
-fn mouse(kind: MouseEventKind, column: u16, row: u16, modifiers: KeyModifiers) -> Event {
+pub(super) fn mouse(kind: MouseEventKind, column: u16, row: u16, modifiers: Modifiers) -> Event {
     Event::Mouse(MouseEvent {
         kind,
         column,
@@ -39,53 +41,81 @@ fn the_keys_the_runner_acts_on() {
         (KeyCode::Up, Key::Up),
         (KeyCode::Down, Key::Down),
         (KeyCode::Enter, Key::Enter),
-        (KeyCode::Esc, Key::Esc),
-        (KeyCode::F(1), Key::F1),
-        (KeyCode::F(2), Key::F2),
+        (KeyCode::Escape, Key::Esc),
+        (KeyCode::Function(1), Key::F1),
         (KeyCode::Char(' '), Key::Space),
         (KeyCode::Char('2'), Key::Char('2')),
     ] {
-        assert_eq!(key_of(&press(code)), Some(key), "{code:?}");
+        assert_eq!(key_of(&press(code, Modifiers::NONE)), Some(key), "{code:?}");
     }
-    let ctrl_c = pressed(
-        KeyCode::Char('c'),
-        KeyModifiers::CONTROL,
-        KeyEventKind::Press,
-    );
-    assert_eq!(key_of(&ctrl_c), Some(Key::CtrlC));
-    let ctrl_x = pressed(
-        KeyCode::Char('x'),
-        KeyModifiers::CONTROL,
-        KeyEventKind::Press,
-    );
-    assert_eq!(key_of(&ctrl_x), None);
-    assert_eq!(key_of(&press(KeyCode::F(3))), None);
-    assert_eq!(key_of(&Event::Resize(80, 24)), None);
+    let ctrl = |c| key_of(&press(KeyCode::Char(c), Modifiers::CONTROL));
+    assert_eq!(ctrl('c'), Some(Key::CtrlC));
+    assert_eq!(ctrl('x'), None);
+    let f3 = press(KeyCode::Function(3), Modifiers::NONE);
+    assert_eq!(key_of(&f3), None);
+    let resized = Event::WindowResized(WindowSize {
+        cols: 80,
+        rows: 24,
+        pixel_width: None,
+        pixel_height: None,
+    });
+    assert_eq!(key_of(&resized), None);
 }
 
 #[test]
 fn windows_keys_count_once_pressed_not_let_go() {
-    let up = |kind| pressed(KeyCode::Up, KeyModifiers::NONE, kind);
-    assert_eq!(key_of(&up(KeyEventKind::Press)), Some(Key::Up));
-    assert_eq!(key_of(&up(KeyEventKind::Repeat)), Some(Key::Up));
-    assert_eq!(key_of(&up(KeyEventKind::Release)), None);
-    let f2 = pressed(KeyCode::F(2), KeyModifiers::NONE, KeyEventKind::Release);
-    assert_eq!(key_of(&f2), None);
+    let up = |kind| key_of(&pressed(KeyCode::Up, Modifiers::NONE, kind));
+    assert_eq!(up(KeyEventKind::Press), Some(Key::Up));
+    assert_eq!(up(KeyEventKind::Repeat), Some(Key::Up));
+    assert_eq!(up(KeyEventKind::Release), None);
 }
 
 #[test]
 fn a_click_is_a_left_press_alone() {
-    let none = KeyModifiers::NONE;
+    let none = Modifiers::NONE;
     let left = MouseEventKind::Down(MouseButton::Left);
     assert_eq!(
         key_of(&mouse(left, 12, 23, none)),
         Some(Key::Click { x: 12, y: 23 })
     );
-    let right = MouseEventKind::Down(MouseButton::Right);
-    assert_eq!(key_of(&mouse(right, 12, 23, none)), None);
-    let up = MouseEventKind::Up(MouseButton::Left);
-    assert_eq!(key_of(&mouse(up, 12, 23, none)), None);
-    assert_eq!(key_of(&mouse(MouseEventKind::Moved, 1, 1, none)), None);
-    let shifted = mouse(left, 12, 23, KeyModifiers::SHIFT);
-    assert_eq!(key_of(&shifted), None);
+    for kind in [
+        MouseEventKind::Down(MouseButton::Right),
+        MouseEventKind::Up(MouseButton::Left),
+        MouseEventKind::Moved,
+    ] {
+        assert_eq!(key_of(&mouse(kind, 12, 23, none)), None);
+    }
+    assert_eq!(key_of(&mouse(left, 12, 23, Modifiers::SHIFT)), None);
+}
+
+#[test]
+fn an_agents_terminal_gets_keys_as_a_terminal_sends_them() {
+    let (none, shift, ctrl) = (Modifiers::NONE, Modifiers::SHIFT, Modifiers::CONTROL);
+    for (code, held, want) in [
+        (KeyCode::Char('a'), none, "a"),
+        (KeyCode::Char('é'), none, "é"),
+        (KeyCode::Enter, none, "\r"),
+        (KeyCode::Escape, none, "\x1b"),
+        (KeyCode::Backspace, none, "\x7f"),
+        (KeyCode::Tab, none, "\t"),
+        (KeyCode::Up, none, "\x1b[A"),
+        (KeyCode::Char('c'), ctrl, "\x03"),
+        // Told apart from Enter: agents' apps start a new line with it.
+        (KeyCode::Enter, shift, "\x1b[13;2u"),
+    ] {
+        let got = bytes(press(code, held)).unwrap();
+        assert_eq!(String::from_utf8_lossy(&got), want, "{code:?} {held:?}");
+    }
+}
+
+#[test]
+fn an_agents_terminal_gets_a_paste_whole_and_clicks_where_they_are() {
+    let text = "one\ntwo\n".repeat(20_000);
+    let got = bytes(Event::Paste(text.clone())).unwrap();
+    let got = String::from_utf8(got).unwrap();
+    assert!(got.starts_with("\x1b[200~") && got.ends_with("\x1b[201~"));
+    assert_eq!(got.len(), text.len() + 12);
+    let left = MouseEventKind::Down(MouseButton::Left);
+    let got = bytes(mouse(left, 4, 2, Modifiers::NONE)).unwrap();
+    assert_eq!(String::from_utf8_lossy(&got), "\x1b[<0;5;3M");
 }

@@ -112,7 +112,7 @@ pub(crate) fn agent_status(meta: &Meta, is_up: bool) -> String {
     let pid = listener_pid(name);
     let screen = if is_up { look(name).0 } else { None };
     let ran_out = screen.as_deref().and_then(|s| spent(meta, s));
-    let state = state(meta, screen.as_deref(), None);
+    let state = state(meta, screen.as_deref());
     let listening = pid.map_or_else(|| "no".to_string(), |pid| format!("yes, pid {pid}"));
     let mut lines = vec![
         format!("\n{name}  ({}, {})", cli_name(meta), meta.project),

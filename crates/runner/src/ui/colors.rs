@@ -8,7 +8,9 @@ use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use terminal_colorsaurus::{QueryOptions, ThemeMode, theme_mode};
 
-use super::look::{AMBER, BAR, BAR_INK, GREEN, INK, LINK, MUTED, RED, WOOL, shows, spans};
+use super::look::{
+    AMBER, BAR, BAR_INK, GREEN, INK, LINK, MUTED, PICKED, RED, RULE, WOOL, shows, spans,
+};
 
 /// The colors a terminal has.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -36,7 +38,7 @@ pub(crate) struct Look {
 /// console can (Windows Terminal already does).
 #[cfg(windows)]
 fn escapes() -> bool {
-    crossterm::ansi_support::supports_ansi()
+    anstyle_query::windows::enable_ansi_colors().unwrap_or(false)
 }
 
 /// Whether the terminal reads escapes as colors: on macOS and Linux, terminals do.
@@ -107,6 +109,14 @@ impl Look {
         }
     }
 
+    /// A color of a program that runs here, an agent's app, as this terminal shows it.
+    pub(crate) fn theirs(self, c: Color) -> Color {
+        match self.colors {
+            Colors::Plain | Colors::Bare => Color::Reset,
+            Colors::Nearest | Colors::Full => self.near(c),
+        }
+    }
+
     /// `line` as this terminal shows it.
     pub(crate) fn line(self, line: &Line<'static>) -> Line<'static> {
         spans(line)
@@ -136,7 +146,7 @@ impl Colors {
         } else if env("NO_COLOR").is_some_and(|v| !v.is_empty()) {
             Self::Bare
         } else if cfg!(windows) || full_color(&env) {
-            // On Windows, a console that reads escapes shows any color (crossterm goes by it too).
+            // On Windows, a console that reads escapes shows any color.
             Self::Full
         } else {
             Self::Nearest
@@ -156,7 +166,7 @@ pub(crate) fn full_color(env: &impl Fn(&str) -> Option<String>) -> bool {
 }
 
 /// `style` without colors: what has a background of its own is in reverse video, but for the
-/// tabs' bar, so that the tab that's showing stands out.
+/// bottom bar, so that the key in it stands out.
 fn bare(style: Style) -> Style {
     let behind = style.bg.is_some_and(|c| c != BAR);
     let style = Style {
@@ -181,6 +191,8 @@ fn on_light(c: Color) -> Color {
         RED => Color::Rgb(0xda, 0x37, 0x3c),
         INK => Color::Rgb(0x0d, 0x0b, 0x14),
         BAR => Color::Rgb(0xdc, 0xd7, 0xe8),
+        PICKED => Color::Rgb(0xea, 0xe6, 0xf6),
+        RULE => Color::Rgb(0xbd, 0xb6, 0xcc),
         BAR_INK => Color::Rgb(0x2e, 0x2a, 0x3c),
         WOOL => Color::Rgb(0xd6, 0xd2, 0xca),
         _ => c,

@@ -85,6 +85,15 @@ pub(crate) const fn no_window(cmd: &mut Command) -> &mut Command {
     cmd
 }
 
+/// Starts a program whose input and output are pipes, and that says nothing else here.
+pub(crate) fn piped(args: &[&str]) -> std::io::Result<std::process::Child> {
+    no_window(&mut command(args, &[]))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+}
+
 /// Runs a program and keeps what it writes.
 pub(crate) fn sh(args: &[&str]) -> Out {
     sh_input(args, None)

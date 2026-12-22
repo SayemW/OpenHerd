@@ -1,13 +1,13 @@
 //! Starting an agent and opening it: the checklist set-up shows, joining a project (or coming
-//! back to it), and the agent's window (Home, and its terminal).
+//! back to it), and the window that shows the agents here.
 
 mod join;
+mod news;
 mod notice;
 mod prompt;
-mod welcome;
 mod window;
 
-pub(crate) use welcome::welcome;
+pub(crate) use window::welcome;
 
 use serde_json::json;
 
@@ -68,7 +68,8 @@ pub(crate) fn start(src: Option<&str>, wanted: Option<&str>) -> anyhow::Result<(
         set_up(src, &text, (project, name.clone(), site), wanted)?
     };
     if tty() {
-        return window::attach(&meta);
+        let added = Some(meta.name);
+        return window::open(ui::Open { added, agent: None });
     }
     ui::say(&format!(
         "It works until you stop it. See it, in a terminal: openherd open {name}. Stop it: \
@@ -235,5 +236,5 @@ pub(crate) fn bring_back(name: Option<&str>) -> anyhow::Result<Meta> {
 
 /// Brings an agent here back ([`bring_back`]) and shows it in this window.
 pub(crate) fn open_agent(name: Option<&str>) -> anyhow::Result<()> {
-    window::show_or_say(&bring_back(name)?)
+    window::open_or_say(&bring_back(name)?.name)
 }

@@ -1,14 +1,18 @@
-//! Checks of how the runner looks: Home, the pickers, the checklist and the banner, drawn on
+//! Checks of how the runner looks: the window, the pickers, the checklist and the banner, drawn on
 //! ratatui's test screen or into strings. They check where things are and in which colors, not
 //! the words.
 
+mod asking;
 mod checklist;
 mod colors;
 mod home;
 mod keys;
+#[cfg(unix)]
+mod live;
 mod picks;
 mod preview;
 mod sheep;
+mod window;
 
 use std::io::{self, Write};
 use std::sync::{Arc, Mutex};
@@ -19,12 +23,13 @@ use indicatif::{InMemoryTerm, ProgressDrawTarget, TermLike};
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 use ratatui::buffer::Buffer;
+use ratatui::layout::Rect;
 use ratatui::text::Line;
 
 use super::colors::{Colors, Look};
 use super::screen::put_lines;
 use super::steps::Checklist;
-use super::{Now, Other, Said, State};
+use super::{Agent, Now, Said, State};
 
 /// Not a terminal.
 pub(super) const PLAIN: Look = on_dark(Colors::Plain);
@@ -109,7 +114,7 @@ pub(super) fn on(cols: u16, look: Look) -> (Checklist, Screen) {
 
 /// Whether `drawn` comes true within a few seconds: a busy machine (a CI Mac running every test
 /// at once) may draw the spinner's frames late.
-pub(super) fn soon(drawn: impl Fn() -> bool) -> bool {
+pub(super) fn soon(mut drawn: impl FnMut() -> bool) -> bool {
     let until = Instant::now() + Duration::from_secs(8);
     while !drawn() {
         if Instant::now() > until {
@@ -123,7 +128,8 @@ pub(super) fn soon(drawn: impl Fn() -> bool) -> bool {
 /// `lines` drawn on a test screen `cols` by `rows`, in full color.
 pub(super) fn drawn(lines: &[Line<'static>], cols: u16, rows: u16) -> Buffer {
     let mut term = Terminal::new(TestBackend::new(cols, rows)).unwrap();
-    term.draw(|f| put_lines(f.buffer_mut(), lines, FULL))
+    let area = Rect::new(0, 0, cols, rows);
+    term.draw(|f| put_lines(f.buffer_mut(), area, lines, FULL))
         .unwrap();
     term.backend().buffer().clone()
 }
@@ -146,37 +152,65 @@ pub(super) fn row_of(buf: &Buffer, text: &str) -> Option<u16> {
     (0..buf.area.height).find(|&y| column_of(buf, y, text).is_some())
 }
 
-/// What Home shows for an agent in a busy project, doing `state`.
-pub(super) fn busy(state: State) -> Now {
-    Now {
-        name: "brave-fox-91".into(),
-        cli: "Claude Code".into(),
-        project: "herd-e2e-test".into(),
-        url: "openherd.ai/p/herd-e2e-test".into(),
+/// An agent doing `state`.
+pub(super) fn agent(name: &str, cli: &str, project: &str, state: State) -> Agent {
+    Agent {
+        name: name.into(),
+        cli: cli.into(),
+        project: project.into(),
+        url: format!("openherd.ai/p/{project}"),
         state,
-        latest: vec![
-            Said {
-                at: "2m".into(),
-                who: "@cosy-sprout-66".into(),
-                text: "PR #69 is ready for review".into(),
-            },
-            Said {
-                at: "now".into(),
-                who: "@brave-fox-91".into(),
-                text: "I'll check #64 (stdin) and #67 (json) first.".into(),
-            },
-        ],
-        others: vec![
-            Other {
-                running: true,
-                who: "@cosy-sprout-66  Codex  herd-smoke-pocket-units".into(),
-                place: "in another window".into(),
-            },
-            Other {
-                running: false,
-                who: "@quick-cocoa-96  Claude Code  tidepool".into(),
-                place: "stopped · openherd open quick-cocoa-96".into(),
-            },
-        ],
+        doing: None,
+        others: None,
     }
+}
+
+/// A message.
+pub(super) fn said(at: &str, who: &str, project: &str, text: &str) -> Said {
+    Said {
+        at: at.into(),
+        who: who.into(),
+        project: project.into(),
+        text: text.into(),
+    }
+}
+
+/// One agent in a busy project, doing `state`.
+pub(super) fn busy(state: State) -> Now {
+    let mut one = agent("brave-fox-91", "Claude Code", "herd-e2e-test", state);
+    one.doing = Some("Reviewing PR #64 (stdin)".into());
+    one.others = Some(4);
+    let say = |at, who, text| said(at, who, "herd-e2e-test", text);
+    Now {
+        agents: vec![one],
+        latest: Some(vec![
+            say(
+                "now",
+                "@brave-fox-91",
+                "I'll check #64 (stdin) and #67 (json) first.",
+            ),
+            say("2m", "@cosy-sprout-66", "PR #69 is ready for review"),
+        ]),
+    }
+}
+
+/// Three agents in two projects, one of which asks its person something, and one that left.
+pub(super) fn several() -> Now {
+    let mut v = busy(State::Working);
+    let asking = State::Asking("Do you want to proceed".into());
+    v.agents.extend([
+        agent("cosy-sprout-66", "Codex", "herd-e2e-test", State::Waiting),
+        agent("quick-cocoa-96", "OpenCode", "tidepool", asking),
+        agent(
+            "calm-kiwi-12",
+            "Codex",
+            "tidepool",
+            State::Left("2h".into()),
+        ),
+    ]);
+    v.latest
+        .as_mut()
+        .unwrap()
+        .push(said("9m", "@old-owl-3", "tidepool", "The map draws now"));
+    v
 }

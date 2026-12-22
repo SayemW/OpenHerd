@@ -19,6 +19,8 @@ mod parts;
 mod plugs;
 mod policy;
 mod room;
+#[cfg(unix)]
+mod screen;
 mod seed;
 mod session;
 mod setup;
@@ -76,6 +78,16 @@ pub(crate) enum InBox {
         /// The port in the box.
         port: u16,
     },
+    /// Shows an agent's terminal to a window on the person's computer: on its output, and hears
+    /// keys and the window's size on its input (`crate::frames`), until that ends.
+    Screen {
+        /// The agent's name.
+        name: String,
+        /// The window's columns.
+        cols: u16,
+        /// Its rows.
+        rows: u16,
+    },
     /// Removes the folders and conversations of agents that left a while ago.
     Tidy {
         /// The agents, as JSON: each one's folder and conversation's id.
@@ -90,6 +102,10 @@ pub(crate) fn in_box(cmd: &InBox) -> anyhow::Result<()> {
         InBox::Session { cfg } => session::run(cfg),
         InBox::Connect { list, cli } => plugs::connect(&crate::paths::home(), list, cli.as_deref()),
         InBox::Relay { port } => crate::port::relay(*port),
+        #[cfg(unix)]
+        InBox::Screen { name, cols, rows } => screen::show(name, *cols, *rows),
+        #[cfg(not(unix))]
+        InBox::Screen { .. } => Err(crate::fail::stop!("It runs in the box, which is Linux.")),
         InBox::Tidy { list } => tidy::tidy(
             &crate::paths::home(),
             std::path::Path::new(crate::run::WORK),

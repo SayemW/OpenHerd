@@ -218,9 +218,6 @@ fn status_says_an_agents_app_has_run_out_of_usage() {
         assert_eq!(spent[0].0.name, "quick-otter-12");
         let claude = meta("x");
         let said = in_test(&the_box, 0.0, || agent_status(&claude, true));
-        assert!(
-            said.contains("  waiting for messages   "),
-            "another app's words: {said}"
-        );
+        assert!(said.contains("  waiting   "), "another app's words: {said}");
     });
 }

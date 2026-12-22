@@ -8,7 +8,7 @@ use regex::Regex;
 
 use super::clock;
 use crate::agents::{Meta, cli};
-use crate::run::{BOX, in_box};
+use crate::run::in_box;
 
 /// How long a terminal no one typed into, or one that isn't running, has been quiet.
 pub(crate) const NEVER: f64 = 1e9;
@@ -62,30 +62,6 @@ pub(crate) fn looks() -> HashMap<String, String> {
         .filter(|(_, screen)| !screen.is_empty())
         .map(|(name, screen)| (name.to_string(), screen.to_string()))
         .collect()
-}
-
-/// This window, as the box knows what it runs there: `OPENHERD_WINDOW` in its environment.
-static WINDOW: LazyLock<String> =
-    LazyLock::new(|| format!("OPENHERD_WINDOW={}", uuid::Uuid::new_v4()));
-
-/// The command that shows the agent's terminal in this window. Others may show it too.
-pub(crate) fn attach_command(name: &str) -> Vec<String> {
-    let term = std::env::var("TERM").unwrap_or_else(|_| "xterm-256color".into());
-    let term = format!("TERM={term}");
-    [
-        "docker", "exec", "-it", "-u", "agent", "-e", &term, "-e", &WINDOW, BOX, "tmux", "-u",
-        "attach", "-t", name,
-    ]
-    .map(String::from)
-    .to_vec()
-}
-
-/// Takes this window, which closes, off the terminal it shows: `docker exec` doesn't end what it
-/// ran in the box when its own terminal goes.
-pub(super) fn detach_window() {
-    let all = "for p in $(tmux list-clients -F \"#{client_pid}\" 2>/dev/null); do \
-               grep -qzxF \"$1\" \"/proc/$p/environ\" && kill \"$p\"; done";
-    in_box(&["sh", "-c", all, "sh", &WINDOW], None);
 }
 
 /// The last `n` lines of `screen`, without the blank lines at its end.

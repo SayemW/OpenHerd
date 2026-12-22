@@ -36,9 +36,9 @@ mod work;
 mod tests;
 
 // What the runner's other parts use.
-pub(crate) use closing::tell_if_closed;
+pub(crate) use closing::{tell_if_closed, works_on};
 pub(crate) use commands::{bring_back, leave, logs, say, status, stop_all, take_off};
-pub(crate) use here::{Here, here, state};
+pub(crate) use here::here;
 pub(crate) use listening::listen;
 pub(crate) use mark::{any_marked, mark};
 pub(crate) use parting::{ask_to_leave, leave_file};
@@ -50,7 +50,7 @@ pub(crate) use restart::{
 };
 pub(crate) use spent::spent_agents;
 pub(crate) use strays::mend;
-pub(crate) use terminal::{attach_command, look, notify, type_in};
+pub(crate) use terminal::{look, notify, type_in};
 pub(crate) use when::{clock_time, parse_when};
 
 /// Starts the agent's listener, unless it runs, on its own: it outlives this window. It's started

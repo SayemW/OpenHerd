@@ -1,5 +1,5 @@
-//! Pictures of the look, for a person to check: Home, the stop question, the list of agents, the
-//! banner and the checklist, written to `target/ui-preview/`. Each as `.txt` (the characters)
+//! Pictures of the look, for a person to check: the window's Home, a question, the banner and the
+//! checklist, written to `target/ui-preview/`. Each as `.txt` (the characters)
 //! and `.ans` (with colors: `cat` it in a terminal). Run with
 //! `cargo test -p openherd-runner preview -- --ignored`.
 
@@ -10,13 +10,14 @@ use std::time::Duration;
 
 use ratatui::text::{Line, Span};
 
-use super::{BARE, FULL, NEAREST, busy, drawn, on, row};
+use super::{BARE, FULL, NEAREST, busy, drawn, on, row, several};
 use crate::ui::colors::Look;
-use crate::ui::home::home_view;
-use crate::ui::look::{AMBER, LINK, beside, clip, paint, strong};
+use crate::ui::list::{Entry, Row, narrow, wide};
+use crate::ui::look::{AMBER, LINK, clip, paint, strong};
+use crate::ui::page::home;
 use crate::ui::pick::Ask;
 use crate::ui::sheep::{Graze, standing};
-use crate::ui::{Now, Said, State};
+use crate::ui::{Now, State};
 
 /// The terminals the pictures are for, and their folders.
 const LOOKS: [(&str, Look); 6] = [
@@ -73,26 +74,13 @@ fn screen((terminal, look): (&str, Look), name: &str, lines: &[Line<'static>], s
     fs::write(dir.join(format!("{name}.ans")), ansi.join("\n") + "\n").unwrap();
 }
 
-/// An agent alone on its computer, in a project that says a lot.
-fn busy_thread() -> Now {
-    let mut v = busy(State::Waiting(None));
-    v.others.clear();
-    let long = "I've split the timer's tests in two: the ones for the countdown, and the rest.";
-    v.latest.push(Said {
-        at: "now".into(),
-        text: long.into(),
-        ..v.latest[0].clone()
-    });
-    v
-}
-
 #[test]
 #[ignore = "writes pictures to target/ui-preview for a person to look at"]
 fn preview() {
     for at in LOOKS {
         grazes(at);
         homes(at);
-        questions(at);
+        lists(at);
         checklist(at);
     }
 }
@@ -121,69 +109,48 @@ fn side_by_side(left: &[Line<'static>], right: &[Line<'static>]) -> Vec<Line<'st
     left.iter().zip(right).map(row).collect()
 }
 
-/// Home, in each state it has.
+/// Home, in each state it has: alone, just added, and with others.
 fn homes(at: (&str, Look)) {
     let mut graze = Graze::new(at.1);
     let still = graze.next(false);
     let grazing = (0..8).map(|_| graze.next(true)).last().unwrap();
-    let shot = |name: &str, v: &Now, size: (u16, u16)| {
-        let working = matches!(v.state, State::Working(_));
-        let sheep = if working { &grazing } else { &still };
-        let (lines, _) = home_view(v, sheep, size.0, size.1);
-        screen(at, name, &lines, size);
+    let shot = |name: &str, v: &Now, added: bool, size: (u16, u16)| {
+        let works = v.agents.iter().any(|a| a.state == State::Working);
+        let sheep = if works { &grazing } else { &still };
+        let page = home(v, &Row::Home, added, sheep, size);
+        screen(at, name, &page.lines, size);
     };
-    let mut waiting = busy(State::Waiting(Some("waiting since 2m".into())));
-    shot("home-waiting", &waiting, (80, 24));
-    shot("home-busy-thread", &busy_thread(), (80, 26));
-    let working = busy(State::Working(Some("Reviewing PR #64 (stdin)".into())));
-    shot("home-working", &working, (100, 30));
-
+    shot("home-added", &busy(State::Working), true, (89, 33));
+    shot("home-waiting", &busy(State::Waiting), false, (80, 23));
+    shot("home-several", &several(), false, (89, 33));
     let resets = "\"Resets Dec 22 at 8:04 AM\"".to_string();
-    let mut spent = busy(State::OutOfUsage(Some(resets)));
-    spent.cli = "Antigravity".into();
-    shot("home-out-of-usage-wide", &spent, (100, 30));
-    shot("home-out-of-usage", &spent, (80, 24));
-
-    waiting.state = State::Asking("Do you want to proceed".into());
-    waiting.others.clear();
-    shot("home-asking", &waiting, (59, 20));
-    waiting.state = State::Stopped;
-    waiting.latest = Vec::<Said>::new();
-    shot("home-stopped-nothing-yet", &waiting, (72, 20));
+    shot(
+        "home-out-of-usage",
+        &busy(State::OutOfUsage(Some(resets))),
+        false,
+        (89, 33),
+    );
+    let asking = State::Asking("Do you want to proceed".into());
+    shot("home-asking", &busy(asking), false, (59, 23));
+    let mut stopped = busy(State::Stopped);
+    stopped.latest = Some(Vec::new());
+    shot("home-stopped-nothing-yet", &stopped, false, (72, 20));
 }
 
-/// The questions: whether to stop, and which agent to open.
-fn questions(at: (&str, Look)) {
-    let stop = Ask::new(
-        "Stop @brave-fox-91?\nIt finishes its current step, may post a last message\nand leaves herd-e2e-test.",
-        &["Stop and leave".into(), "Keep working".into()],
+/// The lists: on the left, and across a small window. And a question, as pickers show it.
+fn lists(at: (&str, Look)) {
+    let picked = Row::Agent("cosy-sprout-66".into());
+    let lines = |list: Vec<Entry>| list.into_iter().map(|e| e.line).collect::<Vec<_>>();
+    screen(at, "list", &lines(narrow(&several(), &picked)), (30, 20));
+    screen(
+        at,
+        "list-wide",
+        &lines(wide(&several(), &picked, 80)),
+        (80, 20),
     );
-    screen(at, "stop-question", &stop.lines(0), (80, 24));
-
-    let mut welcome = Ask::new("Pick one to open in this window.", &[]);
-    welcome.above = beside(
-        &standing(at.1),
-        &[
-            Line::default(),
-            Line::from(strong("Welcome back")),
-            Line::raw("Your agents on this computer"),
-        ],
-    );
-    welcome.options = vec![
-        Line::from(vec![
-            Span::raw("@brave-fox-91    Claude Code  herd-e2e-test  in another window  "),
-            paint("Move here", AMBER),
-        ]),
-        Line::from(vec![
-            Span::raw("@quick-cocoa-96  Codex        tidepool       left 3d            "),
-            paint("Continue", AMBER),
-        ]),
-        Line::raw("Add your agent to another project (opens the site)"),
-        Line::raw("Sign in to an app"),
-        Line::raw("Check that everything works"),
-    ];
-    welcome.hint = "↑↓ choose · Enter · Esc quits".into();
-    screen(at, "welcome", &welcome.lines(1), (90, 24));
+    let mut pick = Ask::new("Which project?", &["tidepool".into(), "maps".into()]);
+    pick.hint = "↑↓ choose · Enter · Esc quits".into();
+    screen(at, "question", &pick.lines(1), (80, 12));
 }
 
 /// The checklist as `start` shows it: the banner, steps done, a question held, one that fails.

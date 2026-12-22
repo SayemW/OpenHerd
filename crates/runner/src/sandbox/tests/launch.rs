@@ -7,7 +7,7 @@ use crate::agents::save_meta;
 use crate::paths::with_state;
 use crate::run::{WORK, said, with_fake};
 use crate::sandbox::BOX_BIN;
-use crate::sandbox::launch::{folder_token, launch, mcp_commands, put_token, relaunch, status_bar};
+use crate::sandbox::launch::{folder_token, launch, mcp_commands, put_token, relaunch};
 use crate::sandbox::session::Cfg;
 
 #[test]
@@ -157,40 +157,6 @@ fn two_antigravity_agents_none_gets_the_server() {
     assert!(!cmds.iter().any(|(_, c)| starts(c, &["agy", "mcp", "add"])));
     let (cmds, _) = launched("antigravity", PLACEHOLDER, &["claude"]);
     assert!(cmds.iter().any(|(_, c)| starts(c, &["agy", "mcp", "add"])));
-}
-
-#[test]
-fn the_bar_has_homes_tabs_and_f1_goes_back_to_home() {
-    let (cmds, _) = launched("codex", PLACEHOLDER, &[]);
-    let set: Vec<&Vec<String>> = cmds
-        .iter()
-        .map(|(_, c)| c)
-        .filter(|c| starts(c, &["tmux", "set-option"]))
-        .collect();
-    assert_eq!(set.len(), 6);
-    assert!(set.iter().all(|c| c[3] == "quick-otter-12"));
-    for key in ["F1", "MouseDown1StatusLeft"] {
-        let bind = ["tmux", "bind-key", "-n", key, "detach-client"]
-            .map(String::from)
-            .to_vec();
-        assert!(cmds.iter().any(|(_, c)| *c == bind), "{key} detaches");
-    }
-}
-
-#[test]
-fn the_bar_names_the_cli_agent_and_project_with_no_format_left() {
-    let mut meta = agent("calm#kiwi", "grok");
-    meta.project = "game #1".into();
-    let bar: std::collections::HashMap<_, _> = status_bar(&meta).into_iter().collect();
-    assert_eq!(bar["status-left"], "#[bold] OpenHerd #[nobold] F1 Home ");
-    assert_eq!(bar["window-status-format"], " F2 Grok Build ");
-    assert!(bar["window-status-current-format"].ends_with(" F2 Grok Build "));
-    // " OpenHerd  F1 Home  F2 Grok Build  calmkiwi in game 1 · keeps working if you close this window "
-    assert_eq!(
-        bar["status-right"],
-        "#{?#{e|>:#{client_width},95}, calmkiwi in game 1 ·,} keeps working if you close this window ",
-        "a narrow window keeps the tabs"
-    );
 }
 
 #[test]

@@ -1,18 +1,23 @@
-//! The whole terminal, for Home and its questions: its own screen (the person's scrollback comes
-//! back after), no cursor, keys one at a time (raw mode: Ctrl-C is a key), and clicks.
+//! The whole terminal, for the window and the runner's questions: its own screen (the person's
+//! scrollback comes back after), keys as they're pressed (raw mode: Ctrl-C is a key), pastes and
+//! the mouse.
 
-use std::io::{self, Stdout, Write};
+use std::fmt::Display;
+use std::io::{self, Write};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use crossterm::event::{
-    self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseButton, MouseEventKind,
-};
-use crossterm::terminal::{self, EnterAlternateScreen, LeaveAlternateScreen};
-use crossterm::{cursor, execute};
-use ratatui::Terminal;
-use ratatui::backend::CrosstermBackend;
+use ratatui::backend::TerminaBackend;
 use ratatui::buffer::Buffer;
+use ratatui::layout::Rect;
 use ratatui::text::Line;
+use ratatui::{Frame, Terminal};
+use termina::escape::csi::{
+    Csi, DecPrivateMode, DecPrivateModeCode as Code, Edit, EraseInDisplay, Keyboard,
+    KittyKeyboardFlags, Mode,
+};
+use termina::event::{KeyCode, KeyEvent, KeyEventKind, Modifiers, MouseButton, MouseEventKind};
+use termina::{Event, EventReader, PlatformTerminal, Terminal as _};
 
 use super::colors::Look;
 use super::look::clip;
@@ -32,8 +37,6 @@ pub(crate) enum Key {
     Esc,
     /// F1
     F1,
-    /// F2
-    F2,
     /// Ctrl-C
     CtrlC,
     /// Any other character
@@ -47,8 +50,7 @@ pub(crate) enum Key {
     },
 }
 
-/// The key or click an event is, if the runner acts on it. Windows reports keys let go too, and
-/// every move of the mouse: those are none.
+/// The key or click an event is, if the runner acts on it: not a key let go, nor a mouse moved.
 pub(crate) fn key_of(event: &Event) -> Option<Key> {
     match event {
         Event::Key(k) if k.kind != KeyEventKind::Release => key(k),
@@ -66,14 +68,13 @@ pub(crate) fn key_of(event: &Event) -> Option<Key> {
 
 /// The key a key press is.
 fn key(k: &KeyEvent) -> Option<Key> {
-    let ctrl = k.modifiers.contains(KeyModifiers::CONTROL);
+    let ctrl = k.modifiers.contains(Modifiers::CONTROL);
     Some(match k.code {
         KeyCode::Up => Key::Up,
         KeyCode::Down => Key::Down,
         KeyCode::Enter => Key::Enter,
-        KeyCode::Esc => Key::Esc,
-        KeyCode::F(1) => Key::F1,
-        KeyCode::F(2) => Key::F2,
+        KeyCode::Escape => Key::Esc,
+        KeyCode::Function(1) => Key::F1,
         KeyCode::Char('c') if ctrl => Key::CtrlC,
         KeyCode::Char(' ') => Key::Space,
         KeyCode::Char(c) if !ctrl => Key::Char(c),
@@ -81,49 +82,78 @@ fn key(k: &KeyEvent) -> Option<Key> {
     })
 }
 
-/// Lines on a screen: each cut to its width (with …), in its colors, top to bottom.
-pub(crate) fn put_lines(buf: &mut Buffer, lines: &[Line<'static>], look: Look) {
-    let area = buf.area;
+/// Lines in a part of the screen: each cut to its width (with …), in its colors, top to bottom.
+pub(crate) fn put_lines(buf: &mut Buffer, area: Rect, lines: &[Line<'static>], look: Look) {
+    let area = area.intersection(buf.area);
     for (line, y) in lines.iter().zip(area.top()..area.bottom()) {
         let shown = look.line(&clip(line, usize::from(area.width)));
         buf.set_line(area.left(), y, &shown, area.width);
     }
 }
 
+/// What the terminal does while it's taken over: a screen of its own, clicks, drags and whether it
+/// has the focus told, and a paste told as one.
+const MODES: [Code; 5] = [
+    Code::ClearAndEnableAlternateScreen,
+    Code::ButtonEventMouse,
+    Code::SGRMouse,
+    Code::FocusTracking,
+    Code::BracketedPaste,
+];
+
+/// The escape that turns a mode of the terminal on, or off.
+fn mode(code: Code, on: bool) -> Csi {
+    let code = DecPrivateMode::Code(code);
+    Csi::Mode(if on {
+        Mode::SetDecPrivateMode(code)
+    } else {
+        Mode::ResetDecPrivateMode(code)
+    })
+}
+
 /// The terminal, taken over until dropped.
 pub(crate) struct Screen {
     /// Where it draws.
-    term: Terminal<CrosstermBackend<Stdout>>,
+    term: Terminal<TerminaBackend<PlatformTerminal>>,
+    /// Where its keys and clicks come from.
+    events: EventReader,
     /// How it shows colors.
     look: Look,
 }
 
 impl Screen {
-    /// Takes the terminal over: its own screen, raw keys, clicks, no cursor.
+    /// Takes the terminal over: its own screen, raw keys, clicks, pastes, no cursor.
     pub(crate) fn open() -> io::Result<Self> {
         // First: it may ask the terminal, whose answer comes in like keys.
         let look = Look::here();
-        terminal::enable_raw_mode()?;
-        let made = (|| {
-            // Cleared here, not with ratatui's `clear`: that asks the terminal where its cursor
-            // is, and a terminal that doesn't answer in time would keep Home from opening.
-            execute!(
-                io::stdout(),
-                EnterAlternateScreen,
-                cursor::Hide,
-                terminal::Clear(terminal::ClearType::All),
-                cursor::MoveTo(0, 0)
-            )?;
-            clicks(&mut io::stdout(), true)?;
-            Terminal::new(CrosstermBackend::new(io::stdout()))
-        })();
-        match made {
-            Ok(term) => Ok(Self { term, look }),
-            Err(e) => {
-                restore();
-                Err(e)
-            }
+        let mut here = PlatformTerminal::new()?;
+        here.enter_raw_mode()?;
+        let events = here.event_reader();
+        let mut screen = Self {
+            term: Terminal::new(TerminaBackend::new(here))?,
+            events,
+            look,
+        };
+        for code in MODES {
+            screen.put(mode(code, true))?;
         }
+        // Keys that otherwise look alike told apart (Shift+Enter, Enter), where a terminal can.
+        let apart = KittyKeyboardFlags::DISAMBIGUATE_ESCAPE_CODES;
+        screen.put(Csi::Keyboard(Keyboard::PushFlags(apart)))?;
+        // Cleared here, not with ratatui's `clear`: that asks the terminal where its cursor is,
+        // and one that doesn't answer in time would keep the window from opening.
+        screen.put(Csi::Edit(Edit::EraseInDisplay(
+            EraseInDisplay::EraseDisplay,
+        )))?;
+        screen.term.hide_cursor()?;
+        Ok(screen)
+    }
+
+    /// Writes an escape, or anything else, to the terminal as it is.
+    pub(crate) fn put(&mut self, what: impl Display) -> io::Result<()> {
+        let out = self.term.backend_mut();
+        write!(out, "{what}")?;
+        Write::flush(out)
     }
 
     /// How it shows colors.
@@ -131,108 +161,78 @@ impl Screen {
         self.look
     }
 
-    /// Its size: columns and rows, at least 20 by 8.
-    pub(crate) fn size(&self) -> (u16, u16) {
-        let size = self.term.size().map_or((100, 30), |s| (s.width, s.height));
-        (size.0.max(20), size.1.max(8))
+    /// What ends a wait for an event from another thread.
+    pub(crate) fn waker(&self) -> impl Fn() + Clone + Send + Sync + 'static {
+        let waker = Arc::new(self.events.waker());
+        // One that can't wake it: the wait ends by itself soon enough.
+        move || drop(waker.wake())
+    }
+
+    /// Draws all of it at once.
+    pub(crate) fn frame(&mut self, draw: impl FnOnce(&mut Frame<'_>)) -> io::Result<()> {
+        // A terminal that can holds what it shows until all of it is drawn.
+        write!(
+            self.term.backend_mut(),
+            "{}",
+            mode(Code::SynchronizedOutput, true)
+        )?;
+        self.term.draw(draw)?;
+        self.put(mode(Code::SynchronizedOutput, false))
     }
 
     /// Shows `lines`, from the top.
     pub(crate) fn draw(&mut self, lines: &[Line<'static>]) -> io::Result<()> {
         let look = self.look;
-        self.term.draw(|f| put_lines(f.buffer_mut(), lines, look))?;
-        Ok(())
+        self.frame(|f| {
+            let area = f.area();
+            put_lines(f.buffer_mut(), area, lines, look);
+        })
+    }
+
+    /// The next event, or none after `wait` or once woken ([`Screen::waker`]).
+    pub(crate) fn event(&mut self, wait: Duration) -> io::Result<Option<Event>> {
+        // What a terminal answers to a question isn't the person's.
+        let theirs = |e: &Event| !e.is_escape();
+        if self.events.poll(Some(wait), theirs)? {
+            self.events.read(theirs).map(Some)
+        } else {
+            Ok(None)
+        }
     }
 
     /// The next key or click, or none after `wait` (or once the terminal changed size).
-    // A method, though crossterm reads the keys: keys are read only while the screen is taken.
-    #[allow(clippy::unused_self)]
     pub(crate) fn key(&mut self, wait: Duration) -> io::Result<Option<Key>> {
         let end = Instant::now() + wait;
         loop {
             let left = end.saturating_duration_since(Instant::now());
-            if left.is_zero() || !event::poll(left)? {
-                return Ok(None);
-            }
-            let got = event::read()?;
-            if matches!(got, Event::Resize(..)) {
-                return Ok(None);
-            }
-            if let Some(key) = key_of(&got) {
-                return Ok(Some(key));
+            match self.event(left)? {
+                None | Some(Event::WindowResized(_)) => return Ok(None),
+                Some(event) => {
+                    if let Some(key) = key_of(&event) {
+                        return Ok(Some(key));
+                    }
+                }
             }
         }
     }
 }
 
 impl Drop for Screen {
+    /// Gives the terminal back as it was: the person's screen, their cursor, keys as lines.
     fn drop(&mut self) {
-        restore();
+        // Each is undone even if another fails: nothing more can be done about one that does.
+        let _ = self.put(Csi::Keyboard(Keyboard::PopFlags(1)));
+        let _ = self.term.show_cursor();
+        for code in MODES.into_iter().rev() {
+            let _ = self.put(mode(code, false));
+        }
     }
 }
 
-/// The terminal, kept on a screen of its own for a program that takes it over, and until Home shows
-/// again: what that program says as it ends, or the person types or clicks in between, isn't left
-/// among their own commands.
-pub(crate) struct Kept(());
-
-impl Kept {
-    /// Takes the terminal to another screen, blank, with nothing typed shown.
-    pub(crate) fn new() -> io::Result<Self> {
-        terminal::enable_raw_mode()?;
-        let kept = Self(());
-        execute!(
-            io::stdout(),
-            EnterAlternateScreen,
-            terminal::Clear(terminal::ClearType::All),
-            cursor::MoveTo(0, 0)
-        )?;
-        Ok(kept)
-    }
-}
-
-impl Drop for Kept {
-    fn drop(&mut self) {
-        restore();
-    }
-}
-
-/// Gives the terminal back as it was: the person's screen, their cursor, keys as lines.
-fn restore() {
-    let mut out = io::stdout();
-    // Each is undone even if another fails: nothing more can be done about one that does.
-    let _ = clicks(&mut out, false);
-    let _ = execute!(out, cursor::Show, LeaveAlternateScreen);
-    let _ = terminal::disable_raw_mode();
-}
-
-/// Clicks reported (`on`) or not: presses only, in SGR's form.
-#[cfg(unix)]
-struct Clicks(bool);
-
-#[cfg(unix)]
-impl crossterm::Command for Clicks {
-    fn write_ansi(&self, f: &mut impl std::fmt::Write) -> std::fmt::Result {
-        f.write_str(if self.0 {
-            "\x1b[?1000h\x1b[?1006h"
-        } else {
-            "\x1b[?1000l\x1b[?1006l"
-        })
-    }
-}
-
-/// Turns clicks on or off.
-#[cfg(unix)]
-fn clicks(out: &mut impl Write, on: bool) -> io::Result<()> {
-    execute!(out, Clicks(on))
-}
-
-/// Turns clicks on or off: Windows' console reports them as events of its own.
-#[cfg(windows)]
-fn clicks(out: &mut impl Write, on: bool) -> io::Result<()> {
-    if on {
-        execute!(out, event::EnableMouseCapture)
-    } else {
-        execute!(out, event::DisableMouseCapture)
-    }
+/// Has the terminal read lines again, until dropped, whatever the program before left it doing: one
+/// that was killed can leave a Windows console reading single keys, unseen.
+pub(crate) fn lines_again() -> Option<impl Sized> {
+    let mut here = PlatformTerminal::new().ok()?;
+    here.enter_cooked_mode().ok()?;
+    Some(here)
 }

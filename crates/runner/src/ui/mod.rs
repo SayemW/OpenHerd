@@ -127,8 +127,7 @@ pub(crate) fn banner_lines(lines: &[Line<'static>]) {
     LIST.banner(lines);
 }
 
-/// The sheep standing still, eight lines of sixteen columns: to show above a choice, with
-/// [`beside`].
+/// The sheep standing still: to show above a choice, with [`beside`].
 pub(crate) fn sheep() -> Vec<Line<'static>> {
     sheep::standing(colors::Look::here())
 }
@@ -161,6 +160,9 @@ fn answer(prompt: &str) -> Option<String> {
         if !crate::paths::tty() {
             return None;
         }
+        // A program that was killed can leave a Windows console reading single keys, unseen:
+        // there, this has it read lines again.
+        let _ = crossterm::terminal::disable_raw_mode();
         LIST.put(prompt);
         let mut said = String::new();
         // Nothing read: the input ended, and no one answered.

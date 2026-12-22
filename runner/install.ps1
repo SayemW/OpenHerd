@@ -167,7 +167,7 @@ function Install-OpenHerdRun {
         try {
             $on = Start-Process wsl.exe -ArgumentList '--install', '--no-distribution' -Verb RunAs -Wait -PassThru -ErrorAction Stop
         } catch {
-            Say "WSL isn't on: $($_.Exception.Message). Run this again to turn it on."
+            Say "WSL isn't on yet: Windows didn't get your OK ($($_.Exception.Message.TrimEnd('.'))). Run this again, and choose Yes when Windows asks: its question closes after two minutes."
             return $false
         }
         if ($on.ExitCode -ne 0) {

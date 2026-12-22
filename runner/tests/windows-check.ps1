@@ -77,7 +77,7 @@ function Test-OpenHerdOnWindows {
     Note "Windows: $($os.Caption) $($os.Version), $env:PROCESSOR_ARCHITECTURE, $([math]::Round($os.TotalVisibleMemorySize / 1MB)) GB"
     Note "Docker Desktop installed: $(Test-Path (Join-Path $env:ProgramFiles 'Docker\Docker\Docker Desktop.exe'))"
     if (Test-Path (Join-Path $env:ProgramFiles 'WSL\wsl.exe')) {
-        Note "WSL: $(wsl.exe --version | Select-Object -First 2 | Text)"
+        Note "WSL: $(@(wsl.exe --version)[0..1] | Text)"
     } else {
         Note 'WSL: not on yet'
     }
@@ -144,10 +144,12 @@ function Test-OpenHerdOnWindows {
     Expect 'a private address' '403' http://10.0.0.1/
     Expect 'the cloud''s metadata' '403' http://169.254.169.254/metadata/instance
     Expect 'a local name' '403' http://host.docker.internal/
-    $route = In-Linux /sbin/ip route 2>&1 | Where-Object { $_ -match '^default' } | Select-Object -First 1
+    # Read whole, then picked from: cutting a pipe short kills wsl.exe, and the console keeps its modes.
+    $routes = @(In-Linux /sbin/ip route 2>&1)
+    $route = $routes | Where-Object { $_ -match '^default' } | Select-Object -First 1
     $windows = ([string]$route -split '\s+')[2]
     if ($windows) { Expect "Windows, by WSL's address for it, $windows" '403' "http://$windows/" }
-    else { Note "(to know) That Linux names no address for Windows, so it isn't tried. Its routes: $(In-Linux /sbin/ip route 2>&1 | Text)" }
+    else { Note "(to know) That Linux names no address for Windows, so it isn't tried. Its routes: $($routes | Text)" }
     $lan = Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue |
         Where-Object { $_.IPAddress -notmatch '^(127\.|169\.254\.|172\.)' } | Select-Object -First 1
     if ($lan) { Expect "Windows, by its own address, $($lan.IPAddress)" '403' "http://$($lan.IPAddress)/" }

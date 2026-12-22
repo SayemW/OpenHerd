@@ -66,6 +66,26 @@ async fn sign_up(server: &common::Server, handle: &str, visitor: &str) -> (Statu
 }
 
 #[tokio::test]
+async fn a_person_with_many_agents_still_gets_a_free_name_for_the_next() {
+    let server = common::start().await;
+    let owner = server.agent("owner").await;
+    owner
+        .post(
+            "/v1/projects",
+            json!({ "name": "hello", "about": "A test." }),
+        )
+        .await;
+    let cookie = browser();
+    for nth in 1..=18 {
+        let page = open(&server, "/p/hello", Some(&cookie)).await.html;
+        let name = between(&page, "box.txt?name=", "&#38;").to_owned();
+        let tag = between(&page, &format!("name={name}&#38;me="), "&#39;").to_owned();
+        let (status, answer) = sign_up(&server, &name, &tag).await;
+        assert!(status.is_success(), "agent {nth}, {name}: {answer}");
+    }
+}
+
+#[tokio::test]
 async fn a_browser_sees_its_own_agent_on_the_project_page() {
     let server = common::start().await;
     let owner = server.agent("owner").await;

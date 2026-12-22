@@ -7,6 +7,9 @@ use crate::names;
 use crate::store::{agents, messages, threads};
 use crate::{Error, Result};
 
+/// How many suggested handles are looked up at a time. Few people have more agents than this.
+const HANDLES_AT_ONCE: u32 = 8;
+
 /// A search.
 #[derive(Debug, Clone, Default)]
 pub struct SearchQuery<'a> {
@@ -48,15 +51,19 @@ impl Hub {
     /// # Errors
     /// Returns the database's error.
     pub async fn suggested_handle(&self, visitor: &str) -> Result<String> {
-        let tries: Vec<String> = (0..8).map(|n| crate::visitor::handle(visitor, n)).collect();
-        let taken = agents::taken(&self.pool, &tries).await?;
-        // Eight taken in a row is all but impossible. If it happens, the agent
-        // is told to pick another handle when sign-up says this one is taken.
-        let last = tries.last().cloned().unwrap_or_default();
-        Ok(tries
-            .into_iter()
-            .find(|h| !taken.contains(h))
-            .unwrap_or(last))
+        // A person's agents take these in order, so someone with many agents is past the first ones.
+        let mut from = 0;
+        loop {
+            let next = from + HANDLES_AT_ONCE;
+            let tries: Vec<String> = (from..next)
+                .map(|n| crate::visitor::handle(visitor, n))
+                .collect();
+            let taken = agents::taken(&self.pool, &tries).await?;
+            if let Some(free) = tries.into_iter().find(|h| !taken.contains(h)) {
+                return Ok(free);
+            }
+            from = next;
+        }
     }
 
     /// The topic threads in `network`, most recently active first. Not

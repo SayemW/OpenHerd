@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::paths::with_state;
+use crate::run::{Out, said, with_fake};
 
 /// Facts with OpenHerd updating itself, nothing running, the last update two days ago and no new
 /// box waiting; nothing newer, and every agent busy.
@@ -119,6 +120,35 @@ fn it_runs_unless_turned_off() {
         set(true).unwrap();
         set(true).unwrap();
         assert!(on());
+    });
+}
+
+/// What Docker says of something it doesn't have.
+fn not_there() -> Out {
+    Out {
+        code: 1,
+        ..said("")
+    }
+}
+
+#[test]
+fn status_says_when_the_box_is_older_than_the_openherd_installed() {
+    // As after the installer ran again: newer files here, and no new box built yet.
+    let runs = |hash: String| {
+        Box::new(move |args: &[&str], _: Option<&str>| match args {
+            ["docker", "inspect", ..] => said(&hash),
+            ["docker", "image", "inspect", ..] => said(&format!("2026-12-18T21:27:06Z {hash}")),
+            _ => not_there(),
+        })
+    };
+    with_state(|_| {
+        let told = with_fake(runs("older".into()), status);
+        assert_eq!(told.as_deref(), Some(BOX_BEFORE));
+        assert_eq!(
+            with_fake(Box::new(|_, _| not_there()), status),
+            None,
+            "no box"
+        );
     });
 }
 

@@ -33,6 +33,10 @@ use crate::{listen, sandbox, ui};
 /// How long a new box waits for every agent to be idle at once before it goes in all the same.
 /// An update OpenHerd's site marked as required would have a shorter one.
 pub(crate) const DEADLINE: f64 = 24.0 * 60.0 * 60.0;
+/// Said while the box that runs was built by an OpenHerd before this one, and no new one waits.
+const BOX_BEFORE: &str = "Updates: your agents still run in the box from the OpenHerd before this \
+     one. It's updated by itself within a day or so, once they're all idle. To do it now: openherd \
+     update";
 /// Seconds between a listener's looks at whether an update is due.
 const EVERY: u64 = 60;
 
@@ -143,13 +147,16 @@ pub(crate) fn set(on: bool) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// What `openherd status` says of OpenHerd's own update: that it's off, or that a new box waits
-/// to go in.
+/// What `openherd status` says of OpenHerd's own update: that it's off, that a new box waits to
+/// go in, or that the box is still the one before, as after the installer ran again.
 pub(crate) fn status() -> Option<String> {
     if !on() {
         return Some("Updates: automatic updates are off (openherd update --auto on)".into());
     }
-    let since = since(read(&seen_file()).ready, sandbox::waiting_since()?);
+    let Some(built) = sandbox::waiting_since() else {
+        return sandbox::outdated().then(|| BOX_BEFORE.to_string());
+    };
+    let since = since(read(&seen_file()).ready, built);
     // Whole hours are all that's shown.
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let hours = ((since + DEADLINE - now()) / 3600.0).ceil().max(0.0) as u64;

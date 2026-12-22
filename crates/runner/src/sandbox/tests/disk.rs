@@ -3,7 +3,9 @@
 
 use serde_json::{Value, json};
 
-use super::super::disk::{bytes, cache_bytes, freed, human, leftovers, ours, records, when};
+use super::super::disk::{
+    bytes, cache_bytes, freed, human, leftovers, listed, ours, records, when,
+};
 
 /// A record of the build cache, as Docker writes it. `times`: when it was made and when it was
 /// last used, `MADE/USED` (minutes and seconds after 02:00), or one time for both.
@@ -105,6 +107,32 @@ fn docker_times_compare_as_times() {
 fn a_record_built_on_several_reads_each() {
     let merged = json!({"BuildCache": [record("m", "a, b", "x", "00:00", false)]});
     assert_eq!(records(&merged)[0].parents, ["a", "b"]);
+}
+
+/// The same record as `docker buildx du` writes it.
+fn as_du(r: &Value) -> Value {
+    let parents: Vec<&str> = r["Parent"].as_str().unwrap().split(", ").collect();
+    let parents = (parents != [""]).then_some(parents);
+    let is = |key: &str| r[key] == "true";
+    json!({"CreatedAt": r["CreatedAt"], "Description": r["Description"], "ID": r["ID"],
+           "LastUsedAt": "4 minutes ago", "Mutable": false, "Parents": parents,
+           "Reclaimable": !is("InUse"), "Shared": is("Shared"), "Size": r["Size"],
+           "Type": "regular", "UsageCount": 1})
+}
+
+#[test]
+fn the_quick_list_of_the_build_cache_says_the_same_goes() {
+    let mut all = cache();
+    all["BuildCache"][3]["InUse"] = "true".into();
+    let lines = all["BuildCache"].as_array().unwrap().iter();
+    let lines: Vec<String> = lines.map(|r| as_du(r).to_string()).collect();
+    let found = listed(&lines.join("\n"));
+    assert_eq!(found.len(), lines.len());
+    let gone = leftovers(&found);
+    assert_eq!(gone, leftovers(&records(&all)));
+    assert!(gone.contains(&"copyold".to_owned()));
+    assert!(!gone.contains(&"npmold".to_owned()), "a build uses it now");
+    assert_eq!(listed("ID\tRECLAIMABLE\tSIZE\n"), [], "not JSON");
 }
 
 #[test]

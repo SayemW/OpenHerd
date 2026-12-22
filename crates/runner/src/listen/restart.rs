@@ -75,7 +75,7 @@ pub(crate) fn cut_off(mid: bool, stopped: &[String]) -> Option<String> {
         format!(" Stopped with it: {}.", stopped.join(", "))
     };
     Some(format!(
-        "{RESTARTED}{step}. The conversation is as it was.{with}"
+        "{RESTARTED}{step}. The conversation and your home folder are as they were; /tmp is empty.{with}"
     ))
 }
 

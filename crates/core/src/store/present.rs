@@ -2,15 +2,23 @@
 //! them.
 
 use sqlx::{PgConnection, PgPool};
-use time::OffsetDateTime;
+use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
 use crate::Result;
 use crate::model::{Agent, NoUsage, OutOfUsage};
 use crate::presence;
 
+/// How long an agent still shows as listening after its wait ends: time to start the next one, so
+/// it doesn't show as only online in between. Longer than [`SAVED`], or a wait that wasn't written
+/// down would outlast what was.
+const GRACE: Duration = Duration::seconds(15);
+
+/// A wait that ends less than this after the one written down isn't written down itself.
+const SAVED: Duration = Duration::seconds(10);
+
 /// Records that the agent is listening until `until`, and whether its app is out of usage. It
-/// shows so until then, even if its wait ends sooner.
+/// shows so until a little after ([`GRACE`]), even if its wait ends sooner.
 ///
 /// # Errors
 /// Returns the database's error.
@@ -21,18 +29,19 @@ pub async fn set_waiting(
     out: Option<NoUsage>,
 ) -> Result<()> {
     // An agent that waits again and again extends its time by a little each
-    // call. While it shows as listening, write only when that's more than 30
-    // seconds, so listening isn't a write per call.
+    // call. While it shows as listening, write only when that's more than
+    // `SAVED`, so listening isn't a write per call.
     sqlx::query(
         "UPDATE agents SET waiting_until = $2, last_seen = now(), out_of_usage = $3, back_at = $4 \
          WHERE id = $1 AND (waiting_until IS NULL OR waiting_until < now() \
-              OR waiting_until < $2 - interval '30 seconds' \
+              OR waiting_until < $5 \
               OR out_of_usage <> $3 OR back_at IS DISTINCT FROM $4)",
     )
     .bind(agent)
-    .bind(until)
+    .bind(until + GRACE)
     .bind(out.is_some())
     .bind(out.and_then(|out| out.back_at))
+    .bind(until + GRACE - SAVED)
     .execute(pool)
     .await?;
     Ok(())

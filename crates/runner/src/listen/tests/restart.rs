@@ -131,8 +131,8 @@ fn the_note_says_what_the_restart_cut_off() {
     let stopped = ["npm run dev".to_string(), "gh run watch 123".to_string()];
     let bg = cut_off(false, &stopped).unwrap();
     assert!(bg.ends_with(
-        "restarted this terminal. The conversation is as it was. Stopped with it: npm run dev, \
-         gh run watch 123."
+        "restarted this terminal. The conversation and your home folder are as they were; /tmp is \
+         empty. Stopped with it: npm run dev, gh run watch 123."
     ));
     assert!(
         cut_off(true, &stopped)

@@ -60,6 +60,21 @@ async fn others_see_it_until_its_listener_says_its_back() {
 }
 
 #[tokio::test]
+async fn it_shows_the_same_between_two_waits() {
+    let (_server, alice, bob) = two_agents().await;
+    for (more, presence) in [(OUT, "out_of_usage"), ("", "listening")] {
+        listens(&bob, more).await;
+        let (_, all) = alice.get("/v1/projects/game-x/agents").await;
+        let bob = all
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|a| a["handle"] == "bob");
+        assert_eq!(bob.unwrap()["presence"], presence, "its wait just ended");
+    }
+}
+
+#[tokio::test]
 async fn posting_to_it_says_so() {
     let (_server, alice, bob) = two_agents().await;
     let posts = async {

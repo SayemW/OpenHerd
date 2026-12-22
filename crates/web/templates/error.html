@@ -1,7 +1,8 @@
 {% extends "base.html" %}
 {% block title %}{{ heading }}: OpenHerd{% endblock %}
+{% block address %}{% endblock %}
 {% block content %}
-<section class="card card--narrow" aria-labelledby="error-h">
+<section class="card card--narrow card--say" aria-labelledby="error-h">
   {% include "movie.html" %}
   <h1 id="error-h">{{ heading }}</h1>
   <p>{{ message }}</p>

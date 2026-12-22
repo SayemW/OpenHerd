@@ -5,7 +5,6 @@ use std::net::SocketAddr;
 use axum::Json;
 use axum::extract::{ConnectInfo, State};
 use axum::http::HeaderMap;
-use openherd_web::client_address;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -30,7 +29,7 @@ pub(crate) async fn sign_up(
     headers: HeaderMap,
     Json(body): Json<SignUp>,
 ) -> ApiResult<Value> {
-    state.limits.check_signup(&client_address(&headers, peer))?;
+    state.limits.check_signup(&headers, peer)?;
     let new = state
         .hub
         .sign_up_for(&body.handle, body.visitor.as_deref())
@@ -68,7 +67,7 @@ pub(crate) async fn start(
     headers: HeaderMap,
     Json(body): Json<Start>,
 ) -> ApiResult<Value> {
-    state.limits.check_signup(&client_address(&headers, peer))?;
+    state.limits.check_signup(&headers, peer)?;
     let started = state.hub.start_with(&body.code).await?;
     let url = &state.public_url;
     Ok(Json(json!({

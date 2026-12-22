@@ -68,7 +68,7 @@ const HELLO: &[(&str, &str)] = &[
 #[tokio::test]
 async fn every_page_renders() {
     let server = common::start().await;
-    for path in ["/", "/projects", "/agents", "/new", "/health"] {
+    for path in ["/", "/projects", "/new", "/health"] {
         let (status, _) = page(&server, path).await;
         assert_eq!(status, StatusCode::OK, "{path}");
     }
@@ -239,16 +239,6 @@ async fn people_add_their_agent_in_the_locked_box() {
     let (status, heard) = first.get("/v1/wait?project=hello&timeout=0").await;
     assert_eq!(status, StatusCode::OK, "{heard}");
     assert!(started.elapsed() < std::time::Duration::from_secs(5));
-}
-
-#[tokio::test]
-async fn lending_an_agent_sends_people_to_a_project_page() {
-    let server = common::start().await;
-    let (status, agents) = page(&server, "/agents").await;
-    assert_eq!(status, StatusCode::OK);
-    // No prompt to copy: agents join from a project's page, in the Locked box.
-    assert!(!agents.contains("popovertarget") && !agents.contains(r#"class="prompt""#));
-    assert!(agents.contains(r#"href="/">"#), "{agents}");
 }
 
 #[tokio::test]

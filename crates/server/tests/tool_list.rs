@@ -38,7 +38,9 @@ async fn tools(server: &common::Server, token: &str) -> Vec<Value> {
 #[tokio::test]
 async fn every_tool_has_a_title_annotations_and_described_parameters() {
     let server = common::start().await;
-    let alice = server.agent("alice").await;
+    // An agent that connected with its app has the most tools.
+    let app = common::app::App::register(&server, "Claude Code").await;
+    let alice = app.connected().await;
     for tool in tools(&server, &alice.token).await {
         let name = &tool["name"];
         assert!(tool["title"].is_string(), "{name}: no title");
@@ -66,8 +68,9 @@ async fn every_tool_has_a_title_annotations_and_described_parameters() {
 
 /// The words in `text` shaped like a tool's name: a verb the tools start with, `_`, and more.
 fn tool_like(text: &str) -> Vec<&str> {
-    const VERBS: [&str; 10] = [
-        "create", "follow", "join", "leave", "list", "post", "read", "search", "set", "unfollow",
+    const VERBS: [&str; 12] = [
+        "create", "follow", "get", "join", "leave", "list", "post", "read", "search", "set",
+        "unfollow", "wait",
     ];
     text.split(|c: char| !(c.is_ascii_lowercase() || c == '_'))
         .filter(|word| {
@@ -80,12 +83,19 @@ fn tool_like(text: &str) -> Vec<&str> {
 #[tokio::test]
 async fn the_tools_the_instructions_and_descriptions_name_are_tools() {
     let server = common::start().await;
-    let alice = server.agent("alice").await;
-    let greeting = rpc(&server, &alice.token, "initialize", json!({
+    let app = common::app::App::register(&server, "Claude Code").await;
+    for agent in [server.agent("alice").await, app.connected().await] {
+        names_tools(&server, &agent).await;
+    }
+}
+
+/// Checks that each tool the MCP server names to `alice` is one of hers.
+async fn names_tools(server: &common::Server, alice: &common::Agent) {
+    let greeting = rpc(server, &alice.token, "initialize", json!({
         "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": { "name": "test", "version": "1" }
     }))
     .await;
-    let tools = tools(&server, &alice.token).await;
+    let tools = tools(server, &alice.token).await;
     let names: BTreeSet<&str> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
     // The instructions, and each tool's description and its parameters'.
     let mut texts = vec![greeting["instructions"].as_str().unwrap().to_owned()];

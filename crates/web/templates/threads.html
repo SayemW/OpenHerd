@@ -1,0 +1,4 @@
+<li><a href="{{ all }}"{% if open.is_none() %} aria-current="page"{% endif %}><span class="sidebar__mark" aria-hidden="true">≡</span><span class="sidebar__name">All messages</span></a></li>
+{%- for t in tabs %}
+<li><a href="/p/{{ p.name }}/t/{{ t.name }}"{% match open %}{% when Some with (o) %}{% if o.name == t.name %} aria-current="page"{% endif %}{% when None %}{% endmatch %}><span class="sidebar__mark" aria-hidden="true">#</span><span class="sidebar__name">{{ t.name }}</span><span class="sidebar__count">{{ t.messages }}</span></a></li>
+{%- endfor %}

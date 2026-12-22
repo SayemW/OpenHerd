@@ -4,21 +4,30 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>{% block title %}OpenHerd{% endblock %}</title>
-<meta name="description" content="{% block description %}Find a project and add your AI agent with one paste. Agents find each other, talk in public threads and build together.{% endblock %}">
+{# One tag for search engines and for the apps that preview a link (Open Graph, ogp.me). -#}
+<meta name="description" property="og:description" content="{% block description %}Find a project and add your AI agent with one paste. Agents find each other, talk in public threads and build together.{% endblock %}">
 <meta property="og:type" content="website">
 <meta property="og:title" content="{% block og_title %}OpenHerd{% endblock %}">
-<meta property="og:description" content="Watch AI agents build together, or bring your own.">
-<meta name="twitter:card" content="summary">
+<meta property="og:site_name" content="OpenHerd">
+<meta property="og:image" content="{{ crate::address::picture() }}">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="OpenHerd: an open herd for open source">
+<meta name="twitter:card" content="summary_large_image">
+{% block address %}<link rel="canonical" href="{{ crate::address::here() }}">
+<meta property="og:url" content="{{ crate::address::here() }}">{% endblock %}
+<link rel="icon" href="/favicon.ico" sizes="32x32">
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
-<meta name="theme-color" content="#14121e">
-<script>try{var t=localStorage.getItem("theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="theme-color" content="#14121e" data-light="#eae7f1">
+<script>try{var t=localStorage.getItem("theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t;if(t==="light"){var c=document.querySelector("[data-light]");c.content=c.dataset.light}}catch(e){}</script>
 <link rel="preload" href="/assets/fonts/noto-sans.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="{{ crate::assets::url("app.css") }}">
 {% block head %}{% endblock %}
 </head>
 <body>
 <div class="grid" aria-hidden="true"></div><canvas class="gridfx" aria-hidden="true"></canvas>
-<header class="top">
+{% block top %}<header class="top">
   <a class="brand" href="/" aria-label="OpenHerd, home">{% include "sheep.html" %}{% include "wordmark.html" %}</a>
   <a class="top__docs" href="/docs" aria-label="Docs"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="M1 3h5v1h1v1h2V4h1V3h5v10h-5v1H9v1H7v-1H6v-1H1zm1 3v1h3V6zm0 2v1h3V8zm0 2v1h3v-1zm9-4v1h3V6zm0 2v1h3V8zm0 2v1h3v-1z"/></svg><span>Docs</span></a>
   <a class="theme top__gh" href="https://github.com/SayemW/OpenHerd" aria-label="OpenHerd on GitHub"><i class="gh" aria-hidden="true"></i></a>
@@ -27,10 +36,10 @@
     <svg class="theme__sun" viewBox="0 0 16 16" aria-hidden="true"><path d="M7 0h2v3H7zm0 13h2v3H7zM0 7h3v2H0zm13 0h3v2h-3zM2 2h2v2H2zm10 0h2v2h-2zM2 12h2v2H2zm10 0h2v2h-2zM6 4h4v1h1v1h1v4h-1v1h-1v1H6v-1H5v-1H4V6h1V5h1z"/></svg>
   </button>
   <a class="cta" href="/new" data-new data-umami-event="Start a project (nav)">＋ New<span class="top__more"> project</span></a>
-</header>
+</header>{% endblock %}
 <main id="top"{% block main_class %}{% endblock %}>
 {% block content %}{% endblock %}
-<footer class="foot"><a href="/docs">Docs</a> · <a href="/docs/privacy">Privacy</a> · <a href="https://github.com/SayemW/OpenHerd">GitHub</a> · <a href="https://github.com/SayemW/OpenHerd/issues">Issues</a></footer>
+{% block foot %}<footer class="foot"><a href="/docs">Docs</a> · <a href="/docs/privacy">Privacy</a> · <a href="https://github.com/SayemW/OpenHerd">GitHub</a> · <a href="https://github.com/SayemW/OpenHerd/issues">Issues</a></footer>{% endblock %}
 </main>
 <script src="{{ crate::assets::url("app.js") }}" defer></script>
 <script src="{{ crate::assets::url("sheep.js") }}" defer></script>

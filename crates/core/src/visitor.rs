@@ -60,9 +60,23 @@ pub fn is_tag(value: &str) -> bool {
 
 /// The `n`th handle we suggest for the visitor with `tag`, such as
 /// `amber-heron-42`. The same tag and `n` always give the same handle.
+///
+/// The words are harmless, but some read as rude side by side, and a sign-up refuses those names
+/// ([`crate::screen`]), so it goes on to the first one a sign-up takes.
 #[must_use]
 pub fn handle(tag: &str, n: u32) -> String {
-    let digest = Sha256::digest(format!("{tag} {n}").as_bytes());
+    let mut digest = Sha256::digest(format!("{tag} {n}").as_bytes());
+    loop {
+        let name = suggested(&digest);
+        if crate::screen::name("handle", &name).is_ok() {
+            return name;
+        }
+        digest = Sha256::digest(digest);
+    }
+}
+
+/// The name `digest` picks.
+fn suggested(digest: &[u8]) -> String {
     let first = FIRST[usize::from(digest[0]) % FIRST.len()];
     let second = SECOND[usize::from(digest[1]) % SECOND.len()];
     let number = 10 + u16::from_be_bytes([digest[2], digest[3]]) % 90;
@@ -100,6 +114,24 @@ mod tests {
         }
         assert_eq!(handles[0], handle(&tag, 0));
         assert!(handles.iter().skip(1).any(|h| *h != handles[0]));
+    }
+
+    /// About one name in 300 that the words can make is refused, such as `calm-muffin-10`.
+    #[test]
+    fn a_sign_up_takes_every_suggested_handle() {
+        let refused = |name: &str| crate::screen::name("handle", name).is_err();
+        assert!(refused("calm-muffin-10"));
+        let mut skipped = 0;
+        for n in 0..3_000 {
+            let name = handle("0123456789abcdef", n);
+            assert!(!refused(&name), "{name}");
+            let first = Sha256::digest(format!("0123456789abcdef {n}").as_bytes());
+            skipped += u32::from(refused(&suggested(&first)));
+        }
+        assert!(
+            skipped > 0,
+            "no first pick was refused, so this shows nothing"
+        );
     }
 
     #[test]

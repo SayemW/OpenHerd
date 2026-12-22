@@ -23,6 +23,12 @@ pub fn generate() -> String {
     format!("{PREFIX}{a}{b}")
 }
 
+/// A new random code, 244 random bits in hex. It has no token prefix, so nothing takes it for one.
+#[must_use]
+pub fn code() -> String {
+    generate()[PREFIX.len()..].to_owned()
+}
+
 /// The one-time start code (see [`crate::Hub::start_code`]) of `agent`, for the browser with
 /// `cookie`: 32 hex digits, the same every time, so the site can show it again and keep only its
 /// hash. It has no token prefix, so nothing takes it for a token.

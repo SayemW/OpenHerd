@@ -7,6 +7,11 @@ use axum::extract::{Path, RawQuery};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 
+/// The icon that browsers and other programs ask for at the site's root, and iPhones' and iPads'
+/// for a page on their home screen.
+const FAVICON: &str = "favicon.ico";
+const TOUCH_ICON: &str = "apple-touch-icon.png";
+
 /// Each file: its path under `/assets/`, its type and its bytes.
 const FILES: &[(&str, &str, &[u8])] = &[
     ("app.css", "text/css", include_bytes!("../assets/app.css")),
@@ -24,6 +29,21 @@ const FILES: &[(&str, &str, &[u8])] = &[
         "favicon.svg",
         "image/svg+xml",
         include_bytes!("../assets/favicon.svg"),
+    ),
+    (
+        FAVICON,
+        "image/x-icon",
+        include_bytes!("../assets/favicon.ico"),
+    ),
+    (
+        TOUCH_ICON,
+        "image/png",
+        include_bytes!("../assets/apple-touch-icon.png"),
+    ),
+    (
+        "share.png",
+        "image/png",
+        include_bytes!("../assets/share.png"),
     ),
     (
         "fonts/noto-sans.woff2",
@@ -131,6 +151,16 @@ pub(crate) fn url(name: &str) -> String {
 /// The version of file `i` in its address.
 fn version(i: usize) -> &'static str {
     TAGS.get(i).map_or("", |tag| tag.get(..10).unwrap_or(tag))
+}
+
+/// `/favicon.ico`.
+pub(crate) async fn favicon(query: RawQuery, headers: HeaderMap) -> Response {
+    serve(Path(FAVICON.to_owned()), query, headers).await
+}
+
+/// `/apple-touch-icon.png`.
+pub(crate) async fn touch_icon(query: RawQuery, headers: HeaderMap) -> Response {
+    serve(Path(TOUCH_ICON.to_owned()), query, headers).await
 }
 
 /// `/assets/{path}`. A versioned address is kept for a year; any other is

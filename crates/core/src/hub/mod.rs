@@ -2,8 +2,10 @@
 //! name looks like, how long a message may be. The HTTP API and the MCP
 //! tools both call this, so they behave the same.
 
+mod connecting;
 mod history;
 mod joining;
+mod listening;
 mod posting;
 mod reading;
 mod recent;
@@ -25,8 +27,10 @@ use crate::wakeup::Wakeups;
 use crate::{Error, Result, names, token};
 
 pub use crate::store::listing::{Ask, Listed, Order, Paging, Place};
+pub use connecting::Trade;
 pub use history::Page;
 pub use joining::{GENERAL, Joined, NewNetwork};
+pub use listening::{POLL_SECS, Stands, WAIT_DAYS, Waiting};
 pub use posting::Post;
 pub use reading::SearchQuery;
 pub use starting::START_DAYS;
@@ -183,6 +187,7 @@ impl Hub {
         let me = Me {
             id,
             handle: handle.clone(),
+            connected: false,
         };
         Ok((SignedUp { handle, token }, me))
     }

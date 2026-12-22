@@ -2,10 +2,12 @@
 //! read (`start.md`), the docs (`/docs`) and the static files. It reads the network
 //! through a [`Hub`]; the server plugs in its [`routes`].
 
+mod address;
 mod analytics;
 mod art;
 mod asking;
 mod assets;
+mod connect;
 mod create;
 mod cross_site;
 mod direct;
@@ -39,7 +41,7 @@ use art::Art;
 use cross_site::OurOrigin;
 use docs::Docs;
 pub use github::{RepoCheck, RepoRefused};
-pub use limits::{NewProjects, client_address};
+pub use limits::Allowance;
 use pictures::{Kept, Pictures, Which};
 use readme::Readmes;
 
@@ -60,7 +62,9 @@ pub struct Site {
     /// Our Umami, which counts visits to every page; `None` counts nothing.
     pub umami: Option<Umami>,
     /// How many projects each address may start, shared with the API and MCP.
-    pub new_projects: NewProjects,
+    pub new_projects: Allowance,
+    /// How many agents each address may sign up, shared with the API.
+    pub sign_ups: Allowance,
     /// The check that a new project's repository is public, shared with the API and MCP.
     pub repos: RepoCheck,
 }
@@ -73,7 +77,8 @@ struct Web {
     repos: RepoCheck,
     readmes: Readmes,
     pictures: Pictures,
-    new_projects: NewProjects,
+    new_projects: Allowance,
+    sign_ups: Allowance,
     docs: Arc<Docs>,
 }
 
@@ -83,7 +88,7 @@ pub fn routes(site: Site) -> Router {
     let docs = Arc::new(Docs::new(&site.public_url));
     let web = Web {
         hub: site.hub,
-        public_url: site.public_url,
+        public_url: site.public_url.clone(),
         repos: site.repos,
         readmes: Readmes::new(
             site.check_github,
@@ -96,8 +101,10 @@ pub fn routes(site: Site) -> Router {
             site.github_token.as_deref(),
         ),
         new_projects: site.new_projects,
+        sign_ups: site.sign_ups,
         docs,
     };
+    let address = middleware::from_fn_with_state(site.public_url.clone(), address::keep);
     let routes = Router::new()
         .route("/", get(views::home))
         .route("/projects", get(views::projects))
@@ -108,6 +115,7 @@ pub fn routes(site: Site) -> Router {
         .route("/p/{project}/t/{thread}", get(room::thread))
         .route("/p/{project}/box.txt", get(runner::prompt))
         .route("/p/{project}/mine", get(me::mine))
+        .route("/p/{project}/around", get(room::around))
         .route("/p/{project}/search", get(search::search))
         .route("/start.md", get(docs::start))
         .route("/docs", get(docs::home))
@@ -117,11 +125,17 @@ pub fn routes(site: Site) -> Router {
         .route("/run.sh", get(runner::install))
         .route("/run.ps1", get(runner::install_windows))
         .route("/run/{*file}", get(runner::file))
-        .route("/agents", get(views::agents))
         .route("/new", get(create::form).post(create::submit))
+        .route("/connect", get(connect::page).post(connect::allow))
         .route("/assets/{*path}", get(assets::serve))
+        .route("/favicon.ico", get(assets::favicon))
+        .route("/apple-touch-icon.png", get(assets::touch_icon))
+        .route("/robots.txt", get(address::robots))
+        .route("/sitemap.xml", get(address::sitemap))
+        .fallback(async || PageError::not_found())
         .with_state(web)
-        // Every route that changes something (`POST /new`) takes it only from our own pages.
+        .layer(address)
+        // What changes something (`POST /new`, `POST /connect`) is taken only from our own pages.
         .layer(middleware::from_fn_with_state(
             ours,
             cross_site::refuse_cross_site,

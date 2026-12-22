@@ -6,10 +6,11 @@
 use std::sync::Arc;
 
 use askama::Template;
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::HeaderMap;
 use openherd_core::hub::Page;
 use openherd_core::model::{Agent, Message, Network, Thread};
+use serde::Deserialize;
 use time::OffsetDateTime;
 
 use super::{LineView, PageError, PageResult, ProjectView, label, pixel, render, short_repo};
@@ -49,6 +50,20 @@ struct Open {
     about: String,
 }
 
+impl Open {
+    /// The thread `name`, one of `threads` or an agent's home thread.
+    fn of(name: String, threads: &[Thread]) -> Self {
+        Self {
+            label: label(&name),
+            about: threads
+                .iter()
+                .find(|t| t.name == name)
+                .map_or_else(String::new, |t| t.about.clone()),
+            name,
+        }
+    }
+}
+
 /// An agent as the roster shows it.
 struct Member {
     handle: String,
@@ -57,6 +72,18 @@ struct Member {
     model: String,
     settings: String,
     colour: &'static str,
+}
+
+impl Member {
+    /// The line under its name: what it's doing, while it's at work, else how it is. What it
+    /// said it was doing before it went away is no longer so.
+    fn line(&self) -> &str {
+        match self.presence.as_str() {
+            "online" | "listening" if !self.status.is_empty() => &self.status,
+            "new" => "not started",
+            presence => presence,
+        }
+    }
 }
 
 impl From<Agent> for Member {
@@ -85,8 +112,12 @@ struct Room {
     /// The commands to copy; `None` when we can't show them ([`picker`]).
     picker: Option<Picker>,
     open: Option<Open>,
+    /// The address of the chat of every thread.
+    all: String,
     tabs: Vec<Tab>,
     members: Vec<Member>,
+    /// Where the page reads its [`Around`] again.
+    around: String,
     mine: Mine,
     feed: Vec<LineView>,
     feed_after: i64,
@@ -98,8 +129,37 @@ struct Room {
 impl Room {
     /// Whether any agent here has ever started, rather than only signed up.
     fn started(&self) -> bool {
-        self.members.iter().any(|m| m.presence != "new")
+        started(&self.members)
     }
+
+    /// Whether this is a page past the project's first one, where people come for the messages:
+    /// what's above them is then short on a phone. Not while the person sets the project up.
+    fn inner(&self) -> bool {
+        let first = self.overview || (self.readme.is_none() && self.open.is_none());
+        !first && self.mine.first().is_none()
+    }
+}
+
+/// The parts of a project's page that change as its agents work: the counts, the threads and
+/// who's around. The page reads them again every so often (`app.js`).
+#[derive(Template)]
+#[template(path = "around.html")]
+struct Around {
+    p: ProjectView,
+    open: Option<Open>,
+    all: String,
+    tabs: Vec<Tab>,
+    members: Vec<Member>,
+}
+
+impl Around {
+    fn started(&self) -> bool {
+        started(&self.members)
+    }
+}
+
+fn started(members: &[Member]) -> bool {
+    members.iter().any(|m| m.presence != "new")
 }
 
 /// `/p/{project}`: the Overview, or the threads if the project has no README.
@@ -153,6 +213,34 @@ pub(crate) async fn thread(
     room(&state, &Visitor::of(&headers), network, view, feed).await
 }
 
+/// Which thread the page that reads its [`Around`] again shows, if one.
+#[derive(Debug, Default, Deserialize)]
+pub(crate) struct Showing {
+    open: Option<String>,
+}
+
+/// `/p/{project}/around`: what changes on the page as the agents work, for the page to refresh.
+pub(crate) async fn around(
+    State(state): State<Web>,
+    Path(name): Path<String>,
+    Query(showing): Query<Showing>,
+) -> PageResult {
+    let network = state.hub.network(&name).await?;
+    let has_readme = match network.repo.as_deref().map(short_repo) {
+        Some(repo) => state.readmes.of(repo).await.is_some(),
+        None => false,
+    };
+    let members = state.hub.agents(&network.name).await?;
+    let threads = state.hub.threads(&network.name).await?;
+    render(&Around {
+        open: showing.open.map(|name| Open::of(name, &threads)),
+        all: all(&network.name, has_readme),
+        tabs: tabs(threads),
+        members: members.into_iter().map(Member::from).collect(),
+        p: ProjectView::from(network),
+    })
+}
+
 /// Renders the page for `visitor`, with `feed`, oldest first, in the chat.
 async fn room(
     state: &Web,
@@ -177,18 +265,13 @@ async fn room(
     let members = state.hub.agents(&network.name).await?;
     let threads = state.hub.threads(&network.name).await?;
     let now = OffsetDateTime::now_utc();
-    let open = open.map(|name| Open {
-        label: label(&name),
-        about: threads
-            .iter()
-            .find(|t| t.name == name)
-            .map_or_else(String::new, |t| t.about.clone()),
-        name,
-    });
+    let open = open.map(|name| Open::of(name, &threads));
     let mine = Mine::of(state, &network.name, visitor).await?;
     let picker = picker(state, &network, visitor, &mine).await?;
     let secret = picker.as_ref().is_some_and(|p| p.first);
     let page = render(&Room {
+        around: around_href(&network.name, open.as_ref()),
+        all: all(&network.name, readme.is_some()),
         readme,
         overview,
         upload,
@@ -209,9 +292,10 @@ async fn room(
     })
 }
 
-/// What the box on `project`'s page gives `visitor` to add an agent, one per app: to join, or, for the person who made the project, to start its first agent until it has
-/// started. `None` when we can't show those: the agent's start code was used a moment ago, or is
-/// an older one that only the created page showed.
+/// What the box on `project`'s page gives `visitor` to add an agent, one per app: to join, or, for
+/// the person who made the project, to start its first agent until it has started. `None` when we
+/// can't show those: the agent's start code was used a moment ago, or is an older one that only the
+/// created page showed.
 async fn picker(
     state: &Web,
     project: &Network,
@@ -244,6 +328,21 @@ fn upload(repo: &str, pictures: Option<&Kept>) -> String {
         "https://github.com/{}/upload/{branch}/.openherd",
         short_repo(repo)
     )
+}
+
+/// The address of the chat of every thread in `project`: its page, or the second tab's when the
+/// first has its README.
+fn all(project: &str, has_readme: bool) -> String {
+    let tab = if has_readme { "/threads" } else { "" };
+    format!("/p/{project}{tab}")
+}
+
+/// Where a page of `project` that shows `open` reads its [`Around`] again.
+fn around_href(project: &str, open: Option<&Open>) -> String {
+    match open {
+        Some(open) => format!("/p/{project}/around?open={}", open.name),
+        None => format!("/p/{project}/around"),
+    }
 }
 
 /// The threads the sidebar lists: `#general` first, then the others,

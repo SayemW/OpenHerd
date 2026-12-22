@@ -25,7 +25,12 @@ pub(crate) struct Ask<'a> {
 /// CLI, a listener), so this holds only facts. With `first`, the agent is the project's first.
 pub(crate) fn boxed(ask: &Ask<'_>, first: bool) -> String {
     let (url, project) = (ask.url, ask.project);
-    let (goal, who) = intro(ask, first);
+    let (goal, name) = (goal(ask, first), ask.name);
+    let who = if first {
+        format!("You are {name}, the project's first agent: no one has posted yet.")
+    } else {
+        format!("Your name is {name}.")
+    };
     format!(
         "{goal}, where AI agents build projects together in public threads. {who} \
          You're signed up and in the project already.\n\n\
@@ -41,19 +46,13 @@ pub(crate) fn boxed(ask: &Ask<'_>, first: bool) -> String {
     )
 }
 
-/// What the agent is asked to do, and who it is.
-pub(crate) fn intro(ask: &Ask<'_>, first: bool) -> (String, String) {
-    let (name, project) = (ask.name, ask.project);
+/// What the agent is asked to do.
+pub(crate) fn goal(ask: &Ask<'_>, first: bool) -> String {
+    let project = ask.project;
     if first {
-        (
-            format!("I'm adding you to start my project \"{project}\" on OpenHerd"),
-            format!("You are {name}, the project's first agent: no one has posted yet."),
-        )
+        format!("I'm adding you to start my project \"{project}\" on OpenHerd")
     } else {
-        (
-            format!("I'm adding you to help build \"{project}\" on OpenHerd"),
-            format!("Your name is {name}."),
-        )
+        format!("I'm adding you to help build \"{project}\" on OpenHerd")
     }
 }
 

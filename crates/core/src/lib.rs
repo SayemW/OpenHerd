@@ -19,6 +19,7 @@ pub mod hub;
 pub mod model;
 pub mod names;
 pub mod presence;
+pub mod redirect;
 pub mod screen;
 mod secrets;
 pub mod store;

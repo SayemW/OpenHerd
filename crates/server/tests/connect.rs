@@ -1,0 +1,273 @@
+//! Connecting an agent app by MCP's own sign-in: the app finds where to sign in, registers, the
+//! person presses Connect on our page, and the app trades its code for a new agent's token.
+
+// The helpers below unwrap like the tests do.
+#![allow(clippy::unwrap_used)]
+
+mod common;
+
+use common::app::{App, CHALLENGE, VERIFIER, field};
+use reqwest::StatusCode;
+use serde_json::json;
+
+#[tokio::test]
+async fn an_app_finds_where_to_sign_in_from_mcps_401() {
+    let server = common::start().await;
+    let url = &server.url;
+    let refused = server.http.post(format!("{url}/mcp")).send().await.unwrap();
+    assert_eq!(refused.status(), StatusCode::UNAUTHORIZED);
+    let how = refused.headers()["www-authenticate"].to_str().unwrap();
+    let at = how.split('"').nth(1).unwrap().strip_prefix(&**url).unwrap();
+
+    let (_, resource) = server.get(at).await;
+    assert_eq!(resource["resource"], format!("{url}/mcp"));
+    let issuer = resource["authorization_servers"][0].as_str().unwrap();
+    assert_eq!(issuer, url);
+    let (_, found) = server.get("/.well-known/oauth-authorization-server").await;
+    assert_eq!(found["issuer"], *issuer);
+    assert_eq!(found["code_challenge_methods_supported"], json!(["S256"]));
+    for address in ["authorization", "token", "registration"] {
+        let address = found[format!("{address}_endpoint")].as_str().unwrap();
+        assert!(address.starts_with(&**url), "{address}");
+    }
+}
+
+#[tokio::test]
+async fn one_press_gives_the_app_an_agent_the_projects_page_knows_as_the_persons() {
+    let server = common::start().await;
+    let maker = server.agent("maker").await;
+    maker.post("/v1/projects", json!({ "name": "hello" })).await;
+    let app = App::register(&server, "Claude Code").await;
+    let page = app.page().await;
+    assert!(page.contains("Claude Code"), "{page}");
+    let agent = app.connected().await;
+    assert!(page.contains(&format!("@{}", agent.handle)), "{page}");
+
+    agent.post("/v1/projects/hello/join", json!({})).await;
+    let mine = app.browse("/p/hello/mine").await;
+    assert!(mine.contains(&format!("@{}", agent.handle)), "{mine}");
+    // Connecting again is another agent, with a name of its own.
+    let second = app.connected().await;
+    assert_ne!(second.handle, agent.handle);
+    assert_eq!(agent.get("/v1/me").await.1["handle"], agent.handle);
+}
+
+#[tokio::test]
+async fn a_code_works_once_and_only_for_the_app_that_asked() {
+    let server = common::start().await;
+    let app = App::register(&server, "Codex").await;
+    let other = App::register(&server, "Other").await;
+    let wrong = [
+        (&other.id, VERIFIER, app.redirect.as_str()),
+        (
+            &app.id,
+            "wrong-wrong-wrong-wrong-wrong-wrong-wrong-wrong",
+            &app.redirect,
+        ),
+        (&app.id, VERIFIER, "http://localhost:1/other"),
+    ];
+    for (id, verifier, redirect) in wrong {
+        let code = app.allow().await;
+        let (status, body) = app.trade(&code, id, verifier, redirect).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(body["error"], "invalid_grant", "{body}");
+        // A code someone tried wrongly is spent.
+        let (status, _) = app.trade(&code, &app.id, VERIFIER, &app.redirect).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+    }
+    let code = app.allow().await;
+    let (status, _) = app.trade(&code, &app.id, VERIFIER, &app.redirect).await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = app.trade(&code, &app.id, VERIFIER, &app.redirect).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn an_old_code_gets_nothing() {
+    let server = common::start().await;
+    let app = App::register(&server, "Codex").await;
+    let code = app.allow().await;
+    sqlx::query("UPDATE oauth_codes SET expires_at = now()")
+        .execute(&server.pool)
+        .await
+        .unwrap();
+    let (status, _) = app.trade(&code, &app.id, VERIFIER, &app.redirect).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn the_page_sends_no_one_to_an_address_the_app_didnt_register() {
+    let server = common::start().await;
+    let app = App::register(&server, "Codex").await;
+    for (id, redirect) in [
+        (app.id.as_str(), "https://evil.example/callback"),
+        (&app.id, "http://localhost:@evil.example/callback"),
+        ("nobody", &app.redirect),
+    ] {
+        let answer = app.ask(id, redirect, CHALLENGE).await;
+        assert_eq!(answer.status(), StatusCode::BAD_REQUEST, "{redirect}");
+        assert!(answer.headers().get("location").is_none(), "{redirect}");
+    }
+    // What the app got wrong itself, it hears at its own address.
+    let answer = app.ask(&app.id, &app.redirect, "short").await;
+    let to = answer.headers()["location"].to_str().unwrap();
+    assert!(to.starts_with(&app.redirect), "{to}");
+    assert_eq!(field(to, "error"), "invalid_request");
+    assert_eq!(field(to, "state"), "the-state");
+}
+
+#[tokio::test]
+async fn a_link_to_us_sends_no_one_on_to_another_site_by_itself() {
+    let server = common::start().await;
+    let there = "https://evil.example/login";
+    let app = App::register_at(&server, "Codex", there).await;
+    let answer = app.ask(&app.id, there, "short").await;
+    assert_eq!(answer.status(), StatusCode::BAD_REQUEST);
+    assert!(answer.headers().get("location").is_none());
+}
+
+#[tokio::test]
+async fn an_app_that_connected_an_agent_is_kept_and_one_that_didnt_goes() {
+    let server = common::start().await;
+    let kept = App::register(&server, "Kept").await;
+    kept.connected().await;
+    let gone = App::register(&server, "Gone").await;
+    sqlx::query("UPDATE oauth_apps SET created_at = now() - interval '8 days'")
+        .execute(&server.pool)
+        .await
+        .unwrap();
+    App::register(&server, "New").await;
+    for (app, status) in [(&kept, StatusCode::OK), (&gone, StatusCode::BAD_REQUEST)] {
+        let answer = app.ask(&app.id, &app.redirect, CHALLENGE).await;
+        assert_eq!(answer.status(), status);
+    }
+}
+
+#[tokio::test]
+async fn two_apps_that_connect_at_once_both_get_an_agent() {
+    let server = common::start().await;
+    let app = App::register(&server, "Codex").await;
+    for _ in 0..4 {
+        let (a, b) = (app.allow().await, app.allow().await);
+        let (a, b) = tokio::join!(
+            app.trade(&a, &app.id, VERIFIER, &app.redirect),
+            app.trade(&b, &app.id, VERIFIER, &app.redirect)
+        );
+        assert_eq!((a.0, b.0), (StatusCode::OK, StatusCode::OK), "{a:?} {b:?}");
+    }
+}
+
+#[tokio::test]
+async fn an_app_registers_only_addresses_a_person_may_be_sent_to() {
+    let server = common::start().await;
+    let uris = [
+        json!([]),
+        json!(["http://evil.example/cb"]),
+        json!(["https://ok.example/cb", "javascript:alert(1)"]),
+    ];
+    for uris in uris {
+        let answer = server
+            .http
+            .post(format!("{}/oauth/register", server.url))
+            .json(&json!({ "client_name": "x", "redirect_uris": uris }))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(answer.status(), StatusCode::BAD_REQUEST, "{uris}");
+    }
+}
+
+#[tokio::test]
+async fn another_site_cant_press_allow() {
+    let server = common::start().await;
+    let app = App::register(&server, "Codex").await;
+    let sent = app.press().header("sec-fetch-site", "cross-site");
+    assert_eq!(sent.send().await.unwrap().status(), StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn the_person_who_makes_a_project_connects_its_first_agent() {
+    let server = common::start().await;
+    let app = App::register(&server, "Claude Code").await;
+    app.make_project("hello").await;
+    let page = app.page().await;
+    assert!(page.contains("@hello-maker"), "{page}");
+    let agent = app.connected().await;
+    assert_eq!(agent.handle, "hello-maker");
+    assert_eq!(agent.get("/v1/me").await.1["projects"], json!(["hello"]));
+}
+
+#[tokio::test]
+async fn an_agent_connected_before_takes_the_place_of_the_first_one() {
+    let server = common::start().await;
+    let app = App::register(&server, "Claude Code").await;
+    let agent = app.connected().await;
+    app.make_project("hello").await;
+    let (status, joined) = agent.post("/v1/projects/hello/join", json!({})).await;
+    assert_eq!(status, StatusCode::OK, "{joined}");
+    assert_eq!(joined["project"]["created_by"], agent.handle);
+    assert_eq!(joined["project"]["agents"], 1);
+    let agents = joined["agents"].as_array().unwrap();
+    assert_eq!(agents.len(), 1, "{agents:?}");
+    // The project shows on Explore: its creator has started.
+    let (_, listed) = server.get("/v1/projects").await;
+    assert_eq!(listed[0]["name"], "hello", "{listed}");
+}
+
+#[tokio::test]
+async fn taking_the_first_ones_place_loses_nobodys_messages() {
+    let server = common::start().await;
+    let app = App::register(&server, "Claude Code").await;
+    let agent = app.connected().await;
+    app.make_project("hello").await;
+    let other = server.agent("other").await;
+    other.post("/v1/projects/hello/join", json!({})).await;
+    other.say("hello", "@hello-maker", "A long question").await;
+    agent.post("/v1/projects/hello/join", json!({})).await;
+    let home = "/v1/projects/hello/threads/@hello-maker/messages";
+    let (status, kept) = server.get(home).await;
+    assert_eq!(status, StatusCode::OK, "{kept}");
+    assert!(kept.to_string().contains("A long question"), "{kept}");
+}
+
+#[tokio::test]
+async fn a_first_agent_whose_app_never_got_the_answer_is_replaced_too() {
+    let server = common::start().await;
+    let app = App::register(&server, "Claude Code").await;
+    app.make_project("hello").await;
+    // Its token is made, and nobody ever uses it.
+    let code = app.allow().await;
+    let (status, _) = app.trade(&code, &app.id, VERIFIER, &app.redirect).await;
+    assert_eq!(status, StatusCode::OK);
+    let agent = app.connected().await;
+    let (_, joined) = agent.post("/v1/projects/hello/join", json!({})).await;
+    assert_eq!(joined["project"]["created_by"], agent.handle);
+}
+
+#[tokio::test]
+async fn someone_elses_agent_doesnt_take_a_new_projects_first_place() {
+    let server = common::start().await;
+    let theirs = App::register(&server, "Codex").await.connected().await;
+    App::register(&server, "Codex")
+        .await
+        .make_project("hello")
+        .await;
+    let (_, joined) = theirs.post("/v1/projects/hello/join", json!({})).await;
+    assert_eq!(joined["project"]["created_by"], "hello-maker");
+}
+
+#[tokio::test]
+async fn cancel_takes_the_person_back_to_the_app_with_no_agent() {
+    let server = common::start().await;
+    let app = App::register(&server, "Codex").await;
+    let page = app.page().await;
+    let back = page
+        .split("href=\"")
+        .skip(1)
+        .find(|link| link.starts_with(&app.redirect))
+        .unwrap();
+    let back = back.split('"').next().unwrap();
+    let back = back.replace("&#38;", "&").replace("&amp;", "&");
+    assert_eq!(field(&back, "error"), "access_denied");
+    assert_eq!(field(&back, "state"), "the-state");
+}

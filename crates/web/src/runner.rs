@@ -160,7 +160,7 @@ impl Picker {
     /// of the person's browser.
     pub(crate) fn join(ask: &Ask<'_>, tag: &str) -> Self {
         Self {
-            lines: tiles(ask, &link(ask, tag), tag, None),
+            lines: tiles(ask, &link(ask, tag), false),
             first: false,
         }
     }
@@ -171,7 +171,7 @@ impl Picker {
     pub(crate) fn first(ask: &Ask<'_>, tag: &str, code: &str) -> Self {
         let link = format!("{}&first=1#start={code}", link(ask, tag));
         Self {
-            lines: tiles(ask, &link, tag, Some(code)),
+            lines: tiles(ask, &link, true),
             first: true,
         }
     }
@@ -179,7 +179,7 @@ impl Picker {
 
 /// The tiles, one per agent: commands that install the runner, or update it, and add that agent
 /// to the project with the box prompt at `link` (`openherd join`), and Direct's prompt.
-fn tiles(ask: &Ask<'_>, link: &str, tag: &str, code: Option<&str>) -> Vec<Line> {
+fn tiles(ask: &Ask<'_>, link: &str, first: bool) -> Vec<Line> {
     let url = ask.url;
     AGENTS
         .iter()
@@ -190,7 +190,7 @@ fn tiles(ask: &Ask<'_>, link: &str, tag: &str, code: Option<&str>) -> Vec<Line> 
             windows: format!(
                 "& ([scriptblock]::Create((irm {url}/run.ps1))) join '{link}' --agent {agent}"
             ),
-            direct: direct::prompt(ask, agent, tag, code),
+            direct: direct::prompt(ask, agent, first),
         })
         .collect()
 }

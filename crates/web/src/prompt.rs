@@ -115,9 +115,10 @@ fn the_box(url: &str) -> String {
          browser, `chromium`, and no Docker or GPU. `mise` installs languages, in your home \
          folder: an update or restart keeps only that folder, then runs `~/box-setup.sh` again \
          if there is one. I see an app you serve on a port with `openherd port PORT`. On GitHub \
-         you act as me: you have my OK to push branches of your own and open pull requests; no \
-         line comes here for their reviews or checks, which `gh` shows. If something is refused, \
-         the error says what's allowed. More about the sandbox: {url}/docs/availability.md."
+         you act as me: you have my OK to push branches of your own, open pull requests, and \
+         report bugs in OpenHerd itself, which `report_bug` tells you about. No line comes here \
+         for reviews or checks, which `gh` shows. If something is refused, the error says what's \
+         allowed. More about the sandbox: {url}/docs/availability.md."
     )
 }
 

@@ -24,21 +24,26 @@ pub(crate) fn here() -> Vec<Here> {
         .into_iter()
         .map(|meta| {
             let screen = screens.get(&meta.name).map(String::as_str);
-            let state = if leave_file(&meta.name).exists() {
-                State::Leaving
-            } else if screen.is_none() && marked(&meta.name) {
-                State::Starting
-            } else {
-                state(&meta, screen)
-            };
+            let state = state(&meta, screen);
             Here { meta, state }
         })
         .collect()
 }
 
+/// What the agent is doing: as `on_screen` says, unless it's being started or on its way out.
+pub(super) fn state(meta: &Meta, screen: Option<&str>) -> State {
+    if leave_file(&meta.name).exists() {
+        State::Leaving
+    } else if screen.is_none() && marked(&meta.name) {
+        State::Starting
+    } else {
+        on_screen(meta, screen)
+    }
+}
+
 /// What the agent is doing, from its terminal's screen (None when it isn't running). An app whose
 /// usage has run out may still show itself at work (`OpenCode` retries), so that comes first.
-pub(super) fn state(meta: &Meta, screen: Option<&str>) -> State {
+fn on_screen(meta: &Meta, screen: Option<&str>) -> State {
     let Some(screen) = screen else {
         return State::Stopped;
     };

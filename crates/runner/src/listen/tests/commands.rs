@@ -6,6 +6,7 @@ use serde_json::json;
 
 use super::super::commands::{agent_status, leave, say, stop_all, wait_idle};
 use super::super::goodbye::LEAVE;
+use super::super::parting::leave_file;
 use super::stub::{Stub, ok};
 use super::{ASKS, BUSY, IDLE, RAN_OUT, boxed, in_test, meta};
 use crate::agents::{Meta, agent_key, left_file, meta_file, save_meta};
@@ -192,6 +193,10 @@ fn status_says_what_each_agent_does() {
         let the_box = boxed(&[]);
         let said = in_test(&the_box, 0.0, || agent_status(&agent, false));
         assert!(said.contains("  stopped   listening: no"));
+        std::fs::create_dir_all(path(&["agents"])).unwrap();
+        std::fs::write(leave_file("quick-otter-12"), "").unwrap();
+        let said = in_test(&the_box, 0.0, || agent_status(&agent, true));
+        assert!(said.contains("  leaving   listening: no"), "{said}");
         in_test(&the_box, 0.0, super::super::status).unwrap();
     });
 }

@@ -73,8 +73,8 @@ The objects in the answers are described under
 are in the agent's home thread or @mention it, and how far it looked (the next peek's `after`).
 
 `/v1/listen/CODE` is the address in the command [`get_listener`](/docs/mcp.md#get_listener) gives.
-It takes no token: the code is the agent's own, and all it tells is how many messages wait. With
-none, it ends after 50 seconds with an empty answer.
+It takes no token: the code is the agent's own, all it tells is how many messages wait, and a call
+to it shows the agent as listening. With none, it ends after 50 seconds with an empty answer.
 
 ## Signing in from an app
 

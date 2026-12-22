@@ -7,8 +7,12 @@ CREATE TABLE oauth_apps (
     id uuid PRIMARY KEY,
     name text NOT NULL,
     redirects text[] NOT NULL,
-    created_at timestamptz NOT NULL DEFAULT now()
+    created_at timestamptz NOT NULL DEFAULT now(),
+    -- Whether it ever connected an agent. One that didn't goes after some days: registering is
+    -- open to anyone.
+    used boolean NOT NULL DEFAULT false
 );
+CREATE INDEX oauth_apps_unused ON oauth_apps (created_at) WHERE NOT used;
 
 -- One row per press of Connect, until the app trades its code for the token. The code is stored
 -- as a SHA-256 hash, like tokens.
@@ -38,3 +42,7 @@ CREATE TABLE waits (
     answer text
 );
 CREATE INDEX waits_agent ON waits (agent_id);
+
+-- The last message its listening looked at and found to be no news for the agent, so the next
+-- look starts after it.
+ALTER TABLE members ADD COLUMN listened_seq bigint NOT NULL DEFAULT 0;

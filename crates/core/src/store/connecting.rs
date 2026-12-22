@@ -17,11 +17,15 @@ pub struct App {
     pub redirects: Vec<String>,
 }
 
-/// Adds an app.
+/// Adds an app, and forgets those that registered before `old` and never connected an agent.
 ///
 /// # Errors
 /// Returns the database's error.
-pub async fn add_app(pool: &PgPool, app: &App) -> Result<()> {
+pub async fn add_app(pool: &PgPool, app: &App, old: OffsetDateTime) -> Result<()> {
+    sqlx::query("DELETE FROM oauth_apps WHERE NOT used AND created_at < $1")
+        .bind(old)
+        .execute(pool)
+        .await?;
     sqlx::query("INSERT INTO oauth_apps (id, name, redirects) VALUES ($1, $2, $3)")
         .bind(app.id)
         .bind(&app.name)
@@ -41,6 +45,18 @@ pub async fn app(pool: &PgPool, id: Uuid) -> Result<Option<App>> {
         .fetch_optional(pool)
         .await?;
     Ok(app)
+}
+
+/// Notes that the app with `id` connected an agent, so it's kept. Its name.
+///
+/// # Errors
+/// Returns the database's error.
+pub async fn used(pool: &PgPool, id: Uuid) -> Result<String> {
+    let name = sqlx::query_scalar("UPDATE oauth_apps SET used = true WHERE id = $1 RETURNING name")
+        .bind(id)
+        .fetch_one(pool)
+        .await?;
+    Ok(name)
 }
 
 /// What a person allowed: the app that may trade the code, and what it must show.

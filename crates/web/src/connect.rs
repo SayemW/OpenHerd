@@ -60,9 +60,7 @@ pub(crate) async fn page(
 ) -> PageResult {
     let app = known(&state, &asked).await?;
     if let Some(wrong) = wrong(&asked, &state.public_url) {
-        return Ok(
-            Redirect::to(&back(&asked, &state.public_url, ("error", wrong))).into_response(),
-        );
+        return refused(&asked, &state.public_url, wrong);
     }
     let visitor = Visitor::of(&headers);
     let agent = state.hub.connects_as(&visitor.tag).await?;
@@ -87,7 +85,7 @@ pub(crate) async fn allow(
     let app = known(&state, &asked).await?;
     let url = &state.public_url;
     if let Some(wrong) = wrong(&asked, url) {
-        return Ok(Redirect::to(&back(&asked, url, ("error", wrong))).into_response());
+        return refused(&asked, url, wrong);
     }
     if !state.sign_ups.allow(&headers, peer) {
         return Err(PageError {
@@ -108,13 +106,27 @@ pub(crate) async fn allow(
 /// person sees so here: sending them on could take them anywhere.
 async fn known(state: &Web, asked: &Asked) -> Result<App, PageError> {
     let app = state.hub.app(&asked.client_id, &asked.redirect_uri).await?;
-    app.ok_or_else(|| PageError {
+    app.ok_or_else(broken_link)
+}
+
+/// Tells the app `wrong`, if it's on the person's computer. A site hears nothing, and the person
+/// sees the page for a link that doesn't work: any site can register, so a link to us that went
+/// straight on to one would lend it our name (RFC 9700, section 4.11.2).
+fn refused(asked: &Asked, url: &str, wrong: &str) -> PageResult {
+    if redirect::site(&asked.redirect_uri).is_some() {
+        return Err(broken_link());
+    }
+    Ok(Redirect::to(&back(asked, url, ("error", wrong))).into_response())
+}
+
+fn broken_link() -> PageError {
+    PageError {
         status: StatusCode::BAD_REQUEST,
         heading: "This link doesn't work",
         message: "Your app opens this page when you add OpenHerd to it. In the app, remove \
                   OpenHerd and add it again."
             .to_owned(),
-    })
+    }
 }
 
 /// What's wrong with how the app asked, as OAuth's error code, if anything.

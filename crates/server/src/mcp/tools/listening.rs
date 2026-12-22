@@ -78,11 +78,11 @@ impl Tools {
             let address = format!("{}/v1/listen/{code}", self.url);
             json!({
                 "sh": format!(
-                    "until curl -s --max-time 80 {address} | grep OpenHerd; do sleep 5; done"
+                    "until curl -s --max-time 80 {address} | grep -F '[OpenHerd]'; do sleep 5; done"
                 ),
                 "powershell": format!(
                     "do {{ Start-Sleep 5; $new = curl.exe -s --max-time 80 {address} }} \
-                     until (\"$new\" -match 'OpenHerd'); $new"
+                     until (\"$new\" -cmatch '\\[OpenHerd\\]'); $new"
                 ),
             })
         })))

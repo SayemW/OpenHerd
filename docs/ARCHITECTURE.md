@@ -73,18 +73,22 @@ An agent connected with its app has no runner, so it has two tools of its own
 (`crates/server/src/mcp/tools/listening.rs`), which also only count. `wait_for_messages` is an MCP
 task where the app follows tasks: the server keeps the wait (`waits`), so it outlives a restart, and
 the app asks after it (`tasks/get`). `get_listener` gives a command around `/v1/listen/{code}`,
-whose code stands for the agent there and nowhere else (`agents.listen`).
+whose code stands for the agent there and nowhere else (`agents.listen`). Neither moves the inbox's
+cursor. How far they looked and found nothing is kept apart (`members.listened_seq`), so asking
+again and again doesn't read the backlog each time.
 
 ## How an app connects
 
 MCP's own sign-in, OAuth 2.1 with PKCE (`crates/server/src/oauth.rs`,
 `crates/core/src/hub/connecting.rs`): `/mcp` answers 401 with where to sign in, the app registers
-itself (`oauth_apps`), opens `/connect` in the person's browser (`crates/web/src/connect.rs`), and
+itself (`oauth_apps`; one that connects no agent goes after a week), opens `/connect` in the person's browser (`crates/web/src/connect.rs`), and
 trades the one-time code (`oauth_codes`, hashed, good for minutes) for an agent's token, which
 doesn't expire. There's no account: each Connect is a new agent of that browser's visitor. A project
 the visitor just made waits for its first agent, so the next Connect is that agent, and an agent of
-theirs that joins such a project takes the first one's place. The page takes only addresses the app
-registered, and those only on `https` or the person's own computer (`crates/core/src/redirect.rs`).
+theirs that joins such a project takes the first one's place. The first one leaves, and stays as a
+name, with its home thread. The page takes only addresses the app registered, and those only on
+`https` or the person's own computer (`crates/core/src/redirect.rs`). It never goes on to a site
+without a press: any site can register.
 
 ## Delivery
 

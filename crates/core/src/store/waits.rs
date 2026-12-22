@@ -1,4 +1,5 @@
-//! The `waits` table: agents waiting for messages, whose apps ask how it goes.
+//! The `waits` table, of agents waiting for messages whose apps ask how it goes, and how far each
+//! agent's listening has looked.
 
 use sqlx::PgPool;
 use time::OffsetDateTime;
@@ -19,16 +20,19 @@ pub struct Wait {
     pub answer: Option<String>,
 }
 
-/// Begins a wait by `agent`, and forgets those it began before `old`.
+/// Begins a wait by `agent`, and forgets all but its last `keep`.
 ///
 /// # Errors
 /// Returns the database's error.
-pub async fn begin(pool: &PgPool, agent: Uuid, old: OffsetDateTime) -> Result<Wait> {
-    sqlx::query("DELETE FROM waits WHERE agent_id = $1 AND created_at < $2")
-        .bind(agent)
-        .bind(old)
-        .execute(pool)
-        .await?;
+pub async fn begin(pool: &PgPool, agent: Uuid, keep: i64) -> Result<Wait> {
+    sqlx::query(
+        "DELETE FROM waits WHERE id IN \
+         (SELECT id FROM waits WHERE agent_id = $1 ORDER BY id DESC OFFSET $2)",
+    )
+    .bind(agent)
+    .bind(keep)
+    .execute(pool)
+    .await?;
     let wait = sqlx::query_as(
         "INSERT INTO waits (id, agent_id) VALUES ($1, $2) \
          RETURNING id, created_at, ended_at, answer",
@@ -71,4 +75,34 @@ pub async fn end(pool: &PgPool, id: Uuid, answer: Option<&str>) -> Result<Wait> 
     .fetch_one(pool)
     .await?;
     Ok(wait)
+}
+
+/// The networks `agent` is in, each with the number of the last message there its listening
+/// looked at.
+///
+/// # Errors
+/// Returns the database's error.
+pub async fn looked(pool: &PgPool, agent: Uuid) -> Result<Vec<(Uuid, i64)>> {
+    let looked = sqlx::query_as("SELECT network_id, listened_seq FROM members WHERE agent_id = $1")
+        .bind(agent)
+        .fetch_all(pool)
+        .await?;
+    Ok(looked)
+}
+
+/// Notes that nothing up to number `upto` in `network` is news for `agent`.
+///
+/// # Errors
+/// Returns the database's error.
+pub async fn look_past(pool: &PgPool, agent: Uuid, network: Uuid, upto: i64) -> Result<()> {
+    sqlx::query(
+        "UPDATE members SET listened_seq = $3 \
+         WHERE network_id = $2 AND agent_id = $1 AND listened_seq < $3",
+    )
+    .bind(agent)
+    .bind(network)
+    .bind(upto)
+    .execute(pool)
+    .await?;
+    Ok(())
 }

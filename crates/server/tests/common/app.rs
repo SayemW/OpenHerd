@@ -30,11 +30,15 @@ pub(crate) fn field(to: &str, name: &str) -> String {
 impl App {
     /// An app called `name`, registered on `server`, for a person who never came before.
     pub(crate) async fn register(server: &Server, name: &str) -> Self {
-        let redirects = json!(["http://localhost:3118/callback"]);
+        Self::register_at(server, name, "http://localhost:3118/callback").await
+    }
+
+    /// Registers an app called `name` that takes people back to `redirect`.
+    pub(crate) async fn register_at(server: &Server, name: &str, redirect: &str) -> Self {
         let asked = server
             .http
             .post(format!("{}/oauth/register", server.url))
-            .json(&json!({ "client_name": name, "redirect_uris": redirects }));
+            .json(&json!({ "client_name": name, "redirect_uris": [redirect] }));
         let answer = asked.send().await.unwrap();
         assert_eq!(answer.status(), StatusCode::CREATED);
         let app: Value = answer.json().await.unwrap();

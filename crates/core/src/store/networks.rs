@@ -200,8 +200,10 @@ pub async fn add_member(conn: &mut PgConnection, network: Uuid, agent: Uuid) -> 
 }
 
 /// Makes `agent` the creator of `network` in place of the first agent the website signed up for
-/// it, if that one still waits to be started and is the same person's: they made the project,
-/// and use an agent they connected before. The one that waited goes, as nobody ever was it.
+/// it, if nobody ever was that one and it's the same person's: they made the project, and use an
+/// agent they connected before. The one that waited leaves the project and can't be started any
+/// more. It stays as a name, since others may have written to it: with it would go its home
+/// thread and their messages there.
 ///
 /// # Errors
 /// Returns the database's error.
@@ -209,11 +211,12 @@ pub async fn take_over(conn: &mut PgConnection, network: Uuid, agent: Uuid) -> R
     let waits: Option<Uuid> = sqlx::query_scalar(
         "SELECT c.id FROM networks n JOIN agents c ON c.id = n.created_by \
          JOIN agents a ON a.visitor = c.visitor \
-         WHERE n.id = $1 AND a.id = $2 AND c.id <> a.id AND c.start_hash IS NOT NULL \
+         WHERE n.id = $1 AND a.id = $2 AND c.id <> a.id AND c.last_seen <= $3 \
          FOR UPDATE OF n, c",
     )
     .bind(network)
     .bind(agent)
+    .bind(presence::NEVER)
     .fetch_optional(&mut *conn)
     .await?;
     let Some(waits) = waits else {
@@ -225,7 +228,7 @@ pub async fn take_over(conn: &mut PgConnection, network: Uuid, agent: Uuid) -> R
         .bind(agent)
         .execute(&mut *conn)
         .await?;
-    sqlx::query("DELETE FROM agents WHERE id = $1")
+    sqlx::query("UPDATE agents SET start_hash = NULL, start_until = NULL WHERE id = $1")
         .bind(waits)
         .execute(conn)
         .await?;

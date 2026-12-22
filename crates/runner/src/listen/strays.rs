@@ -38,13 +38,12 @@ pub(super) fn unheard() -> Vec<String> {
 /// Gives each agent whose terminal runs with no listener its listener back. One whose terminal
 /// stopped too, as when this computer or Docker restarted, stays stopped until its person goes on
 /// with it. Not while OpenHerd updates itself, which stops the listeners and starts them again.
+/// Says nothing, as a window may be open: `openherd status` shows one that doesn't listen.
 pub(crate) fn mend() {
     if crate::update::running() {
         return;
     }
     for name in unheard() {
-        if let Err(e) = super::spawn_listener(&name) {
-            crate::ui::say(&crate::fail::said(&e));
-        }
+        let _ = super::spawn_listener(&name); // the next look tries again
     }
 }

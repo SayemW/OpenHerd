@@ -11,7 +11,9 @@ use termina::Event;
 use termina::event::{KeyCode, KeyEvent, Modifiers, MouseButton, MouseEventKind};
 
 use super::keys::mouse;
-use super::{FULL, busy, column_of, row, row_of, several, soon};
+#[cfg(unix)]
+use super::soon;
+use super::{FULL, busy, column_of, row, row_of, several};
 use crate::ui::look::{BAR, PICKED};
 use crate::ui::window::{News, Window};
 use crate::ui::{Herd, Now, Open, Picked, State};

@@ -8,6 +8,7 @@ const KEYS: u8 = b'k';
 const SIZE: u8 = b's';
 
 /// What a window told.
+#[cfg(unix)]
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Told {
     /// Bytes to type in the terminal.

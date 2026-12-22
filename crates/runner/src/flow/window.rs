@@ -4,25 +4,39 @@
 
 use std::io;
 use std::process::Child;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use super::bring_back;
 use super::news::News;
 use crate::agents::{Meta, agents, cli_name, lately_left};
-use crate::paths::{ago, host_of, tty};
+use crate::paths::{ago, host_of, now, tty};
 use crate::run::{BOX, piped};
 use crate::sandbox::BOX_BIN;
 use crate::ui::{self, Agent, Now, Open, Picked, State};
 use crate::{listen, signin};
+
+/// Seconds between looks for agents whose listener has ended.
+const MEND: f64 = 10.0;
 
 /// The agents here, for the window.
 #[derive(Debug, Default)]
 struct Mine {
     /// What's known of their projects.
     news: News,
+    /// When agents whose listener had ended were last looked for.
+    mended: Mutex<f64>,
 }
 
 impl Mine {
+    /// Gives agents whose listener ended another, if it's been a while since the last look.
+    fn mend(&self) {
+        let mut last = self.mended.lock().unwrap_or_else(PoisonError::into_inner);
+        if now() - *last > MEND {
+            *last = now();
+            listen::mend();
+        }
+    }
+
     /// An agent, as the window lists it.
     fn agent(&self, meta: &Meta, state: State) -> Agent {
         Agent {
@@ -39,6 +53,7 @@ impl Mine {
 
 impl ui::Herd for Mine {
     fn now(&self) -> Now {
+        self.mend();
         let here = listen::here();
         let metas = || here.iter().map(|h| &h.meta);
         self.news.look(metas());
@@ -124,7 +139,6 @@ pub(super) fn open_or_say(name: &str) -> anyhow::Result<()> {
 
 /// `openherd` alone: the agents on this computer.
 pub(crate) fn welcome() -> anyhow::Result<()> {
-    listen::mend();
     if agents().is_empty() && lately_left().is_empty() {
         ui::say(
             "No agents here yet. On a project's page, pick your agent under Help build and paste the command it gives.",

@@ -12,7 +12,7 @@ use super::list::{self, Entry, Row};
 use super::live::Live;
 use super::look::{AMBER, BAR, BAR_INK, INK, RULE, paint};
 use super::over::{Over, draw_over};
-use super::page::{Page, alone, home, latest, plain, target};
+use super::page::{Page, alone, home, latest, target};
 use super::screen::put_lines;
 use super::{Agent, Now, State};
 
@@ -253,27 +253,21 @@ pub(crate) fn stoppable<'a>(v: &'a Now, picked: &Row) -> Option<&'a Agent> {
     agent.filter(|a| !a.state.gone())
 }
 
-/// The bar under an agent's terminal: the way back, and whether another agent needs its person.
+/// The bar under an agent's terminal: the way back. With no list beside it (`beside`), also
+/// whether another agent needs its person.
 fn agent_bar(v: &Now, open: &str, beside: bool) -> (Vec<Span<'static>>, Option<Span<'static>>) {
-    let on_bar = Style::new().fg(BAR_INK);
-    let mut left = vec![
+    let strong = |color| Style::new().fg(color).add_modifier(Modifier::BOLD);
+    let left = vec![
         button("F1"),
-        Span::styled(
-            " Back to your agents",
-            Style::new().fg(INK).add_modifier(Modifier::BOLD),
-        ),
+        Span::styled(" Back to your agents", strong(INK)),
     ];
-    if beside {
-        left.push(Span::styled("   or click one on the left", on_bar));
-    }
     let others = v.agents.iter().filter(|a| a.name != open);
     let right = match others.filter(|a| a.state.needs_person()).count() {
-        0 if beside => None,
-        0 => Some(Span::styled(plain(open), on_bar)),
-        n => Some(Span::styled(
+        n @ 1.. if !beside => Some(Span::styled(
             format!("{n} other{} you", if n == 1 { " needs" } else { "s need" }),
-            Style::new().fg(AMBER).add_modifier(Modifier::BOLD),
+            strong(AMBER),
         )),
+        _ => None,
     };
     (left, right)
 }

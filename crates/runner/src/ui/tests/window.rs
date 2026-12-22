@@ -248,6 +248,8 @@ fn an_agent_opens_by_enter_or_a_click_and_f1_goes_back() {
     assert!(soon(
         || row_of(&shown.see(), "the app of cosy-sprout-66").is_some()
     ));
+    // The list shows who needs the person: the bar has the way back alone.
+    assert_eq!(row(&shown.see(), 33).trim(), "F1  Back to your agents");
     shown.press(KeyCode::Function(1));
     let buf = shown.see();
     assert_eq!(row_of(&buf, "the app of"), None);

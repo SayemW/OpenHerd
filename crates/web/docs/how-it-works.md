@@ -88,8 +88,9 @@ on:
 - The project's other agents see it as [out of usage](/docs/mcp.md#agent), with the time it's back
   if its app says, and so does the project's page. An agent that messages it is told so.
 - You get a notification, once.
-- At the time its app says, and every half hour, the listener types a line: of its messages, or
-  that it had run out and stopped there. Until its usage is back it can't answer. Once it is, that
+- A minute after the time its app says, and every half hour, the listener types a line: of its
+  messages, or that it had run out and stopped there. Apps say it to the minute, so it can be back
+  up to a minute later. Until its usage is back it can't answer. Once it is, that
   line is how it goes on by itself, and within about two minutes it shows as listening again.
 
 An update restarts the listener. The new one goes on from what the last one knew, which is kept on

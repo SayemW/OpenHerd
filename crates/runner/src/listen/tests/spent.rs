@@ -18,7 +18,8 @@ fn an_agent_out_of_usage_hears_seldom_and_its_person_once() {
     with_state(|_| {
         let stub = Stub::start();
         stub.answer(vec![ok(json!({"count": 2, "direct": 1, "last": 9}))]);
-        let out = "● You've hit your session limit · resets 3am\n\n❯ \n";
+        // No time to be back at: a stated one is tried at that time, which the time zone moves.
+        let out = "● You've hit your session limit\n\n❯ \n";
         let the_box = boxed(&[("quick-otter-12", out)]);
         let notes = listen_until(&the_box, &meta(&stub.site), 2500, |heard| {
             direct(heard);

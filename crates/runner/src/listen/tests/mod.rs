@@ -45,6 +45,8 @@ struct Boxed {
     /// Seconds since someone pressed a key in a window that shows a terminal; None when no window
     /// shows it.
     quiet: Option<i64>,
+    /// A look, and the screen every terminal shows from then on.
+    draws: Option<(usize, &'static str)>,
     /// A key, and the screen every terminal shows once it's pressed.
     after_key: Option<(&'static str, &'static str)>,
     /// What an agent's wake-at file holds.
@@ -78,6 +80,9 @@ impl Boxed {
                     if *at == self.looks {
                         then();
                     }
+                }
+                if let Some((_, then)) = self.draws.filter(|(at, _)| *at == self.looks) {
+                    self.screens.insert((*name).to_string(), then.to_string());
                 }
                 let clients = self
                     .quiet

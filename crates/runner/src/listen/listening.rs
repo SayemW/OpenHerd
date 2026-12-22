@@ -9,6 +9,7 @@ use super::hearing::{
     CALM, Heard, Note, QUIET, REMIND, TAKES_LINES, direct_allowed, look_gap, start_hearing,
     wakes_at, what_to_say,
 };
+use super::kept::Kept;
 use super::process::{beat, hold};
 use super::restart::reopen_seen;
 use super::spent::{Out, spent};
@@ -88,6 +89,8 @@ pub(crate) struct Listener {
     pub(crate) asked: Option<String>,
     /// Its app, once it says its usage has run out.
     pub(super) out: Option<Out>,
+    /// What of that is kept for the next listener.
+    pub(super) kept: Option<Kept>,
 }
 
 impl Listener {
@@ -107,6 +110,7 @@ impl Listener {
             seen: (None, clock::now()),
             asked: None,
             out: None,
+            kept: None,
         }
     }
 
@@ -307,11 +311,14 @@ pub(crate) fn listen(name: &str) -> anyhow::Result<()> {
     std::thread::spawn(crate::update::watch);
     let mut meta = load_meta(name)?;
     let (token, asked) = wait_for_key(&mut meta);
-    let ears = Ears::new(note);
-    start_hearing(&meta, &token, &ears);
-    ears.note(&format!("listening for {name} in {}", meta.project));
-    let mut listener = Listener::new(meta, token, ears);
+    let mut listener = Listener::new(meta, token, Ears::new(note));
     listener.asked = asked;
+    listener.take_up();
+    start_hearing(&listener.meta, &listener.token, &listener.ears);
+    let project = &listener.meta.project;
+    listener
+        .ears
+        .note(&format!("listening for {name} in {project}"));
     listener.run();
     listener.tidy();
     Ok(())

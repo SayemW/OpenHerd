@@ -92,6 +92,9 @@ on:
   that it had run out and stopped there. Until its usage is back it can't answer. Once it is, that
   line is how it goes on by itself, and within about two minutes it shows as listening again.
 
+An update restarts the listener. The new one goes on from what the last one knew, which is kept on
+your computer: no extra line, and no second notification.
+
 Grok Build shows a menu of upgrades when its usage runs out: once you've left it for half an hour,
 the listener closes it, picking nothing, and types the line.
 

@@ -21,7 +21,8 @@ use crate::run::in_box;
 const OUT_GAP: f64 = 30.0 * 60.0;
 /// Seconds past the time the app says its usage is back, when it hears a line: clocks differ.
 const BACK_GAP: f64 = 15.0;
-/// Seconds an app gets to say it's still out, once a line was typed into it.
+/// Seconds an app gets to say it's still out, once a line was typed into it, or it was started
+/// again with its listener.
 const ANSWERS: f64 = 60.0;
 /// That line, when no message waits.
 const OUT_LINE: &str = "[OpenHerd runner] Your usage had run out, and you stopped there.";
@@ -131,11 +132,14 @@ pub(super) fn tell_spent(name: &str, out: &Spent) {
 #[derive(Debug)]
 pub(crate) struct Out {
     /// Since when: its person was told then.
-    since: f64,
+    pub(super) since: f64,
     /// What it says.
-    said: Spent,
+    pub(super) said: Spent,
     /// When it says its usage is back.
-    back_at: Option<f64>,
+    pub(super) back_at: Option<f64>,
+    /// When a listener started again took this up from the one before, else 0: its app may not
+    /// have drawn its screen again yet.
+    pub(super) taken_up: f64,
 }
 
 impl Out {
@@ -152,6 +156,7 @@ impl Out {
             since,
             said,
             back_at,
+            taken_up: 0.0,
         }
     }
 }
@@ -169,13 +174,19 @@ impl Listener {
                 tell_spent(&self.meta.name, &said);
                 Some(Out::new(said, now, now))
             }
-            (None, Some(out)) if now - self.last_wake < ANSWERS => Some(out),
+            (None, Some(out)) if now - self.last_wake.max(out.taken_up) < ANSWERS => Some(out),
             (None, Some(out)) => {
                 self.ears.note(&format!("{} has usage again", out.said.app));
                 None
             }
             (None, None) => None,
         };
+        self.keep();
+        self.tell_openherd();
+    }
+
+    /// Has the next wait tell OpenHerd whether the app is out of usage.
+    pub(super) fn tell_openherd(&self) {
         let out = self.out.as_ref();
         self.ears.heard.usage(out.map(|out| NoUsage {
             back_at: out.back_at,

@@ -1,9 +1,12 @@
 //! Where the sign-ins are kept, who's signed in, and what the box holds in their place.
 
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use serde_json::{Value, json};
 
 use super::super::keys::{
-    box_sign_ins, gh_token, has_key, real_keys, save_keys, sign_in_message, signed_in,
+    box_sign_ins, copy_again, gh_token, has_key, real_keys, save_keys, sign_in_message, signed_in,
 };
 use super::super::{AGY_LOGIN, CODEX_AUTH, COPILOT_TOKEN, GROK_LOGIN};
 use super::{no_programs, no_services, offline, put};
@@ -65,6 +68,53 @@ fn copilots_key_reaches_the_gate_for_a_new_copilot_agent_only() {
         };
         save_keys(Some(&copilot)).unwrap();
         assert!(path(&["secrets", COPILOT_TOKEN]).exists());
+    });
+}
+
+/// The GitHub CLI's key lasts 8 hours since its 2.108: the gate gets each newer one while a
+/// Copilot agent is here, and keeps the last when the GitHub CLI gives none.
+#[test]
+fn the_gate_gets_the_github_clis_newer_key_while_a_copilot_agent_is_here() {
+    let says = Rc::new(RefCell::new("first"));
+    let gh = Rc::clone(&says);
+    let fake: Fake = Box::new(move |_, _| said(*gh.borrow()));
+    offline(fake, no_services(), |_| {
+        let key = path(&["secrets", COPILOT_TOKEN]);
+        copy_again().unwrap();
+        assert!(!key.exists(), "no Copilot agent: no key at the gate");
+        let pilot = Meta {
+            name: "pilot".into(),
+            project: "p".into(),
+            agent: "copilot".into(),
+            ..Meta::default()
+        };
+        save_meta(&pilot).unwrap();
+        for (now, kept) in [("first", "first"), ("newer", "newer"), ("", "newer")] {
+            *says.borrow_mut() = now;
+            copy_again().unwrap();
+            assert_eq!(std::fs::read_to_string(&key).unwrap(), kept);
+        }
+    });
+}
+
+/// The person's own Codex refreshes its sign-in as they use it: the gate gets that one.
+#[test]
+fn the_gate_gets_what_the_persons_codex_refreshed() {
+    offline(no_programs(), no_services(), |dir| {
+        let codex = Meta {
+            name: "c".into(),
+            project: "p".into(),
+            agent: "codex".into(),
+            ..Meta::default()
+        };
+        save_meta(&codex).unwrap();
+        for token in ["a.b.c", "d.e.f"] {
+            let auth = format!(r#"{{"tokens": {{"access_token": "{token}"}}}}"#);
+            put(dir, "home/.codex/auth.json", &auth);
+            copy_again().unwrap();
+            let copy = path(&["secrets", CODEX_AUTH]);
+            assert_eq!(std::fs::read_to_string(&copy).unwrap(), auth);
+        }
     });
 }
 

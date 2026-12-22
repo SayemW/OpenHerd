@@ -176,8 +176,12 @@ pub(super) fn labelled(args: &[&str]) -> Option<String> {
 }
 
 /// Builds the box's image with the apps the agents here run, and `app`, at their newest, unless
-/// it's built from these files and has them (or `fresh`: an update). Whether it built one.
+/// it's built from these files and has them (or `fresh`: an update). Whether it built one. One
+/// program at a time: another meanwhile finds the apps this one put in.
 pub(crate) fn build(app: Option<&str>, fresh: bool) -> anyhow::Result<bool> {
+    let _one = crate::lock::wait("image.lock", || {
+        ui::say("Another window is putting the box together. This one goes on once it's done.");
+    })?;
     let binary = box_binary()?;
     let bytes = std::fs::read(&binary).map_err(|e| {
         stop!(

@@ -74,13 +74,45 @@ pub(crate) fn save_keys(new: Option<&Meta>) -> anyhow::Result<()> {
     let here = agents();
     let copilot = here.iter().chain(new).any(|m| m.agent == "copilot");
     let token = if copilot { gh_token() } else { String::new() };
-    let kept = path(&["secrets", COPILOT_TOKEN]);
     if token.is_empty() {
-        let _ = fs::remove_file(kept); // there may be none
+        let _ = fs::remove_file(path(&["secrets", COPILOT_TOKEN])); // there may be none
     } else {
-        write_private(&kept, &token)?;
+        keep(COPILOT_TOKEN, &token)?;
     }
     keep_codex()
+}
+
+/// Copies again what the person's own apps have refreshed of their sign-ins, while an agent here
+/// uses them: a listener does, each minute. The GitHub CLI's key lasts 8 hours, and stops as soon
+/// as there's a newer one. Asking for it refreshes it in its last 10 minutes, and the GitHub CLI
+/// has other programs ask again rather than keep a copy: <https://github.com/cli/cli/issues/15361>.
+/// When it gives none (it couldn't reach GitHub), the gate keeps the one it has.
+pub(crate) fn copy_again() -> anyhow::Result<()> {
+    let runs = |app: &str| agents().iter().any(|m| m.agent == app);
+    let token = if runs("copilot") {
+        gh_token()
+    } else {
+        String::new()
+    };
+    let _one = crate::lock::wait("policy.lock", || {})?;
+    // Asked again: the last Copilot agent may have left meanwhile, and the key with it.
+    if !token.is_empty() && runs("copilot") {
+        keep(COPILOT_TOKEN, &token)?;
+    }
+    if runs("codex") {
+        keep_codex()?;
+    }
+    Ok(())
+}
+
+/// Keeps a sign-in where only the gate reads it, as `secrets/NAME`: written only when it's
+/// another, since the gate may be reading it.
+fn keep(name: &str, text: &str) -> anyhow::Result<()> {
+    let file = path(&["secrets", name]);
+    if fs::read_to_string(&file).is_ok_and(|kept| kept == text) {
+        return Ok(());
+    }
+    write_private(&file, text)
 }
 
 /// Gives the gate Codex's sign-in. The person's own is copied, and the gate uses the copy as it
@@ -94,11 +126,7 @@ fn keep_codex() -> anyhow::Result<()> {
             // A copy of another sign-in (or of this one, from an older runner) would come first.
             let _ = fs::remove_file(&copy); // there may be none
         }
-        Some(codex) => {
-            fs::copy(codex, &copy)?;
-            #[cfg(unix)]
-            fs::set_permissions(&copy, std::os::unix::fs::PermissionsExt::from_mode(0o600))?;
-        }
+        Some(codex) => keep(CODEX_AUTH, &fs::read_to_string(codex)?)?,
         None => {}
     }
     Ok(())

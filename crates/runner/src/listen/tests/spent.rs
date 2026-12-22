@@ -111,7 +111,7 @@ fn it_goes_on_at_the_time_its_app_said() {
         let at = the_box.typed_at();
         let back = 10_000.0 + 72.0 * 60.0;
         assert!(
-            at.iter().any(|t| (back..back + 60.0).contains(t)),
+            at.iter().any(|t| (back + 60.0..back + 120.0).contains(t)),
             "{at:?} {notes:?}"
         );
     });

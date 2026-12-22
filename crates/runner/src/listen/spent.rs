@@ -19,8 +19,10 @@ use crate::run::in_box;
 /// once its usage is back, so a line is how it and the runner find out: it goes on, or says again
 /// that it's out, which costs nothing.
 const OUT_GAP: f64 = 30.0 * 60.0;
-/// Seconds past the time the app says its usage is back, when it hears a line: clocks differ.
-const BACK_GAP: f64 = 15.0;
+/// Seconds past the time the app says its usage is back, when it hears a line. Apps say it to the
+/// minute and leave out the seconds (Codex's "2:27 PM" was still out at 2:27:16), so that minute is
+/// over first; and clocks differ.
+const BACK_GAP: f64 = 75.0;
 /// Seconds an app gets to say it's still out, once a line was typed into it, or it was started
 /// again with its listener.
 const ANSWERS: f64 = 60.0;

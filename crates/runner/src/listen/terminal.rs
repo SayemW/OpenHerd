@@ -87,7 +87,8 @@ static ASKING: LazyLock<Option<Regex>> = LazyLock::new(|| {
         r"Waiting for user confirmation|Press enter to confirm|Yes, allow once|",
         r"Run this command\?|Allow access to this URL\?|Allow calling this tool\?|",
         r"Yes, proceed|Terms of Service|Confirm folder trust|Workspace Trust|",
-        r"Do you trust|needs information|ctrl\+d decline|^[^\w\n]*\d \([○●]\) ",
+        r"Do you trust|needs information|ctrl\+d decline|^[^\w\n]*\d \([○●]\) |",
+        r"Navigate · enter (?:Confirm|Toggle)",
     ))
     .ok()
 });

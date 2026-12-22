@@ -29,7 +29,8 @@ use serde_json::Value;
 pub(crate) use codex::{CodexFrom, codex_expiry};
 pub(crate) use github::github_login;
 pub(crate) use keys::{
-    box_sign_ins, has_key, private_dirs, real_keys, save_keys, sign_in_message, signed_in,
+    box_sign_ins, copy_again, has_key, private_dirs, real_keys, save_keys, sign_in_message,
+    signed_in,
 };
 pub(crate) use login::login;
 

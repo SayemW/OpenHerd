@@ -388,6 +388,7 @@ fn a_terminal_reads_as_it_shows() {
         ("│ ● 1. Approve\n", "│ ● 1. A"),
         (" ○ 1 (●) pick\n", "○ 1 (●)"),
         ("2 (○) x", "2 (○)"),
+        ("  ↑/↓ Navigate · enter Confirm", "Navigate · enter Confirm"), // Antigravity's first run
     ] {
         assert_eq!(asking(screen).as_deref(), Some(question));
     }

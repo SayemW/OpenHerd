@@ -84,7 +84,10 @@ pub(crate) fn doctor() -> i32 {
             level => Checks::note(level == Level::Enough, &room.said()),
         }
     }
-    if let Some(line) = super::disk::usage() {
+    let adding = ui::step("Adding up what OpenHerd takes on disk");
+    let usage = super::disk::usage();
+    adding.unsaid();
+    if let Some(line) = usage {
         Checks::note(false, &line);
     }
     ui::say(&if c.good {

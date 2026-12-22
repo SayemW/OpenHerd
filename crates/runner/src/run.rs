@@ -69,11 +69,14 @@ fn command(args: &[&str], env: &[(&str, &str)]) -> Command {
     let (program, rest) = all.split_first().map_or(("", &[][..]), |(p, r)| (p, r));
     let mut cmd = Command::new(program);
     cmd.args(rest).envs(env.iter().copied());
+    // Docker's own tips, such as asking its AI about a sign-in that timed out.
+    cmd.env("DOCKER_CLI_HINTS", "false");
     if program == "wsl.exe" {
         // What wsl.exe says itself (a Linux that's missing, say) in UTF-8, not UTF-16.
         cmd.env("WSL_UTF8", "1");
     }
-    let names: Vec<&str> = env.iter().map(|(name, _)| *name).collect();
+    let names = env.iter().map(|(name, _)| *name);
+    let names: Vec<&str> = names.chain(["DOCKER_CLI_HINTS"]).collect();
     if let Some(shared) = crate::engine::wslenv(program, &names) {
         cmd.env("WSLENV", shared);
     }

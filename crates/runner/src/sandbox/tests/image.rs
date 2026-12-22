@@ -128,6 +128,31 @@ fn building_writes_the_files_and_the_program_and_labels_the_image() {
     });
 }
 
+/// Two sign-ins at once each put their app in the box: they wrote and removed the same folder,
+/// and the second stopped with "No such file or directory".
+#[test]
+fn one_build_waits_for_another() {
+    with_state(|dir| {
+        let binary = dir.join("made-up-box");
+        std::fs::write(&binary, b"x").unwrap();
+        let other = crate::lock::now("image.lock").unwrap().unwrap();
+        let done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let flag = std::sync::Arc::clone(&done);
+        let builds = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            flag.store(true, std::sync::atomic::Ordering::SeqCst);
+            drop(other);
+        });
+        let (ran, fake) = recording(move |_| {
+            assert!(done.load(std::sync::atomic::Ordering::SeqCst), "too early");
+            said("")
+        });
+        with_box_binary(&binary, || with_fake(fake, || build(Some("codex"), false))).unwrap();
+        builds.join().unwrap();
+        assert!(ran.borrow().iter().any(|a| starts(a, &["docker", "build"])));
+    });
+}
+
 #[test]
 fn the_box_says_it_is_openherds_for_its_older_builds_to_be_found() {
     let dockerfile = file("Dockerfile");

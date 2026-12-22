@@ -35,7 +35,7 @@ fn an_agent_answers_once_its_terminal_runs_idle_and_asks_nothing() {
     ] {
         let the_box = boxed(&screens);
         let (got, took) = in_test(&the_box, 0.0, || {
-            (ready(agent, FINISH_STEP).err(), clock::now())
+            (ready(agent, FINISH_STEP, &|| {}).err(), clock::now())
         });
         assert_eq!(got.as_deref(), said, "{screens:?}");
         assert!(took < 1.0, "it's so at once: {screens:?}");
@@ -46,10 +46,14 @@ fn an_agent_answers_once_its_terminal_runs_idle_and_asks_nothing() {
 fn a_working_agent_has_its_time_unless_its_terminal_stands_still() {
     let agent = meta("x");
     let the_box = boxed(&[("quick-otter-12", BUSY)]);
-    let (got, took) = in_test(&the_box, 0.0, || (ready(&agent, 10.0), clock::now()));
+    let (got, took) = in_test(&the_box, 0.0, || {
+        (ready(&agent, 10.0, &|| {}), clock::now())
+    });
     assert_eq!(got, Err("it's still working after 10 seconds".into()));
     assert!((10.0..STILL).contains(&took), "{took}");
-    let (got, took) = in_test(&the_box, 0.0, || (ready(&agent, FINISH_STEP), clock::now()));
+    let (got, took) = in_test(&the_box, 0.0, || {
+        (ready(&agent, FINISH_STEP, &|| {}), clock::now())
+    });
     assert_eq!(got, Err("its terminal hasn't changed in 30 seconds".into()));
     assert!((STILL..FINISH_STEP).contains(&took), "{took}");
 }

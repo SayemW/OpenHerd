@@ -2,7 +2,7 @@
 //! the box.
 
 use super::mark::{any_marked, marked};
-use super::process::listener_pid;
+use super::process::{held, listener_pid, lock_file};
 use super::terminal::looks;
 use crate::agents::agents;
 use crate::run::BOX;
@@ -25,13 +25,15 @@ pub(crate) fn last_out() {
 }
 
 /// The agents whose terminals run with no listener: something ended it. One that's being started,
-/// or leaving, isn't one of them.
+/// or leaving, isn't one of them. Nor is one whose listener is late with its heartbeat, busy with
+/// something long, and still holds its lock.
 pub(super) fn unheard() -> Vec<String> {
     let screens = looks();
+    let listens = |name: &str| listener_pid(name).is_some() || held(&lock_file(name));
     agents()
         .into_iter()
         .map(|m| m.name)
-        .filter(|name| screens.contains_key(name) && listener_pid(name).is_none() && !marked(name))
+        .filter(|name| screens.contains_key(name) && !listens(name) && !marked(name))
         .collect()
 }
 

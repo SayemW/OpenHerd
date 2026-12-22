@@ -3,7 +3,7 @@
 
 use super::super::clock::{self, Fake};
 use super::super::mark::{any_marked, mark};
-use super::super::process::beat;
+use super::super::process::{beat, hold};
 use super::super::strays::{any_agent_here, last_out, unheard};
 use super::{IDLE, Shared, boxed, in_test};
 use crate::agents::{Meta, save_meta};
@@ -28,10 +28,13 @@ fn listens(name: &str) {
 #[test]
 fn only_a_running_terminal_with_no_listener_needs_one() {
     with_state(|_| {
-        for name in ["leaving-1", "listens-2", "runs-3", "stopped-4"] {
+        for name in ["busy-0", "leaving-1", "listens-2", "runs-3", "stopped-4"] {
             agent(name);
         }
-        let the_box = boxed(&[("leaving-1", IDLE), ("listens-2", IDLE), ("runs-3", IDLE)]);
+        let run = ["busy-0", "leaving-1", "listens-2", "runs-3"];
+        let the_box = boxed(&run.map(|name| (name, IDLE)));
+        let busy = in_test(&the_box, 900.0, || hold("busy-0").unwrap());
+        assert!(busy.is_some(), "its last heartbeat is 100 seconds old");
         in_test(&the_box, 1000.0, || {
             listens("listens-2");
             let leaving = mark("leaving-1");

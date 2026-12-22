@@ -1,9 +1,15 @@
 //! What the person hears when a window is closed.
 
-use super::super::closing::{OPEN, closed, closing, ending, works_on};
+use super::super::closing::works_on;
+#[cfg(not(windows))]
+use super::super::closing::{OPEN, closed, closing, ending};
+#[cfg(not(windows))]
 use super::super::process::beat;
+#[cfg(not(windows))]
 use super::{IDLE, boxed, in_test};
+#[cfg(not(windows))]
 use crate::agents::{Meta, save_meta};
+#[cfg(not(windows))]
 use crate::paths::{path, with_state};
 
 #[test]

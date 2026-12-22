@@ -65,8 +65,15 @@ and their listeners don't depend on one, and nothing records which are open.
 `openherd box screen NAME COLS ROWS` (`sandbox/screen.rs`): it attaches to the agent's tmux session
 in a terminal of its own, writes what that shows to its output, and hears keys and the window's size
 on its input, in frames (`frames.rs`). The window runs it with `docker exec -i`, over plain pipes,
-and draws what it gets (`ui/live.rs`; `vt100` reads it). So the terminals of
-Windows, WSL and Docker are never on the way, and an app's keys and colors are the same everywhere.
+and draws what it gets (`ui/live.rs`; `vt100` reads it). So the terminals of Windows, WSL and Docker
+are never on the way, and an app's keys and colors are the same everywhere.
+
+- **Emoji.** What stands on a line is in place only if the app, tmux and the window all give an
+  emoji the same width. The box has tmux from Debian's backports for that: Debian 12's own (3.3a)
+  counts ⚠️ as one column. `vt100` counts each part of an emoji made of several, so the window
+  leaves out what's joined to the first (`ui/joined.rs`).
+- **Keys on Windows.** termina reads the console half a letter at a time, which breaks emoji, so
+  `ui/input/console.rs` reads it, and termina's parser takes it from there.
 
 - **Closing.** The window's own program hears its terminal close (`SIGHUP`, or the console's close
   event on Windows; `SIGTERM` too) or fails to write to it, whichever comes first, and tells the

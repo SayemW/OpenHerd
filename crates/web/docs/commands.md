@@ -23,7 +23,8 @@ Home has what your agents are doing, what needs you, and the latest messages in 
 | Q, Ctrl-C | Close the window | The agent's app gets it |
 | F1 | | Go back to Home |
 
-A click on an agent in the list opens it, and a click on the bar at the bottom goes back. On a Mac
+A click on an agent in the list opens it (one that left is only picked: Enter brings it back), and a
+click on the bar at the bottom goes back. On a Mac
 laptop, F1 needs fn held down, unless its settings say otherwise.
 
 - **Agents keep working after you close the window, until you stop them**, here or with

@@ -128,7 +128,8 @@ fn its_bold_dim_and_the_like_are_drawn() {
 fn a_window_made_small_while_wide_letters_come_goes_on() {
     let began = Instant::now();
     let mut live = live(r"while :; do printf '漢字🐑漢字漢字\r\n漢'; done");
-    for step in 0..200 {
+    for step in 0..120 {
+        // Every size there is of these.
         let (cols, rows) = (1 + step * 7 % 40, 1 + step % 6);
         live.resize(Size::new(cols, rows));
         shown(&mut live);
@@ -138,7 +139,8 @@ fn a_window_made_small_while_wide_letters_come_goes_on() {
     assert!(soon(|| row(&shown(&mut live).0, 2).contains('漢')));
     assert!(!live.over());
     let took = began.elapsed();
-    assert!(took < Duration::from_secs(20), "it had no turn: {took:?}");
+    // Reading that much takes 12 seconds on a busy computer, in a build for tests.
+    assert!(took < Duration::from_secs(60), "it had no turn: {took:?}");
 }
 
 #[test]

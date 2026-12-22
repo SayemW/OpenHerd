@@ -123,7 +123,7 @@ fn antigravity_says_how_its_google_sign_in_goes() {
             said(),
             [
                 "Antigravity's Google sign-in starts: open the link it shows, sign in, then \
-                 paste the code Google gives you.",
+                 paste the code Google gives you. It waits 5 minutes.",
                 "Antigravity is signed in, for the gate only."
             ]
         );

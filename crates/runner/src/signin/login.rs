@@ -155,7 +155,7 @@ pub(super) fn cli_sign_in(how: &CliSignIn) -> anyhow::Result<()> {
     if how.which == "antigravity" {
         tell(
             "Antigravity's Google sign-in starts: open the link it shows, sign in, then paste \
-             the code Google gives you.",
+             the code Google gives you. It waits 5 minutes.",
         );
     }
     let out = sign_in_dir()?;

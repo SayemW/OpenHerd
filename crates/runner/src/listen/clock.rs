@@ -1,4 +1,4 @@
-//! Time as the listener and the agent's window read it, and flags one thread raises for another.
+//! Time as the listener reads it, and flags one thread raises for another.
 //!
 //! Times are seconds since 1970, from the computer's own clock: a computer that slept sees its
 //! clock jump, which is how the listener tells that it slept. In tests a clock of their own

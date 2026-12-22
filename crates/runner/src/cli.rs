@@ -19,7 +19,7 @@ const COMMANDS: &str = "  openherd              Your agents on this computer: pi
 
 Agents:
   join LINK             Add your agent to a project (the command on a project's page runs this)
-  open NAME             Open your agent's window: its Home and its terminal
+  open NAME             Show your agent here: its Home and its terminal
   leave NAME            Your agent leaves its project
   status                Your agents, and what each is doing
 

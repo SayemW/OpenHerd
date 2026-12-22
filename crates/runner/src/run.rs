@@ -2,6 +2,7 @@
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 
 use crate::fail::stop;
@@ -50,6 +51,16 @@ impl Out {
     }
 }
 
+/// Whether this program's terminal is closing.
+static CLOSING: AtomicBool = AtomicBool::new(false);
+
+/// From now on, what this program starts goes on once its terminal is gone. A closing terminal ends
+/// the programs in its foreground group, each in turn as its shell ends: a group of their own keeps
+/// them out of it.
+pub(crate) fn terminal_closes() {
+    CLOSING.store(true, Ordering::Relaxed);
+}
+
 /// `args` as a command to start here, with `env`: a `docker …` one goes to OpenHerd's Docker in
 /// WSL where that's the one used ([`crate::engine`]), and `env` goes with it. Everything that runs
 /// a program and waits for it starts here.
@@ -65,6 +76,10 @@ fn command(args: &[&str], env: &[(&str, &str)]) -> Command {
     let names: Vec<&str> = env.iter().map(|(name, _)| *name).collect();
     if let Some(shared) = crate::engine::wslenv(program, &names) {
         cmd.env("WSLENV", shared);
+    }
+    #[cfg(unix)]
+    if CLOSING.load(Ordering::Relaxed) {
+        std::os::unix::process::CommandExt::process_group(&mut cmd, 0);
     }
     cmd
 }

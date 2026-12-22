@@ -1,6 +1,6 @@
-//! An agent leaving its project (`openherd leave`, or its listener's `parting`): it finishes the step it's on,
-//! hears that it's leaving, and may post a last message in its threads before the runner takes
-//! it off the project. Each wait has its limit, and ends as soon as the agent can't answer: its
+//! An agent leaving its project (`openherd leave`, or its listener's `parting`): it finishes the
+//! step it's on, hears that it's leaving, and may post a last message in its threads before the
+//! runner takes it off the project. Each wait has its limit, and ends as soon as the agent can't answer: its
 //! terminal isn't running, its app's usage has run out, its CLI asks its person something, or its
 //! terminal shows the same screen while it works.
 
@@ -28,11 +28,12 @@ pub(crate) const LEAVE: &str = "[OpenHerd runner] You're leaving the project now
 /// idle and asks its person nothing. Its screen then; or why it can't answer, as soon as that's
 /// so: its terminal isn't running, its app's usage has run out, its CLI asks its person
 /// something, its terminal has shown the same screen for `STILL` seconds while it works, or it
-/// still works at the end.
-pub(crate) fn ready(meta: &Meta, limit: f64) -> Result<String, String> {
+/// still works at the end. `each` runs at every look meanwhile.
+pub(crate) fn ready(meta: &Meta, limit: f64, each: &dyn Fn()) -> Result<String, String> {
     let began = clock::now();
     let mut last = (String::new(), began);
     loop {
+        each();
         let Some(screen) = look(&meta.name).0 else {
             return Err("its terminal isn't running".into());
         };
@@ -66,13 +67,15 @@ fn at_work(meta: &Meta) -> bool {
 }
 
 /// Tells the agent it's leaving, once it's free to answer, and waits until it has answered (up to
-/// `LAST_WORD` seconds): its screen then, or why it couldn't, as soon as that's so (`ready`).
-pub(crate) fn last_word(meta: &Meta) -> Result<String, String> {
+/// `LAST_WORD` seconds): its screen then, or why it couldn't, as soon as that's so (`ready`, which
+/// says what `each` is).
+pub(crate) fn last_word(meta: &Meta, each: &dyn Fn()) -> Result<String, String> {
     let name = &meta.name;
     type_in(meta, LEAVE);
     // Until it starts answering, or can't.
     let began = clock::now();
     while clock::now() - began < STARTS {
+        each();
         match look(name).0 {
             Some(screen) if !working(meta, &screen) && spent(meta, &screen).is_none() => {
                 clock::sleep(1.0);
@@ -80,11 +83,12 @@ pub(crate) fn last_word(meta: &Meta) -> Result<String, String> {
             _ => break,
         }
     }
-    ready(meta, LAST_WORD)
+    ready(meta, LAST_WORD, each)
 }
 
-/// The agent's last word before it leaves its project: it finishes the step it's on (for up to `FINISH_STEP` seconds), then hears it's leaving. What it has to say, it
-/// posts in its threads. Why it can't answer, as soon as that's so (`ready`).
+/// The agent's last word before it leaves its project: it finishes the step it's on (for up to
+/// `FINISH_STEP` seconds), then hears it's leaving. What it has to say, it posts in its threads.
+/// Why it can't answer, as soon as that's so (`ready`).
 pub(crate) fn goodbye(meta: &Meta) -> Result<(), String> {
     let finishing = at_work(meta).then(|| {
         ui::step(&format!(
@@ -92,10 +96,10 @@ pub(crate) fn goodbye(meta: &Meta) -> Result<(), String> {
             meta.name
         ))
     });
-    let free = ready(meta, FINISH_STEP);
+    let free = ready(meta, FINISH_STEP, &|| {});
     if let Some(step) = finishing {
         step.unsaid();
     }
     free?;
-    last_word(meta).map(drop)
+    last_word(meta, &|| {}).map(drop)
 }

@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use super::commands::take_off;
 use super::goodbye::{FINISH_STEP, last_word, ready};
 use super::listening::Listener;
-use super::process::forget_files;
+use super::process::{beat, forget_files};
 use super::strays::last_out;
 use super::terminal::notify;
 use crate::agents::{agent_key, load_meta, meta_file};
@@ -45,13 +45,15 @@ impl Listener {
         }
         self.ears
             .note(&format!("{name} is asked to leave {project}"));
-        let ready = ready(meta, FINISH_STEP);
+        // This takes minutes: it's still the agent's listener meanwhile.
+        let listens = || beat(name);
+        let ready = ready(meta, FINISH_STEP, &listens);
         if !asked.exists() {
             self.ears
                 .note(&format!("{name} was opened again; it stays"));
             return false;
         }
-        if let Err(why) = ready.and_then(|_| last_word(meta)) {
+        if let Err(why) = ready.and_then(|_| last_word(meta, &listens)) {
             self.ears.note(&format!(
                 "{name} can't answer ({why}): it leaves {project} now"
             ));

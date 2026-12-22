@@ -1,6 +1,7 @@
 //! The listening loop, with a fake box and a fake OpenHerd: what it types, and when; and reading
 //! the agent's terminal. The Python checks test these parts one by one; these run the loop.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use serde_json::json;
@@ -9,11 +10,12 @@ use super::super::goodbye::{LAST_WORD, LEAVE};
 use super::super::hearing::{Heard, Note};
 use super::super::listening::{Ears, Listener};
 use super::super::parting::leave_file;
+use super::super::process::listener_pid;
 use super::super::terminal::{NEVER, asking, look, tail, working};
 use super::stub::{Stub, ok};
 use super::{ASKS, BUSY, IDLE, RAN_OUT, Shared, boxed, in_test, meta};
 use crate::agents::{Meta, left_file, meta_file, save_meta};
-use crate::paths::with_state;
+use crate::paths::{path, with_state};
 
 /// Runs a listener for `agent` until the box has been looked at `looks` times (or it stops on
 /// its own), with `heard` raised as the test says: its notes.
@@ -297,7 +299,8 @@ fn an_agent_that_cant_answer_is_taken_off_at_once() {
     }
 }
 
-/// Opening an agent again while it finishes its step keeps it in its project.
+/// Opening an agent again while it finishes its step keeps it in its project, with the listener
+/// it has: its heartbeat stays fresh, however long that step takes.
 #[test]
 fn an_agent_opened_again_before_it_left_stays() {
     with_state(|_| {
@@ -305,17 +308,21 @@ fn an_agent_opened_again_before_it_left_stays() {
         let agent = meta(&stub.site);
         ask(&agent);
         let the_box = boxed(&[("quick-otter-12", BUSY)]);
+        let listens = Arc::new(AtomicBool::new(false));
         let asked = leave_file(&agent.name);
-        the_box
-            .lock()
-            .unwrap()
-            .raise
-            .push((3, Box::new(move || std::fs::remove_file(&asked).unwrap())));
+        std::fs::write(path(&["agents", "quick-otter-12.pid"]), "7").unwrap();
+        let seen = Arc::clone(&listens);
+        let open = move || {
+            seen.store(listener_pid("quick-otter-12").is_some(), Ordering::Relaxed);
+            std::fs::remove_file(&asked).unwrap();
+        };
+        the_box.lock().unwrap().raise.push((13, Box::new(open)));
         let notes = listen_until(&the_box, &agent, 100, |_| {});
         assert!(
             notes.contains(&"quick-otter-12 was opened again; it stays".to_string()),
             "{notes:?}"
         );
+        assert!(listens.load(Ordering::Relaxed), "24 seconds on");
         assert!(the_box.lock().unwrap().typed().is_empty());
         assert!(meta_file(&agent.name).exists());
     });

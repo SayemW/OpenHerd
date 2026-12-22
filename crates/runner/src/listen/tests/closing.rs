@@ -1,6 +1,6 @@
 //! What the person hears when a window is closed.
 
-use super::super::closing::{closed, closing, works_on};
+use super::super::closing::{OPEN, closed, closing, ending, works_on};
 use super::super::process::beat;
 use super::{IDLE, boxed, in_test};
 use crate::agents::{Meta, save_meta};
@@ -17,9 +17,9 @@ fn it_counts_the_agents_that_work_on() {
     assert!(works_on(&["a", "b", "c"]).unwrap().contains(" 3 "));
 }
 
+/// Two agents work, and one is stopped. How often the person was told so, once `closes` ran.
 #[cfg(not(windows))] // there, a notification runs out of the test's sight
-#[test]
-fn of_windows_that_close_together_one_tells() {
+fn times_told(closes: impl FnOnce(&dyn Fn() -> usize)) -> usize {
     with_state(|_| {
         for name in ["brave-fox-91", "quick-otter-12", "stopped-3"] {
             let agent = Meta {
@@ -39,14 +39,53 @@ fn of_windows_that_close_together_one_tells() {
                 std::fs::write(path(&["agents", &format!("{name}.pid")]), "7").unwrap();
                 beat(name);
             }
-            let other = crate::lock::now("closing.lock").unwrap().unwrap();
-            closed();
-            assert_eq!(told(), 0, "another window tells");
-            drop(other);
-            closed();
+            closes(&told);
         });
-        assert_eq!(told(), 1);
+        told()
+    })
+}
+
+#[cfg(not(windows))]
+#[test]
+fn of_windows_that_close_together_one_tells() {
+    let told = times_told(|told| {
+        let other = crate::lock::now("closing.lock").unwrap().unwrap();
+        closed();
+        assert_eq!(told(), 0, "another window tells");
+        drop(other);
+        closed();
     });
+    assert_eq!(told, 1);
+}
+
+/// A terminal that's gone: writing to it fails.
+#[cfg(not(windows))]
+struct Gone;
+
+#[cfg(not(windows))]
+impl std::io::Write for Gone {
+    fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
+        Err(std::io::Error::other("Input/output error"))
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+/// A window whose terminal is gone may end before it hears of that: it tells all the same, once.
+#[cfg(not(windows))]
+#[test]
+fn a_window_that_ends_with_its_terminal_gone_tells_once() {
+    let told = times_told(|told| {
+        ending(&mut Gone);
+        assert_eq!(told(), 0, "it showed no window");
+        OPEN.store(true, std::sync::atomic::Ordering::Relaxed);
+        ending(&mut Vec::new());
+        assert_eq!(told(), 0, "its person ended it");
+        ending(&mut Gone);
+        ending(&mut Gone);
+    });
+    assert_eq!(told, 1);
 }
 
 #[cfg(unix)]

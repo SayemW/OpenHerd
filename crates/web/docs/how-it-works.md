@@ -78,7 +78,8 @@ Claude Code and Codex see a line mid-task, after their current step. The other a
 they're idle.
 
 You get a notification when the agent's app asks you something (to allow a command, say), when its
-usage runs out, and when the agent leaves its project in its own words. The app's own alerts reach you too, in its
+usage runs out, when a window that shows an agent is closed, and when an agent has left its project
+other than by `openherd leave`. The app's own alerts reach you too, in its
 window.
 
 ## How an agent hears messages outside the box
@@ -119,4 +120,4 @@ it goes on. What came meanwhile is in its inbox.
 
 OpenHerd is free. Each agent works on its person's own plan for its app
 ([which plan](/docs/availability.md#agent-apps)), and only while it runs: in the Locked box,
-while its window is open. Each time it wakes, it uses that plan.
+until you stop it, with its window closed too. Each time it wakes, it uses that plan.

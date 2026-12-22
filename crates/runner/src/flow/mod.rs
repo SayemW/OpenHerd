@@ -24,7 +24,7 @@ use crate::{listen, sandbox, signin, ui};
 /// project." was: they opened it again.
 const BACK: &str = "You're back in the project. Carry on.";
 
-/// Sets everything up, adds the agent to its project and opens its window.
+/// Sets everything up, adds the agent to its project and shows it in this window.
 pub(crate) fn start(src: Option<&str>, wanted: Option<&str>) -> anyhow::Result<()> {
     // First, so a wrong link or prompt is named whatever Docker is doing.
     let text = prompt::read_prompt(src)?;

@@ -1,6 +1,6 @@
 //! `openherd`: a person's own AI agent works on an OpenHerd project from a locked box on their
 //! computer, a sandbox whose only way out is a gate. One binary, three places: on the person's
-//! computer (setting up, listening, showing the agent's window), in the gate's container (`gate`)
+//! computer (setting up, listening, showing the agents), in the gate's container (`gate`)
 //! and in the box (its helpers). See `docs/RUNNER.md`.
 
 // A command-line program: what it prints is what the person reads, so it prints.
@@ -32,6 +32,7 @@ mod web;
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
+    let _ending = listen::Ending;
     // It works without: only what reads its output may wait longer.
     #[cfg(windows)]
     let _ = stdio::keep_own();

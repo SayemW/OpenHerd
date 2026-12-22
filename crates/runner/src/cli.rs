@@ -15,11 +15,12 @@ const ABOUT: &str =
 
 /// The commands, in groups: what `openherd --help` shows (a test checks each is one).
 // The text starts on the first line: a line break escaped there would drop its spaces.
-const COMMANDS: &str = "  openherd              Your agents on this computer: pick one to open it
+const COMMANDS: &str =
+    "  openherd              Your agents on this computer: watch, open or stop one, or add another
 
 Agents:
   join LINK             Add your agent to a project (the command on a project's page runs this)
-  open NAME             Open your agent's window: its Home and its terminal
+  open NAME             Your agent's terminal: watch it, or tell it something
   leave NAME            Your agent leaves its project
   status                Your agents, and what each is doing
 
@@ -73,9 +74,8 @@ struct Cli {
 enum Command {
     /// Add your agent to a project (the command on a project's page runs this).
     ///
-    /// Sets everything up and shows your agent here: its Home, and its terminal. It works until you
-    /// stop it, with this window closed too. Every project shares the one box: add another anytime,
-    /// in another window.
+    /// Sets everything up and shows your agents here. Yours works until you stop it, with this
+    /// window closed too. Every project shares the one box: add another anytime, in another window.
     Join {
         /// The link Help build gives, or a file; leave it out to use what you copied.
         #[arg(value_name = "LINK")]
@@ -84,7 +84,7 @@ enum Command {
         #[arg(long, value_name = "APP")]
         agent: Option<String>,
     },
-    /// Show your agent in this window: its Home and its terminal.
+    /// Your agent's terminal, in this window: watch it, or tell it something.
     ///
     /// Other windows may show it too. An agent that stopped goes on with its conversation, and one
     /// that left joins its project again.

@@ -5,6 +5,7 @@ use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
+use unicode_width::UnicodeWidthStr;
 
 use super::boxes::button;
 use super::colors::Look;
@@ -12,7 +13,8 @@ use super::list::{self, Entry, Row};
 use super::live::Live;
 use super::look::{AMBER, BAR, BAR_INK, INK, RULE, paint};
 use super::over::{Over, draw_over};
-use super::page::{Page, alone, home, latest, target};
+use super::page::{Page, alone, home, target};
+use super::projects::projects;
 use super::screen::put_lines;
 use super::{Agent, Now, State};
 
@@ -102,10 +104,11 @@ pub(crate) fn draw(scene: &Scene<'_>, frame: &mut Frame<'_>) -> Vec<(Rect, To)> 
     let parts = parts(area);
     let mut spots = Vec::new();
     if let Some(at) = parts.list {
+        let rows = usize::from(at.height);
         let rows = list::fit(
-            list::narrow(scene.now, scene.picked),
+            list::narrow(scene.now, scene.picked, rows),
             scene.picked,
-            usize::from(at.height),
+            rows,
         );
         put_list(frame, at, &rows, look, &mut spots);
         let rule = vec![Line::from(paint("│", RULE)); usize::from(at.height)];
@@ -131,7 +134,7 @@ pub(crate) fn draw(scene: &Scene<'_>, frame: &mut Frame<'_>) -> Vec<(Rect, To)> 
         agent_bar(scene.now, &live.name, parts.list.is_some())
     } else {
         draw_home(scene, &parts, frame, &mut spots);
-        home_bar(scene)
+        home_bar(scene, usize::from(parts.bar.width))
     };
     let bar = across_bar(bar, usize::from(parts.bar.width));
     put_lines(frame.buffer_mut(), parts.bar, &[bar], look);
@@ -164,20 +167,13 @@ fn put_list(
     }
 }
 
-/// Draws Home: its page, or in a small window the agents and their projects' latest.
+/// Draws Home: its page, or in a small window the agents, and their projects in what's left.
 fn draw_home(scene: &Scene<'_>, parts: &Parts, frame: &mut Frame<'_>, spots: &mut Vec<(Rect, To)>) {
     let (main, look) = (parts.main, scene.look);
     if across(scene.now, frame.area()) {
-        let news = latest(scene.now, usize::from(main.width));
-        let list = list::wide(scene.now, scene.picked, usize::from(main.width));
-        let room = usize::from(main.height).saturating_sub(news.len());
-        // The agents come first: the messages show in what's left, if that's a few lines.
-        let room = if list.len() <= room {
-            list.len()
-        } else {
-            usize::from(main.height)
-        };
-        let rows = list::fit(list, scene.picked, room);
+        let (cols, height) = (usize::from(main.width), usize::from(main.height));
+        let list = list::wide(scene.now, scene.picked, cols);
+        let rows = list::fit(list, scene.picked, height);
         put_list(frame, main, &rows, look, spots);
         let below = u16::try_from(rows.len())
             .unwrap_or(main.height)
@@ -187,6 +183,12 @@ fn draw_home(scene: &Scene<'_>, parts: &Parts, frame: &mut Frame<'_>, spots: &mu
             height: main.height - below,
             ..main
         };
+        let news = projects(
+            scene.now,
+            scene.picked,
+            false,
+            (cols, usize::from(rest.height)),
+        );
         put_lines(frame.buffer_mut(), rest, &news, look);
         return;
     }
@@ -210,8 +212,8 @@ fn draw_home(scene: &Scene<'_>, parts: &Parts, frame: &mut Frame<'_>, spots: &mu
     }
 }
 
-/// The bar under Home: its keys.
-fn home_bar(scene: &Scene<'_>) -> (Vec<Span<'static>>, Option<Span<'static>>) {
+/// The bar under Home, `cols` wide: its keys.
+fn home_bar(scene: &Scene<'_>, cols: usize) -> (Vec<Span<'static>>, Option<Span<'static>>) {
     let v = scene.now;
     let working = v.agents.iter().filter(|a| a.state.runs()).count();
     let close = match working {
@@ -220,12 +222,15 @@ fn home_bar(scene: &Scene<'_>) -> (Vec<Span<'static>>, Option<Span<'static>>) {
         _ => "close, they keep working",
     };
     let enter = match target(v, scene.picked).map(|a| &a.state) {
-        None => "add",
-        Some(State::Stopped) => "start",
-        Some(state) if state.gone() => "bring back",
-        Some(_) => "open",
+        None => Some("add"),
+        Some(State::Starting) => None,
+        Some(State::Stopped) => Some("start"),
+        Some(State::Leaving) => Some("keep it"),
+        Some(state) if state.gone() => Some("bring back"),
+        Some(_) => Some("open"),
     };
-    let mut keys = vec![("↑↓", "choose"), ("Enter", enter)];
+    let mut keys = vec![("↑↓", "choose")];
+    keys.extend(enter.map(|does| ("Enter", does)));
     if alone(v).is_some() && v.agents.len() == 1 {
         keys.remove(0);
         keys.push(("A", "add an agent"));
@@ -233,7 +238,13 @@ fn home_bar(scene: &Scene<'_>) -> (Vec<Span<'static>>, Option<Span<'static>>) {
     if stoppable(v, scene.picked).is_some() {
         keys.push(("S", "stop"));
     }
-    keys.push(("Q", close));
+    // One space first, and three after each.
+    let used: usize = keys
+        .iter()
+        .map(|(k, does)| k.width() + does.width() + 4)
+        .sum();
+    let fits = used + "Q ".width() + close.width() < cols;
+    keys.push(("Q", if fits { close } else { "close" }));
     let on_bar = Style::new().fg(BAR_INK);
     let spans = keys.into_iter().flat_map(|(key, does)| {
         [

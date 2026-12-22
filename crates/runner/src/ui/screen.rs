@@ -20,7 +20,7 @@ use termina::event::{KeyCode, KeyEvent, KeyEventKind, Modifiers, MouseButton, Mo
 use termina::{Event, PlatformTerminal, Terminal as _};
 
 use super::colors::Look;
-use super::drawn::Drawn;
+use super::drawn::{Drawn, behind_signs};
 use super::input::Input;
 use super::look::clip;
 
@@ -50,6 +50,8 @@ pub(crate) enum Key {
         /// Its row.
         y: u16,
     },
+    /// The wheel, by a row: up is -1, down is 1.
+    Scroll(isize),
 }
 
 /// The key or click an event is, if the runner acts on it: not a key let go, nor a mouse moved.
@@ -64,6 +66,8 @@ pub(crate) fn key_of(event: &Event) -> Option<Key> {
                 y: m.row,
             })
         }
+        Event::Mouse(m) if m.kind == MouseEventKind::ScrollUp => Some(Key::Scroll(-1)),
+        Event::Mouse(m) if m.kind == MouseEventKind::ScrollDown => Some(Key::Scroll(1)),
         _ => None,
     }
 }
@@ -190,7 +194,10 @@ impl Screen {
             "{}",
             mode(Code::SynchronizedOutput, true)
         )?;
-        self.term.draw(draw)?;
+        self.term.draw(|f| {
+            draw(f);
+            behind_signs(f.buffer_mut());
+        })?;
         self.put(mode(Code::SynchronizedOutput, false))
     }
 

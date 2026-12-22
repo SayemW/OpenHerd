@@ -1,5 +1,6 @@
 //! The help: what each command says, and that the docs have an entry for each.
 
+use super::typed::read;
 use super::{COMMANDS, command};
 
 /// The commands the grouped help lists.
@@ -65,4 +66,32 @@ fn updating_itself_is_turned_on_and_off_and_its_run_is_hidden() {
         .find(|c| c.get_name() == "auto-update")
         .map(clap::Command::is_hide_set);
     assert_eq!(run, Some(true));
+}
+
+#[test]
+fn a_wrong_command_never_points_at_one_the_help_doesnt_show() {
+    let said = |name: &str| {
+        let typed = ["openherd", name].map(Into::into);
+        read(typed).unwrap_err().to_string()
+    };
+    assert!(said("stats").contains("'status'"));
+    assert!(said("helps").contains("'help'"));
+    // Closest to `shell` and `gate`, which only the runner itself uses.
+    for (wrong, own) in [("shel", "'shell'"), ("gat", "'gate'")] {
+        let said = said(wrong);
+        assert!(!said.contains(own), "{said}");
+    }
+    for wrong in ["stats", "helps", "shel", "gat", "xyzzy"] {
+        assert!(!said(wrong).contains("\n\n\n"), "one blank line at most");
+    }
+    assert!(said("help").contains("Agents:"), "it's the help itself");
+    assert!(read(["openherd", "list"].map(Into::into)).is_ok());
+    assert!(read(["openherd", "port", "0"].map(Into::into)).is_err());
+}
+
+#[test]
+fn the_help_fits_a_terminal_of_eighty_columns() {
+    let help = command().term_width(80).render_help().to_string();
+    let long: Vec<&str> = help.lines().filter(|l| l.chars().count() > 80).collect();
+    assert_eq!(long, [""; 0]);
 }

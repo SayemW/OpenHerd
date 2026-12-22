@@ -7,7 +7,7 @@ use termina::event::{
 };
 use termina::{Event, WindowSize};
 
-use crate::ui::input::Halves;
+use crate::ui::input::{Answer, Halves, types};
 use crate::ui::pass::bytes;
 use crate::ui::screen::{Key, key_of};
 
@@ -131,4 +131,42 @@ fn an_emoji_read_in_two_halves_is_one_letter() {
     // Half a letter alone is none, and what's after it stays.
     assert_eq!(halves.letters([0xD83D]), "");
     assert_eq!(halves.letters([u16::from(b'x')]), "\u{fffd}x");
+}
+
+#[test]
+fn an_emoji_pasted_in_the_classic_console_is_typed() {
+    let (alt, four, shift) = (0x12, 0x64, 0x10);
+    // "a😀b" as that console gives it: whether the key goes down, which, its place, its letter.
+    let mut keys = vec![
+        (true, 0x41, 0x1e, 'a' as u16),
+        (false, 0x41, 0x1e, 'a' as u16),
+    ];
+    for half in "😀".encode_utf16() {
+        keys.extend([
+            (true, alt, 0x38, 0),
+            (true, four, 0x4b, 0),
+            (false, four, 0x4b, 0),
+            (false, alt, 0x38, half),
+        ]);
+    }
+    keys.extend([(true, shift, 0x2a, 0), (false, shift, 0x2a, 0)]);
+    keys.extend([
+        (true, 0x42, 0x30, 'b' as u16),
+        (false, 0x42, 0x30, 'b' as u16),
+    ]);
+    let typed = keys.into_iter().filter(|k| types(k.0, k.1, k.2, k.3));
+    assert_eq!(Halves::default().letters(typed.map(|k| k.3)), "a😀b");
+    assert!(types(true, 0, 0, 0), "Ctrl+Space, as the terminal sends it");
+}
+
+#[test]
+fn the_consoles_answer_ends_the_reading_once_its_whole() {
+    let read = |text: &str| {
+        let mut answer = Answer::default();
+        text.encode_utf16().position(|unit| answer.ends(unit))
+    };
+    assert_eq!(read("\x1b[0n"), Some(3), "not at its first letter");
+    assert_eq!(read("ab\x1b[0ncd"), Some(5), "keys around it aren't it");
+    assert_eq!(read("\x1b\x1b[0\x1b[0n"), Some(7), "nor is a start of it");
+    assert_eq!(read("\x1b[A0n"), None);
 }

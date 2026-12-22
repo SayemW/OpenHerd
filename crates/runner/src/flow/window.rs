@@ -7,7 +7,7 @@ use std::process::Child;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use super::bring_back;
-use super::news::News;
+use super::news::{News, page};
 use crate::agents::{Meta, agents, cli_name, lately_left};
 use crate::paths::{ago, host_of, now, tty};
 use crate::run::{BOX, piped};
@@ -43,7 +43,7 @@ impl Mine {
             name: meta.name.clone(),
             cli: cli_name(meta).to_string(),
             project: meta.project.clone(),
-            url: format!("{}/p/{}", host_of(&meta.site), meta.project),
+            url: page(meta),
             state,
             doing: self.news.status(meta),
             others: self.news.others(meta),
@@ -71,7 +71,7 @@ impl ui::Herd for Mine {
         );
         Now {
             agents: all,
-            latest: self.news.latest(metas()),
+            projects: self.news.projects(metas()),
         }
     }
 

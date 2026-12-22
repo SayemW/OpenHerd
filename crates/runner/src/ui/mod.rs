@@ -15,6 +15,8 @@ mod colors;
 mod drawn;
 mod input;
 mod joined;
+mod key;
+mod letters;
 mod list;
 mod live;
 mod look;
@@ -22,6 +24,7 @@ mod over;
 mod page;
 mod pass;
 mod pick;
+mod projects;
 mod screen;
 mod sheep;
 mod steps;
@@ -29,6 +32,7 @@ mod steps;
 mod tests;
 mod view;
 mod window;
+mod wrap;
 
 use std::io::{self, BufRead};
 use std::process::Child;
@@ -39,10 +43,12 @@ use ratatui::style::Color;
 
 pub(crate) use pick::{Ask, ask};
 pub(crate) use steps::{Step, took};
+pub(crate) use wrap::{fitted, quoted};
 // Lines with colors, for the runner's other parts.
 pub(crate) use {
     look::{marks, paint, strong},
     page::ago,
+    projects::MESSAGES,
     ratatui::text::{Line, Span},
 };
 
@@ -71,63 +77,6 @@ pub(crate) fn hold<T>(f: impl FnOnce() -> T) -> T {
 /// Prints a line for the person, keeping the checklist tidy.
 pub(crate) fn say(text: &str) {
     LIST.say(text);
-}
-
-/// `lines` from an agent's terminal, quoted: each after a rule, and wrapped to fit the terminal with
-/// a column to spare (to `most` characters where it isn't one), so the terminal wraps none.
-pub(crate) fn quoted<'a>(lines: impl IntoIterator<Item = &'a str>, most: usize) -> String {
-    let term = console::Term::stdout();
-    let fits = term
-        .size_checked()
-        .filter(|_| term.is_term())
-        .map_or(most, |(_, width)| {
-            usize::from(width).saturating_sub(5).min(most)
-        });
-    quote_to(lines, fits)
-}
-
-/// `lines` quoted, each wrapped to `fits` characters.
-fn quote_to<'a>(lines: impl IntoIterator<Item = &'a str>, fits: usize) -> String {
-    let fits = fits.max(20);
-    let mut out = Vec::new();
-    for line in lines {
-        wrap(line, fits, &mut out);
-    }
-    out.iter()
-        .map(|line| format!("  │ {line}"))
-        .collect::<Vec<_>>()
-        .join("\n")
-}
-
-/// `line` in lines of `fits` characters at most, onto `out`: broken at the last space in the
-/// second half of a line, else where it must, and going on two columns in from where it began.
-/// What's left of a rule or a frame, with no letter or digit, isn't worth a line.
-fn wrap(line: &str, fits: usize, out: &mut Vec<String>) {
-    let indent = " ".repeat((line.len() - line.trim_start().len() + 2).min(fits / 2));
-    let mut rest: Vec<char> = line.trim_end().chars().collect();
-    let mut lead = String::new();
-    loop {
-        let room = fits - lead.len();
-        if rest.len() <= room {
-            out.push(format!("{lead}{}", rest.iter().collect::<String>()));
-            return;
-        }
-        let at = (room / 2..room)
-            .rev()
-            .find(|&i| rest[i] == ' ')
-            .unwrap_or(room);
-        let piece: String = rest[..at].iter().collect();
-        out.push(format!("{lead}{}", piece.trim_end()));
-        rest = rest[at..]
-            .iter()
-            .copied()
-            .skip_while(|c| *c == ' ')
-            .collect();
-        if !rest.iter().any(|c| c.is_alphanumeric()) {
-            return;
-        }
-        lead.clone_from(&indent);
-    }
 }
 
 /// The sheep, with these lines (with colors) beside it. Where it isn't a terminal: the lines
@@ -170,7 +119,8 @@ fn answer(prompt: &str) -> Option<String> {
             return None;
         }
         let _lines = screen::lines_again();
-        LIST.put(prompt);
+        let term = console::Term::stdout();
+        LIST.put(&format!("{} ", fitted(prompt.trim_end(), &term)));
         let mut said = String::new();
         // Nothing read: the input ended, and no one answered.
         let read = io::stdin().lock().read_line(&mut said).ok()?;
@@ -266,10 +216,21 @@ pub(crate) struct Said {
     pub(crate) at: String,
     /// Who said it.
     pub(crate) who: String,
-    /// In which project.
-    pub(crate) project: String,
     /// What they said, on one line.
     pub(crate) text: String,
+}
+
+/// A project the agents here are in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Project {
+    /// Its name.
+    pub(crate) name: String,
+    /// Its page: the same as its agents'.
+    pub(crate) url: String,
+    /// How many agents are online in it, those here too; None until it's known.
+    pub(crate) online: Option<usize>,
+    /// Its latest messages, the newest first, or why they aren't known.
+    pub(crate) latest: Result<Vec<Said>, String>,
 }
 
 /// What the window shows.
@@ -277,6 +238,6 @@ pub(crate) struct Said {
 pub(crate) struct Now {
     /// The agents here, those of a project together; then those that left lately.
     pub(crate) agents: Vec<Agent>,
-    /// Their projects' latest messages, the newest first; None until they're known.
-    pub(crate) latest: Option<Vec<Said>>,
+    /// The projects they're in, in the same order.
+    pub(crate) projects: Vec<Project>,
 }

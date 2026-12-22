@@ -11,12 +11,12 @@ use std::time::{Duration, Instant};
 use crossterm_winapi::{Console, Handle, InputRecord};
 use termina::{Event, Parser, PlatformTerminal, WindowSize};
 
-use super::Halves;
+use super::{Answer, Halves, types};
 
 /// A question every console answers at once ("are you well?"): the answer ends a wait for keys.
 const QUESTION: &str = "\x1b[5n";
 /// How long the answer may take.
-const ANSWER: Duration = Duration::from_millis(500);
+const PATIENCE: Duration = Duration::from_millis(500);
 
 /// An event, or none for a wait that's to end.
 type Said = io::Result<Option<Event>>;
@@ -85,7 +85,7 @@ impl Input {
         self.ending.store(true, Ordering::Release);
         put(QUESTION);
         let began = Instant::now();
-        while !self.reader.is_finished() && began.elapsed() < ANSWER {
+        while !self.reader.is_finished() && began.elapsed() < PATIENCE {
             thread::sleep(Duration::from_millis(1));
         }
     }
@@ -95,20 +95,24 @@ impl Input {
 fn read(console: &Console, say: &Sender<Said>, ending: &AtomicBool) -> io::Result<()> {
     let mut halves = Halves::default();
     let mut parser = Parser::default();
+    let mut answer = Answer::default();
     loop {
-        // Waits for one, then takes those that came with it.
+        // Waits for one, then takes those that came with it. Once it's to end, one at a time: what
+        // comes after the answer is for the shell.
         let mut records = vec![console.read_single_input_event()?];
-        records.extend(console.read_console_input()?);
-        if ending.load(Ordering::Acquire) {
-            return Ok(());
+        if !ending.load(Ordering::Acquire) {
+            records.extend(console.read_console_input()?);
         }
         let mut units = Vec::new();
         for record in records {
             match record {
-                // A key that types nothing (Shift by itself) has a place on the keyboard; what
-                // the terminal sends has none, not even for its 0 (Ctrl+Space).
                 InputRecord::KeyEvent(k)
-                    if k.key_down && (k.u_char != 0 || k.virtual_scan_code == 0) =>
+                    if types(
+                        k.key_down,
+                        k.virtual_key_code,
+                        k.virtual_scan_code,
+                        k.u_char,
+                    ) =>
                 {
                     units.extend(std::iter::repeat_n(k.u_char, k.repeat_count.max(1).into()));
                 }
@@ -127,6 +131,12 @@ fn read(console: &Console, say: &Sender<Said>, ending: &AtomicBool) -> io::Resul
                 }
                 _ => {}
             }
+        }
+        if ending.load(Ordering::Acquire) {
+            if units.into_iter().any(|unit| answer.ends(unit)) {
+                return Ok(());
+            }
+            continue;
         }
         // An Esc with more behind it starts an escape: it isn't the key.
         let more = console.number_of_console_input_events()? > 0;

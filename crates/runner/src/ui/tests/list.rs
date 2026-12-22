@@ -5,6 +5,7 @@ use termina::event::{KeyCode, Modifiers, MouseEventKind};
 use super::keys::mouse;
 use super::window::Shown;
 use super::{busy, column_of, row, row_of, several};
+use crate::ui::list::{Row, wide};
 use crate::ui::look::INK;
 use crate::ui::{Now, State};
 
@@ -118,4 +119,21 @@ fn a_small_window_shows_the_agents_across_it_or_the_one_there_is() {
     assert!(row_of(&buf, "@brave-fox-91").is_some());
     assert!(row_of(&buf, " Enter ").is_some());
     assert!(alone.picked().is_empty());
+}
+
+#[test]
+fn a_row_shows_it_was_cut_only_where_it_was() {
+    let mut v = several();
+    v.agents[0].project = "a-project-with-a-really-long-nam".into();
+    v.agents[0].name = "an-agent-with-a-really-long-name".into();
+    v.agents[1].doing = Some("Drawing the tide map".into());
+    let line = |cols: usize, i: usize| {
+        let of = Some(Row::Agent(v.agents[i].name.clone()));
+        let all = wide(&v, &Row::Add, cols);
+        let row = all.iter().find(|e| e.row == of);
+        row.map(|e| e.line.to_string()).unwrap()
+    };
+    assert!(!line(60, 1).contains('…'), "{}", line(60, 1));
+    assert!(line(80, 1).contains("Drawing"), "{}", line(80, 1));
+    assert!(line(60, 0).contains('…'), "its names don't fit");
 }

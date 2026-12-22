@@ -14,6 +14,8 @@ use super::{Agent, Now, State};
 
 /// How wide the list on the left is.
 pub(crate) const COLS: u16 = 30;
+/// The fewest columns that say what an agent is doing: in fewer, nothing does.
+const DOING: usize = 10;
 
 /// A row that can be picked.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -247,15 +249,26 @@ fn name_line(a: &Agent, cols: usize) -> Line<'static> {
 /// An agent across a small window: its project and its name (as wide as `widths`), what it's doing,
 /// and its state.
 fn one_line(a: &Agent, widths: (usize, usize), cols: usize) -> Line<'static> {
-    let left = indented([
+    let said = a.state.said();
+    let room = cols.saturating_sub(said.width() + 4);
+    // Two columns, the dot and a space; two after each name.
+    let left = room.saturating_sub(widths.0 + widths.1 + 8);
+    let doing = a.doing.as_deref().map(plain);
+    let doing = doing.filter(|d| d.width().min(DOING) <= left);
+    let name = plain(&a.name);
+    let line = indented([
         a.state.dot(),
         Span::raw(" "),
         project(a, padded(&plain(&a.project), widths.0)),
-        paint(padded(&plain(&a.name), widths.1), MUTED),
-        Span::raw(a.doing.as_deref().map_or_default(plain)),
+        paint(
+            doing
+                .as_ref()
+                .map_or(name.clone(), |_| padded(&name, widths.1)),
+            MUTED,
+        ),
+        Span::raw(doing.unwrap_or_default()),
     ]);
-    let said = a.state.said();
-    let mut line = clip(&left, cols.saturating_sub(said.width() + 4));
+    let mut line = clip(&line, room);
     let pad = cols.saturating_sub(line.width() + said.width() + 2);
     line.spans.extend([Span::raw(" ".repeat(pad)), said]);
     line

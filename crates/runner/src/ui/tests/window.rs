@@ -330,6 +330,22 @@ fn stopping_an_agent_asks_first_and_shows_at_once() {
 }
 
 #[test]
+fn an_agent_that_left_at_once_and_came_back_isnt_leaving() {
+    let mut shown = Shown::new(several(), 120, 34);
+    shown.press(KeyCode::Down);
+    shown.press(KeyCode::Char('s'));
+    shown.click("Stop it, and leave");
+    // It left between two looks, and another window brought it back.
+    let mut left = several();
+    left.agents[0].state = State::Left("now".into());
+    shown.news.tell(left);
+    shown.see();
+    shown.news.tell(several());
+    let row = row_of(&shown.see(), "brave-fox-91").unwrap();
+    assert!(!super::row(&shown.see(), row).contains("leaving"));
+}
+
+#[test]
 fn adding_an_agent_says_how_and_opens_the_site() {
     let mut shown = Shown::new(several(), 120, 34);
     for how in [KeyCode::Char('a'), KeyCode::Enter] {

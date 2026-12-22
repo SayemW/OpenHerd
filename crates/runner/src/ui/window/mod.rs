@@ -233,9 +233,9 @@ impl<H: Herd> Window<H> {
         self.now = self.news.now();
         // What it was asked shows at once, before it's known elsewhere.
         for a in &mut self.now.agents {
-            if a.state == State::Leaving {
+            if a.state == State::Leaving || !a.state.here() {
                 self.leaving.remove(&a.name);
-            } else if self.leaving.contains(&a.name) && a.state.here() {
+            } else if self.leaving.contains(&a.name) {
                 a.state = State::Leaving;
             }
         }

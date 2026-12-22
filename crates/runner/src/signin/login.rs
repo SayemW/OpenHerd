@@ -30,12 +30,23 @@ pub(super) struct CliSignIn {
     pub(super) which: &'static str,
     /// Its name, for the person.
     pub(super) title: &'static str,
-    /// What runs in the container (with `sh -c`).
+    /// What runs in the container (with `sh -c`), with the person's terminal.
     pub(super) script: &'static str,
+    /// The sign-in in the person's browser, for a CLI that has one and a browser on this computer.
+    pub(super) browser: Option<Browser>,
     /// What it saves in `~/out`.
     pub(super) got: &'static str,
     /// Where the gate keeps it, in `state/secrets/`.
     pub(super) keep: &'static str,
+}
+
+/// A CLI's sign-in in the person's browser, which comes back to a port on their computer.
+pub(super) struct Browser {
+    /// What runs in the container (with `sh -c`), in place of `CliSignIn::script`. It writes the
+    /// link to open.
+    pub(super) script: &'static str,
+    /// The port the browser comes back to.
+    pub(super) back: u16,
 }
 
 /// The sign-ins that run in a container: what each runs, what it saves in `~/out`, and where the
@@ -46,6 +57,12 @@ pub(super) const SIGN_INS: [CliSignIn; 4] = [
         which: "codex",
         title: "Codex",
         script: "codex login --device-auth && cp ~/.codex/auth.json ~/out/",
+        // Codex's usual sign-in: the one by code needs a ChatGPT setting that's off at first. The
+        // container has no browser to open, and stays a moment for the last page to get through.
+        browser: Some(Browser {
+            script: "BROWSER=true timeout 900 codex login && cp ~/.codex/auth.json ~/out/ && sleep 1",
+            back: 1455,
+        }),
         got: "auth.json",
         keep: "codex_login.json",
     },
@@ -54,6 +71,7 @@ pub(super) const SIGN_INS: [CliSignIn; 4] = [
         title: "Copilot",
         script: "gh auth login --hostname github.com --git-protocol https --web && gh auth token \
                  > ~/out/token",
+        browser: None,
         got: "token",
         keep: super::COPILOT_LOGIN,
     },
@@ -62,6 +80,7 @@ pub(super) const SIGN_INS: [CliSignIn; 4] = [
         title: "Antigravity",
         script: "AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1 agy login --no-browser && \
                  /usr/local/bin/openherd signin-helper keep-antigravity",
+        browser: None,
         got: "login.json",
         keep: AGY_LOGIN,
     },
@@ -69,6 +88,7 @@ pub(super) const SIGN_INS: [CliSignIn; 4] = [
         which: "grok",
         title: "Grok Build",
         script: "grok login --device-auth && /usr/local/bin/openherd signin-helper keep-grok",
+        browser: None,
         got: "login.json",
         keep: GROK_LOGIN,
     },
@@ -146,7 +166,14 @@ pub(super) fn cli_sign_in(how: &CliSignIn) -> anyhow::Result<()> {
 
 /// Runs the sign-in with `out` as its `~/out`, and keeps what it saved there.
 fn keep_what_it_saved(how: &CliSignIn, out: &Path) -> anyhow::Result<()> {
-    signin_box(how.which, &["sh", "-c", how.script], Some(out))?;
+    match &how.browser {
+        Some(browser) if !super::browser::elsewhere() => {
+            super::browser::sign_in(how, browser, out)?;
+        }
+        _ => {
+            signin_box(how.which, &["sh", "-c", how.script], Some(out))?;
+        }
+    }
     let got = fs::read_to_string(out.join(how.got)).unwrap_or_default();
     if got.is_empty() {
         return Err(stop!(
@@ -164,28 +191,51 @@ fn keep_what_it_saved(how: &CliSignIn, out: &Path) -> anyhow::Result<()> {
 /// internet, and holds none of the person's files. `out` is a folder of this computer it may
 /// write. Its exit code.
 pub(super) fn signin_box(app: &str, cmd: &[&str], out: Option<&Path>) -> anyhow::Result<i32> {
-    if !cfg!(test) {
-        crate::sandbox::build(Some(app), false)?;
-    }
+    ready(app)?;
     let term = std::env::var("TERM")
         .ok()
         .filter(|t| !t.is_empty())
         .unwrap_or_else(|| "xterm-256color".into());
     let term = format!("TERM={term}");
-    // Its own name: two sign-ins at once don't collide.
-    let name = format!("openherd-signin-{}", std::process::id());
-    let mut args = vec!["docker", "run", "--rm", "-it", "--name", &name];
+    let name = container_name();
+    let args = container(&name, &["-it", "-e", &term], out, cmd);
+    let code = interactive(&args.iter().map(String::as_str).collect::<Vec<_>>());
+    sh(&["docker", "rm", "-f", &name]);
+    code
+}
+
+/// Makes sure the box's image is there, with `app`'s CLI in it.
+pub(super) fn ready(app: &str) -> anyhow::Result<()> {
+    if cfg!(test) {
+        return Ok(());
+    }
+    crate::sandbox::build(Some(app), false)?;
+    Ok(())
+}
+
+/// A sign-in container's name, its own: two sign-ins at once don't collide.
+pub(super) fn container_name() -> String {
+    format!("openherd-signin-{}", std::process::id())
+}
+
+/// The command that runs `cmd` in a throwaway container, with Docker's `flags` for it, and `out`
+/// as its `~/out`.
+pub(super) fn container(
+    name: &str,
+    flags: &[&str],
+    out: Option<&Path>,
+    cmd: &[&str],
+) -> Vec<String> {
+    let mut args = vec!["docker", "run", "--rm", "--name", name];
+    args.extend(flags);
     args.extend(LOCKED);
-    args.extend(["-e", &term]);
     let mount = out.map(|o| format!("{}:/home/agent/out", o.display()));
     if let Some(mount) = &mount {
         args.extend(["-v", mount]);
     }
     args.push(IMAGE);
     args.extend(cmd);
-    let code = interactive(&args);
-    sh(&["docker", "rm", "-f", &name]);
-    code
+    args.into_iter().map(String::from).collect()
 }
 
 /// Hands this terminal to a program until it ends: its exit code. In tests, the program is the

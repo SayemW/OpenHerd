@@ -8,7 +8,7 @@ use clap::Parser;
 
 use super::super::Helper;
 use super::super::login::{SIGN_INS, cli_sign_in, login};
-use super::{no_programs, no_services, offline, out_dir, put, said};
+use super::{no_programs, no_services, offline, opened, out_dir, put, said};
 use crate::fail::said as shown;
 use crate::paths::{path, tty};
 use crate::run::{Fake, IMAGE, Out};
@@ -59,27 +59,27 @@ fn a_clis_sign_in_needs_a_terminal() {
 #[test]
 fn what_a_clis_sign_in_saved_is_kept_for_the_gate_only() {
     let ran = Rc::new(RefCell::new(Vec::new()));
-    let fake = docker(Some(("auth.json", r#"{"tokens": {}}"#)), ran.clone());
+    let fake = docker(Some(("login.json", r#"{"box": {}}"#)), ran.clone());
     offline(fake, no_services(), |dir| {
-        put(dir, "keys/codex_login.json", "the gate's refreshed copy");
+        put(dir, "keys/grok_login.json", "the gate's refreshed copy");
         super::super::keys::private_dirs().unwrap();
-        cli_sign_in(how("codex")).unwrap();
-        let kept = std::fs::read_to_string(path(&["secrets", "codex_login.json"])).unwrap();
-        assert_eq!(kept, r#"{"tokens": {}}"#);
+        cli_sign_in(how("grok")).unwrap();
+        let kept = std::fs::read_to_string(path(&["secrets", "grok_login.json"])).unwrap();
+        assert_eq!(kept, r#"{"box": {}}"#);
         assert!(
-            !path(&["keys", "codex_login.json"]).exists(),
+            !path(&["keys", "grok_login.json"]).exists(),
             "the old copy is gone"
         );
         let left: Vec<_> = std::fs::read_dir(path(&["secrets"])).unwrap().collect();
         assert_eq!(left.len(), 1, "the container's folder is gone");
-        assert_eq!(said(), ["Codex is signed in, for the gate only."]);
+        assert_eq!(said(), ["Grok Build is signed in, for the gate only."]);
     });
     let ran = ran.borrow();
     let run = &ran[0];
     let name = format!("openherd-signin-{}", std::process::id());
     assert_eq!(
         run[..6],
-        ["docker", "run", "--rm", "-it", "--name", name.as_str()]
+        ["docker", "run", "--rm", "--name", name.as_str(), "-it"]
     );
     for pair in [
         ["--network", "bridge"],
@@ -89,7 +89,7 @@ fn what_a_clis_sign_in_saved_is_kept_for_the_gate_only() {
         assert!(run.windows(2).any(|w| w == pair), "{pair:?}");
     }
     let image = run.iter().position(|a| a == IMAGE).unwrap();
-    assert_eq!(run[image + 1..], ["sh", "-c", how("codex").script]);
+    assert_eq!(run[image + 1..], ["sh", "-c", how("grok").script]);
     assert_eq!(
         ran[1],
         ["docker", "rm", "-f", name.as_str()],
@@ -150,4 +150,84 @@ fn the_containers_run_the_runners_own_helpers() {
         };
         assert!(expected, "{helper}");
     }
+}
+
+/// A stand-in for Docker whose `docker run` writes what Codex's sign-in does, with `link`, then
+/// ends with `code`, saving its sign-in when that's 0.
+fn codex_writes(link: &'static str, code: i32) -> Fake {
+    Box::new(move |args, _| {
+        if !args.starts_with(&["docker", "run"]) {
+            return Out::default();
+        }
+        if let (0, Some(out)) = (code, out_dir(args)) {
+            std::fs::write(out.join("auth.json"), "{}").unwrap();
+        }
+        Out {
+            code,
+            stdout: String::new(),
+            stderr: format!("Starting local login server.\n\n{link}\n\nError logging in: why"),
+        }
+    })
+}
+
+#[test]
+fn codex_signs_in_in_the_persons_browser() {
+    let link = "https://auth.openai.com/oauth/authorize?state=x";
+    let codex = how("codex");
+    let sign_in = |out: &std::path::Path| {
+        super::super::browser::sign_in(codex, codex.browser.as_ref().unwrap(), out)
+    };
+    offline(codex_writes(link, 0), no_services(), |dir| {
+        sign_in(dir).unwrap();
+        assert_eq!(opened(), [link]);
+        assert!(said()[0].contains(link), "the link shows too: {:?}", said());
+    });
+    offline(codex_writes(link, 1), no_services(), |dir| {
+        let e = shown(&sign_in(dir).unwrap_err());
+        assert!(e.contains("openherd login codex"), "{e}");
+        assert!(e.contains("Error logging in: why"), "{e}");
+    });
+}
+
+/// With real Docker and the box's image: Codex's own sign-in in its container, and the browser's
+/// way back to it, which here brings no sign-in.
+#[test]
+#[ignore = "needs Docker, and an image like the box's with Codex in it: OPENHERD_TEST_IMAGE"]
+fn codexs_own_sign_in_hears_the_browser_come_back() {
+    let codex = how("codex");
+    let browser = codex.browser.as_ref().unwrap();
+    let name = super::super::login::container_name();
+    let args = super::super::login::container(&name, &[], None, &["sh", "-c", browser.script]);
+    let image = std::env::var("OPENHERD_TEST_IMAGE").unwrap_or_else(|_| IMAGE.into());
+    let args: Vec<&str> = args
+        .iter()
+        .map(|a| if a == IMAGE { &image } else { a.as_str() })
+        .collect();
+    let carried = crate::port::carry(14550, &name, browser.back).unwrap();
+    let mut answer = String::new();
+    let ran = crate::run::sh_lines(&args, |line| {
+        let Some((_, query)) = line
+            .split_once('?')
+            .filter(|_| line.starts_with("https://"))
+        else {
+            return;
+        };
+        let state = query.split('&').find(|p| p.starts_with("state=")).unwrap();
+        assert!(
+            query.contains("1455"),
+            "it comes back to the port that's carried"
+        );
+        let back = format!("/auth/callback?error=access_denied&{state}");
+        let mut conn = std::net::TcpStream::connect(("127.0.0.1", 14550)).unwrap();
+        std::io::Write::write_all(
+            &mut conn,
+            format!("GET {back} HTTP/1.1\r\nHost: localhost:1455\r\nConnection: close\r\n\r\n")
+                .as_bytes(),
+        )
+        .unwrap();
+        std::io::Read::read_to_string(&mut conn, &mut answer).unwrap();
+    });
+    drop(carried);
+    assert!(answer.starts_with("HTTP/1.1 "), "{answer} {}", ran.stderr);
+    assert!(!ran.ok(), "it was refused");
 }

@@ -886,7 +886,8 @@
   }
   function peaks(ys, base, j, rng, w) {
     const pts = [];
-    for (let x = -10; x < w + 20; x += 12 + rng.int(14)) pts.push([x, base - rng.range(4, 18 - j * 4)]);
+    // Up to a point past the right edge, so that every x lies between two.
+    for (let x = -10; x < w + 20 || pts.at(-1)[0] < w; x += 12 + rng.int(14)) pts.push([x, base - rng.range(4, 18 - j * 4)]);
     for (let x = 0; x < w; x++) {
       const i = pts.findIndex((q) => q[0] > x), [x0, y0] = pts[i - 1], [x1, y1] = pts[i];
       const t = (x - x0) / (x1 - x0), top = Math.min(y0, y1) - (x1 - x0) * 0.35;

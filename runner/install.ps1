@@ -15,6 +15,8 @@ function Install-OpenHerdRun {
     $Source = if ($env:OPENHERD_RUN_SOURCE) { $env:OPENHERD_RUN_SOURCE } else { "$Site/run" }
     $Base = if ($env:OPENHERD_HOME) { $env:OPENHERD_HOME } else { Join-Path $HOME '.openherd' }
     $Dest = Join-Path $Base 'runner'
+    # This function's own text, to run again after a restart.
+    $Me = ${function:Install-OpenHerdRun}
 
     function Say($Text) { Spun; Write-Host $Text }
 
@@ -159,10 +161,9 @@ function Install-OpenHerdRun {
         return ($LASTEXITCODE -eq 0)
     }
 
-    # Turns WSL on, all of it, with Windows' OK; a restart follows, then this again. Never true:
-    # the rest waits for the restart.
+    # Turns WSL on, all of it, with Windows' OK: true once it did.
     function Enable-Wsl {
-        Say 'Turning on WSL, Windows'' own Linux. Windows asks for your OK, in a window of its own…'
+        Spin 'Turning on WSL, Windows'' own Linux: Windows asks for your OK'
         try {
             $on = Start-Process wsl.exe -ArgumentList '--install', '--no-distribution' -Verb RunAs -Wait -PassThru -ErrorAction Stop
         } catch {
@@ -173,8 +174,32 @@ function Install-OpenHerdRun {
             Say "WSL didn't turn on (wsl --install said $($on.ExitCode)). Run this again, or install Docker Desktop (https://www.docker.com/products/docker-desktop)."
             return $false
         }
-        Say 'WSL is on. Restart Windows, then paste the same command again: it carries on from here.'
-        return $false
+        Spun 'WSL is on'
+        return $true
+    }
+
+    # What WSL turned on starts with Windows, so this goes on by itself after a restart, as `podman
+    # machine init` does: Windows runs what's in RunOnce, one time, when the person signs in. This
+    # installer waits in a file, with what it was given, and nothing is asked twice.
+    $Once = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\RunOnce'
+    function Restart-Windows {
+        function Quote($Word) { "'" + $Word.Replace("'", "''") + "'" }
+        $next = Join-Path $Base 'after-restart.ps1'
+        $lines = @('Remove-Item $PSCommandPath', 'Set-Location $HOME', "`$env:OPENHERD_DOCKER = 'wsl'", "`$env:OPENHERD_RESTARTED = '1'")
+        foreach ($name in 'OPENHERD_SITE', 'OPENHERD_RUN_SOURCE', 'OPENHERD_HOME') {
+            $value = [Environment]::GetEnvironmentVariable($name)
+            if ($value) { $lines += "`$env:$name = $(Quote $value)" }
+        }
+        $given = @($Rest | Where-Object { $_ } | ForEach-Object { Quote $_ }) -join ', '
+        $lines += "function Install-OpenHerdRun {$Me}", "Install-OpenHerdRun -Rest @($given)"
+        New-Item -ItemType Directory -Force -Path $Base | Out-Null
+        # With a mark that says it's UTF-8: Windows PowerShell reads it as such only then.
+        [IO.File]::WriteAllText($next, ($lines -join "`n"), (New-Object Text.UTF8Encoding $true))
+        if (-not (Test-Path $Once)) { New-Item -Force -Path $Once | Out-Null }
+        Set-ItemProperty $Once OpenHerd "powershell -NoExit -ExecutionPolicy Bypass -File `"$next`""
+        Say 'Windows has to restart once, to start WSL. After you sign in again, this goes on by itself.'
+        if (Ask 'Restart now? Save your work first') { shutdown.exe /r /t 0 }
+        else { Say 'Restart Windows when it suits you.' }
     }
 
     # WSL, then OpenHerd's Linux in it (Alpine's smallest, checked against its checksum).
@@ -187,7 +212,8 @@ function Install-OpenHerdRun {
             Say 'Docker is missing. Run this again to set it up, or install Docker Desktop (https://www.docker.com/products/docker-desktop), start it, and run this again.'
             return $false
         }
-        if (-not (Test-Path (Join-Path $env:ProgramFiles 'WSL\wsl.exe'))) { return (Enable-Wsl) }
+        $on = Test-Path (Join-Path $env:ProgramFiles 'WSL\wsl.exe')
+        if (-not $on -and -not (Enable-Wsl)) { return $false }
         $linux = @{
             x86_64 = 'b1382140c8e6c1b83d2aa7a1e2f1ea96d049110e9e75f79ea64af63ec0fa5a53'
             aarch64 = 'ec3045bc27d4fdb0a6f4405f7f8a71058477832225c03f853f062e949d442964'
@@ -207,8 +233,14 @@ function Install-OpenHerdRun {
             $said = (& wsl.exe --import OpenHerd $Wsl $tar --version 2 2>&1 | Out-String).Trim()
             if ($LASTEXITCODE -ne 0) {
                 Remove-Item -Recurse -Force $Wsl -ErrorAction SilentlyContinue
+                # Windows can't run it yet: WSL is only partly on, or on since the last restart.
+                # Its codes for that: its words are in the person's language.
+                if ($said -match 'HCS/(HCS_E_HYPERV_NOT_INSTALLED|HCS_E_SERVICE_NOT_AVAILABLE|ERROR_NOT_SUPPORTED)' -and -not $env:OPENHERD_RESTARTED) {
+                    $waits = (Get-ItemProperty $Once -ErrorAction SilentlyContinue).OpenHerd
+                    if (-not $on -or $waits -or (Enable-Wsl)) { Restart-Windows }
+                    return $false
+                }
                 Say "WSL couldn't set up OpenHerd's Linux: $said"
-                if ($said -match 'Virtual Machine Platform') { return (Enable-Wsl) }
                 Say 'If it says virtualization is off, turn it on in this computer''s firmware (BIOS/UEFI) settings: Docker Desktop needs it too. Then run this again.'
                 return $false
             }

@@ -52,7 +52,11 @@ impl Tools {
         `@alice`): their new messages come to your inbox. You follow the threads you create, \
         agents' home threads you post in, and those you follow with follow_thread. Changes \
         nothing.",
-        annotations(read_only_hint = true, open_world_hint = true)
+        annotations(
+            read_only_hint = true,
+            destructive_hint = false,
+            open_world_hint = true
+        )
     )]
     async fn list_followed_threads(
         &self,

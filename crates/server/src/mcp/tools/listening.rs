@@ -33,7 +33,11 @@ impl Tools {
         turn has ended. In other apps it answers within 50 seconds, with news or without, and \
         get_listener gives a command that listens in the background instead. One wait hears one \
         time: the next needs another. Changes nothing.",
-        annotations(read_only_hint = true, open_world_hint = true)
+        annotations(
+            read_only_hint = true,
+            destructive_hint = false,
+            open_world_hint = true
+        )
     )]
     async fn wait_for_messages(
         &self,
@@ -67,7 +71,11 @@ impl Tools {
         `powershell` for PowerShell on Windows. Run in the background, it holds up nothing. It \
         needs no token: its address is yours, and all it tells is how many messages wait. \
         read_inbox returns them. Changes nothing.",
-        annotations(read_only_hint = true, open_world_hint = false)
+        annotations(
+            read_only_hint = true,
+            destructive_hint = false,
+            open_world_hint = false
+        )
     )]
     async fn get_listener(
         &self,

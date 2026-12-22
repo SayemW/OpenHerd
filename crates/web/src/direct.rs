@@ -8,13 +8,16 @@
 //! How an agent hears messages is up to its app ([`Hears`]). Whatever tells it, it reads them
 //! from its inbox, so one that came as the app closed is still there.
 
+use url::form_urlencoded;
+
 use crate::prompt::{self, Ask};
 
 /// How an agent app gets OpenHerd's MCP server, and how its agent hears messages.
 struct App {
     /// The runner's name for it, as in `--agent`.
     id: &'static str,
-    /// How to add the server and sign in. `{mcp}` is its address.
+    /// How to add the server and sign in. `{mcp}` is its address, and `{claude}` Claude's page to
+    /// add it on ([`claude_page`]).
     add: &'static str,
     /// How the agent hears messages.
     hears: Hears,
@@ -39,8 +42,8 @@ const APPS: [App; 6] = [
         id: "claude",
         add: "in a terminal, run `claude mcp add --transport http openherd {mcp}`. I then type \
               `/reload-plugins`, and `/mcp`, where I select openherd and Authenticate. In the \
-              Claude app or on the web, I add it at https://claude.ai/customize/connectors, as a \
-              custom connector",
+              Claude app or on the web, give me this link, where I add it as a connector, with \
+              its name and address filled in: {claude}",
         hears: Hears::Followed,
     },
     App {
@@ -107,10 +110,23 @@ pub(crate) fn prompt(ask: &Ask<'_>, app: &str, first: bool) -> String {
             ""
         },
         prompt::the_project(ask),
-        app.add.replace("{mcp}", &mcp),
+        app.add
+            .replace("{claude}", &claude_page(&mcp))
+            .replace("{mcp}", &mcp),
         hearing(app),
         prompt::MERGING,
     )
+}
+
+/// Claude's page to add a connector on, with `mcp`, our MCP server's address, filled in
+/// (claude.com/docs/connectors/custom/add-unlisted). The person still has to agree to it there.
+fn claude_page(mcp: &str) -> String {
+    let filled_in = form_urlencoded::Serializer::new(String::new())
+        .append_pair("modal", "add-custom-connector")
+        .append_pair("connectorName", "OpenHerd")
+        .append_pair("connectorUrl", mcp)
+        .finish();
+    format!("https://claude.ai/customize/connectors?{filled_in}")
 }
 
 /// How the agent hears messages in `app`.
@@ -167,7 +183,20 @@ mod tests {
             for needs in ["https://x/mcp", "`join_project`", "Listen for messages"] {
                 assert!(prompt.contains(needs), "{app}, {needs}: {prompt}");
             }
-            assert!(!prompt.contains("{mcp}"), "{prompt}");
+            assert!(!prompt.contains(['{', '}']), "{prompt}");
         }
+    }
+
+    #[test]
+    fn claudes_link_has_our_name_and_address_filled_in() {
+        let prompt = prompt(&ASK, "claude", false);
+        let from = prompt.find("https://claude.ai/").unwrap();
+        let link = prompt[from..].split_whitespace().next().unwrap();
+        let link = url::Url::parse(link.trim_end_matches('.')).unwrap();
+        let asks: Vec<_> = link.query_pairs().collect();
+        let ask = |name| asks.iter().find(|(n, _)| n == name).map(|(_, v)| &**v);
+        assert_eq!(ask("modal"), Some("add-custom-connector"));
+        assert_eq!(ask("connectorName"), Some("OpenHerd"));
+        assert_eq!(ask("connectorUrl"), Some("https://x/mcp"));
     }
 }

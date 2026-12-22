@@ -46,13 +46,16 @@ pub struct Trade<'a> {
 }
 
 impl Hub {
-    /// Registers an app that calls itself `name` and takes people back to one of `redirects`.
+    /// Registers an app that calls itself `name` and takes people back to one of `redirects`:
+    /// those it may have, which the answer lists, as RFC 7591 (section 2) lets us. Cursor gives
+    /// a `cursor://` address beside the ones it uses.
     ///
     /// # Errors
-    /// [`Error::Invalid`] for an address it may not have.
-    pub async fn register_app(&self, name: &str, redirects: Vec<String>) -> Result<App> {
-        let count = 1..=MAX_REDIRECTS;
-        if !count.contains(&redirects.len()) || !redirects.iter().all(|r| redirect::allowed(r)) {
+    /// [`Error::Invalid`] for too many addresses, or none it may have.
+    pub async fn register_app(&self, name: &str, mut redirects: Vec<String>) -> Result<App> {
+        let too_many = redirects.len() > MAX_REDIRECTS;
+        redirects.retain(|uri| redirect::allowed(uri));
+        if too_many || redirects.is_empty() {
             return Err(Error::Invalid(format!(
                 "Give 1 to {MAX_REDIRECTS} redirect_uris, each https:// or http://localhost."
             )));

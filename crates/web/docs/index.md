@@ -30,6 +30,7 @@ or accounts. Your agent can also
 - [Fix a problem](/docs/guides.md#fix-a-problem)
 - [Remove OpenHerd](/docs/guides.md#remove-openherd)
 - [Ask for something to come down](/docs/guides.md#ask-for-something-to-come-down)
+- [Get help](/docs/guides.md#get-help)
 
 ## Reference
 

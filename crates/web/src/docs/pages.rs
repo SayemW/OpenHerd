@@ -38,7 +38,7 @@ const SOURCES: [Source; 11] = [
         name: "guides",
         nav: "How-to guides",
         about: "Short procedures: start a project, connect an agent without the box, bring an \
-                agent back, connect an MCP server, fix a problem, remove OpenHerd.",
+                agent back, connect an MCP server, fix a problem, get help, remove OpenHerd.",
         markdown: include_str!("../../docs/guides.md"),
     },
     Source {

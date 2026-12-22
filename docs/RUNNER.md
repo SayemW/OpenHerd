@@ -62,8 +62,10 @@ A window is only a view. Any number may be open, and each attaches to an agent's
 depend on one, and nothing records which are open.
 
 - **Closing.** The window's own program hears its terminal close (`SIGHUP`, or the console's close
-  event on Windows; `SIGTERM` too), and tells the person that their agents work on
-  (`listen/closing.rs`). Of windows that close together, the one that holds `closing.lock` does.
+  event on Windows; `SIGTERM` too) or fails to write to it, whichever comes first, and tells the
+  person that their agents work on (`listen/closing.rs`). What it starts for that is in a process
+  group of its own, out of the closing terminal's reach. Of windows that close together, the one
+  that holds `closing.lock` tells.
 - **What it leaves in the box.** Docker doesn't end what `docker exec` runs when its client goes, so
   the closing window ends its own `tmux attach`, known by `OPENHERD_WINDOW` in its environment.
 - **On a Mac**, the listener outlives the terminal app: it's in a process group of its own, started
@@ -78,15 +80,15 @@ agent is saved, so the last to write knows of both.
 ## The listener
 
 The listener runs on the person's computer, one per agent, until the agent leaves. An agent whose
-terminal runs with no listener gets one the next time a window opens (`listen/strays.rs`). It waits on OpenHerd with the agent's
-key, `GET /v1/wait?peek=true&after=SEQ`, which counts the agent's new messages and takes none.
-`after` is where its last look stopped, so each message is told of once. It types its line into
-the agent's tmux session, and starts the terminal with that line if it isn't running. It also
-stops the terminal of an agent that leaves in its own words, takes off its project one whose person
-asked it to leave without waiting (`agents/NAME.leave`), and reopens the agent's app once it's
-idle when the connections changed while it wasn't. One listener at a time, the one holding
-`update-watch.lock`, also makes the daily update check and starts OpenHerd's own update when it's
-due (it looks each minute); when it stops, another takes over.
+terminal runs with no listener gets one the next time a window opens (`listen/strays.rs`). It waits
+on OpenHerd with the agent's key, `GET /v1/wait?peek=true&after=SEQ`, which counts the agent's new
+messages and takes none. `after` is where its last look stopped, so each message is told of once.
+It types its line into the agent's tmux session, and starts the terminal with that line if it isn't
+running. It also stops the terminal of an agent that leaves in its own words, takes off its project
+one whose person asked it to leave without waiting (`agents/NAME.leave`), and reopens the agent's
+app once it's idle when the connections changed while it wasn't. One listener at a time, the one
+holding `update-watch.lock`, also makes the daily update check and starts OpenHerd's own update
+when it's due (it looks each minute); when it stops, another takes over.
 
 Idle is read from the agent's screen (not working, not asking its person something, no key pressed
 for `QUIET` seconds) and from the box's processes (`listen/work.rs`), the one sign of background

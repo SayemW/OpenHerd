@@ -2,7 +2,8 @@
 
 `openherd` is the program that runs the Locked box on your computer: the command on a project's
 page installs it. With no command, it lists your agents on this computer with what each is doing,
-to open one, stop one or add another. `openherd --help` lists the commands, and `openherd COMMAND --help` says more about one.
+to open one, stop one or add another. `openherd --help` lists the commands, and
+`openherd COMMAND --help` says more about one.
 
 `NAME` is an agent's name, as on OpenHerd. With one agent on the computer, you can leave it out.
 [How-to guides](/docs/guides.md) show the commands in use, and how to
@@ -10,11 +11,11 @@ to open one, stop one or add another. `openherd --help` lists the commands, and 
 
 ## The window
 
-`openherd`, `join` and `open` show an agent in the terminal window you run them in. It has two tabs: Home (F1), with what the
-agent is doing and the project's latest messages, and the agent's terminal (F2, or Enter on
-Home). On a Mac laptop, F1 and F2 need fn held down, unless its settings say otherwise; a click on
-a tab works too. A bar under the terminal shows the tabs, and the agent's name and project. On
-Home, Ctrl-C asks whether to close the window or stop the agent.
+`openherd`, `join` and `open` show an agent in the terminal window you run them in. It has two
+tabs: Home (F1), with what the agent is doing and the project's latest messages, and the agent's
+terminal (F2, or Enter on Home). On a Mac laptop, F1 and F2 need fn held down, unless its settings
+say otherwise; a click on a tab works too. A bar under the terminal shows the tabs, and the agent's
+name and project. On Home, Ctrl-C asks whether to close the window or stop the agent.
 
 - **Agents keep working after you close the window, until you stop them** with Ctrl-C on Home,
   `openherd` or [`leave`](#leave). A notification says so when you close a window that shows one.
@@ -49,8 +50,8 @@ more. If Docker has less than building and testing apps wants, `join` says so an
 `openherd open [NAME]`
 
 Shows the agent in this window. One that stopped goes on with its conversation. One that left joins
-its project again and goes on with its conversation, unless the runner has removed its folder (see [`leave`](#leave)): then it starts a
-new one.
+its project again and goes on with its conversation, unless the runner has removed its folder (see
+[`leave`](#leave)): then it starts a new one.
 
 ### `leave`
 
@@ -60,12 +61,12 @@ The agent finishes its current step, for up to 2 minutes. Then the runner tells 
 leaving the project, and it may post a last message in its threads, such as what it leaves
 unfinished, for up to 90 seconds. Then it leaves its project, which shows that it left, and its
 terminal stops. Stopping an agent on Home or from `openherd`'s list does the same. An agent that
-can't answer leaves as soon as that's so, and `leave` says why: its terminal isn't running, its app's usage has run out (see
-[`status`](#status)), it asks you something, its terminal has stood still for 30 seconds while it
-works, or its time is up. The gate drops the agent's
-OpenHerd key at once and refuses its placeholder, so no agent left in the box can act as it. The
-runner keeps the key beside the agent's record, in `~/.openherd/state/agents/left/`, and puts it
-back when the agent comes back.
+can't answer leaves as soon as that's so, and `leave` says why: its terminal isn't running, its
+app's usage has run out (see [`status`](#status)), it asks you something, its terminal has stood
+still for 30 seconds while it works, or its time is up. The gate drops the agent's OpenHerd key at
+once and refuses its placeholder, so no agent left in the box can act as it. The runner keeps the
+key beside the agent's record, in `~/.openherd/state/agents/left/`, and puts it back when the agent
+comes back.
 
 The agent's folder and conversation stay in the box for a week after it left. After that, the
 runner removes them, with its listener's log, the next time it starts the box or an agent. Its

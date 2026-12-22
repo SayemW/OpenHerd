@@ -14,7 +14,7 @@ use crate::ui::home::{attempt, home_view, refresh};
 use crate::ui::look::{AMBER, GREEN, MUTED};
 use crate::ui::page::{ago, state_line};
 use crate::ui::screen::Key;
-use crate::ui::sheep::standing;
+use crate::ui::sheep::{COLS, standing};
 use crate::ui::tabs::{Spot, Tab, what};
 use crate::ui::{Now, State};
 
@@ -35,15 +35,16 @@ fn from_sixty_columns_the_sheep_is_beside_the_agents_name() {
     for cols in [60, 80, 120] {
         let buf = home_on(&busy(State::Waiting(None)), cols, 30);
         let name = row_of(&buf, "@brave-fox-91").unwrap();
-        assert_eq!(column_of(&buf, name, "@brave-fox-91"), Some(19), "{cols}");
+        let at = column_of(&buf, name, "@brave-fox-91").map(usize::from);
+        assert_eq!(at, Some(COLS + 3), "{cols}");
         let sheep: Vec<(u16, u16)> = (0..8)
             .flat_map(|y| (0..cols).map(move |x| (x, y)))
             .filter(|&p| of_the_sheep(&buf[p]))
             .collect();
         assert!(sheep.len() > 40, "{cols}: {}", sheep.len());
         assert!(
-            sheep.iter().all(|&(x, _)| x < 16),
-            "the sheep is 16 columns"
+            sheep.iter().all(|&(x, _)| usize::from(x) < COLS),
+            "{cols}: only where the sheep is"
         );
     }
 }

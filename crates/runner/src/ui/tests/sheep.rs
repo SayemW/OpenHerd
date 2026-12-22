@@ -6,19 +6,22 @@ use ratatui::text::{Line, Span};
 use super::{BARE, FULL, PLAIN};
 use crate::ui::colors::Look;
 use crate::ui::look::WOOL;
-use crate::ui::sheep::{Graze, standing};
+use crate::ui::sheep::{COLS, Graze, LINES, standing};
 
-/// The logo: the site's (`crates/web/assets/sheep.js`), a row for every two.
-const LOGO: [&str; 8] = [
-    ".....WWW..WWW...",
-    "..WWWWWWWWWWWW..",
-    ".WWWWWWWWWFWWFF.",
-    ".WWWWWWFFFFFFFFF",
-    ".WWWWWWFFFFWFFWF",
-    "WWWWWWWWWFFFFFFF",
-    ".WWWWWWWWWWW....",
-    "...FF.....FF....",
+/// The logo, in characters.
+const LOGO: [&str; LINES] = [
+    "......WWWW..WWWW....",
+    "...WWWWWWWWWWWWWWW..",
+    ".WWWWWWWWWWWWFWWWFF.",
+    ".WWWWWWWWFFFFFFFFFFF",
+    ".WWWWWWWWFFFFFWFFFWF",
+    "WWWWWWWWWWWFFFFFFFFF",
+    ".WWWWWWWWWWWWWW.....",
+    "....FF.......FF.....",
 ];
+
+/// The site's logo is 16 by 13 pixels, and square ones.
+const SITE: f64 = 16.0 / 13.0;
 
 /// A picture's rows, by its colors: `W` wool, `F` face, `G` grass, `T` its tips, `.` nothing.
 fn rows(lines: &[Line<'static>]) -> Vec<String> {
@@ -39,12 +42,29 @@ fn standing_still_it_is_the_logo() {
 }
 
 #[test]
+fn it_has_the_shape_of_the_sites_logo() {
+    // A terminal's character is twice as tall as it's wide, or a little more: in Mac Terminal
+    // 7 by 15. In either the sheep is as wide for its height as on the site: not squeezed.
+    let count = |n: usize| f64::from(u32::try_from(n).unwrap());
+    for (wide, tall) in [(1.0, 2.0), (7.0, 15.0)] {
+        let shape = count(COLS) * wide / (count(LINES) * tall);
+        assert!((shape / SITE - 1.0).abs() < 0.06, "{shape} for {SITE}");
+    }
+    // It fills all of that: no empty column or row.
+    let drawn = rows(&standing(FULL));
+    assert!(drawn.iter().all(|r| r.contains(['W', 'F'])));
+    for edge in [0, COLS - 1] {
+        assert!(drawn.iter().any(|r| r.as_bytes()[edge] != b'.'));
+    }
+}
+
+#[test]
 fn no_font_draws_any_of_it() {
     // Block characters leave gaps between lines, as in Mac Terminal: every pixel is a space.
     let mut graze = Graze::new(FULL);
     for _ in 0..60 {
         for line in graze.next(true) {
-            assert_eq!(line.to_string(), " ".repeat(16));
+            assert_eq!(line.to_string(), " ".repeat(COLS));
         }
     }
 }
@@ -57,19 +77,19 @@ fn it_lowers_its_head_grabs_a_tuft_chews_and_blinks() {
     assert_eq!(
         moments[5][4..],
         [
-            ".WWWWWWWWWFWWFFW",
-            "WWWWWWWFFFFFFFFF",
-            ".WWWWWWFFFFWTFTF",
-            "...FF....FFFGTGT",
+            ".WWWWWWWWWWWWFWWWFFW",
+            "WWWWWWWWWFFFFFFFFFFF",
+            ".WWWWWWWWFFFFFWTFTWF",
+            "....FF.....FFFFGTGTT",
         ]
     );
     assert_eq!(moments[9][..6], LOGO[..6]);
-    assert_eq!(moments[9][6], ".WWWWWWWWWWWT.GG");
+    assert_eq!(moments[9][6], ".WWWWWWWWWWWWWWT..GG");
     // Then the tuft sways as it chews, and is gone.
-    assert_eq!(moments[10][6], ".WWWWWWWWWWWTGG.");
-    assert_eq!(moments[20][6], ".WWWWWWWWWWWT...");
+    assert_eq!(moments[10][6], ".WWWWWWWWWWWWWWT.GG.");
+    assert_eq!(moments[20][6], ".WWWWWWWWWWWWWWT....");
     // It blinks, and the grass goes.
-    assert_eq!(moments[21][4], ".WWWWWWFFFFFFFFF");
+    assert_eq!(moments[21][4], ".WWWWWWWWFFFFFFFFFFF");
     assert_eq!(moments[26], LOGO);
 }
 
@@ -108,14 +128,14 @@ fn without_colors_its_wool_and_face_are_two_greys() {
     assert_eq!(
         uncolored(&standing(BARE)),
         [
-            "     ###  ###   ",
-            "  ############  ",
-            " #########▒##▒▒ ",
-            " ######▒▒▒▒▒▒▒▒▒",
-            " ######▒▒▒▒#▒▒#▒",
-            "#########▒▒▒▒▒▒▒",
-            " ###########    ",
-            "   ▒▒     ▒▒    ",
+            "      ####  ####    ",
+            "   ###############  ",
+            " ############▒###▒▒ ",
+            " ########▒▒▒▒▒▒▒▒▒▒▒",
+            " ########▒▒▒▒▒#▒▒▒#▒",
+            "###########▒▒▒▒▒▒▒▒▒",
+            " ##############     ",
+            "    ▒▒       ▒▒     ",
         ]
     );
     // On a light background too, the wool is the paler one.
@@ -123,7 +143,7 @@ fn without_colors_its_wool_and_face_are_two_greys() {
         light: true,
         ..BARE
     };
-    assert_eq!(uncolored(&standing(light))[4], " ░░░░░░####░##░#");
+    assert_eq!(uncolored(&standing(light))[4], " ░░░░░░░░#####░###░#");
     let mut graze = Graze::new(BARE);
     assert!((0..20).any(|_| uncolored(&graze.next(true))[7].contains('░')));
 }

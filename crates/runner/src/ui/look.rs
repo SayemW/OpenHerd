@@ -10,6 +10,8 @@ use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthChar;
 
+use super::sheep::COLS;
+
 /// What's the person's to act on.
 pub(crate) const AMBER: Color = Color::Rgb(0xff, 0xb5, 0x47);
 /// Working, and done.
@@ -118,14 +120,14 @@ pub(crate) fn clip(line: &Line<'static>, cols: usize) -> Line<'static> {
     Line::from(spans)
 }
 
-/// Lines of `text` to the right of `art` (the sheep, sixteen columns wide), three columns apart.
+/// Lines of `text` to the right of `art` (the sheep), three columns apart.
 pub(crate) fn beside(art: &[Line<'static>], text: &[Line<'static>]) -> Vec<Line<'static>> {
     let rows = art.len().max(text.len());
     (0..rows)
         .map(|i| {
             let mut row = art
                 .get(i)
-                .map_or_else(|| vec![Span::raw(" ".repeat(16))], spans);
+                .map_or_else(|| vec![Span::raw(" ".repeat(COLS))], spans);
             row.push(Span::raw("   "));
             row.extend(text.get(i).map_or_default(spans));
             Line::from(row)

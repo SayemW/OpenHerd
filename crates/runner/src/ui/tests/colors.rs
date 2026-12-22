@@ -9,6 +9,7 @@ use crate::ui::colors::{Colors, Look, full_color};
 use crate::ui::look::{
     AMBER, BAR, BAR_INK, GREEN, INK, LINK, MUTED, RED, TAB_INK, beside, bold, clip, paint, strong,
 };
+use crate::ui::sheep::COLS;
 
 /// What a terminal that says nothing of its colors has: any on Windows.
 const QUIET: Colors = if cfg!(windows) {
@@ -158,11 +159,11 @@ fn a_line_too_wide_is_cut_with_an_ellipsis_and_keeps_its_colors() {
 
 #[test]
 fn text_beside_art_starts_three_columns_after_it() {
-    let art = vec![Line::raw("x".repeat(16)); 2];
+    let art = vec![Line::raw("x".repeat(COLS)); 2];
     let text = [Line::raw("a"), Line::raw("b"), Line::raw("c")];
     let lines = beside(&art, &text);
     assert_eq!(lines.len(), 3);
     for (line, t) in lines.iter().zip(["a", "b", "c"]) {
-        assert_eq!(line.to_string().find(t), Some(19));
+        assert_eq!(line.to_string().find(t), Some(COLS + 3));
     }
 }

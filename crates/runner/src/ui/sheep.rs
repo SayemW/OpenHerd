@@ -10,37 +10,40 @@ use ratatui::text::{Line, Span};
 use super::colors::{Colors, Look};
 use super::look::WOOL;
 
-/// The logo, a row of characters a line: `.` is none. A character is twice as tall as it's wide,
-/// so there are half as many rows as on the site.
-const ROWS: [&str; TALL] = [
-    ".....WWW..WWW...",
-    "..WWWWWWWWWWWW..",
-    ".WWWWWWWWWFWWFF.",
-    ".WWWWWWFFFFFFFFF",
-    ".WWWWWWFFFFWFFWF",
-    "WWWWWWWWWFFFFFFF",
-    ".WWWWWWWWWWW....",
-    "...FF.....FF....",
+/// The logo in characters, `.` for none. The site's is 16 by 13 square pixels, and a character is
+/// about twice as tall as it's wide: 20 by 8 of them have its shape, and fewer columns, or more
+/// rows, squeeze it (a test holds it to that).
+const LOGO: [&str; LINES] = [
+    "......WWWW..WWWW....",
+    "...WWWWWWWWWWWWWWW..",
+    ".WWWWWWWWWWWWFWWWFF.",
+    ".WWWWWWWWFFFFFFFFFFF",
+    ".WWWWWWWWFFFFFWFFFWF",
+    "WWWWWWWWWWWFFFFFFFFF",
+    ".WWWWWWWWWWWWWW.....",
+    "....FF.......FF.....",
 ];
-/// How many rows the sheep has.
-const TALL: usize = 8;
+/// How many columns the sheep has.
+pub(crate) const COLS: usize = 20;
+/// How many rows it has.
+pub(crate) const LINES: usize = 8;
 /// Where its eyes are: wool-colored pixels in its face.
-const EYES: [(i32, i32); 2] = [(11, 4), (14, 4)];
+const EYES: [(i32, i32); 2] = [(14, 4), (18, 4)];
 /// The row its legs and the grass stand on.
 const GROUND: i32 = 7;
 /// How far down its head goes to graze.
 const DOWN: i32 = 2;
 /// Where the grass grows, in front of the sheep.
-const BLADES: [i32; 4] = [12, 13, 14, 15];
+const BLADES: [i32; 5] = [15, 16, 17, 18, 19];
 /// How tall each blade grows.
-const GROWN: [i32; 4] = [2, 1, 2, 1];
+const GROWN: [i32; 5] = [2, 1, 2, 1, 2];
 /// The last moment of a graze.
 const LAST: u32 = 26;
 /// How many moments it rests between grazes.
 const REST: u32 = 14;
 
 /// A picture of the sheep: the letter of each pixel, `[y][x]`.
-type Pixels = [[Option<char>; 16]; TALL];
+type Pixels = [[Option<char>; COLS]; LINES];
 
 /// The color of a pixel's letter: wool, face, grass and its tips.
 fn color(c: char) -> Option<Color> {
@@ -56,13 +59,13 @@ fn color(c: char) -> Option<Color> {
 /// Whether a pixel of the logo is part of its head, which moves when it grazes.
 fn head(x: i32, y: i32, c: char) -> bool {
     (2..=5).contains(&y)
-        && x >= 7
-        && (c == 'F' || EYES.contains(&(x, y)) || (y == 2 && (x == 11 || x == 12)))
+        && x >= 9
+        && (c == 'F' || EYES.contains(&(x, y)) || (y == 2 && (14..=16).contains(&x)))
 }
 
 /// The logo's pixels, `(x, y, letter)`, row by row.
 fn pixels() -> impl Iterator<Item = (i32, i32, char)> {
-    ROWS.iter().zip(0..).flat_map(|(row, y)| {
+    LOGO.iter().zip(0..).flat_map(|(row, y)| {
         row.chars()
             .zip(0..)
             .filter(|&(c, _)| c != '.')
@@ -76,7 +79,7 @@ struct Moment {
     /// How many pixels the head is down.
     dy: i32,
     /// How tall each blade of grass is.
-    grass: [i32; 4],
+    grass: [i32; 5],
     /// The tuft in its mouth: none, a bit, a whole one.
     mouth: i32,
     /// Whether its mouth is open, chewing.
@@ -93,8 +96,8 @@ fn still() -> Moment {
 /// Sets a pixel, if it is in the picture.
 fn put(px: &mut Pixels, x: i32, y: i32, c: char) {
     if let (Ok(x), Ok(y)) = (usize::try_from(x), usize::try_from(y))
-        && x < 16
-        && y < TALL
+        && x < COLS
+        && y < LINES
     {
         px[y][x] = Some(c);
     }
@@ -102,7 +105,7 @@ fn put(px: &mut Pixels, x: i32, y: i32, c: char) {
 
 /// The pixels of one moment.
 fn frame(s: &Moment) -> Pixels {
-    let mut px = [[None; 16]; TALL];
+    let mut px = [[None; COLS]; LINES];
     for (x, y, c) in pixels().filter(|&(x, y, c)| !head(x, y, c)) {
         put(&mut px, x, y, c);
     }
@@ -129,7 +132,7 @@ fn frame(s: &Moment) -> Pixels {
     }
     // The tuft hangs from its mouth, and sways as it chews.
     for i in 0..s.mouth {
-        put(&mut px, 15 - i - i32::from(s.jaw), 6 + s.dy, 'G');
+        put(&mut px, 19 - i - i32::from(s.jaw), 6 + s.dy, 'G');
     }
     px
 }
@@ -152,7 +155,7 @@ fn step(s: &mut Moment, t: u32) {
                 s.dy = toward(s.dy, DOWN);
             }
         }
-        6 => (s.grass, s.mouth) = ([2, 0, 1, 0], 2),
+        6 => (s.grass, s.mouth) = ([2, 0, 1, 0, 1], 2),
         7..=9 => s.dy = toward(s.dy, 0),
         10..=19 => {
             s.jaw = t.is_multiple_of(2);
@@ -171,7 +174,7 @@ fn step(s: &mut Moment, t: u32) {
 
 /// The pixels `px` as lines, for a terminal that looks like `look`.
 fn art(px: &Pixels, look: Look) -> Vec<Line<'static>> {
-    let line = |row: &[Option<char>; 16]| row.iter().map(|&c| cell(c, look)).collect();
+    let line = |row: &[Option<char>; COLS]| row.iter().map(|&c| cell(c, look)).collect();
     px.iter().map(line).collect()
 }
 

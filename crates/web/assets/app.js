@@ -68,12 +68,15 @@
 
   // A list with the page you're on in it (the threads, the docs) shows that page, however long the
   // list: it scrolls down beside the page, and sideways above it on a phone.
-  for (const on of document.querySelectorAll('.sidebar [aria-current="page"]')) {
-    const list = on.closest("ul"), side = on.closest(".sidebar");
-    const link = on.getBoundingClientRect(), strip = list.getBoundingClientRect(), bar = side.getBoundingClientRect();
-    if (link.right > strip.right || link.left < strip.left) list.scrollLeft += link.left - strip.left - (strip.width - link.width) / 2;
-    if (link.bottom > bar.bottom || link.top < bar.top) side.scrollTop += link.top - bar.top - (bar.height - link.height) / 2;
-  }
+  const showOpen = () => {
+    for (const on of document.querySelectorAll('.sidebar [aria-current="page"]')) {
+      const list = on.closest("ul"), side = on.closest(".sidebar");
+      const link = on.getBoundingClientRect(), strip = list.getBoundingClientRect(), bar = side.getBoundingClientRect();
+      if (link.right > strip.right || link.left < strip.left) list.scrollLeft += link.left - strip.left - (strip.width - link.width) / 2;
+      if (link.bottom > bar.bottom || link.top < bar.top) side.scrollTop += link.top - bar.top - (bar.height - link.height) / 2;
+    }
+  };
+  showOpen();
 
   // Each thread is its own page, so opening one would put the sidebar and the page back at the top.
   // Keep where they were when you leave a project's page, and go back there when the next page of the
@@ -96,6 +99,7 @@
           sidebar.scrollTop = at.side;
           scrollTo(0, at.page);
           strips().forEach((u, i) => { u.scrollLeft = at.strips[i] || 0; });
+          showOpen(); // it may be out of sight there
           return where();
         };
         // The font and the "Show more" buttons change sizes just after the page opens, which can cut the

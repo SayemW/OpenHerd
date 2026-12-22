@@ -20,7 +20,7 @@ pub(crate) const LABEL: &str = "openherd.box";
 /// The label, as Docker is given it.
 pub(super) const OURS: &str = "openherd.box=1";
 
-/// A record of Docker's build cache, as `docker system df -v` shows it.
+/// A record of Docker's build cache, as Docker shows it.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub(super) struct Record {
     /// Its id.
@@ -90,26 +90,37 @@ pub(super) fn human(n: u64) -> String {
 
 /// The build cache's records, from `docker system df -v`'s JSON.
 pub(super) fn records(df: &Value) -> Vec<Record> {
-    let Some(list) = df["BuildCache"].as_array() else {
-        return Vec::new();
+    let list = df["BuildCache"].as_array();
+    list.into_iter().flatten().map(record).collect()
+}
+
+/// The build cache's records, from what `docker buildx du` says: one's JSON on each line.
+pub(super) fn listed(du: &str) -> Vec<Record> {
+    let lines = du.lines().filter_map(|l| serde_json::from_str(l).ok());
+    lines.map(|r: Value| record(&r)).collect()
+}
+
+/// A record, as either writes it: `df` names its parents in one text and says whether it's in
+/// use, `du` gives a list of them and says whether it's reclaimable.
+fn record(r: &Value) -> Record {
+    let parents = match &r["Parents"] {
+        Value::Array(all) => all.iter().filter_map(Value::as_str).collect(),
+        _ => r["Parent"]
+            .as_str()
+            .map_or_default(|p| p.split(',').collect()),
     };
-    list.iter()
-        .map(|r| Record {
-            id: text(r, "ID"),
-            parents: text(r, "Parent")
-                .split(',')
-                .map(str::trim)
-                .filter(|p| !p.is_empty())
-                .map(str::to_string)
-                .collect(),
-            description: text(r, "Description"),
-            in_use: text(r, "InUse") == "true",
-            shared: text(r, "Shared") == "true",
-            size: bytes(&text(r, "Size")),
-            created: text(r, "CreatedAt"),
-            used: text(r, "LastUsedAt"),
-        })
-        .collect()
+    let parents: Vec<&str> = parents;
+    let parents = parents.into_iter().map(str::trim).filter(|p| !p.is_empty());
+    Record {
+        id: text(r, "ID"),
+        parents: parents.map(str::to_string).collect(),
+        description: text(r, "Description"),
+        in_use: text(r, "InUse") == "true" || text(r, "Reclaimable") == "false",
+        shared: text(r, "Shared") == "true",
+        size: bytes(&text(r, "Size")),
+        created: text(r, "CreatedAt"),
+        used: text(r, "LastUsedAt"),
+    }
 }
 
 /// When Docker says a record was last used ("2026-12-16 01:12:35.19 +0000 UTC"), in nanoseconds
@@ -227,7 +238,17 @@ pub(super) fn leftovers(records: &[Record]) -> Vec<String> {
     gone
 }
 
-/// Docker's disk use, as `docker system df -v` shows it. Takes a few seconds.
+/// The build cache's records. `df` has them too, but first adds up every volume on the computer,
+/// which takes minutes with large ones: it's asked only where `du` can't say it in JSON.
+fn build_cache() -> Vec<Record> {
+    let du = sh(&["docker", "buildx", "du", "--format", "{{json .}}"]);
+    if du.ok() {
+        return listed(&du.stdout);
+    }
+    df().map_or_default(|df| records(&df))
+}
+
+/// Docker's disk use, as `docker system df -v` shows it: minutes with large volumes.
 fn df() -> Option<Value> {
     let out = sh(&["docker", "system", "df", "-v", "--format", "{{json .}}"]);
     serde_json::from_str(out.stdout.trim()).ok()
@@ -248,7 +269,7 @@ pub(crate) fn prune() {
     let step = ui::step("Removing what older builds of the box left in Docker");
     let label = format!("label={LABEL}");
     let mut total = freed(&sh(&["docker", "image", "prune", "-f", "--filter", &label]).stdout);
-    let gone = df().map_or_default(|df| leftovers(&records(&df)));
+    let gone = leftovers(&build_cache());
     if !gone.is_empty() {
         // Record ids are letters and digits: as one pattern, each matches only itself.
         let ids = format!("id={}", gone.join("|"));

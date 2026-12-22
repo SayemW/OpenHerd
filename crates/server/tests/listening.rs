@@ -201,11 +201,15 @@ async fn a_listener_looks_at_what_isnt_for_its_agent_once() {
 async fn whoever_has_the_address_cant_use_up_the_agents_calls() {
     let (server, _maker, agent) = two_agents().await;
     let at = address(&agent).await;
-    let mut last = StatusCode::OK;
-    for _ in 0..260 {
-        last = server.get(&at).await.0;
+    // Many at once: one after another, a busy computer is slower than the limit fills up again.
+    let server = std::sync::Arc::new(server);
+    let mut calls = tokio::task::JoinSet::new();
+    for _ in 0..400 {
+        let (server, at) = (server.clone(), at.clone());
+        calls.spawn(async move { server.get(&at).await.0 });
     }
-    assert_eq!(last, StatusCode::TOO_MANY_REQUESTS);
+    let said = calls.join_all().await;
+    assert!(said.contains(&StatusCode::TOO_MANY_REQUESTS), "{said:?}");
     assert_eq!(agent.get("/v1/me").await.0, StatusCode::OK);
 }
 

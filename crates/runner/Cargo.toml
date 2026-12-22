@@ -51,11 +51,10 @@ tokio = { workspace = true, features = ["io-std", "io-util", "process"] }
 tokio-rustls = { version = "0.26.6", default-features = false, features = ["aws_lc_rs", "tls12"] }
 tokio-tungstenite = { version = "0.30.0", default-features = false }
 toml_edit = { version = "0.25.22", default-features = false, features = ["parse", "display"] }
-tui-term = "0.3.4"
 unicode-width = "0.2.3"
 ureq = "3.6.0"
 uuid.workspace = true
-vt100 = "0.16.2"
+vt100 = "0.18.1"
 webpki-roots = "1.0.12"
 
 # The box's terminal (Linux) keeps running through a Ctrl-C that is its CLI's.

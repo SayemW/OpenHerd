@@ -183,7 +183,7 @@ impl<H: Herd> Window<H> {
             self.learn();
             screen.frame(|f| self.draw(f))?;
             drawn = Some(Instant::now());
-            for text in self.live.iter().flat_map(Live::copied) {
+            for text in self.live.as_mut().map_or_else(Vec::new, Live::copied) {
                 // To the person's clipboard, by their terminal.
                 screen.put(format!("\x1b]52;c;{text}\x07"))?;
             }
@@ -231,6 +231,9 @@ impl<H: Herd> Window<H> {
     pub(crate) fn learn(&mut self) {
         self.news.fresh.store(false, Ordering::Release);
         self.now = self.news.now();
+        if let Some(live) = &mut self.live {
+            live.take_in();
+        }
         // What it was asked shows at once, before it's known elsewhere.
         for a in &mut self.now.agents {
             if a.state == State::Leaving || !a.state.here() {

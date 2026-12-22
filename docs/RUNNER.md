@@ -65,7 +65,7 @@ and their listeners don't depend on one, and nothing records which are open.
 `openherd box screen NAME COLS ROWS` (`sandbox/screen.rs`): it attaches to the agent's tmux session
 in a terminal of its own, writes what that shows to its output, and hears keys and the window's size
 on its input, in frames (`frames.rs`). The window runs it with `docker exec -i`, over plain pipes,
-and draws what it gets (`ui/live.rs`: `vt100` reads it, `tui-term` draws it). So the terminals of
+and draws what it gets (`ui/live.rs`; `vt100` reads it). So the terminals of
 Windows, WSL and Docker are never on the way, and an app's keys and colors are the same everywhere.
 
 - **Closing.** The window's own program hears its terminal close (`SIGHUP`, or the console's close

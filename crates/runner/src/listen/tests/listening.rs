@@ -39,6 +39,7 @@ pub(super) fn listen_until(
         .push((looks, Box::new(move || gone.set())));
     in_test(the_box, 10_000.0, || {
         let mut listener = Listener::new(agent.clone(), "key".into(), ears);
+        listener.take_up();
         listener.run();
         listener.tidy();
     });

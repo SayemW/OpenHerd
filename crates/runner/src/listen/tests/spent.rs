@@ -4,12 +4,13 @@ use std::sync::Arc;
 
 use serde_json::json;
 
+use super::super::kept::usage_file;
 use super::super::spent::spent;
 use super::listening::{TOLD, direct, listen_until};
 use super::stub::{Stub, ok};
 use super::{ASKS, IDLE, boxed, meta};
 use crate::agents::Meta;
-use crate::paths::with_state;
+use crate::paths::{with_state, write_private};
 
 /// An app out of usage can't answer: its person hears of it once, and it hears a line every half
 /// hour, of its messages or of where it stopped, so it goes on by itself once it's back.
@@ -129,6 +130,72 @@ fn it_is_not_asked_at_once_when_its_app_says_when() {
         let at = the_box.typed_at();
         assert!(!at.is_empty(), "it hears of the message in time");
         assert!(at[0] >= 10_000.0 + 1800.0, "{at:?}");
+    });
+}
+
+/// An update starts the listener again, before the app has drawn its conversation: what the last
+/// one knew holds meanwhile, for the agent, its person and OpenHerd.
+#[test]
+fn a_listener_started_again_knows_it_is_out() {
+    with_state(|_| {
+        let stub = Stub::start();
+        stub.answer(vec![ok(json!({"count": 2, "direct": 1, "last": 9}))]);
+        let agent = meta(&stub.site);
+        listen_until(&boxed(&[("quick-otter-12", UNTIL)]), &agent, 9, |_| ());
+        let the_box = boxed(&[("quick-otter-12", "\n")]);
+        the_box.lock().unwrap().draws = Some((8, UNTIL));
+        let notes = listen_until(&the_box, &agent, 40, |heard| {
+            direct(heard);
+            let heard = Arc::clone(heard);
+            // Before the first look at its terminal.
+            let told = Box::new(move || {
+                let told = heard.out_of_usage();
+                assert!(told.starts_with("&out_of_usage=true&back_at="), "{told}");
+            });
+            the_box.lock().unwrap().raise.push((1, told));
+        });
+        let typed = the_box.lock().unwrap().typed();
+        assert!(typed.is_empty(), "{typed:?}");
+        assert!(!notes.iter().any(|n| n.contains("usage")), "{notes:?}");
+    });
+}
+
+/// Its usage came back while no listener ran: the agent hears so at once.
+#[test]
+fn a_time_that_passed_meanwhile_counts() {
+    with_state(|_| {
+        let stub = Stub::start();
+        let kept = json!({"since": 1000.0, "back": "resets in 1h 12m", "back_at": 9000.0,
+                          "last_wake": 2000.0});
+        write_private(&usage_file("quick-otter-12"), &kept.to_string()).unwrap();
+        let the_box = boxed(&[("quick-otter-12", UNTIL)]);
+        listen_until(&the_box, &meta(&stub.site), 9, |_| ());
+        let typed = the_box.lock().unwrap().typed();
+        assert_eq!(typed.len(), 1, "{typed:?}");
+        assert!(typed[0].contains("usage had run out"), "{typed:?}");
+    });
+}
+
+/// An app that doesn't say it's out once it had time to draw its screen has usage again.
+#[test]
+fn what_was_kept_goes_once_it_has_usage() {
+    with_state(|_| {
+        let stub = Stub::start();
+        let file = usage_file("quick-otter-12");
+        listen_until(
+            &boxed(&[("quick-otter-12", UNTIL)]),
+            &meta(&stub.site),
+            9,
+            |_| (),
+        );
+        assert!(file.exists());
+        let the_box = boxed(&[("quick-otter-12", IDLE)]);
+        let notes = listen_until(&the_box, &meta(&stub.site), 60, |_| ());
+        assert!(
+            notes.iter().any(|n| n.contains("has usage again")),
+            "{notes:?}"
+        );
+        assert!(!file.exists());
     });
 }
 

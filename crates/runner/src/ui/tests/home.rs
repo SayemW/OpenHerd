@@ -9,25 +9,25 @@ use std::time::Duration;
 use ratatui::buffer::Cell;
 use ratatui::style::{Color, Modifier};
 
-use super::{busy, column_of, drawn, row, row_of};
+use super::{FULL, busy, column_of, drawn, row, row_of};
 use crate::ui::home::{attempt, home_view, refresh};
 use crate::ui::look::{AMBER, GREEN, MUTED};
 use crate::ui::page::{ago, state_line};
 use crate::ui::screen::Key;
-use crate::ui::sheep::{frame, still};
+use crate::ui::sheep::standing;
 use crate::ui::tabs::{Spot, Tab, what};
 use crate::ui::{Now, State};
 
 /// Home for `v` on a test screen `cols` by `rows`.
 fn home_on(v: &Now, cols: u16, rows: u16) -> ratatui::buffer::Buffer {
-    let (lines, _) = home_view(v, &frame(&still()), cols, rows);
+    let (lines, _) = home_view(v, &standing(FULL), cols, rows);
     assert_eq!(lines.len(), usize::from(rows));
     drawn(&lines, cols, rows)
 }
 
-/// Whether a cell is part of the sheep: a half block, or a space on a color of its own.
+/// Whether a cell is part of the sheep: a space on a color of its own.
 fn of_the_sheep(cell: &Cell) -> bool {
-    cell.symbol() == "▄" || (cell.symbol() == " " && cell.bg != Color::Reset)
+    cell.symbol() == " " && cell.bg != Color::Reset
 }
 
 #[test]
@@ -78,7 +78,7 @@ fn the_tabs_are_on_the_bottom_row_across_its_width() {
 fn a_click_on_a_tab_is_for_that_tab() {
     let (cols, rows) = (80, 24);
     let v = busy(State::Waiting(None));
-    let (lines, spots) = home_view(&v, &frame(&still()), cols, rows);
+    let (lines, spots) = home_view(&v, &standing(FULL), cols, rows);
     let buf = drawn(&lines, cols, rows);
     let bottom = rows - 1;
     let click = |x: u16, y: u16| what(Some(Key::Click { x, y }), &spots);
@@ -193,7 +193,7 @@ fn a_click_in_the_box_opens_the_agents_app_too() {
     // In a box, and on its own line in a window too small for one.
     for (cols, rows, edge) in [(80, 24, 1), (60, 8, 0)] {
         let v = busy(State::Waiting(None));
-        let (lines, spots) = home_view(&v, &frame(&still()), cols, rows);
+        let (lines, spots) = home_view(&v, &standing(FULL), cols, rows);
         let buf = drawn(&lines, cols, rows);
         let key = row_of(&buf, "Press Enter").unwrap();
         let click = |x: u16, y: u16| what(Some(Key::Click { x, y }), &spots);
@@ -204,7 +204,7 @@ fn a_click_in_the_box_opens_the_agents_app_too() {
         assert_eq!(click(5, key - edge - 1), None, "above it");
         assert_eq!(click(5, key + edge + 1), None, "below it");
     }
-    let (_, spots) = home_view(&busy(State::Starting), &frame(&still()), 80, 24);
+    let (_, spots) = home_view(&busy(State::Starting), &standing(FULL), 80, 24);
     let anywhere = (0..23).filter_map(|y| what(Some(Key::Click { x: 5, y }), &spots));
     assert_eq!(anywhere.count(), 0, "no app to open yet");
 }
@@ -213,7 +213,7 @@ fn a_click_in_the_box_opens_the_agents_app_too() {
 fn words_from_elsewhere_cant_move_the_cursor() {
     let mut v = busy(State::Working(Some("a\x1b[2Jb\nc".into())));
     v.latest[0].text = "\x07ring".into();
-    let (lines, _) = home_view(&v, &frame(&still()), 80, 30);
+    let (lines, _) = home_view(&v, &standing(FULL), 80, 30);
     let all: String = lines.iter().map(ToString::to_string).collect();
     assert!(!all.chars().any(char::is_control), "{all:?}");
 }
@@ -221,7 +221,7 @@ fn words_from_elsewhere_cant_move_the_cursor() {
 #[test]
 fn a_small_screen_still_has_its_tabs_last() {
     let v = busy(State::Waiting(None));
-    let (lines, _) = home_view(&v, &frame(&still()), 80, 8);
+    let (lines, _) = home_view(&v, &standing(FULL), 80, 8);
     assert_eq!(lines.len(), 8);
     assert!(lines[7].to_string().contains("Claude Code"));
 }

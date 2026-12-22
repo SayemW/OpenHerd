@@ -56,10 +56,9 @@ impl Look {
     pub(crate) fn here() -> Self {
         static HERE: LazyLock<Look> = LazyLock::new(|| {
             let colors = Colors::from_env(shows() && escapes(), |name| std::env::var(name).ok());
-            let shown = matches!(colors, Colors::Nearest | Colors::Full);
             Look {
                 colors,
-                light: shown && light(),
+                light: colors != Colors::Plain && light(),
             }
         });
         *HERE
@@ -71,7 +70,7 @@ impl Look {
             Colors::Plain => Style::default(),
             Colors::Bare => bare(style),
             Colors::Nearest | Colors::Full => Style {
-                fg: style.fg.map(|c| self.color(c)),
+                fg: style.fg.or(self.dark_bold(style)).map(|c| self.color(c)),
                 // Amber behind words stays: they're dark.
                 bg: style
                     .bg
@@ -79,6 +78,13 @@ impl Look {
                 ..style
             },
         }
+    }
+
+    /// The color of bold words with none of their own on a light background, where a terminal may
+    /// show bold as brighter, so paler (Windows Terminal does).
+    fn dark_bold(self, style: Style) -> Option<Color> {
+        let bold = style.add_modifier.contains(Modifier::BOLD) && style.bg.is_none();
+        (self.light && bold).then_some(INK)
     }
 
     /// A color of words, or of the sheep, as this terminal shows it.

@@ -15,7 +15,7 @@ use super::key::{key, note};
 use super::page::{agent_and_latest, others};
 use super::pick::{Ask, pick_on};
 use super::screen::Screen;
-use super::sheep::{Graze, Pixels};
+use super::sheep::Graze;
 use super::tabs::{Spot, Tab, bar, what};
 use super::{Now, Picked, State};
 
@@ -29,7 +29,7 @@ const REFRESH: Duration = Duration::from_secs(1);
 /// of it, what's after the key goes first, then the messages, and never the key.
 pub(crate) fn home_view(
     v: &Now,
-    px: &Pixels,
+    sheep: &[Line<'static>],
     cols: u16,
     rows: u16,
 ) -> (Vec<Line<'static>>, Vec<Spot>) {
@@ -37,7 +37,7 @@ pub(crate) fn home_view(
     let (tabs, mut spots) = bar(&v.cli, cols, bottom);
     let width = usize::from(cols);
     let key = key(v, width, bottom);
-    let mut lines = agent_and_latest(v, px, cols);
+    let mut lines = agent_and_latest(v, sheep, cols);
     lines.push(Line::default());
     lines.truncate(bottom.saturating_sub(key.len()));
     if !key.is_empty() {
@@ -109,8 +109,8 @@ fn home_loop(screen: &mut Screen, seen: &Mutex<Now>, stop: &Ask) -> io::Result<P
             _ => {}
         }
         let (cols, rows) = screen.size();
-        let px = graze.next(matches!(v.state, State::Working(_)));
-        let (lines, spots) = home_view(&v, &px, cols, rows);
+        let sheep = graze.next(matches!(v.state, State::Working(_)));
+        let (lines, spots) = home_view(&v, &sheep, cols, rows);
         screen.draw(&lines)?;
         match what(screen.key(TICK)?, &spots) {
             Some(Tab::Watch) => return Ok(Picked::Watch),

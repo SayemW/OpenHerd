@@ -187,16 +187,14 @@ pub(crate) fn build(app: Option<&str>, fresh: bool) -> anyhow::Result<bool> {
     })?;
     let want = hash_of(Some(&bytes));
     let built = image_hash();
+    let has = apps::built();
     let wanted = apps::ids(&apps::wanted(app, fresh));
     let same_files = built.as_deref() == Some(want.as_str());
-    if !fresh && same_files && wanted == apps::ids(&apps::built()) {
+    if !fresh && same_files && wanted == apps::ids(&has) {
         return Ok(false);
     }
-    ui::say(if built.is_some() {
-        "Building the box again, with the newest of what's in it. This takes a minute or two."
-    } else {
-        "Building the box, where your agents work. The first time takes a few minutes."
-    });
+    let new = app.filter(|id| has.iter().all(|c| c.id != *id));
+    ui::say(&building(built.is_some(), new));
     let dir = path(&["box"]);
     write_context(&dir, &bytes)?;
     let mut args = build_args(&want, &wanted, fresh);
@@ -227,6 +225,26 @@ pub(crate) fn build(app: Option<&str>, fresh: bool) -> anyhow::Result<bool> {
         ));
     }
     Ok(true)
+}
+
+/// What the person is told as a build starts: that it's the first, if there's none (`built`), or
+/// which app it's for (`new`, its id).
+pub(super) fn building(built: bool, new: Option<&str>) -> String {
+    let app = new.and_then(crate::agents::cli).map(|c| c.name);
+    match (built, app) {
+        (false, _) => {
+            "Building the box, where your agents work. The first time takes a few minutes.".into()
+        }
+        (true, Some(app)) => {
+            format!(
+                "First, {app} goes into the box your agents work in. This takes about a minute."
+            )
+        }
+        (true, None) => {
+            "Building the box again, with the newest of what's in it. This takes a minute or two."
+                .into()
+        }
+    }
 }
 
 /// What `docker build` is told: the apps the image gets (`wanted`), and the labels that say what

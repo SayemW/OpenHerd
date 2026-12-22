@@ -211,12 +211,15 @@ fn the_banner_shows_the_sheep_beside_its_lines_on_a_terminal_only() {
     Checklist::new(Box::new(out.clone()), Some(hidden), PLAIN).banner(&lines);
     let shown: Vec<String> = out.text().lines().map(str::to_string).collect();
     assert_eq!(shown.len(), 8);
-    assert!(shown.iter().any(|l| l.contains('▄')));
     let at = shown[1].find("OpenHerd").unwrap();
     assert_eq!(shown[1][..at].chars().count(), 16 + 3, "beside the sheep");
     let out = Printed::default();
     Checklist::new(Box::new(out.clone()), None, PLAIN).banner(&lines);
     assert_eq!(out.text(), "\nOpenHerd\nas @x\n");
+    let out = Printed::default();
+    let hidden = Arc::new(ProgressDrawTarget::hidden);
+    Checklist::new(Box::new(out.clone()), Some(hidden), FULL).banner(&lines);
+    assert!(out.text().contains("\x1b[48;2;255;250;240m"), "its wool");
 }
 
 #[test]

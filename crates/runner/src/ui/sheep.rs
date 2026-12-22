@@ -1,53 +1,52 @@
-//! The sheep: the site's logo, pixel by pixel (W wool, F face and legs), drawn with half blocks,
-//! each character two pixels, one above the other. While its agent works it grazes as on the
-//! site (`crates/web/assets/sheep.js`): grass comes up, it grabs a tuft, lifts its head, chews,
-//! swallows and blinks.
+//! The sheep: the site's logo, a character for each pixel (W wool, F face and legs). A pixel is a
+//! space on its color, so no font draws any of it: block characters leave hairlines wherever a
+//! font or its line spacing doesn't fill the line, as in Mac Terminal. While its agent works it
+//! grazes as on the site (`crates/web/assets/sheep.js`): grass comes up, it grabs a tuft, lifts
+//! its head, chews, swallows and blinks.
 
-use ratatui::style::{Color, Modifier, Style};
+use ratatui::style::{Color, Style};
 use ratatui::text::{Line, Span};
 
 use super::colors::{Colors, Look};
 use super::look::WOOL;
 
-/// The logo, a row of pixels a line: `.` is no pixel.
-const ROWS: [&str; 16] = [
-    "................",
-    "................",
+/// The logo, a row of characters a line: `.` is none. A character is twice as tall as it's wide,
+/// so there are half as many rows as on the site.
+const ROWS: [&str; TALL] = [
     ".....WWW..WWW...",
-    "....WWWWWWWWWW..",
     "..WWWWWWWWWWWW..",
     ".WWWWWWWWWFWWFF.",
     ".WWWWWWFFFFFFFFF",
     ".WWWWWWFFFFWFFWF",
-    "WWWWWWWWWFFWFFWF",
     "WWWWWWWWWFFFFFFF",
-    ".WWWWWWWWWFFFFF.",
     ".WWWWWWWWWWW....",
-    "..WWWWWWWWWF....",
     "...FF.....FF....",
-    "...FF.....FF....",
-    "................",
 ];
+/// How many rows the sheep has.
+const TALL: usize = 8;
 /// Where its eyes are: wool-colored pixels in its face.
-const EYES: [(i32, i32); 4] = [(11, 7), (14, 7), (11, 8), (14, 8)];
+const EYES: [(i32, i32); 2] = [(11, 4), (14, 4)];
+/// The row its legs and the grass stand on.
+const GROUND: i32 = 7;
+/// How far down its head goes to graze.
+const DOWN: i32 = 2;
 /// Where the grass grows, in front of the sheep.
 const BLADES: [i32; 4] = [12, 13, 14, 15];
 /// How tall each blade grows.
-const TALL: [i32; 4] = [3, 2, 4, 2];
+const GROWN: [i32; 4] = [2, 1, 2, 1];
 /// The last moment of a graze.
 const LAST: u32 = 26;
 /// How many moments it rests between grazes.
 const REST: u32 = 14;
 
 /// A picture of the sheep: the letter of each pixel, `[y][x]`.
-pub(crate) type Pixels = [[Option<char>; 16]; 16];
+type Pixels = [[Option<char>; 16]; TALL];
 
-/// The color of a pixel's letter: wool, face, and grass from dark to light.
+/// The color of a pixel's letter: wool, face, grass and its tips.
 fn color(c: char) -> Option<Color> {
     match c {
         'W' => Some(WOOL),
         'F' => Some(Color::Rgb(0x49, 0x45, 0x8d)),
-        'g' => Some(Color::Rgb(0x1f, 0x8a, 0x4c)),
         'G' => Some(Color::Rgb(0x2f, 0xbf, 0x62)),
         'T' => Some(Color::Rgb(0x7e, 0xe8, 0x9b)),
         _ => None,
@@ -56,9 +55,9 @@ fn color(c: char) -> Option<Color> {
 
 /// Whether a pixel of the logo is part of its head, which moves when it grazes.
 fn head(x: i32, y: i32, c: char) -> bool {
-    (5..=10).contains(&y)
+    (2..=5).contains(&y)
         && x >= 7
-        && (c == 'F' || EYES.contains(&(x, y)) || (y == 5 && (x == 11 || x == 12)))
+        && (c == 'F' || EYES.contains(&(x, y)) || (y == 2 && (x == 11 || x == 12)))
 }
 
 /// The logo's pixels, `(x, y, letter)`, row by row.
@@ -73,7 +72,7 @@ fn pixels() -> impl Iterator<Item = (i32, i32, char)> {
 
 /// One moment of grazing: how far the head is down, the grass, the tuft, the jaw, the blink.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub(crate) struct Moment {
+struct Moment {
     /// How many pixels the head is down.
     dy: i32,
     /// How tall each blade of grass is.
@@ -87,7 +86,7 @@ pub(crate) struct Moment {
 }
 
 /// The sheep standing still: the logo as it is.
-pub(crate) fn still() -> Moment {
+fn still() -> Moment {
     Moment::default()
 }
 
@@ -95,15 +94,15 @@ pub(crate) fn still() -> Moment {
 fn put(px: &mut Pixels, x: i32, y: i32, c: char) {
     if let (Ok(x), Ok(y)) = (usize::try_from(x), usize::try_from(y))
         && x < 16
-        && y < 16
+        && y < TALL
     {
         px[y][x] = Some(c);
     }
 }
 
 /// The pixels of one moment.
-pub(crate) fn frame(s: &Moment) -> Pixels {
-    let mut px = [[None; 16]; 16];
+fn frame(s: &Moment) -> Pixels {
+    let mut px = [[None; 16]; TALL];
     for (x, y, c) in pixels().filter(|&(x, y, c)| !head(x, y, c)) {
         put(&mut px, x, y, c);
     }
@@ -115,31 +114,22 @@ pub(crate) fn frame(s: &Moment) -> Pixels {
         }
     }
     for (x, y, c) in heads() {
-        if !(s.jaw && y == 10 && x == 14) {
-            let shut = s.blink && y == 7 && EYES.contains(&(x, y));
-            put(&mut px, x, y + s.dy, if shut { 'F' } else { c });
-        }
+        let shut = s.blink && EYES.contains(&(x, y));
+        put(&mut px, x, y + s.dy, if shut { 'F' } else { c });
     }
     for (&x, &tall) in BLADES.iter().zip(&s.grass) {
         for j in 0..tall {
-            let c = if j == tall - 1 {
-                'T'
-            } else if j == 0 {
-                'g'
-            } else {
-                'G'
-            };
-            put(&mut px, x, 14 - j, c);
+            put(
+                &mut px,
+                x,
+                GROUND - j,
+                if j == tall - 1 { 'T' } else { 'G' },
+            );
         }
     }
-    if s.mouth > 0 {
-        let y = 11 + s.dy + i32::from(s.jaw);
-        put(&mut px, 15, y, 'G');
-        if s.mouth > 1 {
-            put(&mut px, 14, y, 'G');
-            put(&mut px, 13, y + 1, 'T');
-            put(&mut px, 15, y + 1, 'T');
-        }
+    // The tuft hangs from its mouth, and sways as it chews.
+    for i in 0..s.mouth {
+        put(&mut px, 15 - i - i32::from(s.jaw), 6 + s.dy, 'G');
     }
     px
 }
@@ -150,19 +140,19 @@ fn toward(v: i32, goal: i32) -> i32 {
 }
 
 /// Moment `t` of grazing, applied to `s`.
-pub(crate) fn step(s: &mut Moment, t: u32) {
+fn step(s: &mut Moment, t: u32) {
     match t {
         0..=5 => {
-            for ((h, &tall), i) in s.grass.iter_mut().zip(&TALL).zip(0..) {
+            for ((h, &tall), i) in s.grass.iter_mut().zip(&GROWN).zip(0..) {
                 if t > i {
                     *h = toward(*h, tall);
                 }
             }
             if t > 2 {
-                s.dy = toward(s.dy, 3);
+                s.dy = toward(s.dy, DOWN);
             }
         }
-        6 => (s.grass, s.mouth) = ([3, 0, 1, 2], 2),
+        6 => (s.grass, s.mouth) = ([2, 0, 1, 0], 2),
         7..=9 => s.dy = toward(s.dy, 0),
         10..=19 => {
             s.jaw = t.is_multiple_of(2);
@@ -179,55 +169,33 @@ pub(crate) fn step(s: &mut Moment, t: u32) {
     }
 }
 
-/// Eight lines of sixteen characters: the pixels `px`, two to a character.
-pub(crate) fn art(px: &Pixels) -> Vec<Line<'static>> {
-    px.chunks(2)
-        .map(|pair| {
-            let (top, low) = (&pair[0], pair.get(1));
-            (0..16)
-                .map(|x| cell(top[x], low.and_then(|l| l[x])))
-                .collect::<Line<'static>>()
-        })
-        .collect()
+/// The pixels `px` as lines, for a terminal that looks like `look`.
+fn art(px: &Pixels, look: Look) -> Vec<Line<'static>> {
+    let line = |row: &[Option<char>; 16]| row.iter().map(|&c| cell(c, look)).collect();
+    px.iter().map(line).collect()
 }
 
-/// One character: the pixel above and the one below. Two of a color are a space on that color,
-/// which has no edge for a font to draw badly. Else always the lower half block, with the pixel
-/// above as its background: in Mac Terminal the upper one starts below the line's top, which
-/// leaves a gap. With no pixel below, the colors are reversed, so the half block is drawn in the
-/// terminal's own background.
-fn cell(top: Option<char>, low: Option<char>) -> Span<'static> {
-    let half = |style| Span::styled("▄", style);
-    match (top.and_then(color), low.and_then(color)) {
-        (Some(t), Some(l)) if t == l => Span::styled(" ", Style::new().bg(t)),
-        (Some(t), Some(l)) => half(Style::new().fg(l).bg(t)),
-        (Some(t), None) => half(Style::new().fg(t).add_modifier(Modifier::REVERSED)),
-        (None, Some(l)) => half(Style::new().fg(l)),
-        (None, None) => Span::raw(" "),
+/// One pixel: a space on its color. Without colors they're the greys that text has: a shade
+/// character, or a space in reverse video, so that the wool is always paler than the face (as
+/// chafa draws pictures without colors).
+fn cell(c: Option<char>, look: Look) -> Span<'static> {
+    let Some((c, on)) = c.and_then(|c| Some((c, color(c)?))) else {
+        return Span::raw(" ");
+    };
+    let shade = match (c, look.light) {
+        ('W', false) | ('F', true) => None,
+        ('F', false) | ('G' | 'T', true) => Some("▒"),
+        _ => Some("░"),
+    };
+    match shade {
+        Some(shade) if look.colors == Colors::Bare => Span::raw(shade),
+        _ => Span::styled(" ", Style::new().bg(on)),
     }
-}
-
-/// The picture as `look` can show it. Without colors, its face would be one with its wool: what's
-/// left is its shape, with holes for its eyes (wool between two pixels of its face).
-fn seen(mut px: Pixels, look: Look) -> Pixels {
-    if look.colors == Colors::Bare {
-        for row in &mut px {
-            let was = *row;
-            for (x, c) in row.iter_mut().enumerate() {
-                let beside = |i: Option<usize>| i.and_then(|i| was.get(i)).copied().flatten();
-                let eye = *c == Some('W')
-                    && beside(x.checked_sub(1)) == Some('F')
-                    && beside(x.checked_add(1)) == Some('F');
-                *c = c.filter(|_| !eye).map(|_| 'W');
-            }
-        }
-    }
-    px
 }
 
 /// The sheep standing still, as lines, for a terminal that looks like `look`.
 pub(crate) fn standing(look: Look) -> Vec<Line<'static>> {
-    art(&seen(frame(&still()), look))
+    art(&frame(&still()), look)
 }
 
 /// The sheep over time: a graze, then a rest, again and again, while its agent works.
@@ -255,19 +223,24 @@ impl Graze {
     }
 
     /// The next picture: grazing if `on`, else standing still.
-    pub(crate) fn next(&mut self, on: bool) -> Pixels {
+    pub(crate) fn next(&mut self, on: bool) -> Vec<Line<'static>> {
+        self.graze(on);
+        art(&frame(&self.s), self.look)
+    }
+
+    /// Moves on by a moment.
+    fn graze(&mut self, on: bool) {
         if !on || self.rest > 0 {
             self.rest = self.rest.saturating_sub(1);
             if !on {
                 (self.s, self.t) = (still(), 0);
             }
-            return seen(frame(&self.s), self.look);
+            return;
         }
         step(&mut self.s, self.t);
         self.t += 1;
         if self.t > LAST {
             (self.s, self.t, self.rest) = (still(), 0, REST);
         }
-        seen(frame(&self.s), self.look)
     }
 }

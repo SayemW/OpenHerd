@@ -19,7 +19,7 @@ use crate::ui::sheep::{Graze, standing};
 use crate::ui::{Now, Said, State};
 
 /// The terminals the pictures are for, and their folders.
-const LOOKS: [(&str, Look); 5] = [
+const LOOKS: [(&str, Look); 6] = [
     ("dark", FULL),
     (
         "light",
@@ -37,6 +37,13 @@ const LOOKS: [(&str, Look); 5] = [
         },
     ),
     ("no-color", BARE),
+    (
+        "no-color-light",
+        Look {
+            light: true,
+            ..BARE
+        },
+    ),
 ];
 
 /// Where the pictures for a terminal go.
@@ -83,10 +90,35 @@ fn busy_thread() -> Now {
 #[ignore = "writes pictures to target/ui-preview for a person to look at"]
 fn preview() {
     for at in LOOKS {
+        grazes(at);
         homes(at);
         questions(at);
         checklist(at);
     }
+}
+
+/// The sheep standing, and at four moments of a graze.
+fn grazes(at: (&str, Look)) {
+    let mut graze = Graze::new(at.1);
+    let moments: Vec<_> = (0..27).map(|_| graze.next(true)).collect();
+    let mut row = standing(at.1);
+    for t in [2, 5, 6, 8] {
+        row = side_by_side(&row, &moments[t]);
+    }
+    screen(at, "sheep-grazing", &row, (100, 8));
+}
+
+/// Two pictures, the second to the right of the first.
+fn side_by_side(left: &[Line<'static>], right: &[Line<'static>]) -> Vec<Line<'static>> {
+    let gap = || std::iter::once(Span::raw("   "));
+    let row = |(l, r): (&Line<'static>, &Line<'static>)| {
+        l.iter()
+            .cloned()
+            .chain(gap())
+            .chain(r.iter().cloned())
+            .collect()
+    };
+    left.iter().zip(right).map(row).collect()
 }
 
 /// Home, in each state it has.
@@ -96,8 +128,8 @@ fn homes(at: (&str, Look)) {
     let grazing = (0..8).map(|_| graze.next(true)).last().unwrap();
     let shot = |name: &str, v: &Now, size: (u16, u16)| {
         let working = matches!(v.state, State::Working(_));
-        let px = if working { &grazing } else { &still };
-        let (lines, _) = home_view(v, px, size.0, size.1);
+        let sheep = if working { &grazing } else { &still };
+        let (lines, _) = home_view(v, sheep, size.0, size.1);
         screen(at, name, &lines, size);
     };
     let mut waiting = busy(State::Waiting(Some("waiting since 2m".into())));

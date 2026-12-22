@@ -4,7 +4,6 @@
 use ratatui::text::{Line, Span};
 
 use super::look::{AMBER, GREEN, LINK, MUTED, beside, bold, paint, strong};
-use super::sheep::{Pixels, art};
 use super::{Now, Other, State};
 
 /// From how many columns the sheep shows beside the agent's name.
@@ -72,7 +71,7 @@ pub(crate) fn state_line(v: &Now) -> Line<'static> {
 }
 
 /// Who the agent is and what it's doing, with the sheep beside if there's room.
-fn top(v: &Now, px: &Pixels, cols: u16) -> Vec<Line<'static>> {
+fn top(v: &Now, sheep: &[Line<'static>], cols: u16) -> Vec<Line<'static>> {
     let text = [
         Line::default(),
         Line::from(vec![
@@ -89,7 +88,7 @@ fn top(v: &Now, px: &Pixels, cols: u16) -> Vec<Line<'static>> {
         state_line(v),
     ];
     if cols >= WIDE {
-        beside(&art(px), &text)
+        beside(sheep, &text)
     } else {
         text.to_vec()
     }
@@ -146,10 +145,10 @@ pub(crate) fn others(others: &[Other]) -> Vec<Line<'static>> {
     lines
 }
 
-/// The agent, with the sheep as `px` beside its name, and the project's latest, for a screen
-/// `cols` wide.
-pub(crate) fn agent_and_latest(v: &Now, px: &Pixels, cols: u16) -> Vec<Line<'static>> {
-    let mut lines = top(v, px, cols);
+/// The agent, with the `sheep` beside its name, and the project's latest, for a screen `cols`
+/// wide.
+pub(crate) fn agent_and_latest(v: &Now, sheep: &[Line<'static>], cols: u16) -> Vec<Line<'static>> {
+    let mut lines = top(v, sheep, cols);
     lines.extend(latest(v));
     lines
 }

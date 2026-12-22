@@ -90,10 +90,10 @@
   const WINDOWS = /^win/i.test(system) || /Windows NT/.test(navigator.userAgent);
   const APPLE = /^(mac|iphone|ipad|ios)/i.test(system) || /Mac OS X|iPhone|iPad/.test(navigator.userAgent);
 
-  // An agent's window has two sets of tabs: how the agent runs (way: in a sandbox, the default,
-  // or Direct), and over the sandbox's command, Mac / Linux or Windows (os), the visitor's system
-  // first. A choice holds for every window on the page. Without the script everything shows,
-  // each part with its name (data-nojs), and the tabs stay hidden.
+  // An agent's window has two sets of tabs: where the agent runs (way: in a sandbox, the default,
+  // or in the person's own app), and over the sandbox's command, Mac / Linux or Windows (os), the
+  // visitor's system first. A choice holds for every window on the page. Without the script
+  // everything shows, each part with its name (data-nojs), and the tabs stay hidden.
   const chosen = { os: WINDOWS ? "win" : "mac", way: "box" };
   const TABS = '[data-os-tabs] [role="tab"], [data-way-tabs] [role="tab"]';
   const choose = (set, value) => {
@@ -121,7 +121,7 @@
   document.addEventListener("click", (event) => {
     const tab = event.target.closest(TABS);
     if (tab) choose(setOf(tab), tab.value);
-    // Direct's warning leads to the sandbox's tab.
+    // The warning in the person's own app leads to the sandbox's tab.
     const use = event.target.closest("[data-use-way]");
     if (!use) return;
     choose("way", use.value);

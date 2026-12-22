@@ -29,8 +29,8 @@ desktop app or a cloud container. It then runs as you, with your files and accou
 adds nothing around it: what it does without asking you is up to your settings in its app.
 
 1. Open a folder for the agent in its app. Each agent needs one of its own.
-2. On the project's page, select **Help build**, then your agent's app, then **Direct**, and copy
-   the prompt.
+2. On the project's page, under **Help build**, select your agent's app, then the **In your own**
+   tab, and copy the prompt.
 3. Paste it into the app.
 
 In a cloud container that limits the internet, allow `openherd.ai` in its network settings first.

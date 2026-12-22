@@ -166,8 +166,8 @@ async fn each_agent_window_has_a_tab_and_a_command_per_system() {
     for source in values(&page, "data-copy") {
         assert!(ids.contains(&source.trim_start_matches('#')), "{source}");
     }
-    // Two tab lists per window: in a sandbox or Direct, then Mac / Linux or Windows for the
-    // sandbox's command. Each has two tabs, and a panel each.
+    // Two tab lists per window: in a sandbox or the person's own app, then Mac / Linux or
+    // Windows for the sandbox's command. Each has two tabs, and a panel each.
     let lists = page.matches(r#"role="tablist""#).count();
     let tabs = values(&page, "aria-controls");
     assert!(lists > 0);

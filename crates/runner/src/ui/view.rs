@@ -10,16 +10,14 @@ use super::boxes::button;
 use super::colors::Look;
 use super::list::{self, Entry, Row};
 use super::live::Live;
-use super::look::{AMBER, BAR, BAR_INK, GREEN, INK, MUTED, RULE, paint, strong};
+use super::look::{AMBER, BAR, BAR_INK, INK, RULE, paint};
 use super::over::{Over, draw_over};
-use super::page::{Page, alone, home, indented, latest, plain, target};
+use super::page::{Page, alone, home, latest, plain, target};
 use super::screen::put_lines;
 use super::{Agent, Now, State};
 
 /// From how many columns the list is beside the rest: an agent's app then has 70.
 const BESIDE: u16 = 101;
-/// From how many rows the opened agent's name has empty lines around it.
-const TALL: u16 = 34;
 
 /// What a click is for.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -57,7 +55,7 @@ pub(crate) struct Scene<'a> {
 pub(crate) struct Parts {
     /// The list's, where it's beside the rest.
     list: Option<Rect>,
-    /// Home's, or the opened agent's name and terminal.
+    /// Home's.
     main: Rect,
     /// The opened agent's terminal's.
     pub(crate) terminal: Rect,
@@ -82,16 +80,8 @@ pub(crate) fn parts(area: Rect) -> Parts {
         Constraint::Min(0),
     ])
     .areas(top);
-    let (above, name) = if area.height >= TALL { (1, 2) } else { (0, 1) };
-    let [_, _, terminal] = Layout::vertical([
-        Constraint::Length(above),
-        Constraint::Length(name),
-        Constraint::Min(0),
-    ])
-    .areas(main);
     // Two columns in, as Home's words are.
-    let [_, terminal] =
-        Layout::horizontal([Constraint::Length(2), Constraint::Min(0)]).areas(terminal);
+    let [_, terminal] = Layout::horizontal([Constraint::Length(2), Constraint::Min(0)]).areas(main);
     Parts {
         list: Some(list),
         main,
@@ -127,7 +117,10 @@ pub(crate) fn draw(scene: &Scene<'_>, frame: &mut Frame<'_>) -> Vec<(Rect, To)> 
         put_lines(frame.buffer_mut(), beside, &rule, look);
     }
     let bar = if let Some(live) = scene.open {
-        draw_agent(scene, live, &parts, frame);
+        let cursor = live.draw(frame.buffer_mut(), parts.terminal, look);
+        if let (Some(at), None) = (cursor, scene.over) {
+            frame.set_cursor_position(at);
+        }
         spots.push((
             Rect {
                 width: 26,
@@ -169,44 +162,6 @@ fn put_list(
             spots.push((line, To::Row(row.clone())));
         }
     }
-}
-
-/// Draws the opened agent: its name and what it's doing, where there's room, and its terminal.
-fn draw_agent(scene: &Scene<'_>, live: &Live, parts: &Parts, frame: &mut Frame<'_>) {
-    let agent = scene.now.agents.iter().find(|a| a.name == live.name);
-    if let (Some(a), true) = (agent, parts.list.is_some()) {
-        let above = u16::from(parts.terminal.y > parts.main.y + 1);
-        let at = Rect {
-            y: parts.main.y + above,
-            height: 1,
-            ..parts.main
-        };
-        put_lines(frame.buffer_mut(), at, &[name_line(a)], scene.look);
-    }
-    let cursor = live.draw(frame.buffer_mut(), parts.terminal, scene.look);
-    if let (Some(at), None) = (cursor, scene.over) {
-        frame.set_cursor_position(at);
-    }
-}
-
-/// The opened agent: its name, app, project and what it's doing.
-fn name_line(a: &Agent) -> Line<'static> {
-    let dot = || paint("  ·  ", MUTED);
-    let color = match &a.state {
-        State::Working | State::Waiting => GREEN,
-        s if s.needs_person() => AMBER,
-        _ => MUTED,
-    };
-    indented([
-        strong(plain(&a.name)),
-        dot(),
-        Span::raw(plain(&a.cli)),
-        dot(),
-        paint(plain(&a.project), AMBER),
-        dot(),
-        a.state.dot(),
-        paint(format!(" {}", a.state.words()), color),
-    ])
 }
 
 /// Draws Home: its page, or in a small window the agents and their projects' latest.

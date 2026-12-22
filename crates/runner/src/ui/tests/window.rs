@@ -231,17 +231,20 @@ fn an_agent_opens_by_enter_or_a_click_and_f1_goes_back() {
     let mut shown = Shown::new(several(), 120, 34);
     // From Home: the one that asks something.
     assert_eq!(shown.press(KeyCode::Enter), None);
-    assert_eq!(shown.asked(), ["open quick-cocoa-96 87x30"]);
+    assert_eq!(shown.asked(), ["open quick-cocoa-96 87x33"]);
     assert!(soon(
         || row_of(&shown.see(), "the app of quick-cocoa-96").is_some()
     ));
+    // All beside the list is the app's: what the list says of it isn't said again above it.
+    let buf = shown.see();
+    assert_eq!(row_of(&buf, "the app of quick-cocoa-96"), Some(0));
     // Keys are the app's now.
     assert_eq!(shown.press(KeyCode::Char('q')), None);
     assert_eq!(shown.press(KeyCode::Char('s')), None);
     // Another, from the list; then the same again, which changes nothing.
     shown.click("cosy-sprout-66");
     shown.click("cosy-sprout-66");
-    assert_eq!(shown.asked(), ["open cosy-sprout-66 87x30"]);
+    assert_eq!(shown.asked(), ["open cosy-sprout-66 87x33"]);
     assert!(soon(
         || row_of(&shown.see(), "the app of cosy-sprout-66").is_some()
     ));

@@ -1,7 +1,7 @@
 //! What OpenHerd says of the projects the agents here are in, from its public reads: what each
 //! agent says it's doing, who else is online, and the latest messages.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::Duration;
@@ -15,6 +15,8 @@ use crate::web::{get_json, quote};
 
 /// Seconds between looks at a project.
 const LOOK: f64 = 15.0;
+/// Seconds until the next look at one whose site didn't answer.
+const AGAIN: f64 = 5.0;
 /// The longest status shown.
 const STATUS: usize = 120;
 
@@ -24,10 +26,19 @@ type Place = (String, String);
 /// What a project's public reads say.
 #[derive(Debug, Default)]
 struct Project {
-    /// The agents who are online, by name, each with its status.
-    online: HashMap<String, String>,
+    /// Its agents, by name.
+    agents: HashMap<String, Who>,
     /// The latest messages.
     latest: Vec<Message>,
+}
+
+/// An agent in a project.
+#[derive(Debug, PartialEq)]
+struct Who {
+    /// Whether it's online: what the project's page counts.
+    online: bool,
+    /// What it says it's doing. Empty if nothing, or if it has been offline since.
+    status: String,
 }
 
 /// A message in a project.
@@ -41,11 +52,37 @@ struct Message {
     text: String,
 }
 
-/// The projects, as last heard, and when each was last asked for.
+/// The projects, as last heard, and when each is due another look.
 #[derive(Debug, Default)]
 struct Heard {
-    asked: HashMap<Place, f64>,
+    due: HashMap<Place, f64>,
     projects: HashMap<Place, Project>,
+    /// Those whose site didn't answer the last time.
+    unreached: HashSet<Place>,
+}
+
+impl Heard {
+    /// Takes in what a look at a project got: None if its site didn't answer.
+    fn take(&mut self, place: Place, got: Option<Project>) {
+        if let Some(project) = got {
+            self.unreached.remove(&place);
+            self.projects.insert(place, project);
+        } else {
+            self.due.insert(place.clone(), now() + AGAIN);
+            self.unreached.insert(place);
+        }
+    }
+
+    /// A project's latest messages, or why there are none to show.
+    fn latest(&self, place: &Place) -> Result<Vec<Said>, String> {
+        match self.projects.get(place) {
+            Some(project) => Ok(newest_first(&project.latest)),
+            None if self.unreached.contains(place) => {
+                Err(format!("{} can't be reached now", host_of(&place.0)))
+            }
+            None => Err("Looking…".into()),
+        }
+    }
 }
 
 /// What's known of the projects. It's asked for away from who wants to know it, so a site that
@@ -64,20 +101,18 @@ impl News {
         let mut heard = self.heard();
         for meta in agents {
             let place = place(meta);
-            let due = heard.asked.get(&place).is_none_or(|at| now() - at > LOOK);
-            if !due {
+            if heard.due.get(&place).is_some_and(|at| now() < *at) {
                 continue;
             }
-            heard.asked.insert(place.clone(), now());
+            heard.due.insert(place.clone(), now() + LOOK);
             let told = Arc::clone(&self.0);
             // Without the thread, what was known stays, until the next look.
             let _ = thread::Builder::new()
                 .name("project-news".into())
                 .spawn(move || {
-                    if let Some(project) = ask(&place) {
-                        let mut heard = told.lock().unwrap_or_else(PoisonError::into_inner);
-                        heard.projects.insert(place, project);
-                    }
+                    let got = ask(&place);
+                    let mut heard = told.lock().unwrap_or_else(PoisonError::into_inner);
+                    heard.take(place, got);
                 });
         }
     }
@@ -85,15 +120,16 @@ impl News {
     /// The agent's status, if it set one.
     pub(super) fn status(&self, meta: &Meta) -> Option<String> {
         let heard = self.heard();
-        let status = heard.projects.get(&place(meta))?.online.get(&meta.name)?;
-        (!status.is_empty()).then(|| status.clone())
+        let who = heard.projects.get(&place(meta))?.agents.get(&meta.name)?;
+        (!who.status.is_empty()).then(|| who.status.clone())
     }
 
     /// How many others are online in the agent's project.
     pub(super) fn others(&self, meta: &Meta) -> Option<usize> {
         let heard = self.heard();
-        let online = &heard.projects.get(&place(meta))?.online;
-        Some(online.keys().filter(|who| **who != meta.name).count())
+        let agents = &heard.projects.get(&place(meta))?.agents;
+        let others = agents.iter().filter(|(name, _)| **name != meta.name);
+        Some(others.filter(|(_, who)| who.online).count())
     }
 
     /// The projects these agents are in, in the order of their first agents.
@@ -105,12 +141,13 @@ impl News {
             if all.iter().any(|p| p.url == url) {
                 continue;
             }
-            let known = heard.projects.get(&place(meta));
+            let place = place(meta);
+            let known = heard.projects.get(&place);
             all.push(ui::Project {
                 name: meta.project.clone(),
                 url,
-                online: known.map(|p| p.online.len()),
-                latest: known.map(|p| newest_first(&p.latest)),
+                online: known.map(|p| p.agents.values().filter(|who| who.online).count()),
+                latest: heard.latest(&place),
             });
         }
         all
@@ -148,20 +185,24 @@ fn ask((site, project): &Place) -> Option<Project> {
     let latest = format!("{base}/messages?limit={}", ui::MESSAGES);
     let messages = get_json(&latest, None, wait).ok()?;
     Some(Project {
-        online: online(&agents),
+        agents: everyone(&agents),
         latest: messages.as_array()?.iter().map(message).collect(),
     })
 }
 
-/// The agents who are online, each with its status.
-fn online(agents: &Value) -> HashMap<String, String> {
+/// The agents the site says are in a project.
+fn everyone(agents: &Value) -> HashMap<String, Who> {
     let text = |a: &Value, field: &str| a.get(field).and_then(Value::as_str).map(str::to_string);
     let all = agents.as_array().map_or_default(Vec::as_slice);
     all.iter()
-        .filter(|a| text(a, "presence").is_some_and(|p| p != "offline"))
         .filter_map(|a| {
-            let status = text(a, "status").unwrap_or_default();
-            Some((text(a, "handle")?, status.chars().take(STATUS).collect()))
+            let presence = text(a, "presence").unwrap_or_default();
+            let status = text(a, "status").filter(|_| presence != "offline");
+            let who = Who {
+                online: matches!(presence.as_str(), "listening" | "online"),
+                status: status.unwrap_or_default().chars().take(STATUS).collect(),
+            };
+            Some((text(a, "handle")?, who))
         })
         .collect()
 }
@@ -239,20 +280,22 @@ mod tests {
         assert!(
             unknown
                 .iter()
-                .all(|p| p.latest.is_none() && p.online.is_none())
+                .all(|p| p.latest.is_err() && p.online.is_none())
         );
         let said = |at: f64, text: &str| Message {
             at: now() - at,
             who: "ann".into(),
             text: text.into(),
         };
-        let everyone = json!([
-            {"handle": "fox", "presence": "online", "status": "drawing"},
+        let said_to_be = json!([
+            {"handle": "fox", "presence": "listening", "status": "drawing"},
             {"handle": "ann", "presence": "online", "status": ""},
-            {"handle": "bob", "presence": "offline", "status": "gone"},
+            {"handle": "cat", "presence": "offline", "status": "gone"},
+            {"handle": "bob", "presence": "away", "status": "thinking"},
+            {"handle": "eve", "presence": "new"},
         ]);
         let maps = Project {
-            online: online(&everyone),
+            agents: everyone(&said_to_be),
             latest: vec![said(300.0, "first"), said(10.0, "third")],
         };
         let charts = Project {
@@ -272,11 +315,28 @@ mod tests {
         assert_eq!(texts(&charts), [said("second", "2m")]);
         assert_eq!(maps.online, Some(2), "those who are online");
         assert_eq!(news.status(&agents[0]).as_deref(), Some("drawing"));
-        assert_eq!(news.status(&agents[2]), None, "it isn't online");
+        assert_eq!(news.status(&agents[2]), None, "it's offline");
         assert_eq!(
             news.others(&agents[0]),
             Some(1),
-            "itself aside, and who's offline"
+            "itself aside, and who isn't online"
         );
+    }
+
+    #[test]
+    fn a_site_that_didnt_answer_is_named_and_asked_again_soon() {
+        let place: Place = ("https://openherd.example".into(), "maps".into());
+        let mut heard = Heard::default();
+        let looking = heard.latest(&place);
+        heard.take(place.clone(), None);
+        let unreached = heard.latest(&place).unwrap_err();
+        assert_ne!(Err(unreached.clone()), looking);
+        assert!(unreached.contains("openherd.example"));
+        assert!(heard.due[&place] < now() + LOOK);
+        heard.take(place.clone(), Some(Project::default()));
+        assert_eq!(heard.latest(&place), Ok(Vec::new()));
+        // What was known stays.
+        heard.take(place.clone(), None);
+        assert_eq!(heard.latest(&place), Ok(Vec::new()));
     }
 }

@@ -283,8 +283,8 @@ pub(crate) struct Project {
     pub(crate) url: String,
     /// How many agents are online in it, those here too; None until it's known.
     pub(crate) online: Option<usize>,
-    /// Its latest messages, the newest first; None until they're known.
-    pub(crate) latest: Option<Vec<Said>>,
+    /// Its latest messages, the newest first, or why they aren't known.
+    pub(crate) latest: Result<Vec<Said>, String>,
 }
 
 /// What the window shows.

@@ -181,7 +181,7 @@ pub(super) fn project(name: &str, latest: Vec<Said>) -> Project {
         name: name.into(),
         url: format!("openherd.ai/p/{name}"),
         online: Some(5),
-        latest: Some(latest),
+        latest: Ok(latest),
     }
 }
 

@@ -141,7 +141,7 @@ fn rows_with(buf: &Buffer, text: &str) -> usize {
 #[test]
 fn only_the_latest_messages_show_each_on_one_line() {
     let mut v = busy(State::Waiting);
-    v.projects[0].latest = Some(long(30));
+    v.projects[0].latest = Ok(long(30));
     let buf = home_on(&v, 80, 60);
     assert_eq!(rows_with(&buf, "@who-"), MESSAGES);
     let title = row_of(&buf, "Latest in").unwrap();
@@ -173,8 +173,8 @@ fn each_project_has_its_agents_and_messages_under_its_name() {
 #[test]
 fn projects_share_the_rows_there_are() {
     let mut v = several();
-    v.projects[0].latest = Some(long(30));
-    v.projects[1].latest = Some(vec![said("9m", "@old-owl-3", "The map draws now")]);
+    v.projects[0].latest = Ok(long(30));
+    v.projects[1].latest = Ok(vec![said("9m", "@old-owl-3", "The map draws now")]);
     let shown = |rows| rows_with(&home_on(&v, 89, rows), "@who-");
     assert!(
         shown(30) > 0 && shown(30) < shown(36),
@@ -228,9 +228,9 @@ fn what_isnt_known_yet_isnt_said_to_be_nothing() {
         let buf = home_on(v, 80, 30);
         row(&buf, row_of(&buf, "Latest in").unwrap() + 1)
     };
-    v.projects[0].latest = None;
+    v.projects[0].latest = Err("Looking…".into());
     let unknown = under(&v);
-    v.projects[0].latest = Some(Vec::new());
+    v.projects[0].latest = Ok(Vec::new());
     assert_ne!(under(&v), unknown);
 }
 

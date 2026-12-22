@@ -135,7 +135,7 @@ fn homes(at: (&str, Look)) {
     let asking = State::Asking("Do you want to proceed".into());
     shot("home-asking", &busy(asking), false, (59, 23));
     let mut stopped = busy(State::Stopped);
-    stopped.projects[0].latest = Some(Vec::new());
+    stopped.projects[0].latest = Ok(Vec::new());
     shot("home-stopped-nothing-yet", &stopped, false, (72, 20));
 }
 

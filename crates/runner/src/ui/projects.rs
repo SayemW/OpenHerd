@@ -188,17 +188,16 @@ fn doing(a: &Agent, wide: usize) -> Line<'static> {
 /// A project's latest messages, the newest first: those of the agents here with their names in
 /// bold.
 fn news(v: &Now, p: &Project) -> Vec<Line<'static>> {
-    let none = |words: &'static str| vec![indented([paint(words, MUTED)])];
-    let Some(all) = &p.latest else {
-        return none("Looking…");
+    let none = |words: &str| vec![indented([paint(words.to_string(), MUTED)])];
+    let all = match &p.latest {
+        Ok(all) if all.is_empty() => return none("Nothing yet"),
+        Ok(all) => all,
+        Err(why) => return none(why),
     };
-    if all.is_empty() {
-        return none("Nothing yet");
-    }
     let everywhere = v
         .projects
         .iter()
-        .filter_map(|p| p.latest.as_ref())
+        .filter_map(|p| p.latest.as_ref().ok())
         .flatten();
     let wide = column(everywhere.map(|m| plain(&m.who)));
     let ours =

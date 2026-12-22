@@ -50,6 +50,8 @@ pub(crate) enum Key {
         /// Its row.
         y: u16,
     },
+    /// The wheel, by a row: up is -1, down is 1.
+    Scroll(isize),
 }
 
 /// The key or click an event is, if the runner acts on it: not a key let go, nor a mouse moved.
@@ -64,6 +66,8 @@ pub(crate) fn key_of(event: &Event) -> Option<Key> {
                 y: m.row,
             })
         }
+        Event::Mouse(m) if m.kind == MouseEventKind::ScrollUp => Some(Key::Scroll(-1)),
+        Event::Mouse(m) if m.kind == MouseEventKind::ScrollDown => Some(Key::Scroll(1)),
         _ => None,
     }
 }

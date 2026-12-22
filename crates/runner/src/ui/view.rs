@@ -12,7 +12,8 @@ use super::list::{self, Entry, Row};
 use super::live::Live;
 use super::look::{AMBER, BAR, BAR_INK, INK, RULE, paint};
 use super::over::{Over, draw_over};
-use super::page::{Page, alone, home, latest, target};
+use super::page::{Page, alone, home, target};
+use super::projects::projects;
 use super::screen::put_lines;
 use super::{Agent, Now, State};
 
@@ -102,10 +103,11 @@ pub(crate) fn draw(scene: &Scene<'_>, frame: &mut Frame<'_>) -> Vec<(Rect, To)> 
     let parts = parts(area);
     let mut spots = Vec::new();
     if let Some(at) = parts.list {
+        let rows = usize::from(at.height);
         let rows = list::fit(
-            list::narrow(scene.now, scene.picked),
+            list::narrow(scene.now, scene.picked, rows),
             scene.picked,
-            usize::from(at.height),
+            rows,
         );
         put_list(frame, at, &rows, look, &mut spots);
         let rule = vec![Line::from(paint("│", RULE)); usize::from(at.height)];
@@ -164,20 +166,13 @@ fn put_list(
     }
 }
 
-/// Draws Home: its page, or in a small window the agents and their projects' latest.
+/// Draws Home: its page, or in a small window the agents, and their projects in what's left.
 fn draw_home(scene: &Scene<'_>, parts: &Parts, frame: &mut Frame<'_>, spots: &mut Vec<(Rect, To)>) {
     let (main, look) = (parts.main, scene.look);
     if across(scene.now, frame.area()) {
-        let news = latest(scene.now, usize::from(main.width));
-        let list = list::wide(scene.now, scene.picked, usize::from(main.width));
-        let room = usize::from(main.height).saturating_sub(news.len());
-        // The agents come first: the messages show in what's left, if that's a few lines.
-        let room = if list.len() <= room {
-            list.len()
-        } else {
-            usize::from(main.height)
-        };
-        let rows = list::fit(list, scene.picked, room);
+        let (cols, height) = (usize::from(main.width), usize::from(main.height));
+        let list = list::wide(scene.now, scene.picked, cols);
+        let rows = list::fit(list, scene.picked, height);
         put_list(frame, main, &rows, look, spots);
         let below = u16::try_from(rows.len())
             .unwrap_or(main.height)
@@ -187,6 +182,12 @@ fn draw_home(scene: &Scene<'_>, parts: &Parts, frame: &mut Frame<'_>, spots: &mu
             height: main.height - below,
             ..main
         };
+        let news = projects(
+            scene.now,
+            scene.picked,
+            false,
+            (cols, usize::from(rest.height)),
+        );
         put_lines(frame.buffer_mut(), rest, &news, look);
         return;
     }

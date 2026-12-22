@@ -101,8 +101,9 @@ impl<H: Herd> Window<H> {
     /// A key on Home.
     fn home_key(&mut self, key: Key) -> Option<Picked> {
         match key {
-            Key::Up => self.pick(-1),
-            Key::Down => self.pick(1),
+            Key::Up => self.pick(-1, true),
+            Key::Down => self.pick(1, true),
+            Key::Scroll(by) => self.pick(by, false),
             Key::Enter => return self.enter(),
             Key::Char('q' | 'Q') | Key::CtrlC => return Some(Picked::Close),
             Key::Char('a' | 'A') => self.over = Some(Over::Add(self.herd.add())),
@@ -117,12 +118,17 @@ impl<H: Herd> Window<H> {
         None
     }
 
-    /// Picks the row `by` further down, around the ends.
-    fn pick(&mut self, by: isize) {
+    /// Picks the row `by` further down: past the last, the first again if it goes `around`.
+    fn pick(&mut self, by: isize, around: bool) {
         let rows = rows(&self.now, !across(&self.now, self.area));
         let at = rows.iter().position(|r| *r == self.picked).unwrap_or(0);
         let len = rows.len().cast_signed();
-        let next = (at.cast_signed() + by).rem_euclid(len);
+        let next = at.cast_signed() + by;
+        let next = if around {
+            next.rem_euclid(len)
+        } else {
+            next.clamp(0, len - 1)
+        };
         self.picked = rows[next.cast_unsigned()].clone();
     }
 

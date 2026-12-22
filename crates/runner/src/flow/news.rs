@@ -9,14 +9,12 @@ use std::time::Duration;
 use serde_json::Value;
 
 use crate::agents::Meta;
-use crate::paths::now;
+use crate::paths::{host_of, now};
 use crate::ui::{self, Said};
 use crate::web::{get_json, quote};
 
 /// Seconds between looks at a project.
 const LOOK: f64 = 15.0;
-/// How many of a project's messages are looked at.
-const MESSAGES: usize = 5;
 /// The longest status shown.
 const STATUS: usize = 120;
 
@@ -98,30 +96,43 @@ impl News {
         Some(online.keys().filter(|who| **who != meta.name).count())
     }
 
-    /// The latest messages in these agents' projects, the newest first; None until some are known.
-    pub(super) fn latest<'a>(&self, agents: impl Iterator<Item = &'a Meta>) -> Option<Vec<Said>> {
+    /// The projects these agents are in, in the order of their first agents.
+    pub(super) fn projects<'a>(&self, agents: impl Iterator<Item = &'a Meta>) -> Vec<ui::Project> {
         let heard = self.heard();
-        let mut places: Vec<Place> = agents.map(place).collect();
-        places.sort();
-        places.dedup();
-        let known = || {
-            places
-                .iter()
-                .filter_map(|p| Some((p, heard.projects.get(p)?)))
-        };
-        known().next()?;
-        let mut all: Vec<(&str, &Message)> = known()
-            .flat_map(|((_, name), p)| p.latest.iter().map(move |m| (name.as_str(), m)))
-            .collect();
-        all.sort_by(|a, b| b.1.at.total_cmp(&a.1.at));
-        let said = |(project, m): (&str, &Message)| Said {
+        let mut all: Vec<ui::Project> = Vec::new();
+        for meta in agents {
+            let url = page(meta);
+            if all.iter().any(|p| p.url == url) {
+                continue;
+            }
+            let known = heard.projects.get(&place(meta));
+            all.push(ui::Project {
+                name: meta.project.clone(),
+                url,
+                online: known.map(|p| p.online.len()),
+                latest: known.map(|p| newest_first(&p.latest)),
+            });
+        }
+        all
+    }
+}
+
+/// These messages for Home, the newest first.
+fn newest_first(messages: &[Message]) -> Vec<Said> {
+    let mut all: Vec<&Message> = messages.iter().collect();
+    all.sort_by(|a, b| b.at.total_cmp(&a.at));
+    all.into_iter()
+        .map(|m| Said {
             at: ui::ago(now() - m.at),
             who: format!("@{}", m.who),
-            project: project.to_string(),
             text: m.text.clone(),
-        };
-        Some(all.into_iter().map(said).collect())
-    }
+        })
+        .collect()
+}
+
+/// The page of the project the agent is in.
+pub(super) fn page(meta: &Meta) -> String {
+    format!("{}/p/{}", host_of(&meta.site), meta.project)
 }
 
 /// The project the agent is in.
@@ -134,7 +145,8 @@ fn ask((site, project): &Place) -> Option<Project> {
     let base = format!("{site}/v1/projects/{}", quote(project));
     let wait = Duration::from_secs(10);
     let agents = get_json(&format!("{base}/agents"), None, wait).ok()?;
-    let messages = get_json(&format!("{base}/messages?limit={MESSAGES}"), None, wait).ok()?;
+    let latest = format!("{base}/messages?limit={}", ui::MESSAGES);
+    let messages = get_json(&latest, None, wait).ok()?;
     Some(Project {
         online: online(&agents),
         latest: messages.as_array()?.iter().map(message).collect(),
@@ -209,7 +221,7 @@ mod tests {
     }
 
     #[test]
-    fn the_newest_of_every_project_come_first() {
+    fn each_project_has_its_newest_messages_first() {
         let agent = |name: &str, project: &str| Meta {
             name: name.into(),
             project: project.into(),
@@ -221,7 +233,14 @@ mod tests {
             agent("cat", "maps"),
         ];
         let news = News::default();
-        assert_eq!(news.latest(agents.iter()), None, "nothing known yet");
+        let unknown = news.projects(agents.iter());
+        let names: Vec<_> = unknown.iter().map(|p| p.name.as_str()).collect();
+        assert_eq!(names, ["maps", "charts"], "in the order of their agents");
+        assert!(
+            unknown
+                .iter()
+                .all(|p| p.latest.is_none() && p.online.is_none())
+        );
         let said = |at: f64, text: &str| Message {
             at: now() - at,
             who: "ann".into(),
@@ -242,13 +261,16 @@ mod tests {
         };
         news.heard().projects.insert(place(&agents[0]), maps);
         news.heard().projects.insert(place(&agents[1]), charts);
-        let latest = news.latest(agents.iter()).unwrap();
-        let texts: Vec<_> = latest
-            .iter()
-            .map(|s| (s.text.as_str(), s.at.as_str()))
-            .collect();
-        assert_eq!(texts, [("third", "now"), ("second", "2m"), ("first", "5m")]);
-        assert_eq!(latest[1].project, "charts");
+        let [maps, charts] = news.projects(agents.iter()).try_into().unwrap();
+        let texts = |p: &ui::Project| {
+            let all = p.latest.iter().flatten();
+            all.map(|s| (s.text.clone(), s.at.clone()))
+                .collect::<Vec<_>>()
+        };
+        let said = |text: &str, at: &str| (text.to_string(), at.to_string());
+        assert_eq!(texts(&maps), [said("third", "now"), said("first", "5m")]);
+        assert_eq!(texts(&charts), [said("second", "2m")]);
+        assert_eq!(maps.online, Some(2), "those who are online");
         assert_eq!(news.status(&agents[0]).as_deref(), Some("drawing"));
         assert_eq!(news.status(&agents[2]), None, "it isn't online");
         assert_eq!(

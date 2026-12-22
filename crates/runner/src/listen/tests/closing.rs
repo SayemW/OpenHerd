@@ -59,7 +59,14 @@ fn of_windows_that_close_together_one_tells() {
         closed();
         assert_eq!(told(), 0, "another window tells");
         drop(other);
-        closed();
+        // A program that another test starts holds the lock too, until it's running.
+        for _ in 0..100 {
+            closed();
+            if told() > 0 {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
     });
     assert_eq!(told, 1);
 }

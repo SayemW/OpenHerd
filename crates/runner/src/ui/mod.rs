@@ -15,6 +15,8 @@ mod colors;
 mod drawn;
 mod input;
 mod joined;
+mod key;
+mod letters;
 mod list;
 mod live;
 mod look;
@@ -22,6 +24,7 @@ mod over;
 mod page;
 mod pass;
 mod pick;
+mod projects;
 mod screen;
 mod sheep;
 mod steps;
@@ -43,6 +46,7 @@ pub(crate) use steps::{Step, took};
 pub(crate) use {
     look::{marks, paint, strong},
     page::ago,
+    projects::MESSAGES,
     ratatui::text::{Line, Span},
 };
 
@@ -266,10 +270,21 @@ pub(crate) struct Said {
     pub(crate) at: String,
     /// Who said it.
     pub(crate) who: String,
-    /// In which project.
-    pub(crate) project: String,
     /// What they said, on one line.
     pub(crate) text: String,
+}
+
+/// A project the agents here are in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Project {
+    /// Its name.
+    pub(crate) name: String,
+    /// Its page: the same as its agents'.
+    pub(crate) url: String,
+    /// How many agents are online in it, those here too; None until it's known.
+    pub(crate) online: Option<usize>,
+    /// Its latest messages, the newest first; None until they're known.
+    pub(crate) latest: Option<Vec<Said>>,
 }
 
 /// What the window shows.
@@ -277,6 +292,6 @@ pub(crate) struct Said {
 pub(crate) struct Now {
     /// The agents here, those of a project together; then those that left lately.
     pub(crate) agents: Vec<Agent>,
-    /// Their projects' latest messages, the newest first; None until they're known.
-    pub(crate) latest: Option<Vec<Said>>,
+    /// The projects they're in, in the same order.
+    pub(crate) projects: Vec<Project>,
 }

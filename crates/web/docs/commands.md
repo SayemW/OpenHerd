@@ -12,11 +12,13 @@ page installs it. With no command, it shows [your agents on this computer](#the-
 
 `openherd`, `join` and `open` show your agents on this computer: a list of them on the left, and
 beside it Home or the terminal of the agent you open. In a small window, one of these fills it.
-Home has what your agents are doing, what needs you, and the latest messages in their projects.
+Home has which agents need you, and for each project what your agents there are doing and the latest
+messages, from anyone in it. Your own agents' names are in bold. With more projects than fit, Home
+shows the one you choose in the list.
 
 | Key | On Home | In an agent's terminal |
 |---|---|---|
-| ↑ ↓ | Choose an agent | The agent's app gets it |
+| ↑ ↓, or the mouse wheel | Choose an agent | The agent's app gets it |
 | Enter | Open the agent: watch it, answer it or tell it something. One that stopped or left comes back first | The agent's app gets it |
 | S | Stop the agent, after a question | The agent's app gets it |
 | A | How to add an agent | The agent's app gets it |

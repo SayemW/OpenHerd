@@ -1,18 +1,19 @@
-//! The list of the agents on this computer, a project at a time: on the left of a wide window, or
-//! across a small one.
+//! The list of the agents on this computer, and last those that left: on the left of a wide window,
+//! each its project with its name under it, or across a small one, each in a line. A project often
+//! has one agent here, so it has no heading of its own.
 
 use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
-use super::look::{AMBER, GREEN, MUTED, PICKED, bold, clip, paint, strong};
+use super::letters::letters;
+use super::look::{AMBER, GREEN, MUTED, PICKED, RULE, bold, clip, paint, strong};
 use super::page::{indented, plain};
+use super::projects::{column, padded};
 use super::{Agent, Now, State};
 
 /// How wide the list on the left is.
 pub(crate) const COLS: u16 = 30;
-/// The widest a name gets in the list across a small window.
-const NAME: usize = 24;
 
 /// A row that can be picked.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -69,12 +70,13 @@ impl State {
         !(self.gone() || matches!(self, Self::Starting | Self::Stopped))
     }
 
-    /// Its dot: full while it's busy or needs its person, a ring while it isn't.
+    /// Its dot: full while it's busy or needs its person, a ring while it isn't, none once it left.
     pub(crate) fn dot(&self) -> Span<'static> {
         match self {
             Self::Working => paint("●", GREEN),
             Self::Asking(_) | Self::OutOfUsage(_) => paint("●", AMBER),
             Self::Waiting => paint("○", GREEN),
+            Self::Left(_) => Span::raw(" "),
             _ => paint("○", MUTED),
         }
     }
@@ -90,64 +92,94 @@ impl State {
     }
 }
 
+/// The agents in their projects, or those that left (`here` or not).
+fn those(v: &Now, here: bool) -> impl Iterator<Item = &Agent> {
+    v.agents.iter().filter(move |a| a.state.here() == here)
+}
+
 /// The rows that can be picked, top to bottom: Home too if the list has it (`home`).
 pub(crate) fn rows(v: &Now, home: bool) -> Vec<Row> {
     home.then_some(Row::Home)
         .into_iter()
-        .chain(v.agents.iter().map(|a| Row::Agent(a.name.clone())))
         .chain([Row::Add])
+        .chain(
+            those(v, true)
+                .chain(those(v, false))
+                .map(|a| Row::Agent(a.name.clone())),
+        )
         .collect()
 }
 
-/// The list on the left: Home, the agents by project, and adding one. `picked` stands out.
-pub(crate) fn narrow(v: &Now, picked: &Row) -> Vec<Entry> {
+/// The list on the left, `rows` tall: Home, adding an agent, the agents, and at the bottom those
+/// that left, by their projects alone. `picked` stands out. The name over it is in the site's letters where all of it fits
+/// under them.
+pub(crate) fn narrow(v: &Now, picked: &Row, rows: usize) -> Vec<Entry> {
     let cols = usize::from(COLS);
+    let row = |a: &Agent, line| entry(line, Some((Row::Agent(a.name.clone()), picked, cols)));
+    let home = indented([Span::raw("⌂ Home")]);
     let mut list = vec![
-        gap(),
-        entry(indented([strong("OpenHerd")]), None),
-        gap(),
-        entry(
-            indented([Span::raw("Home")]),
-            Some((Row::Home, picked, cols)),
-        ),
-        gap(),
+        entry(home, Some((Row::Home, picked, cols))),
+        add(picked, cols),
     ];
-    agents(&mut list, v, |a| {
-        entry(
-            narrow_line(a, cols),
-            Some((Row::Agent(a.name.clone()), picked, cols)),
-        )
-    });
-    list.push(add(picked, cols));
-    list
+    for a in those(v, true) {
+        list.extend([
+            gap(),
+            row(a, project_line(a, cols)),
+            row(a, name_line(a, cols)),
+        ]);
+    }
+    let mut past = past(v, cols);
+    past.extend(those(v, false).map(|a| row(a, project_line(a, cols))));
+    let mut all = name_over(rows.saturating_sub(list.len() + past.len()));
+    all.extend(list);
+    // What's free is above those that left, but for a row under them.
+    let free = rows.saturating_sub(all.len() + past.len());
+    all.extend(std::iter::repeat_with(gap).take(free.saturating_sub(1)));
+    all.extend(past);
+    all
 }
 
-/// The list across a window `cols` wide, with each agent's app and what it's doing.
+/// "OpenHerd" over the list, with a gap under it: in the site's letters if they fit in `room`
+/// rows, else in a line.
+fn name_over(room: usize) -> Vec<Entry> {
+    let mut big = vec![gap(), gap()];
+    big.extend(
+        letters()
+            .into_iter()
+            .map(|l| entry(indented(l.spans), None)),
+    );
+    big.push(gap());
+    if big.len() <= room {
+        big
+    } else {
+        vec![gap(), entry(indented([strong("OpenHerd")]), None), gap()]
+    }
+}
+
+/// The list across a window `cols` wide, with what each agent is doing.
 pub(crate) fn wide(v: &Now, picked: &Row, cols: usize) -> Vec<Entry> {
-    let widest = |of: fn(&Agent) -> &String, most: usize| {
-        let wide = v.agents.iter().map(|a| plain(of(a)).width()).max();
-        wide.unwrap_or(0).min(most)
+    let widths = (
+        column(v.agents.iter().map(|a| plain(&a.project))),
+        column(v.agents.iter().map(|a| plain(&a.name))),
+    );
+    let agent = |a: &Agent| {
+        let row = (Row::Agent(a.name.clone()), picked, cols);
+        entry(one_line(a, widths, cols), Some(row))
     };
-    let widths = (widest(|a| &a.name, NAME), widest(|a| &a.cli, NAME));
-    let here = v.agents.iter().filter(|a| a.state.here()).count();
+    let here = paint(
+        format!("   {}", on_this_computer(those(v, true).count())),
+        MUTED,
+    );
     let mut list = vec![
         gap(),
-        entry(
-            indented([
-                strong("OpenHerd"),
-                paint(format!("   {}", on_this_computer(here)), MUTED),
-            ]),
-            None,
-        ),
+        entry(indented([strong("OpenHerd"), here]), None),
+        gap(),
+        add(picked, cols),
         gap(),
     ];
-    agents(&mut list, v, |a| {
-        entry(
-            wide_line(a, widths, cols),
-            Some((Row::Agent(a.name.clone()), picked, cols)),
-        )
-    });
-    list.push(add(picked, cols));
+    list.extend(those(v, true).map(agent));
+    list.extend(past(v, cols));
+    list.extend(those(v, false).map(agent));
     list
 }
 
@@ -162,62 +194,64 @@ pub(crate) fn on_this_computer(agents: usize) -> String {
 
 /// As much of `list` as fits in `rows`, with `picked` in it: what's above goes first.
 pub(crate) fn fit(mut list: Vec<Entry>, picked: &Row, rows: usize) -> Vec<Entry> {
-    let at = list.iter().position(|e| e.row.as_ref() == Some(picked));
+    let at = list.iter().rposition(|e| e.row.as_ref() == Some(picked));
     let above = at.map_or(0, |at| (at + 1).saturating_sub(rows));
     list.drain(..above);
     list.truncate(rows);
     list
 }
 
-/// Adds the agents to `list`, each project's under its name, and those that left under theirs.
-fn agents(list: &mut Vec<Entry>, v: &Now, line: impl Fn(&Agent) -> Entry) {
-    let mut under = None;
-    for a in &v.agents {
-        let group = if a.state.here() {
-            plain(&a.project)
-        } else {
-            "Past agents".to_string()
-        };
-        if under.as_ref() != Some(&group) {
-            if under.is_some() {
-                list.push(gap());
-            }
-            list.push(entry(indented([paint(group.clone(), MUTED)]), None));
-            under = Some(group);
-        }
-        list.push(line(a));
+/// What's over the agents that left: a gap, what they are, and a line to the list's edge. Nothing
+/// if there are none.
+fn past(v: &Now, cols: usize) -> Vec<Entry> {
+    if those(v, false).next().is_none() {
+        return Vec::new();
     }
-    if under.is_some() {
-        list.push(gap());
+    let name = "Past agents ";
+    let rule = "─".repeat(cols.saturating_sub(name.width() + 4));
+    let title = indented([paint(name, MUTED), paint(rule, RULE)]);
+    vec![gap(), entry(title, None)]
+}
+
+/// A project's name in the list: muted for an agent that left it.
+fn project(a: &Agent, name: String) -> Span<'static> {
+    if a.state.here() {
+        strong(name)
+    } else {
+        paint(name, MUTED)
     }
 }
 
-/// An agent in the list on the left: its name, and its state if there's room for both.
-fn narrow_line(a: &Agent, cols: usize) -> Line<'static> {
-    let (name, said) = (plain(&a.name), a.state.said());
-    // Two columns, the dot, and a space; one at the end.
-    let room = cols - 5;
-    let gap = room.saturating_sub(name.width() + said.width());
-    let mut spans = vec![a.state.dot(), Span::raw(" "), Span::raw(name)];
-    if gap > 0 {
-        spans.extend([Span::raw(" ".repeat(gap)), said]);
-    }
-    clip(&indented(spans), cols - 1)
+/// An agent in the list on the left: its project and its state.
+fn project_line(a: &Agent, cols: usize) -> Line<'static> {
+    let said = a.state.said();
+    // Two columns, the dot and a space; one before the state, and two after it.
+    let room = cols.saturating_sub(said.width() + 7);
+    let name = clip(&Line::raw(plain(&a.project)), room).to_string();
+    let pad = " ".repeat(room.saturating_sub(name.width()) + 1);
+    indented([
+        a.state.dot(),
+        Span::raw(" "),
+        project(a, name),
+        Span::raw(pad),
+        said,
+    ])
 }
 
-/// An agent across a small window: its name and app (as wide as `widths`), what it's doing, and its
-/// state.
-fn wide_line(a: &Agent, widths: (usize, usize), cols: usize) -> Line<'static> {
-    let column = |text: &str, wide: usize| {
-        let text = clip(&Line::raw(plain(text)), wide).to_string();
-        let pad = " ".repeat(wide.saturating_sub(text.width()) + 2);
-        text + &pad
-    };
+/// Its name, under them.
+fn name_line(a: &Agent, cols: usize) -> Line<'static> {
+    let name = paint(plain(&a.name), MUTED);
+    clip(&indented([Span::raw("  "), name]), cols.saturating_sub(1))
+}
+
+/// An agent across a small window: its project and its name (as wide as `widths`), what it's doing,
+/// and its state.
+fn one_line(a: &Agent, widths: (usize, usize), cols: usize) -> Line<'static> {
     let left = indented([
         a.state.dot(),
         Span::raw(" "),
-        Span::raw(column(&a.name, widths.0)),
-        paint(column(&a.cli, widths.1), MUTED),
+        project(a, padded(&plain(&a.project), widths.0)),
+        paint(padded(&plain(&a.name), widths.1), MUTED),
         Span::raw(a.doing.as_deref().map_or_default(plain)),
     ]);
     let said = a.state.said();

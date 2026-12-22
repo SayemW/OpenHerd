@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
-use ratatui::buffer::Buffer;
+use ratatui::buffer::{Buffer, Cell};
 use termina::Event;
 use termina::event::{KeyCode, KeyEvent, Modifiers, MouseButton, MouseEventKind};
 
@@ -14,13 +14,14 @@ use super::keys::mouse;
 #[cfg(unix)]
 use super::soon;
 use super::{FULL, busy, column_of, row, row_of, several};
+use crate::ui::colors::Look;
 use crate::ui::look::{BAR, PICKED};
 use crate::ui::window::{News, Window};
 use crate::ui::{Herd, Now, Open, Picked, State};
 
 /// The agents, and what was asked for them.
 #[derive(Default)]
-struct Fake {
+pub(super) struct Fake {
     now: Mutex<Now>,
     asked: Mutex<Vec<String>>,
 }
@@ -53,21 +54,26 @@ impl Herd for Fake {
 }
 
 /// A window on a test screen.
-struct Shown {
+pub(super) struct Shown {
     herd: Arc<Fake>,
     news: Arc<News>,
-    window: Window<Fake>,
+    pub(super) window: Window<Fake>,
     term: Terminal<TestBackend>,
 }
 
 impl Shown {
-    /// One `cols` by `rows` that shows `v`.
-    fn new(v: Now, cols: u16, rows: u16) -> Self {
+    /// One `cols` by `rows` that shows `v`, in full color.
+    pub(super) fn new(v: Now, cols: u16, rows: u16) -> Self {
+        Self::on(v, (cols, rows), FULL)
+    }
+
+    /// One on a terminal that looks like `look`.
+    pub(super) fn on(v: Now, (cols, rows): (u16, u16), look: Look) -> Self {
         let herd = Arc::new(Fake::default());
         let news = Arc::new(News::default());
         news.tell(v);
         let open = Open::default();
-        let window = Window::new(Arc::clone(&herd), Arc::clone(&news), || {}, open, FULL);
+        let window = Window::new(Arc::clone(&herd), Arc::clone(&news), || {}, open, look);
         let term = Terminal::new(TestBackend::new(cols, rows)).unwrap();
         let mut shown = Self {
             herd,
@@ -80,37 +86,49 @@ impl Shown {
     }
 
     /// What it shows now.
-    fn see(&mut self) -> Buffer {
+    pub(super) fn see(&mut self) -> Buffer {
         self.window.learn();
         self.term.draw(|f| self.window.draw(f)).unwrap();
         self.term.backend().buffer().clone()
     }
 
     /// Presses a key.
-    fn press(&mut self, code: KeyCode) -> Option<Picked> {
+    pub(super) fn press(&mut self, code: KeyCode) -> Option<Picked> {
         let picked = self.window.act(Event::Key(KeyEvent::from(code)));
         self.see();
         picked
     }
 
-    /// Clicks where `text` shows.
+    /// Clicks where `text` shows: in the list, if it's there.
     fn click(&mut self, text: &str) -> Option<Picked> {
         let buf = self.see();
-        let y = row_of(&buf, text).unwrap_or_else(|| panic!("no {text}"));
-        let x = column_of(&buf, y, text).unwrap();
+        let shows = (0..buf.area.height).filter_map(|y| Some((column_of(&buf, y, text)?, y)));
+        let (x, y) = shows.min().unwrap_or_else(|| panic!("no {text}"));
         let down = MouseEventKind::Down(MouseButton::Left);
         let picked = self.window.act(mouse(down, x, y, Modifiers::NONE));
         self.see();
         picked
     }
 
-    /// The rows that stand out as picked.
-    fn picked(&mut self) -> Vec<String> {
+    /// Goes down the list to the agent `name`.
+    fn pick(&mut self, name: &str) {
+        while !self.picked().concat().contains(name) {
+            self.press(KeyCode::Down);
+        }
+    }
+
+    /// What stands out as picked: rows under one another are one.
+    pub(super) fn picked(&mut self) -> Vec<String> {
         let buf = self.see();
-        let stands_out = |y: &u16| (0..buf.area.width).any(|x| buf[(x, *y)].bg == PICKED);
-        (0..buf.area.height)
-            .filter(stands_out)
-            .map(|y| row(&buf, y))
+        let stands_out = |y: u16| -> String {
+            let cells = (0..buf.area.width).map(|x| &buf[(x, y)]);
+            let picked = cells.filter(|c| c.bg == PICKED);
+            picked.map(Cell::symbol).collect()
+        };
+        let rows: Vec<String> = (0..buf.area.height).map(stands_out).collect();
+        rows.split(String::is_empty)
+            .filter(|one| !one.is_empty())
+            .map(<[String]>::concat)
             .collect()
     }
 
@@ -121,48 +139,6 @@ impl Shown {
 }
 
 #[test]
-fn a_wide_window_lists_every_agent_beside_home() {
-    let mut shown = Shown::new(several(), 120, 34);
-    let buf = shown.see();
-    let mut last = 0;
-    for name in [
-        "Home",
-        "brave-fox-91",
-        "cosy-sprout-66",
-        "quick-cocoa-96",
-        "calm-kiwi-12",
-    ] {
-        let y = (0..34).find(|&y| column_of(&buf, y, name).is_some_and(|x| x < 30));
-        assert!(y.is_some_and(|y| y > last), "{name}");
-        last = y.unwrap();
-    }
-    let rule = (0..33).all(|y| buf[(30, y)].symbol() == "│");
-    assert!(rule, "a line between them");
-    assert!(row_of(&buf, " Enter ").is_some(), "Home is there too");
-}
-
-#[test]
-fn a_small_window_shows_the_agents_across_it_or_the_one_there_is() {
-    let mut shown = Shown::new(several(), 80, 24);
-    let buf = shown.see();
-    let y = row_of(&buf, "brave-fox-91").unwrap();
-    let line = row(&buf, y);
-    assert!(
-        line.contains("Claude Code") && line.contains("Reviewing PR #64"),
-        "{line}"
-    );
-    assert!(line.trim_end().ends_with("working"), "{line}");
-    assert!(row_of(&buf, "Latest in").is_some());
-    assert_eq!(shown.picked().len(), 1, "one is picked from the start");
-    // Alone, an agent gets the page.
-    let mut alone = Shown::new(busy(State::Working), 80, 24);
-    let buf = alone.see();
-    assert!(row_of(&buf, "@brave-fox-91").is_some());
-    assert!(row_of(&buf, " Enter ").is_some());
-    assert!(alone.picked().is_empty());
-}
-
-#[test]
 fn the_bar_is_the_bottom_row_across_the_window() {
     for (cols, rows) in [(80, 24), (120, 40), (60, 12), (40, 10)] {
         for v in [busy(State::Waiting), several(), Now::default()] {
@@ -170,47 +146,6 @@ fn the_bar_is_the_bottom_row_across_the_window() {
             let barred = |y: u16| (0..cols).all(|x| buf[(x, y)].bg == BAR);
             assert!(barred(rows - 1), "{cols}x{rows}: {}", row(&buf, rows - 1));
             assert!(!(0..rows - 1).any(barred), "only the bottom row");
-        }
-    }
-}
-
-#[test]
-fn arrows_go_through_the_rows_and_around() {
-    for (cols, home) in [(120, 1), (80, 0)] {
-        let mut shown = Shown::new(several(), cols, 34);
-        let start = shown.picked();
-        let mut seen = vec![start.clone()];
-        // Its four agents, and adding one.
-        for _ in 0..4 + home {
-            shown.press(KeyCode::Down);
-            let picked = shown.picked();
-            assert_eq!(picked.len(), 1);
-            assert!(!seen.contains(&picked), "{picked:?}");
-            seen.push(picked);
-        }
-        shown.press(KeyCode::Down);
-        assert_eq!(shown.picked(), start, "around");
-        shown.press(KeyCode::Up);
-        assert_eq!(shown.picked(), *seen.last().unwrap());
-    }
-}
-
-#[test]
-fn the_row_thats_picked_is_always_on_the_screen() {
-    let mut v = several();
-    let one = v.agents[0].clone();
-    v.agents = (0..40)
-        .map(|i| {
-            let mut a = one.clone();
-            a.name = format!("fox-{i}");
-            a
-        })
-        .collect();
-    for cols in [80, 120] {
-        let mut shown = Shown::new(v.clone(), cols, 24);
-        for _ in 0..45 {
-            shown.press(KeyCode::Down);
-            assert_eq!(shown.picked().len(), 1);
         }
     }
 }
@@ -289,8 +224,8 @@ fn one_that_isnt_running_is_brought_back() {
     let back = |name: &str| Some(Picked::Back(name.into()));
     assert_eq!(shown.click("cosy-sprout-66"), back("cosy-sprout-66"));
     // One that left would join its project again: a click only picks it.
-    assert_eq!(shown.click("calm-kiwi-12"), None);
-    assert!(shown.picked().concat().contains("calm-kiwi-12"));
+    assert_eq!(shown.click("old-maps"), None);
+    assert!(shown.picked().concat().contains("old-maps"));
     assert_eq!(shown.press(KeyCode::Enter), back("calm-kiwi-12"));
     v.agents[1].state = State::Starting;
     let mut shown = Shown::new(v, 120, 34);
@@ -307,7 +242,6 @@ fn home_is_about_the_agent_thats_picked() {
     let mut shown = Shown::new(v, 120, 34);
     assert!(row_of(&shown.see(), "@brave-fox-91  ·").is_some());
     shown.press(KeyCode::Up);
-    shown.press(KeyCode::Up);
     let buf = shown.see();
     assert!(row_of(&buf, "@brave-fox-91  ·").is_none(), "it's the other");
     assert!(row_of(&buf, "@sunny-maple-10 left").is_some());
@@ -321,7 +255,7 @@ fn stopping_an_agent_asks_first_and_shows_at_once() {
     let mut shown = Shown::new(several(), 120, 34);
     shown.press(KeyCode::Char('s'));
     assert!(row_of(&shown.see(), "Stop @").is_none(), "none is picked");
-    shown.press(KeyCode::Down);
+    shown.pick("brave-fox-91");
     // Enter keeps it, unless the other answer is picked.
     shown.press(KeyCode::Char('s'));
     assert!(row_of(&shown.see(), "Stop @brave-fox-91?").is_some());
@@ -360,7 +294,7 @@ fn stopping_an_agent_asks_first_and_shows_at_once() {
 #[test]
 fn an_agent_that_left_at_once_and_came_back_isnt_leaving() {
     let mut shown = Shown::new(several(), 120, 34);
-    shown.press(KeyCode::Down);
+    shown.pick("brave-fox-91");
     shown.press(KeyCode::Char('s'));
     shown.click("Stop it, and leave");
     // It left between two looks, and another window brought it back.
@@ -369,8 +303,7 @@ fn an_agent_that_left_at_once_and_came_back_isnt_leaving() {
     shown.news.tell(left);
     shown.see();
     shown.news.tell(several());
-    let row = row_of(&shown.see(), "brave-fox-91").unwrap();
-    assert!(!super::row(&shown.see(), row).contains("leaving"));
+    assert_eq!(row_of(&shown.see(), "leaving"), None);
 }
 
 #[test]
@@ -378,7 +311,7 @@ fn adding_an_agent_says_how_and_opens_the_site() {
     let mut shown = Shown::new(several(), 120, 34);
     for how in [KeyCode::Char('a'), KeyCode::Enter] {
         if how == KeyCode::Enter {
-            shown.press(KeyCode::Up); // around, to the last row
+            shown.press(KeyCode::Down); // under Home
         }
         shown.press(how);
         assert_eq!(shown.asked(), ["add"]);
@@ -394,7 +327,7 @@ fn an_agent_added_in_another_window_shows_and_one_gone_isnt_picked() {
     assert!(row_of(&shown.see(), "quick-cocoa-96").is_none());
     shown.news.tell(several());
     assert!(row_of(&shown.see(), "quick-cocoa-96").is_some());
-    shown.click("calm-kiwi-12");
+    shown.click("old-maps");
     shown.news.tell(busy(State::Working));
     assert!(shown.picked().concat().contains("Home"));
 }

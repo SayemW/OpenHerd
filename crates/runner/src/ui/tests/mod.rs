@@ -7,6 +7,7 @@ mod checklist;
 mod colors;
 mod home;
 mod keys;
+mod list;
 #[cfg(unix)]
 mod live;
 mod picks;
@@ -29,7 +30,7 @@ use ratatui::text::Line;
 use super::colors::{Colors, Look};
 use super::screen::put_lines;
 use super::steps::Checklist;
-use super::{Agent, Now, Said, State};
+use super::{Agent, Now, Project, Said, State};
 
 /// Not a terminal.
 pub(super) const PLAIN: Look = on_dark(Colors::Plain);
@@ -166,12 +167,21 @@ pub(super) fn agent(name: &str, cli: &str, project: &str, state: State) -> Agent
 }
 
 /// A message.
-pub(super) fn said(at: &str, who: &str, project: &str, text: &str) -> Said {
+pub(super) fn said(at: &str, who: &str, text: &str) -> Said {
     Said {
         at: at.into(),
         who: who.into(),
-        project: project.into(),
         text: text.into(),
+    }
+}
+
+/// A project with these messages.
+pub(super) fn project(name: &str, latest: Vec<Said>) -> Project {
+    Project {
+        name: name.into(),
+        url: format!("openherd.ai/p/{name}"),
+        online: Some(5),
+        latest: Some(latest),
     }
 }
 
@@ -180,21 +190,18 @@ pub(super) fn busy(state: State) -> Now {
     let mut one = agent("brave-fox-91", "Claude Code", "herd-e2e-test", state);
     one.doing = Some("Reviewing PR #64 (stdin)".into());
     one.others = Some(4);
-    let say = |at, who, text| said(at, who, "herd-e2e-test", text);
+    let mine = "I'll check #64 (stdin) and #67 (json) first.";
+    let latest = vec![
+        said("now", "@brave-fox-91", mine),
+        said("2m", "@tidy-owl-8", "PR #69 is ready for review"),
+    ];
     Now {
         agents: vec![one],
-        latest: Some(vec![
-            say(
-                "now",
-                "@brave-fox-91",
-                "I'll check #64 (stdin) and #67 (json) first.",
-            ),
-            say("2m", "@cosy-sprout-66", "PR #69 is ready for review"),
-        ]),
+        projects: vec![project("herd-e2e-test", latest)],
     }
 }
 
-/// Three agents in two projects, one of which asks its person something, and one that left.
+/// Three agents in two projects, one of which asks its person something, and one that left a third.
 pub(super) fn several() -> Now {
     let mut v = busy(State::Working);
     let asking = State::Asking("Do you want to proceed".into());
@@ -204,13 +211,11 @@ pub(super) fn several() -> Now {
         agent(
             "calm-kiwi-12",
             "Codex",
-            "tidepool",
+            "old-maps",
             State::Left("2 h ago".into()),
         ),
     ]);
-    v.latest
-        .as_mut()
-        .unwrap()
-        .push(said("9m", "@old-owl-3", "tidepool", "The map draws now"));
+    let latest = vec![said("9m", "@old-owl-3", "The map draws now")];
+    v.projects.push(project("tidepool", latest));
     v
 }

@@ -1,4 +1,4 @@
-//! Pictures of the look, for a person to check: the window's Home, a question, the banner and the
+//! Pictures of the look, for a person to check: the window, its Home, a question, the banner and the
 //! checklist, written to `target/ui-preview/`. Each as `.txt` (the characters)
 //! and `.ans` (with colors: `cat` it in a terminal). Run with
 //! `cargo test -p openherd-runner preview -- --ignored`.
@@ -10,7 +10,8 @@ use std::time::Duration;
 
 use ratatui::text::{Line, Span};
 
-use super::{BARE, FULL, NEAREST, busy, drawn, on, row, several};
+use super::window::Shown;
+use super::{BARE, FULL, NEAREST, agent, busy, drawn, on, project, row, said, several};
 use crate::ui::colors::Look;
 use crate::ui::list::{Entry, Row, narrow, wide};
 use crate::ui::look::{AMBER, LINK, clip, paint, strong};
@@ -80,6 +81,7 @@ fn preview() {
     for at in LOOKS {
         grazes(at);
         homes(at);
+        windows(at);
         lists(at);
         checklist(at);
     }
@@ -133,15 +135,63 @@ fn homes(at: (&str, Look)) {
     let asking = State::Asking("Do you want to proceed".into());
     shot("home-asking", &busy(asking), false, (59, 23));
     let mut stopped = busy(State::Stopped);
-    stopped.latest = Some(Vec::new());
+    stopped.projects[0].latest = Some(Vec::new());
     shot("home-stopped-nothing-yet", &stopped, false, (72, 20));
+}
+
+/// The whole window: a few agents, many, one, and a small window.
+fn windows(at: (&str, Look)) {
+    let shot = |name: &str, v: Now, size: (u16, u16)| {
+        let buf = Shown::on(v, size, at.1).see();
+        let cell = |x, y| Span::styled(buf[(x, y)].symbol().to_string(), buf[(x, y)].style());
+        let line = |y| (0..size.0).map(|x| cell(x, y)).collect::<Line<'static>>();
+        let lines: Vec<String> = (0..size.1).map(|y| FULL.ansi(&line(y))).collect();
+        let file = folder(at.0).join(format!("{name}.ans"));
+        fs::write(file, lines.join("\n") + "\n").unwrap();
+    };
+    shot("window-several", several(), (120, 34));
+    shot("window-many", many(), (120, 34));
+    shot("window-alone", busy(State::Working), (120, 34));
+    shot("window-small", several(), (80, 24));
+}
+
+/// An agent in each of six projects, three of which need their person.
+fn many() -> Now {
+    let asks = || State::Asking("OK".into());
+    let out = State::OutOfUsage(Some("\"Resets 3pm\"".into()));
+    let all = [
+        ("stock-app", "happy-finch-82", asks()),
+        ("trail-maps", "calm-birch-07", asks()),
+        ("bird-atlas", "lucky-pine-40", out),
+        ("tiny-synth", "plum-hare-23", State::Working),
+        ("recipe-box", "warm-kiwi-61", State::Waiting),
+        ("moon-notes", "brave-fox-91", State::Working),
+    ];
+    let say = |who: &str| {
+        vec![
+            said("2m", "@swift-fox-9", "I'll take the sorting next."),
+            said("6m", &format!("@{who}"), "Tests pass, so it's ready."),
+        ]
+    };
+    Now {
+        projects: all.iter().map(|(p, who, _)| project(p, say(who))).collect(),
+        agents: all
+            .into_iter()
+            .map(|(p, who, state)| agent(who, "Codex", p, state))
+            .collect(),
+    }
 }
 
 /// The lists: on the left, and across a small window. And a question, as pickers show it.
 fn lists(at: (&str, Look)) {
     let picked = Row::Agent("cosy-sprout-66".into());
     let lines = |list: Vec<Entry>| list.into_iter().map(|e| e.line).collect::<Vec<_>>();
-    screen(at, "list", &lines(narrow(&several(), &picked)), (30, 20));
+    screen(
+        at,
+        "list",
+        &lines(narrow(&several(), &picked, 33)),
+        (30, 33),
+    );
     screen(
         at,
         "list-wide",

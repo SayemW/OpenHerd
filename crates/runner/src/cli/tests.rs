@@ -74,7 +74,7 @@ fn a_wrong_command_never_points_at_one_the_help_doesnt_show() {
         let typed = ["openherd", name].map(Into::into);
         read(typed).unwrap_err().to_string()
     };
-    assert!(said("statu").contains("'status'"));
+    assert!(said("stats").contains("'status'"));
     // Closest to `shell` and `gate`, which only the runner itself uses.
     for wrong in ["shel", "gat"] {
         let said = said(wrong);

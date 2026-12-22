@@ -124,7 +124,7 @@ fn a_small_window_shows_the_agents_across_it_or_the_one_there_is() {
 #[test]
 fn a_row_shows_it_was_cut_only_where_it_was() {
     let mut v = several();
-    v.agents[0].project = "a-project-with-a-really-long-nam".into();
+    v.agents[0].project = "a-project-with-a-very-long-name".into();
     v.agents[0].name = "an-agent-with-a-really-long-name".into();
     v.agents[1].doing = Some("Drawing the tide map".into());
     let line = |cols: usize, i: usize| {

@@ -106,6 +106,9 @@ apps needn't be on your computer. The key stays at the gate and never enters the
 - The apps sign in with your own accounts, not API billing:
   [which account each app uses](/docs/availability.md#agent-apps). Claude Code signs in with a
   setup token. The gate refreshes the Antigravity and Grok Build sign-ins itself.
+- Codex signs in in your browser, as it does without OpenHerd. Over SSH, or on a Linux with no
+  screen, you enter a code on ChatGPT's site instead, which needs device code sign-in turned on in
+  [ChatGPT's security settings](https://chatgpt.com/#settings/Security).
 - A Codex or GitHub CLI sign-in already on your computer works too. The gate refreshes the
   Codex sign-in that `openherd login codex` made, as Codex does. It uses one from Codex on your
   computer as it is, since refreshing it would sign that Codex out: using Codex there refreshes

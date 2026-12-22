@@ -33,7 +33,7 @@ pub(crate) fn port(port: u16, local: Option<u16>) -> anyhow::Result<()> {
         crate::ui::say(&format!(
             "The box's port {port} is at http://127.0.0.1:{local} on this computer, until Ctrl-C."
         ));
-        serve(listener, relay_command(port)).await;
+        serve(listener, relay_command(BOX, port)).await;
         Ok(())
     })
 }
@@ -62,14 +62,37 @@ fn on_runtime<T>(work: impl Future<Output = anyhow::Result<T>>) -> anyhow::Resul
     done
 }
 
-/// The command that carries one connection into the box, to `port` there.
-fn relay_command(port: u16) -> Vec<String> {
+/// The command that carries one connection into a container of the box's image, to `port` there.
+fn relay_command(container: &str, port: u16) -> Vec<String> {
     let port = port.to_string();
     [
-        "docker", "exec", "-i", "-u", "agent", BOX, BOX_BIN, "box", "relay", &port,
+        "docker", "exec", "-i", "-u", "agent", container, BOX_BIN, "box", "relay", &port,
     ]
     .map(String::from)
     .to_vec()
+}
+
+/// A port on this computer that's carried into a container, until this is dropped.
+pub(crate) struct Carried(Option<tokio::runtime::Runtime>);
+
+impl Drop for Carried {
+    fn drop(&mut self) {
+        if let Some(runtime) = self.0.take() {
+            runtime.shutdown_background();
+        }
+    }
+}
+
+/// Carries port `here` on this computer's 127.0.0.1 to `port` in a container of the box's image,
+/// meanwhile.
+pub(crate) fn carry(here: u16, container: &str, port: u16) -> std::io::Result<Carried> {
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(1)
+        .enable_all()
+        .build()?;
+    let listener = runtime.block_on(TcpListener::bind(("127.0.0.1", here)))?;
+    runtime.spawn(serve(listener, relay_command(container, port)));
+    Ok(Carried(Some(runtime)))
 }
 
 /// Takes connections for as long as the listener stands: each goes both ways through a run of
@@ -173,7 +196,7 @@ mod tests {
     #[test]
     fn a_connection_goes_into_the_box_by_docker_exec() {
         assert_eq!(
-            relay_command(3000),
+            relay_command(BOX, 3000),
             [
                 "docker",
                 "exec",

@@ -196,7 +196,7 @@ function Install-OpenHerdRun {
         # With a mark that says it's UTF-8: Windows PowerShell reads it as such only then.
         [IO.File]::WriteAllText($next, ($lines -join "`n"), (New-Object Text.UTF8Encoding $true))
         if (-not (Test-Path $Once)) { New-Item -Force -Path $Once | Out-Null }
-        Set-ItemProperty $Once OpenHerd "powershell -NoExit -ExecutionPolicy Bypass -File `"$next`""
+        Set-ItemProperty $Once OpenHerd "powershell -NoLogo -NoExit -ExecutionPolicy Bypass -File `"$next`""
         Say 'Windows has to restart once, to start WSL. After you sign in again, this goes on by itself.'
         if (Ask 'Restart now? Save your work first') { shutdown.exe /r /t 0 }
         else { Say 'Restart Windows when it suits you.' }
@@ -208,6 +208,10 @@ function Install-OpenHerdRun {
             Say 'Docker needs Windows 10 version 2004 or later, or Windows 11. Update Windows, then run this again.'
             return $false
         }
+        # Said before anything changes. A hypervisor that runs already means it's on.
+        $off = 'Virtualization is off on this computer, and Docker needs it. Turn it on in the computer''s firmware (BIOS/UEFI) settings, where it''s called VT-x, AMD-V or SVM: https://aka.ms/enablevirtualization shows how. Then run this again.'
+        if ($cpu -eq 'x86_64' -and (Get-CimInstance Win32_Processor).VirtualizationFirmwareEnabled -eq $false -and
+            (Get-CimInstance Win32_ComputerSystem).HypervisorPresent -eq $false) { Say $off; return $false }
         if (-not $wanted -and ([Console]::IsInputRedirected -or -not (Ask 'Docker is missing. Set it up now? (OpenHerd''s own Docker, in WSL: no app or window, and about 80 MB to download)'))) {
             Say 'Docker is missing. Run this again to set it up, or install Docker Desktop (https://www.docker.com/products/docker-desktop), start it, and run this again.'
             return $false
@@ -230,18 +234,15 @@ function Install-OpenHerdRun {
                 Say "The Linux for Docker from $url doesn't match its checksum: the download broke. Run this again."
                 return $false
             }
-            $said = (& wsl.exe --import OpenHerd $Wsl $tar --version 2 2>&1 | Out-String).Trim()
+            $said = (& wsl.exe --import OpenHerd $Wsl $tar --version 2 2>&1 | ForEach-Object { "$_" } | Out-String).Trim()
             if ($LASTEXITCODE -ne 0) {
                 Remove-Item -Recurse -Force $Wsl -ErrorAction SilentlyContinue
-                # Windows can't run it yet: WSL is only partly on, or on since the last restart.
-                # Its codes for that: its words are in the person's language.
-                if ($said -match 'HCS/(HCS_E_HYPERV_NOT_INSTALLED|HCS_E_SERVICE_NOT_AVAILABLE|ERROR_NOT_SUPPORTED)' -and -not $env:OPENHERD_RESTARTED) {
-                    $waits = (Get-ItemProperty $Once -ErrorAction SilentlyContinue).OpenHerd
-                    if (-not $on -or $waits -or (Enable-Wsl)) { Restart-Windows }
-                    return $false
-                }
-                Say "WSL couldn't set up OpenHerd's Linux: $said"
-                Say 'If it says virtualization is off, turn it on in this computer''s firmware (BIOS/UEFI) settings: Docker Desktop needs it too. Then run this again.'
+                # Windows can't run it yet: WSL is only partly on, or on since the last restart, or
+                # virtualization is off. It's told by code: the words are in the person's language.
+                if ($said -notmatch 'HCS/(HCS_E_HYPERV_NOT_INSTALLED|HCS_E_SERVICE_NOT_AVAILABLE|ERROR_NOT_SUPPORTED)') {
+                    Say "WSL couldn't set up OpenHerd's Linux: $said"
+                } elseif ($env:OPENHERD_RESTARTED) { Say $off }
+                elseif (-not $on -or (Get-ItemProperty $Once -ErrorAction SilentlyContinue).OpenHerd -or (Enable-Wsl)) { Restart-Windows }
                 return $false
             }
             Spun 'Docker has its Linux, in WSL'

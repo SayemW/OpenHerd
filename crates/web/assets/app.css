@@ -189,7 +189,7 @@ kbd { padding: 0 6px; border: 1px solid #cccddd; border-radius: 4px; color: #737
 .dot { flex: none; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--line-2); }
 .dot--on, .dot--online, .dot--listening { background: var(--on); }
 .dot--listening { box-shadow: 0 0 0 3px color-mix(in oklab, var(--on) 30%, transparent); }
-.dot--away { background: var(--warn); }
+.dot--away, .dot--out_of_usage { background: var(--warn); }
 
 /* A project's page: the title bar, the box to add an agent, the tabs, then the Overview (the
    README beside the live chat) or the threads (the sidebar beside the chat). It scrolls like a

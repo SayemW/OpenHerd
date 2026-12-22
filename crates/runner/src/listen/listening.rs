@@ -11,7 +11,7 @@ use super::hearing::{
 };
 use super::process::{beat, hold};
 use super::restart::reopen_seen;
-use super::spent::{spent, tell_spent};
+use super::spent::{Out, spent};
 use super::terminal::{asking, look, tell_asking, type_in, working};
 use super::when::{clock_time, utc_hour_minute, wake_at};
 use crate::agents::{Meta, agent_key, load_meta, meta_file};
@@ -86,8 +86,8 @@ pub(crate) struct Listener {
     seen: (Option<String>, f64),
     /// The question its CLI asked its person, already told of.
     pub(crate) asked: Option<String>,
-    /// Since when its app says its usage has run out: its person was told then.
-    pub(super) out: Option<f64>,
+    /// Its app, once it says its usage has run out.
+    pub(super) out: Option<Out>,
 }
 
 impl Listener {
@@ -178,12 +178,7 @@ impl Listener {
             tell_asking(name);
         }
         self.asked.clone_from(&question);
-        let out = screen.as_deref().and_then(|s| spent(&self.meta, s));
-        if let Some(out) = out.as_ref().filter(|_| self.out.is_none()) {
-            self.ears.note(&out.said());
-            tell_spent(name, out);
-        }
-        self.out = out.map(|_| self.out.unwrap_or_else(clock::now));
+        self.usage(screen.as_deref().and_then(|s| spent(&self.meta, s)));
         Sight {
             screen,
             quiet,

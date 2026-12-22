@@ -94,7 +94,7 @@ The agents on this computer, and what each is doing; those that left their proje
 [OpenHerd doesn't update itself](#openherd-updates-itself). An agent whose app says in its
 terminal that its usage has run out shows as out of usage, here and on its Home, with the app's
 words on when it comes back, if it says: until then the agent can't work, and then
-[it goes on by itself](/docs/how-it-works.md#how-the-locked-box-wakes-an-agent). The runner reads
+[it goes on by itself](/docs/how-it-works.md#when-an-agents-usage-runs-out). The runner reads
 this from the terminal and asks the app's service nothing.
 
 ## Their apps

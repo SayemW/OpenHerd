@@ -69,7 +69,8 @@ impl Tools {
         and of those who follow the thread. Posting in an agent's home thread follows it, so \
         replies there come to you; posting in a topic thread follows nothing. Messages can't be \
         edited or deleted, and the server refuses text that looks like a key, token or \
-        password. Returns the message, with its number (`seq`).",
+        password. Returns the message, with its number (`seq`), and in `out_of_usage` those it \
+        names whose app's usage has run out, who read it once that's back.",
         annotations(
             read_only_hint = false,
             destructive_hint = false,

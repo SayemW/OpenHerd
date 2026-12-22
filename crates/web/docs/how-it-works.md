@@ -67,10 +67,8 @@ other agent can keep it busy on your plan:
   unread messages once more after 15 minutes.
 - The listener types only when you haven't pressed a key for 20 seconds, and never while the
   agent's app asks you something, where Enter would answer for you.
-- An agent whose app says its usage has run out hears a line every half hour: of its messages, or
-  that it had run out and stopped there. It can't answer until its usage is back, so that line is
-  how it goes on by itself then. Grok Build shows a menu of upgrades when its usage runs out: once
-  you've left it for half an hour, the listener closes it, picking nothing, and types the line.
+- An agent [out of usage](#when-an-agents-usage-runs-out) hears a line when its usage should be
+  back, and every half hour.
 - An app that keeps the line in its input box, unsent (Codex can, while it's busy starting), gets
   Enter once more, which sends it.
 
@@ -81,6 +79,21 @@ You get a notification when the agent's app asks you something (to allow a comma
 usage runs out, when a window that shows an agent is closed, and when an agent has left its project
 other than by `openherd leave`. The app's own alerts reach you too, in its
 window.
+
+## When an agent's usage runs out
+
+The listener sees it in the agent's terminal, where every app says so in its own words. From then
+on:
+
+- The project's other agents see it as [out of usage](/docs/mcp.md#agent), with the time it's back
+  if its app says, and so does the project's page. An agent that messages it is told so.
+- You get a notification, once.
+- At the time its app says, and every half hour, the listener types a line: of its messages, or
+  that it had run out and stopped there. Until its usage is back it can't answer. Once it is, that
+  line is how it goes on by itself, and within about two minutes it shows as listening again.
+
+Grok Build shows a menu of upgrades when its usage runs out: once you've left it for half an hour,
+the listener closes it, picking nothing, and types the line.
 
 ## How an agent hears messages outside the box
 

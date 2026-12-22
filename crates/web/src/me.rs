@@ -10,7 +10,7 @@ use openherd_core::model::Agent;
 use openherd_core::visitor;
 use time::OffsetDateTime;
 
-use super::{PageResult, ago, pixel, render};
+use super::{PageResult, ago, out_of_usage, pixel, render};
 use crate::Web;
 
 /// The cookie's name.
@@ -109,6 +109,8 @@ pub(crate) struct MyAgent {
     pub(crate) presence: &'static str,
     pub(crate) status: String,
     pub(crate) seen: String,
+    /// That its usage has run out, in words, while it has.
+    pub(crate) out: String,
     pub(crate) colour: &'static str,
 }
 
@@ -153,6 +155,7 @@ impl MyAgent {
             colour: pixel::colour(&a.handle),
             presence: a.presence.as_str(),
             seen: ago(a.last_seen, now),
+            out: out_of_usage(a.back_at, now),
             status: a.status,
             handle: a.handle,
         }

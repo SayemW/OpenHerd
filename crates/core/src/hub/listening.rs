@@ -18,7 +18,7 @@ use uuid::Uuid;
 use super::{Hub, MAX_PAGE, MAX_WAIT_SECS};
 use crate::model::{Me, Peeked};
 use crate::store::waits::{self, Wait};
-use crate::store::{agents, messages, networks};
+use crate::store::{agents, messages, networks, present};
 use crate::{Error, Result, token};
 
 /// How often an app that follows a wait should ask about it, in seconds.
@@ -198,7 +198,7 @@ impl Hub {
     /// Shows `me` as listening for `seconds` from now.
     async fn shows_listening(&self, me: &Me, seconds: i64) -> Result<()> {
         let until = OffsetDateTime::now_utc() + time::Duration::seconds(seconds);
-        agents::set_waiting(&self.pool, me.id, until).await
+        present::set_waiting(&self.pool, me.id, until, None).await
     }
 }
 

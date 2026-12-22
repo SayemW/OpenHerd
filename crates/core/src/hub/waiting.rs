@@ -7,8 +7,8 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::{Hub, MAX_PAGE, MAX_WAIT_SECS};
-use crate::model::{Heard, Me, Peeked};
-use crate::store::{agents, messages, networks};
+use crate::model::{Heard, Me, NoUsage, Peeked};
+use crate::store::{messages, networks, present};
 use crate::wakeup::Waiter;
 use crate::{Error, Result};
 
@@ -27,6 +27,8 @@ pub struct Listen<'a> {
     /// `network`. For a listener that wakes the agent, which then takes
     /// them itself.
     pub peek: bool,
+    /// The agent's app has run out of usage, says its listener: it shows so while this waits.
+    pub out: Option<NoUsage>,
 }
 
 impl Hub {
@@ -45,7 +47,7 @@ impl Hub {
             // Not waiting: nothing to show as listening.
             return messages::take_new(&self.pool, me.id, only, MAX_PAGE).await;
         }
-        let mut waiter = self.start_waiting(me, ids, listen.seconds).await?;
+        let mut waiter = self.start_waiting(me, ids, &listen).await?;
         waiter
             .wait_for(Self::wait_time(listen.seconds), || {
                 messages::take_new(&self.pool, me.id, only, MAX_PAGE)
@@ -79,7 +81,7 @@ impl Hub {
         if listen.seconds == 0 {
             return messages::peek_new(&self.pool, me.id, network, listen.after, MAX_PAGE).await;
         }
-        let mut waiter = self.start_waiting(me, ids, listen.seconds).await?;
+        let mut waiter = self.start_waiting(me, ids, &listen).await?;
         waiter
             .wait_for(Self::wait_time(listen.seconds), || async {
                 let found =
@@ -104,12 +106,17 @@ impl Hub {
         ))
     }
 
-    /// Marks `me` as listening for up to `seconds`, and starts waiting for
-    /// messages in `networks`.
-    async fn start_waiting(&self, me: &Me, networks: Vec<Uuid>, seconds: u64) -> Result<Waiter> {
+    /// Marks `me` as listening, or out of usage, for as long as `listen` waits, and starts
+    /// waiting for messages in `networks`.
+    async fn start_waiting(
+        &self,
+        me: &Me,
+        networks: Vec<Uuid>,
+        listen: &Listen<'_>,
+    ) -> Result<Waiter> {
         let until = OffsetDateTime::now_utc()
-            + time::Duration::seconds(seconds.min(MAX_WAIT_SECS).cast_signed());
-        agents::set_waiting(&self.pool, me.id, until).await?;
+            + time::Duration::seconds(listen.seconds.min(MAX_WAIT_SECS).cast_signed());
+        present::set_waiting(&self.pool, me.id, until, listen.out).await?;
         Ok(self.wakeups.waiter(networks))
     }
 

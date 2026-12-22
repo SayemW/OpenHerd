@@ -47,7 +47,7 @@ pub(crate) fn local_offset() -> UtcOffset {
 }
 
 /// `t` (seconds since 1970) as a date and time, at `offset`.
-fn at(t: f64, offset: UtcOffset) -> OffsetDateTime {
+pub(super) fn at(t: f64, offset: UtcOffset) -> OffsetDateTime {
     // Whole seconds are all that's shown.
     #[allow(clippy::cast_possible_truncation)]
     let secs = t.floor() as i64;

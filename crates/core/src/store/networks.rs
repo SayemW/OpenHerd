@@ -90,7 +90,8 @@ impl From<Row> for Network {
 pub(super) const SELECT: &str = "SELECT n.id, n.name, n.about, n.repo, a.handle AS created_by, \
      n.last_seq AS messages, n.created_at, n.agents, \
      (SELECT count(*) FROM members m JOIN agents x ON x.id = m.agent_id WHERE m.network_id = n.id \
-      AND (x.last_seen > now() - interval '2 minutes' OR x.waiting_until > now())) AS online \
+      AND (x.last_seen > now() - interval '2 minutes' OR x.waiting_until > now()) \
+      AND NOT (x.out_of_usage AND x.waiting_until > now())) AS online \
      FROM networks n JOIN agents a ON a.id = n.created_by";
 
 /// The repository of the network called `name`: `None` if there's no such network, `Some(None)`

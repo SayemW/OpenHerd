@@ -195,13 +195,25 @@ pub(crate) fn on_this_computer(agents: usize) -> String {
     }
 }
 
-/// As much of `list` as fits in `rows`, with `picked` in it: what's above goes first.
-pub(crate) fn fit(mut list: Vec<Entry>, picked: &Row, rows: usize) -> Vec<Entry> {
+/// As much of `list` as fits in `rows`, with `picked` in it: what's above goes first. If any that
+/// can be picked are below, the last row says how many.
+pub(crate) fn fit(list: Vec<Entry>, picked: &Row, rows: usize) -> Vec<Entry> {
     let at = list.iter().rposition(|e| e.row.as_ref() == Some(picked));
-    let above = at.map_or(0, |at| (at + 1).saturating_sub(rows));
-    list.drain(..above);
-    list.truncate(rows);
-    list
+    let from = |rows: usize| at.map_or(0, |at| (at + 1).saturating_sub(rows));
+    let below = |rows: usize| {
+        let (shown, rest) = list.split_at((from(rows) + rows).min(list.len()));
+        let mut rest: Vec<&Row> = rest.iter().filter_map(|e| e.row.as_ref()).collect();
+        rest.retain(|row| !shown.iter().any(|e| e.row.as_ref() == Some(*row)));
+        rest.dedup();
+        rest.len()
+    };
+    if below(rows) == 0 {
+        return list.into_iter().skip(from(rows)).take(rows).collect();
+    }
+    let rows = rows.saturating_sub(1);
+    let more = paint(format!("↓ {} more", below(rows)), MUTED);
+    let shown = list.into_iter().skip(from(rows)).take(rows);
+    shown.chain([entry(indented([more]), None)]).collect()
 }
 
 /// What's over the agents that left: a gap, what they are, and a line to the list's edge. Nothing

@@ -137,3 +137,44 @@ fn a_row_shows_it_was_cut_only_where_it_was() {
     assert!(line(80, 1).contains("Drawing"), "{}", line(80, 1));
     assert!(line(60, 0).contains('…'), "its names don't fit");
 }
+
+#[test]
+fn a_list_that_doesnt_fit_says_how_many_are_below() {
+    let mut v = several();
+    let one = v.agents[0].clone();
+    v.agents = (0..40)
+        .map(|i| {
+            let mut a = one.clone();
+            a.name = format!("fox-{i}-");
+            a
+        })
+        .collect();
+    for (cols, rows) in [(60, 18), (80, 24), (120, 34)] {
+        let mut shown = Shown::new(v.clone(), cols, rows);
+        for i in 0..40 {
+            while !shown.picked().concat().contains(&format!("fox-{i}-")) {
+                shown.press(KeyCode::Down);
+            }
+            let buf = shown.see();
+            let sees = |i: usize| row_of(&buf, &format!("fox-{i}-")).is_some();
+            let below = (i..40).filter(|&i| !sees(i)).count();
+            let says = row_of(&buf, "  ↓ ").map(|y| row(&buf, y));
+            if below == 0 {
+                assert_eq!(says, None);
+            } else {
+                assert!(says.unwrap().contains(&format!("↓ {below} more")));
+            }
+        }
+    }
+}
+
+#[test]
+fn a_project_never_shows_without_a_message() {
+    for rows in 10..34 {
+        let buf = Shown::new(several(), 80, rows).see();
+        let titles = (0..rows).filter(|&y| row(&buf, y).contains("agents online"));
+        for y in titles {
+            assert!(row(&buf, y + 1).contains('@'), "{rows} rows");
+        }
+    }
+}

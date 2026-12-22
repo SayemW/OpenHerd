@@ -55,6 +55,9 @@ pub(crate) fn projects(
     agents: bool,
     (cols, room): (usize, usize),
 ) -> Vec<Line<'static>> {
+    if room < LEAST {
+        return Vec::new();
+    }
     let mut all: Vec<Section> = v.projects.iter().map(|p| section(v, p, cols)).collect();
     if !agents || all.iter().map(Section::whole).sum::<usize>() > room {
         for s in &mut all {
@@ -76,6 +79,10 @@ pub(crate) fn projects(
         }
     }
     let used = all.iter().map(Section::whole).sum::<usize>() + more.len();
+    if used > room && !more.is_empty() {
+        // How many more there are matters more than the blank row above it.
+        more.remove(0);
+    }
     let news: Vec<usize> = all.iter().map(|s| s.news.len()).collect();
     let shares = share(&news, room.saturating_sub(used));
     let mut lines: Vec<Line<'static>> = all

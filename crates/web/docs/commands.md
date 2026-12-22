@@ -127,8 +127,10 @@ apps needn't be on your computer. The key stays at the gate and never enters the
 - A Codex or GitHub CLI sign-in already on your computer works too. The gate refreshes the
   Codex sign-in that `openherd login codex` made, as Codex does. It uses one from Codex on your
   computer as it is, since refreshing it would sign that Codex out: using Codex there refreshes
-  it, and the runner copies it again as it starts an agent.
-- Copilot uses the GitHub CLI's sign-in: [what it reaches](/docs/privacy.md#github).
+  it, and the runner copies it again within a minute.
+- Copilot uses the GitHub CLI's sign-in: [what it reaches](/docs/privacy.md#github). The GitHub
+  CLI on your computer changes its key every 8 hours, and the runner copies each new one within a
+  minute.
 - `github` is GitHub's device sign-in with OpenHerd's GitHub app, which asks for `public_repo` and
   `workflow`: you enter a code on github.com, and the key reaches public repositories, their
   workflow files included, never a private one. Your GitHub CLI's key, which reaches everything,

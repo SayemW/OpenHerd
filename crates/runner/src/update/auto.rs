@@ -194,8 +194,9 @@ fn watching() -> std::io::Result<std::fs::File> {
 }
 
 /// A listener's thread: the daily look for something newer, and each minute OpenHerd's own update
-/// started when it's due. One listener watches at a time; when it stops, another takes over. What
-/// it starts goes in its log.
+/// started when it's due, and the sign-ins the person's own apps refreshed copied for the gate.
+/// One listener watches at a time; when it stops, another takes over. What it starts goes in its
+/// log.
 pub(crate) fn watch() {
     // On a file system without locks, each listener watches: `update.lock` still lets one update
     // run at a time.
@@ -204,6 +205,13 @@ pub(crate) fn watch() {
         super::newer::look_daily();
         if let Some(did) = start_if_due() {
             println!("{} {did}", listen::clock_time(now()));
+        }
+        if let Err(e) = crate::signin::copy_again() {
+            let at = listen::clock_time(now());
+            println!(
+                "{at} couldn't copy the sign-ins again: {}",
+                crate::fail::said(&e)
+            );
         }
         std::thread::sleep(Duration::from_secs(EVERY));
     }

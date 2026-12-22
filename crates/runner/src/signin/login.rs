@@ -69,8 +69,10 @@ pub(super) const SIGN_INS: [CliSignIn; 4] = [
     CliSignIn {
         which: "copilot",
         title: "Copilot",
-        script: "gh auth login --hostname github.com --git-protocol https --web && gh auth token \
-                 > ~/out/token",
+        // A key that lasts: gh's usual one lasts 8 hours, and nothing refreshes it once this
+        // container is gone.
+        script: "gh auth login --no-expiring --hostname github.com --git-protocol https --web && \
+                 gh auth token > ~/out/token",
         browser: None,
         got: "token",
         keep: super::COPILOT_LOGIN,

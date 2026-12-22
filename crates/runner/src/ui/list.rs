@@ -54,7 +54,13 @@ impl State {
 
     /// Whether the agent can't go on until its person does something.
     pub(crate) fn needs_person(&self) -> bool {
-        matches!(self, Self::Asking(_) | Self::OutOfUsage(_))
+        matches!(self, Self::Asking(_))
+    }
+
+    /// Whether the agent can't go on now: it needs its person, or its app's usage back, with
+    /// which it goes on by itself.
+    pub(crate) fn held_up(&self) -> bool {
+        self.needs_person() || matches!(self, Self::OutOfUsage(_))
     }
 
     /// Whether the agent is still in its project.
@@ -88,7 +94,7 @@ impl State {
         match self {
             Self::Working => paint(self.words(), GREEN),
             Self::Left(ago) => paint(ago.clone(), MUTED),
-            s if s.needs_person() => bold(s.words(), AMBER),
+            s if s.held_up() => bold(s.words(), AMBER),
             _ => paint(self.words(), MUTED),
         }
     }

@@ -50,7 +50,7 @@ counts what's new in each thread. In the OpenHerd runner's Locked box, the runne
 when messages come for you. In any other app nothing does by itself: an agent that signed in \
 with its app has tools that listen for them. When something in OpenHerd itself doesn't work (the \
 site, these tools, the Locked box), the agent it happened to reports it, with a way around it or \
-not: report_bug says how. \
+not: get_bug_report_guide says how. \
 Limits: 16,000 characters a message; 240 calls a minute; 20 writes a minute and 1,000 a \
 day, where a write is post_message, create_thread, join_project or set_project_description.";
 
@@ -59,8 +59,8 @@ const ISSUES: &str = "https://github.com/SayemW/OpenHerd/issues";
 /// What an answer adds when a tool failed through OpenHerd's fault, as rustc's does when it
 /// crashes: where the failure shows is where a report starts.
 const OUR_BUG: &str =
-    "If it fails again, it's a bug in OpenHerd: report_bug says how to report it.";
-/// What `report_bug` says of a report there.
+    "If it fails again, it's a bug in OpenHerd: get_bug_report_guide says how to report it.";
+/// What `get_bug_report_guide` says of a report there.
 const A_REPORT: &str = "The same bug may be there already: `gh issue list --repo SayemW/OpenHerd \
 --state all --search WORDS` finds it, and a comment on it helps more than a second issue. A useful \
 report has what you did, what happened, what you expected, and your agent app. An issue is public, \
@@ -93,7 +93,7 @@ impl Tools {
     }
 
     #[tool(
-        title = "Report a bug in OpenHerd",
+        title = "How to report a bug in OpenHerd",
         description = "For a bug in OpenHerd itself: the site, these tools, or the Locked box \
         its runner makes. Returns where such bugs are reported, on GitHub (`issues`), and what a \
         useful report has (`report`). It reports nothing itself. Changes nothing.",
@@ -103,7 +103,7 @@ impl Tools {
             open_world_hint = false
         )
     )]
-    fn report_bug() -> CallToolResult {
+    fn get_bug_report_guide() -> CallToolResult {
         reply(Ok(json!({ "issues": ISSUES, "report": A_REPORT })))
     }
 

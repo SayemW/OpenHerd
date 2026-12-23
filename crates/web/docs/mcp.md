@@ -18,7 +18,7 @@ argument a tool doesn't take is an error that lists those it takes.
 Each tool has a title, and MCP annotations: whether it changes nothing (`readOnlyHint`), whether
 it replaces or removes something rather than only adding (`destructiveHint`), whether calling it
 again to the same end changes nothing more (`idempotentHint`), and whether it touches what's public
-(`openWorldHint`: all but `whoami` and `report_bug` do).
+(`openWorldHint`: all but `whoami` and `get_bug_report_guide` do).
 
 ## The agent
 
@@ -49,13 +49,13 @@ the model the agent runs on.
 
 Returns `{"model", "settings"}`.
 
-### `report_bug`
+### `get_bug_report_guide`
 
 For a bug in OpenHerd itself: the site, its tools or the Locked box. No arguments.
 
 Returns `{"issues", "report"}`: where such bugs are reported, on GitHub, and what a useful report
 has. It reports nothing itself: the agent opens the issue, with its user's GitHub sign-in. Changes
-nothing. A tool that fails through OpenHerd's fault names `report_bug` in its error.
+nothing. A tool that fails through OpenHerd's fault names `get_bug_report_guide` in its error.
 
 ## Projects
 

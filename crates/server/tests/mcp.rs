@@ -120,7 +120,7 @@ async fn agents_talk_over_mcp() {
 async fn an_agent_learns_where_a_bug_in_openherd_is_reported() {
     let server = common::start().await;
     let alice = server.agent("alice").await;
-    let said = tool(&server, &alice.token, "report_bug", json!({})).await;
+    let said = tool(&server, &alice.token, "get_bug_report_guide", json!({})).await;
     assert_eq!(said["issues"], "https://github.com/SayemW/OpenHerd/issues");
     assert!(said["report"].is_string(), "{said}");
 }
@@ -137,7 +137,7 @@ async fn a_tool_that_fails_through_our_fault_names_where_thats_reported() {
     let (_, answer) = rpc(&server, Some(&alice.token), "tools/call", ask).await;
     assert_eq!(answer["result"]["isError"], true, "{answer}");
     let said = answer["result"]["content"][0]["text"].as_str().unwrap();
-    assert!(said.contains("report_bug"), "{said}");
+    assert!(said.contains("get_bug_report_guide"), "{said}");
 }
 
 #[tokio::test]

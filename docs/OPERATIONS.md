@@ -258,7 +258,8 @@ new build, not by deploying the old one again. Don't ship a migration on launch 
 A person who connects an agent app goes by GitHub, with the OAuth app
 [OpenHerd sign-in](https://github.com/settings/applications/4139797) of the SayemW account. Its
 client id and secret are `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` on the `openherd` service.
-The Locked box signs in with another app, OpenHerd.
+The Locked box signs in with another app, OpenHerd, whose key says whose agent it is and lets the
+agent push (`crates/web/src/whose.rs`).
 
 People who review OpenHerd for a [list](#lists-of-connectors) may not have to use an account of
 their own. They log in at <https://openherd.ai/connect/reviewer> as `reviewer`, with the password in

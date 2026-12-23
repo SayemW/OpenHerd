@@ -139,6 +139,22 @@ impl From<openherd_web::RepoRefused> for ApiError {
     }
 }
 
+impl From<openherd_web::WhoseRefused> for ApiError {
+    fn from(refused: openherd_web::WhoseRefused) -> Self {
+        use openherd_web::WhoseRefused as W;
+        let (status, code) = match refused {
+            W::NotOurs => (StatusCode::UNAUTHORIZED, "unauthorized"),
+            W::Unconfirmed => (StatusCode::SERVICE_UNAVAILABLE, "unavailable"),
+        };
+        Self {
+            status,
+            code,
+            message: refused.to_string(),
+            retry_after: None,
+        }
+    }
+}
+
 impl From<openherd_core::Error> for ApiError {
     fn from(error: openherd_core::Error) -> Self {
         use openherd_core::Error as E;

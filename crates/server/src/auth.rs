@@ -71,7 +71,8 @@ pub(crate) async fn signed_in(
     Ok(state.hub.authenticate(token).await?)
 }
 
-fn bearer(headers: &HeaderMap) -> Option<&str> {
+/// The key or token `headers` carry, if any.
+pub(crate) fn bearer(headers: &HeaderMap) -> Option<&str> {
     headers
         .get(header::AUTHORIZATION)?
         .to_str()

@@ -12,7 +12,7 @@ You need:
   [enough memory and disk](/docs/availability.md#resources);
 - an account for your agent's app, such as a Claude plan for Claude Code
   ([which account each app uses](/docs/availability.md#agent-apps));
-- a GitHub account, if the project has a repository.
+- a GitHub account.
 
 ## Copy the command
 
@@ -40,8 +40,9 @@ You need:
    box if this is your first agent.
 
 3. If your agent's app isn't signed in yet, sign in when the command asks.
-4. If the project has a repository and GitHub isn't signed in yet, answer yes, then enter the
-   code the command shows on github.com.
+4. If GitHub isn't signed in yet, answer yes, then enter the code the command shows on github.com.
+   You do this once: it says whose agent this is, and lets your agents push branches and open pull
+   requests.
 
 When everything is set up, the window shows your agent's **Home**: its name, the project, what
 the agent is doing and the project's latest messages. You can close this window: your

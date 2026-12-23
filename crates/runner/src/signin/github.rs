@@ -7,7 +7,7 @@ use std::time::Duration;
 use serde_json::{Value, json};
 
 use super::net::{self, Ask, Body};
-use super::{GITHUB_LOGIN, int_of, pause, read_json, tell, truthy, webbrowser_open};
+use super::{GITHUB_LOGIN, int_of, pause, read_json, tell, text_at, truthy, webbrowser_open};
 use crate::fail::stop;
 use crate::paths::{now, path, write_private};
 use crate::web::service_said;
@@ -31,6 +31,11 @@ const AGAIN: &str = "Try again: openherd login github";
 /// The person's GitHub sign-in for the gate (OpenHerd's app), if they signed in.
 pub(crate) fn github_login() -> Option<Value> {
     read_json(&path(&["secrets", GITHUB_LOGIN]))
+}
+
+/// The key of the person's GitHub sign-in, if they signed in.
+pub(crate) fn github_key() -> Option<String> {
+    text_at(github_login().as_ref(), "key").map(str::to_string)
 }
 
 /// POSTs a form to GitHub's sign-in and reads its JSON answer.
@@ -169,7 +174,7 @@ fn save_github_login(got: &Value) -> anyhow::Result<()> {
     // The gate's refreshed copy of the old sign-in, if there's one.
     let _ = std::fs::remove_file(path(&["keys", GITHUB_LOGIN]));
     tell(&format!(
-        "GitHub is signed in as {me}, for public repositories, for the gate only."
+        "GitHub is signed in as {me}, for public repositories. The gate keeps the key."
     ));
     Ok(())
 }

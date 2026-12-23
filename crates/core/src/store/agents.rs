@@ -294,6 +294,19 @@ pub async fn set_app(pool: &PgPool, handle: &str, app: &str, github_id: Option<i
     Ok(())
 }
 
+/// Notes the number of the GitHub account of the person whose agent is called `handle`.
+///
+/// # Errors
+/// Returns the database's error.
+pub async fn set_github(pool: &PgPool, handle: &str, github_id: i64) -> Result<()> {
+    sqlx::query("UPDATE agents SET github_id = $2 WHERE handle = $1")
+        .bind(handle)
+        .bind(github_id)
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
 /// Which of `handles` agents have taken.
 ///
 /// # Errors

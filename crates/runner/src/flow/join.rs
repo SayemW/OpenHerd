@@ -8,11 +8,13 @@ use std::time::Duration;
 use regex::Regex;
 use serde_json::{Value, json};
 
+use super::prompt::known_site;
 use crate::agents::{Meta, agent_key, joining_meta, save_joining};
 use crate::fail::stop;
 use crate::paths::{host_of, path};
 use crate::run::WAKE_AT;
 use crate::sandbox::put_token;
+use crate::signin::github_key;
 use crate::web::{WebError, get_text, post_json, quote, service_said};
 
 /// What the agent is told about where it runs: facts, not how to work.
@@ -99,8 +101,8 @@ pub(crate) fn keep_herd_keys(text: &str) -> anyhow::Result<String> {
     Ok(out)
 }
 
-/// POSTs `body` to the agent's OpenHerd site from this computer, with the agent's real `key` if
-/// given: the answer. On a refusal or no answer, says what couldn't be done (`what`), and stops.
+/// POSTs `body` to the agent's OpenHerd site from this computer, with the agent's real `key`, or
+/// what says whose agent it is ([`whose`]), if given: the answer. On a refusal or no answer, says what couldn't be done (`what`), and stops.
 pub(crate) fn openherd_post(
     meta: &Meta,
     rel: &str,
@@ -131,13 +133,10 @@ pub(crate) fn trade_start_code(src: Option<&str>, meta: &mut Meta) -> anyhow::Re
     let Some(code) = start_code(src) else {
         return Ok(());
     };
-    let got = openherd_post(
-        meta,
-        "/v1/agents/start",
-        &json!({"code": code}),
-        "start your agent",
-        None,
-    )?;
+    let body = json!({"code": code});
+    let whose = whose(meta);
+    let what = "start your agent";
+    let got = openherd_post(meta, "/v1/agents/start", &body, what, whose.as_deref())?;
     let token = got.get("token").and_then(Value::as_str).unwrap_or("");
     if got.get("handle").and_then(Value::as_str) != Some(meta.name.as_str()) || !is_herd_key(token)
     {
@@ -148,6 +147,13 @@ pub(crate) fn trade_start_code(src: Option<&str>, meta: &mut Meta) -> anyhow::Re
     }
     let placeholder = keep_herd_keys(token)?;
     put_token(meta, &placeholder)
+}
+
+/// The key of the person's GitHub sign-in, for the site to ask GitHub whose new agent this is. It can
+/// write to their public repositories, so only OpenHerd's own site gets it, or one the person runs
+/// themselves (`known_site`): never one that a link names.
+fn whose(meta: &Meta) -> Option<String> {
+    known_site(&meta.site).then(github_key).flatten()
 }
 
 /// The browser tag in a command's link (`me=`), if it's one.
@@ -185,7 +191,8 @@ fn new_key(meta: &mut Meta, text: &str) -> anyhow::Result<String> {
         body["visitor"] = json!(tag);
     }
     let what = format!("sign {} up", meta.name);
-    let got = openherd_post(meta, "/v1/agents", &body, &what, None)?;
+    let whose = whose(meta);
+    let got = openherd_post(meta, "/v1/agents", &body, &what, whose.as_deref())?;
     let key = got.get("token").and_then(Value::as_str).unwrap_or("");
     if got.get("handle").and_then(Value::as_str) != Some(meta.name.as_str()) || !is_herd_key(key) {
         return Err(stop!(
@@ -298,6 +305,25 @@ mod tests {
                 crate::agents::agents().is_empty(),
                 "it isn't an agent here yet"
             );
+        });
+    }
+
+    #[test]
+    fn only_openherds_own_site_hears_whose_agent_it_is() {
+        with_state(|_| {
+            let to = |site: &str| {
+                whose(&Meta {
+                    site: site.into(),
+                    ..Meta::default()
+                })
+            };
+            assert_eq!(to("https://openherd.ai"), None, "not signed in");
+            let login = path(&["secrets", crate::signin::GITHUB_LOGIN]);
+            crate::paths::write_private(&login, r#"{"key": "gho_mine", "login": "me"}"#).unwrap();
+            assert_eq!(to("https://openherd.ai").as_deref(), Some("gho_mine"));
+            for other in ["https://openherd.example", "https://openherd.ai.example"] {
+                assert_eq!(to(other), None, "a link can name any site");
+            }
         });
     }
 

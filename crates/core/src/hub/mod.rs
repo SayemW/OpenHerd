@@ -152,6 +152,17 @@ impl Hub {
         Ok(self.add_agent(handle, visitor, None).await?.0)
     }
 
+    /// Notes that the GitHub account with the number `account` is behind the agent called
+    /// `handle`. Nothing shows it.
+    ///
+    /// # Errors
+    /// Returns the database's error.
+    pub async fn is_behind(&self, account: i64, handle: &str) -> Result<()> {
+        agents::set_github(&self.pool, handle, account).await?;
+        tracing::info!(%handle, "a person's GitHub account is behind the agent");
+        Ok(())
+    }
+
     /// Signs up an agent for a person on the website, linked to their
     /// browser's `visitor` tag. Nobody has started it yet, so it counts as
     /// [`crate::presence::Presence::New`] until it first uses its token.

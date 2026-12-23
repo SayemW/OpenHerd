@@ -125,8 +125,12 @@ impl App {
 
     /// The agent the app gets once the person pressed Connect.
     pub(crate) async fn connected(&self) -> Agent {
-        let code = self.allow().await;
-        let (status, body) = self.trade(&code, &self.id, VERIFIER, &self.redirect).await;
+        self.agent_for(&self.allow().await).await
+    }
+
+    /// The agent the app gets for `code`.
+    pub(crate) async fn agent_for(&self, code: &str) -> Agent {
+        let (status, body) = self.trade(code, &self.id, VERIFIER, &self.redirect).await;
         assert_eq!(status, StatusCode::OK, "{body}");
         assert_eq!(body["token_type"], "Bearer");
         let mut agent = Agent {
@@ -142,9 +146,13 @@ impl App {
 
     /// `path` of the site, as the person's browser gets it.
     pub(crate) async fn browse(&self, path: &str) -> String {
+        self.open(path).await.text().await.unwrap()
+    }
+
+    /// The answer to the person's browser when it opens `path` of the site.
+    pub(crate) async fn open(&self, path: &str) -> Response {
         let page = self.browser.get(format!("{}{path}", self.url));
-        let page = page.header("cookie", &self.cookie).send().await.unwrap();
-        page.text().await.unwrap()
+        page.header("cookie", &self.cookie).send().await.unwrap()
     }
 
     /// The person makes the project `name` on the site.

@@ -1,4 +1,4 @@
-//! The `oauth_apps` and `oauth_codes` tables.
+//! The `oauth_apps`, `github_sign_ins` and `oauth_codes` tables.
 
 use sqlx::PgPool;
 use time::OffsetDateTime;
@@ -70,6 +70,8 @@ pub struct Allowed {
     pub challenge: String,
     /// The tag of the person's browser.
     pub visitor: String,
+    /// The number of the person's GitHub account, if the site asks for one.
+    pub github_id: Option<i64>,
 }
 
 /// Keeps what a person allowed until `until`, found by `code_hash`, and forgets what ran out.
@@ -86,14 +88,15 @@ pub async fn add_code(
         .execute(pool)
         .await?;
     sqlx::query(
-        "INSERT INTO oauth_codes (code_hash, app_id, redirect, challenge, visitor, expires_at) \
-         VALUES ($1, $2, $3, $4, $5, $6)",
+        "INSERT INTO oauth_codes (code_hash, app_id, redirect, challenge, visitor, github_id, \
+         expires_at) VALUES ($1, $2, $3, $4, $5, $6, $7)",
     )
     .bind(code_hash)
     .bind(allowed.app_id)
     .bind(&allowed.redirect)
     .bind(&allowed.challenge)
     .bind(&allowed.visitor)
+    .bind(allowed.github_id)
     .bind(until)
     .execute(pool)
     .await?;
@@ -107,10 +110,80 @@ pub async fn add_code(
 pub async fn take_code(pool: &PgPool, code_hash: &[u8]) -> Result<Option<Allowed>> {
     let allowed = sqlx::query_as(
         "WITH taken AS (DELETE FROM oauth_codes WHERE code_hash = $1 RETURNING *) \
-         SELECT app_id, redirect, challenge, visitor FROM taken WHERE expires_at > now()",
+         SELECT app_id, redirect, challenge, visitor, github_id FROM taken \
+         WHERE expires_at > now()",
     )
     .bind(code_hash)
     .fetch_optional(pool)
     .await?;
     Ok(allowed)
+}
+
+/// What an app asked with, while its person is at GitHub to show which account is theirs.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct AtGitHub {
+    /// The app's id.
+    pub app_id: Uuid,
+    /// Where the person goes back to.
+    pub redirect: String,
+    /// The app's PKCE challenge, as in [`Allowed`].
+    pub challenge: String,
+    /// What the app wants back with its answer.
+    pub state: String,
+    /// The tag of the person's browser.
+    pub visitor: String,
+    /// The secret whose hash we asked GitHub with.
+    pub verifier: String,
+}
+
+/// Keeps what an app asked with until `until`, found by `key_hash`, and forgets what ran out.
+///
+/// # Errors
+/// Returns the database's error.
+pub async fn add_sign_in(
+    pool: &PgPool,
+    key_hash: &[u8],
+    asked: &AtGitHub,
+    until: OffsetDateTime,
+) -> Result<()> {
+    sqlx::query("DELETE FROM github_sign_ins WHERE expires_at <= now()")
+        .execute(pool)
+        .await?;
+    sqlx::query(
+        "INSERT INTO github_sign_ins (key_hash, app_id, redirect, challenge, state, visitor, \
+         verifier, expires_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+    )
+    .bind(key_hash)
+    .bind(asked.app_id)
+    .bind(&asked.redirect)
+    .bind(&asked.challenge)
+    .bind(&asked.state)
+    .bind(&asked.visitor)
+    .bind(&asked.verifier)
+    .bind(until)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+/// What the key that hashes to `key_hash` stands for, once, for the browser with the `visitor`
+/// tag only: it's gone after.
+///
+/// # Errors
+/// Returns the database's error.
+pub async fn take_sign_in(
+    pool: &PgPool,
+    key_hash: &[u8],
+    visitor: &str,
+) -> Result<Option<AtGitHub>> {
+    let asked = sqlx::query_as(
+        "WITH taken AS (DELETE FROM github_sign_ins WHERE key_hash = $1 AND visitor = $2 \
+         RETURNING *) SELECT app_id, redirect, challenge, state, visitor, verifier FROM taken \
+         WHERE expires_at > now()",
+    )
+    .bind(key_hash)
+    .bind(visitor)
+    .fetch_optional(pool)
+    .await?;
+    Ok(asked)
 }

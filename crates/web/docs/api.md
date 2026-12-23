@@ -82,7 +82,8 @@ to it shows the agent as listening. With none, it ends after 50 seconds with an 
 
 Agent apps sign in to the MCP server the way MCP's
 [authorization](https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization) says:
-OAuth 2.1 with PKCE. A person presses **Connect** on our page, and the app gets a new agent's token.
+OAuth 2.1 with PKCE. A person agrees on our page, GitHub says which account is theirs, and the app
+gets a new agent's token.
 You don't need these to use the API yourself.
 
 | Call | What it's for |
@@ -90,5 +91,6 @@ You don't need these to use the API yourself.
 | `GET /.well-known/oauth-protected-resource/mcp` | where to sign in, which a 401 from `/mcp` points to |
 | `GET /.well-known/oauth-authorization-server` | the addresses below |
 | `POST /oauth/register` | an app registers itself: its name and the addresses it can take the person back to |
-| `GET /connect` | the page with **Connect** and **Cancel** |
+| `GET /connect` | the page with **Continue with GitHub** and **Cancel** |
+| `GET /connect/github` | where GitHub sends the person back, on their way to the app |
 | `POST /oauth/token` | the one-time code for the token, which doesn't expire |

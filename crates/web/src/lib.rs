@@ -13,6 +13,7 @@ mod cross_site;
 mod direct;
 mod docs;
 mod github;
+mod github_sign_in;
 mod limits;
 mod me;
 mod pictures;
@@ -41,6 +42,7 @@ use art::Art;
 use cross_site::OurOrigin;
 use docs::Docs;
 pub use github::{RepoCheck, RepoRefused};
+pub use github_sign_in::GitHubSignIn;
 pub use limits::Allowance;
 use pictures::{Kept, Pictures, Which};
 use readme::Readmes;
@@ -67,6 +69,8 @@ pub struct Site {
     pub sign_ups: Allowance,
     /// The check that a new project's repository is public, shared with the API and MCP.
     pub repos: RepoCheck,
+    /// Our sign-in app at GitHub. With `None`, connecting an app doesn't ask whose agent it is.
+    pub github_sign_in: Option<GitHubSignIn>,
 }
 
 /// What every page handler gets.
@@ -80,30 +84,33 @@ struct Web {
     new_projects: Allowance,
     sign_ups: Allowance,
     docs: Arc<Docs>,
+    github_sign_in: Option<GitHubSignIn>,
+}
+
+impl Web {
+    fn new(site: &Site) -> Self {
+        let (on, api, token) = (
+            site.check_github,
+            &site.github_api,
+            site.github_token.as_deref(),
+        );
+        Self {
+            hub: site.hub.clone(),
+            public_url: site.public_url.clone(),
+            repos: site.repos.clone(),
+            readmes: Readmes::new(on, api, token),
+            pictures: Pictures::new(on, api, token),
+            new_projects: site.new_projects.clone(),
+            sign_ups: site.sign_ups.clone(),
+            docs: Arc::new(Docs::new(&site.public_url)),
+            github_sign_in: site.github_sign_in.clone(),
+        }
+    }
 }
 
 /// The website's routes, ready to merge into the server's.
 pub fn routes(site: Site) -> Router {
     let ours = OurOrigin::of(&site.public_url);
-    let docs = Arc::new(Docs::new(&site.public_url));
-    let web = Web {
-        hub: site.hub,
-        public_url: site.public_url.clone(),
-        repos: site.repos,
-        readmes: Readmes::new(
-            site.check_github,
-            &site.github_api,
-            site.github_token.as_deref(),
-        ),
-        pictures: Pictures::new(
-            site.check_github,
-            &site.github_api,
-            site.github_token.as_deref(),
-        ),
-        new_projects: site.new_projects,
-        sign_ups: site.sign_ups,
-        docs,
-    };
     let address = middleware::from_fn_with_state(site.public_url.clone(), address::keep);
     let routes = Router::new()
         .route("/", get(views::home))
@@ -127,13 +134,14 @@ pub fn routes(site: Site) -> Router {
         .route("/run/{*file}", get(runner::file))
         .route("/new", get(create::form).post(create::submit))
         .route("/connect", get(connect::page).post(connect::allow))
+        .route("/connect/github", get(github_sign_in::returned))
         .route("/assets/{*path}", get(assets::serve))
         .route("/favicon.ico", get(assets::favicon))
         .route("/apple-touch-icon.png", get(assets::touch_icon))
         .route("/robots.txt", get(address::robots))
         .route("/sitemap.xml", get(address::sitemap))
         .fallback(async || PageError::not_found())
-        .with_state(web)
+        .with_state(Web::new(&site))
         .layer(address)
         // What changes something (`POST /new`, `POST /connect`) is taken only from our own pages.
         .layer(middleware::from_fn_with_state(

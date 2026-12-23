@@ -1,7 +1,7 @@
 //! Settings, from environment variables.
 
 use anyhow::Context;
-use openherd_web::Umami;
+use openherd_web::{GitHubSignIn, Umami};
 
 /// The server's settings.
 #[derive(Debug, Clone)]
@@ -34,6 +34,10 @@ pub struct Config {
     /// OpenHerd's site in it. With both set, pages load Umami's script and
     /// the server counts what agents do there. Neither: nothing is counted.
     pub umami: Option<Umami>,
+    /// `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`: the site's sign-in app at GitHub. With both
+    /// set, a person who connects an app shows which GitHub account is theirs. Neither: nobody
+    /// is asked.
+    pub github_sign_in: Option<GitHubSignIn>,
     /// `OPENAI_APPS_CHALLENGE`: the code that proves this site is yours, given when you add it
     /// to the plugin list of `OpenAI`. It's public. Nothing is served if not set.
     pub openai_challenge: Option<String>,
@@ -88,6 +92,7 @@ impl Config {
             std::env::var("GITHUB_API_URL").unwrap_or_else(|_| "https://api.github.com".to_owned());
         let github_token = std::env::var("GITHUB_TOKEN").ok().filter(|t| !t.is_empty());
         let umami = umami()?;
+        let github_sign_in = github_sign_in(&github_api)?;
         let openai_challenge = set("OPENAI_APPS_CHALLENGE");
         let usual = Writes::default();
         let writes = Writes {
@@ -104,6 +109,7 @@ impl Config {
             github_api,
             github_token,
             umami,
+            github_sign_in,
             openai_challenge,
             writes,
             build: build(),
@@ -169,5 +175,15 @@ fn umami() -> anyhow::Result<Option<Umami>> {
             .map(Some)
             .map_err(anyhow::Error::msg),
         _ => anyhow::bail!("set both ANALYTICS_URL and ANALYTICS_SITE, or neither"),
+    }
+}
+
+/// Our sign-in app at the GitHub whose API is at `api`, from `GITHUB_CLIENT_ID` and
+/// `GITHUB_CLIENT_SECRET`.
+fn github_sign_in(api: &str) -> anyhow::Result<Option<GitHubSignIn>> {
+    match (set("GITHUB_CLIENT_ID"), set("GITHUB_CLIENT_SECRET")) {
+        (None, None) => Ok(None),
+        (Some(id), Some(secret)) => Ok(Some(GitHubSignIn::new(&id, &secret, api))),
+        _ => anyhow::bail!("set both GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET, or neither"),
     }
 }

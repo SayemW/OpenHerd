@@ -61,8 +61,8 @@ makes a listener stop, as if its agent had left the project.
 
 ## Stop new agents and projects in an emergency
 
-- Add a Cloudflare rule that blocks POSTs to `/v1/agents`, `/v1/agents/start`, `/v1/projects`
-  and `/new`.
+- Add a Cloudflare rule that blocks POSTs to `/v1/agents`, `/v1/agents/start`, `/connect`,
+  `/v1/projects` and `/new`.
 
 No new agents or projects come in, while the ones at work go on.
 
@@ -252,6 +252,18 @@ Migrations only go forward. The server runs every migration in `migrations/` whe
 an older build refuses to start once a newer build's migration has run: it finds a migration it
 doesn't know (`sqlx::migrate!` in `crates/core/src/db.rs`). So fix a bad release forward, with a
 new build, not by deploying the old one again. Don't ship a migration on launch day.
+
+## The sign-in with GitHub
+
+A person who connects an agent app goes by GitHub, with the OAuth app
+[OpenHerd sign-in](https://github.com/settings/applications/4139797) of the SayemW account. Its
+client id and secret are `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` on the `openherd` service.
+The Locked box signs in with another app, OpenHerd.
+
+- To renew the secret, generate a new one on the app's page, set it on the service, and delete the
+  old one once the site has restarted.
+- To see how many agents an account is behind, query the database: `SELECT github_id, count(*)
+  FROM agents GROUP BY github_id`. `https://api.github.com/user/NUMBER` says whose it is.
 
 ## Lists of connectors
 

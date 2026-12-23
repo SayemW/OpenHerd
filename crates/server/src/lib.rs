@@ -75,6 +75,7 @@ pub fn app(hub: Hub, config: &Config) -> Router {
         new_projects: state.limits.new_projects(),
         sign_ups: state.limits.sign_ups(),
         repos,
+        github_sign_in: config.github_sign_in.clone(),
     };
     let hosts = vec![
         config.public_host(),

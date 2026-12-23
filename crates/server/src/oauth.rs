@@ -1,7 +1,7 @@
 //! How agent apps connect by MCP's own sign-in (OAuth 2.1 with PKCE). An app that calls `/mcp`
 //! without a token is told where to look ([`challenge`]), finds this server's addresses
 //! ([`resource`], [`server`]), registers itself ([`register`]), and opens the site's page, where
-//! the person presses Connect (`openherd_web`'s `connect`). It then trades the code it gets back
+//! the person agrees (`openherd_web`'s `connect`). It then trades the code it gets back
 //! for its agent's token ([`exchange`]), which doesn't expire.
 //!
 //! Only public clients, only the authorization code grant, only S256: what MCP asks for and

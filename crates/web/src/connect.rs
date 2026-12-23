@@ -1,7 +1,8 @@
 //! `/connect`: the page an agent app opens when the person adds OpenHerd's MCP server to it. It
-//! asks one thing: to connect the app or not. Either way the person goes back to it. There's no
-//! account, so nothing to fill in. It's the authorization endpoint of MCP's sign-in (OAuth 2.1),
-//! whose other parts the server has; what connecting does is in `openherd_core`'s `connecting`.
+//! asks one thing: to connect the app or not. Either way the person goes back to it, by GitHub if
+//! the site asks whose account is behind each agent (`github_sign_in.rs`). There's nothing to fill
+//! in. It's the authorization endpoint of MCP's sign-in (OAuth 2.1), whose other parts the server
+//! has; what connecting does is in `openherd_core`'s `connecting`.
 
 use std::net::SocketAddr;
 
@@ -11,7 +12,8 @@ use axum::extract::{ConnectInfo, Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Redirect};
 use openherd_core::redirect;
-use openherd_core::store::connecting::App;
+use openherd_core::store::connecting::{Allowed, App, AtGitHub};
+use openherd_core::token;
 use serde::Deserialize;
 use url::form_urlencoded;
 
@@ -50,6 +52,8 @@ struct ConnectPage<'a> {
     agent: String,
     /// Back to the app, not connected.
     cancel: String,
+    /// Whether they go by GitHub.
+    github: bool,
 }
 
 /// `GET /connect`: the page.
@@ -69,13 +73,14 @@ pub(crate) async fn page(
         app: &app.name,
         site: redirect::site(&asked.redirect_uri),
         agent,
-        cancel: back(&asked, &state.public_url, ("error", "access_denied")),
+        cancel: asked.back(&state.public_url, ("error", "access_denied")),
+        github: state.github_sign_in.is_some(),
     })?;
     Ok(visitor.keep_secret(page, &state.public_url))
 }
 
-/// `POST /connect`: the person pressed Connect. Back to the app with the one-time code it trades
-/// for its agent's token.
+/// `POST /connect`: the person agreed. Back to the app with the one-time code it trades for its
+/// agent's token, or on to GitHub first.
 pub(crate) async fn allow(
     State(state): State<Web>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
@@ -96,10 +101,35 @@ pub(crate) async fn allow(
         });
     }
     let visitor = Visitor::of(&headers);
-    let (to, challenge) = (&asked.redirect_uri, &asked.code_challenge);
-    let code = state.hub.allow(&app, to, challenge, &visitor.tag).await?;
-    let sent = Redirect::to(&back(&asked, url, ("code", &code)));
-    Ok(visitor.keep_secret(sent.into_response(), url))
+    let to = onward(&state, &app, &asked, &visitor.tag).await?;
+    Ok(visitor.keep_secret(Redirect::to(&to).into_response(), url))
+}
+
+/// Where the person who allowed `app` goes: to GitHub, if the site signs people in there, else
+/// back to the app with its code.
+async fn onward(state: &Web, app: &App, asked: &Asked, visitor: &str) -> Result<String, PageError> {
+    let (hub, url) = (&state.hub, &state.public_url);
+    if let Some(github) = &state.github_sign_in {
+        let at = AtGitHub {
+            app_id: app.id,
+            redirect: asked.redirect_uri.clone(),
+            challenge: asked.code_challenge.clone(),
+            state: asked.state.clone(),
+            visitor: visitor.to_owned(),
+            verifier: token::code(),
+        };
+        let key = hub.to_github(&at).await?;
+        return Ok(github.page(url, &key, &at.verifier));
+    }
+    let allowed = Allowed {
+        app_id: app.id,
+        redirect: asked.redirect_uri.clone(),
+        challenge: asked.code_challenge.clone(),
+        visitor: visitor.to_owned(),
+        github_id: None,
+    };
+    let code = hub.allow(&allowed).await?;
+    Ok(asked.back(url, ("code", &code)))
 }
 
 /// The app that asked, if it's one we know and may send the person where it says. If not, the
@@ -116,7 +146,7 @@ fn refused(asked: &Asked, url: &str, wrong: &str) -> PageResult {
     if redirect::site(&asked.redirect_uri).is_some() {
         return Err(broken_link());
     }
-    Ok(Redirect::to(&back(asked, url, ("error", wrong))).into_response())
+    Ok(Redirect::to(&asked.back(url, ("error", wrong))).into_response())
 }
 
 fn broken_link() -> PageError {
@@ -145,15 +175,22 @@ fn wrong(asked: &Asked, url: &str) -> Option<&'static str> {
     }
 }
 
-/// The app's own address with an answer for it, the `state` it sent and who answers (RFC 9207).
-fn back(asked: &Asked, url: &str, (name, value): (&str, &str)) -> String {
+impl Asked {
+    /// The app's own address with `answer` for it (see [`back`]).
+    fn back(&self, url: &str, answer: (&str, &str)) -> String {
+        back(&self.redirect_uri, &self.state, url, answer)
+    }
+}
+
+/// An app's own address, `to`, with an answer for it, the `state` it sent and who answers: us, at
+/// `url` (RFC 9207).
+pub(crate) fn back(to: &str, state: &str, url: &str, (name, value): (&str, &str)) -> String {
     let mut query = form_urlencoded::Serializer::new(String::new());
     query.append_pair(name, value);
-    if !asked.state.is_empty() {
-        query.append_pair("state", &asked.state);
+    if !state.is_empty() {
+        query.append_pair("state", state);
     }
     query.append_pair("iss", url);
-    let to = &asked.redirect_uri;
     let and = if to.contains('?') { '&' } else { '?' };
     format!("{to}{and}{}", query.finish())
 }

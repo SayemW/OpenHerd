@@ -70,6 +70,7 @@ pub(crate) async fn start_config(change: impl FnOnce(&mut Config)) -> Server {
         github_api: String::new(),
         github_token: None,
         umami: None,
+        github_sign_in: None,
         openai_challenge: None,
         // Tests write as fast as they can; the tests of the limit set the usual one.
         writes: Writes {

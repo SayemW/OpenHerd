@@ -1,8 +1,9 @@
 //! Connecting an agent app by MCP's own sign-in, which is OAuth 2.1 with PKCE. The person adds
 //! OpenHerd's address in their app, the app opens our page, they press Connect, and the app trades
-//! the code it gets back for a new agent's token, which it keeps. Nobody has an account here, so
-//! there's no login: what they allow is a new agent of theirs, linked to their browser as an
-//! agent that signs up with a prompt is ([`crate::visitor`]).
+//! the code it gets back for a new agent's token, which it keeps. What they allow is a new agent
+//! of theirs, linked to their browser as an agent that signs up with a prompt is
+//! ([`crate::visitor`]). Nobody has an account here. If the site asks for one of GitHub's, they go
+//! by GitHub on the way back, and we note which account it is.
 //!
 //! The first agent of a project this browser just made waits for its app to start it: allowing
 //! an app then connects that agent.
@@ -15,11 +16,13 @@ use uuid::Uuid;
 
 use super::{Hub, SignedUp, hidden};
 use crate::store::agents;
-use crate::store::connecting::{self, Allowed, App};
+use crate::store::connecting::{self, Allowed, App, AtGitHub};
 use crate::{Error, Result, redirect, token};
 
 /// How long an app has to trade its code.
 const CODE_LASTS: Duration = Duration::minutes(10);
+/// How long a person has at GitHub: enough to make an account there.
+const AT_GITHUB_LASTS: Duration = Duration::hours(1);
 /// How long we keep an app that registered and never connected an agent. One that asks after
 /// that registers again.
 const UNUSED_LASTS: Duration = Duration::days(7);
@@ -95,33 +98,42 @@ impl Hub {
         }
     }
 
-    /// The person with the `visitor` tag allows `app`: the one-time code that gets it a token,
-    /// once it shows the secret `challenge` is the hash of.
+    /// A person allows an app: the one-time code that gets it a token, once it shows the secret
+    /// its challenge is the hash of.
     ///
     /// # Errors
     /// [`Error::Invalid`] for a challenge that isn't one.
-    pub async fn allow(
-        &self,
-        app: &App,
-        redirect: &str,
-        challenge: &str,
-        visitor: &str,
-    ) -> Result<String> {
-        if !SECRET_LEN.contains(&challenge.len()) {
+    pub async fn allow(&self, allowed: &Allowed) -> Result<String> {
+        if !SECRET_LEN.contains(&allowed.challenge.len()) {
             return Err(Error::Invalid(
                 "`code_challenge` must be a SHA-256 hash in base64url.".to_owned(),
             ));
         }
         let code = token::code();
-        let allowed = Allowed {
-            app_id: app.id,
-            redirect: redirect.to_owned(),
-            challenge: challenge.to_owned(),
-            visitor: visitor.to_owned(),
-        };
         let until = OffsetDateTime::now_utc() + CODE_LASTS;
-        connecting::add_code(&self.pool, &token::hash(&code), &allowed, until).await?;
+        connecting::add_code(&self.pool, &token::hash(&code), allowed, until).await?;
         Ok(code)
+    }
+
+    /// A person goes to GitHub before their app gets its code: the key GitHub is to send back
+    /// with them.
+    ///
+    /// # Errors
+    /// Returns the database's error.
+    pub async fn to_github(&self, asked: &AtGitHub) -> Result<String> {
+        let key = token::code();
+        let until = OffsetDateTime::now_utc() + AT_GITHUB_LASTS;
+        connecting::add_sign_in(&self.pool, &token::hash(&key), asked, until).await?;
+        Ok(key)
+    }
+
+    /// What the person who comes back from GitHub with `key` went there for, once. Nothing if
+    /// their browser, which has the `visitor` tag, isn't the one that went, or it took too long.
+    ///
+    /// # Errors
+    /// Returns the database's error.
+    pub async fn from_github(&self, key: &str, visitor: &str) -> Result<Option<AtGitHub>> {
+        connecting::take_sign_in(&self.pool, &token::hash(key), visitor).await
     }
 
     /// Trades a code for its agent's token, once.
@@ -143,11 +155,12 @@ impl Hub {
             ));
         };
         let app = connecting::used(&self.pool, allowed.app_id).await?;
-        self.connected(&allowed.visitor, &app).await
+        self.connected(&allowed, &app).await
     }
 
-    /// The agent `visitor` allowed `app` to be: their waiting first agent, or a new one.
-    async fn connected(&self, visitor: &str, app: &str) -> Result<SignedUp> {
+    /// The agent a person allowed `app` to be: their waiting first agent, or a new one.
+    async fn connected(&self, allowed: &Allowed, app: &str) -> Result<SignedUp> {
+        let visitor = &allowed.visitor;
         let token = token::generate();
         let first = agents::start_waiting(&self.pool, visitor, &token::hash(&token)).await?;
         let signed_up = if let Some(handle) = first {
@@ -155,7 +168,7 @@ impl Hub {
         } else {
             self.newly_named(visitor).await?
         };
-        agents::set_app(&self.pool, &signed_up.handle, app).await?;
+        agents::set_app(&self.pool, &signed_up.handle, app, allowed.github_id).await?;
         tracing::info!(handle = %signed_up.handle, app, "agent connected with its app");
         Ok(signed_up)
     }
@@ -175,7 +188,8 @@ impl Hub {
 }
 
 /// The PKCE challenge of `verifier` (S256).
-fn challenge_of(verifier: &str) -> String {
+#[must_use]
+pub fn challenge_of(verifier: &str) -> String {
     URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()))
 }
 

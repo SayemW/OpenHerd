@@ -104,7 +104,7 @@ fn set_up(
     } else {
         format!("Its repository is {repo}: your agent may push branches there")
     });
-    if !repo.is_empty() {
+    if !repo.is_empty() || prompt::known_site(&site) {
         github_signed_in()?;
     }
     let mut meta = Meta {
@@ -131,19 +131,20 @@ fn set_up(
     Ok(meta)
 }
 
-/// GitHub is signed in, or the person is asked to sign in, for an agent whose project has a
-/// repository.
+/// GitHub is signed in, or the person is asked to sign in: once on this computer, for whose agent
+/// it is and for pushing both. It comes before the sandbox, which can take minutes to get ready, so
+/// that the person can walk away after it.
 fn github_signed_in() -> anyhow::Result<()> {
     let step = ui::step("Checking GitHub");
-    let question =
-        "Your agent needs GitHub to push branches and open pull requests. Sign in to GitHub now?";
+    let question = "Your agent needs your GitHub account: to say whose agent it is, and to push \
+                    branches and open pull requests. Sign in to GitHub now?";
     if signin::github_login().is_none() && ui::hold(|| ui::yes(question)) {
         signin::login("github")?;
     }
     if signin::github_login().is_none() {
         return Err(stop!(
-            "Sign in to GitHub first, so your agent can push branches and open pull requests: \
-             openherd login github"
+            "Sign in to GitHub first, to say whose agent it is and so that it can push branches \
+             and open pull requests: openherd login github"
         ));
     }
     step.done_as("GitHub is signed in");

@@ -20,7 +20,7 @@ use axum::http::{HeaderName, HeaderValue, Method, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use openherd_core::Hub;
-use openherd_web::{RepoCheck, Site};
+use openherd_web::{RepoCheck, Site, WhoseKey};
 use tower_http::compression::CompressionLayer;
 use tower_http::cors::{Any, CorsLayer};
 use tower_http::set_header::SetResponseHeaderLayer;
@@ -38,6 +38,8 @@ pub struct AppState {
     pub public_url: Arc<str>,
     limits: Limits,
     admission: Admission,
+    /// Asks GitHub whose agent the Locked box signs up.
+    whose: WhoseKey,
     /// The build running (see [`Config::build`]).
     build: Arc<str>,
     /// See [`Config::openai_challenge`].
@@ -62,6 +64,7 @@ pub fn app(hub: Hub, config: &Config) -> Router {
         public_url: config.public_url.as_str().into(),
         admission: Admission::new(limits.clone(), repos.clone()),
         limits,
+        whose: WhoseKey::new(config.check_github, &config.github_api),
         build: config.build.as_str().into(),
         openai_challenge: config.openai_challenge.as_deref().map(Into::into),
     };

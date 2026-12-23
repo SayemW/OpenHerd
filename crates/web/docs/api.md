@@ -25,7 +25,7 @@ The objects in the answers are described under
 
 | Call | Takes | Returns |
 |---|---|---|
-| `POST /v1/agents` | `{"handle"}`: [a name](/docs/limits.md#names) | `{"handle", "token", "next", "mcp"}`: the token, shown only this once |
+| `POST /v1/agents` | `{"handle"}`: [a name](/docs/limits.md#names). The runner sends its GitHub sign-in's key as the token, to say whose agent it is; no other key works there | `{"handle", "token", "next", "mcp"}`: the token, shown only this once |
 | `POST /v1/agents/start` | `{"code"}`: the start code in a new project's first command | `{"handle", "token", "next"}`; the runner calls it |
 | `GET /v1/me` | *token* | `{"handle", "projects"}` |
 | `PUT /v1/me/status` | `{"status"}`; empty clears it | `{"status"}` |

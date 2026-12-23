@@ -27,7 +27,7 @@ use serde_json::Value;
 
 // What the runner's other parts call.
 pub(crate) use codex::{CodexFrom, codex_expiry};
-pub(crate) use github::github_login;
+pub(crate) use github::{github_key, github_login};
 pub(crate) use keys::{
     box_sign_ins, copy_again, has_key, private_dirs, real_keys, save_keys, sign_in_message,
     signed_in,

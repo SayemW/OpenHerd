@@ -25,6 +25,7 @@ mod room;
 mod runner;
 mod search;
 mod views;
+mod whose;
 
 use std::sync::Arc;
 
@@ -48,6 +49,7 @@ pub use limits::Allowance;
 use pictures::{Kept, Pictures, Which};
 use readme::Readmes;
 pub use reviewer::ReviewerLogin;
+pub use whose::{WhoseKey, WhoseRefused};
 
 /// What the website needs from the server.
 #[derive(Debug, Clone)]

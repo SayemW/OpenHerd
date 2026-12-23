@@ -127,7 +127,7 @@ fn the_person_enters_githubs_code_and_the_key_is_kept_for_the_gate() {
     assert_eq!(run.opened, ["https://github.com/login/device"]);
     assert_eq!(
         run.said.last().map(String::as_str),
-        Some("GitHub is signed in as me, for public repositories, for the gate only.")
+        Some("GitHub is signed in as me, for public repositories. The gate keeps the key.")
     );
 }
 

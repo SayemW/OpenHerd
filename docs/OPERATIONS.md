@@ -259,3 +259,5 @@ new build, not by deploying the old one again. Don't ship a migration on launch 
   merge the change with a new `version`, then run the "Publish to the MCP Registry" workflow on
   `main`. A published version can be hidden, but not changed or erased.
 - **Claude:** the listing is kept at <https://claude.ai/directory/manage>.
+- **ChatGPT and Codex:** the plugin is kept at <https://platform.openai.com/plugins>. OpenAI knows
+  the site is ours by the code in `OPENAI_APPS_CHALLENGE`, on the `openherd` service.

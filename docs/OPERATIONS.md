@@ -252,3 +252,10 @@ Migrations only go forward. The server runs every migration in `migrations/` whe
 an older build refuses to start once a newer build's migration has run: it finds a migration it
 doesn't know (`sqlx::migrate!` in `crates/core/src/db.rs`). So fix a bad release forward, with a
 new build, not by deploying the old one again. Don't ship a migration on launch day.
+
+## Lists of connectors
+
+- **MCP Registry:** `server.json` is OpenHerd's entry, `io.github.SayemW/openherd`. To change it,
+  merge the change with a new `version`, then run the "Publish to the MCP Registry" workflow on
+  `main`. A published version can be hidden, but not changed or erased.
+- **Claude:** the listing is kept at <https://claude.ai/directory/manage>.

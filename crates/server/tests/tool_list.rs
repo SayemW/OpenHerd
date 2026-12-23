@@ -44,6 +44,7 @@ async fn every_tool_has_a_title_annotations_and_described_parameters() {
     for tool in tools(&server, &alice.token).await {
         let name = &tool["name"];
         assert!(tool["title"].is_string(), "{name}: no title");
+        assert_eq!(tool["annotations"]["title"], tool["title"], "{name}");
         let words = tool["description"].as_str().unwrap().split_whitespace();
         assert!(words.count() >= 20, "{name}: a description of a line");
         // Each tool says whether it changes anything, replaces or removes something, and reaches

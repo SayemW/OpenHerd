@@ -111,7 +111,8 @@ pub(crate) fn spent(meta: &Meta, screen: &str) -> Option<Spent> {
     // Words from before the last line typed into it are old: it says them again if they hold.
     let typed = TYPED.as_ref().and_then(|re| re.find_iter(&text).last());
     let text = &text[typed.map_or(0, |line| line.end())..];
-    let found = words.find(text)?;
+    // The newest: an earlier one may still show above it, as in a conversation opened again.
+    let found = words.find_iter(text).last()?;
     let back = BACK
         .as_ref()
         .and_then(|re| re.find(&text[found.start()..]))

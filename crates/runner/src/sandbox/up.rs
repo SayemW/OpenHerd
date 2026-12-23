@@ -148,7 +148,7 @@ fn start_gate() -> anyhow::Result<()> {
     sh_checked(&["docker", "network", "create", "--label", OURS, OUT])?;
     let args = gate_command()?;
     sh_checked(&args.iter().map(String::as_str).collect::<Vec<_>>())?;
-    sh_checked(&["docker", "network", "connect", NET, GATE])?;
+    sh_checked(&["docker", "network", "connect", NET, GATE]).map_err(why_not_started)?;
     let ca = path(&["ca", GATE_CA]);
     for _ in 0..120 {
         let made = std::fs::read_to_string(&ca).unwrap_or_default();
@@ -158,9 +158,31 @@ fn start_gate() -> anyhow::Result<()> {
         }
         std::thread::sleep(Duration::from_millis(500));
     }
-    Err(stop!(
+    Err(why_not_started(stop!(
         "The gate didn't start: `docker logs openherd-gate` says why."
-    ))
+    )))
+}
+
+/// Why the gate didn't start: its own last words if it stopped, as Docker's `error` then says
+/// only that it's gone; `error` if it still runs.
+pub(super) fn why_not_started(error: anyhow::Error) -> anyhow::Error {
+    let state = "{{.State.Status}} {{.RestartCount}}";
+    let now = sh(&["docker", "inspect", "-f", state, GATE]);
+    let logs = sh(&["docker", "logs", "--tail", "1", GATE]);
+    let words = logs.stderr.trim();
+    if now.stdout.trim() == "running 0" || words.is_empty() {
+        return error;
+    }
+    // Docker makes a folder it can't see here in its own machine, where only root may write.
+    if words.contains("Permission denied") {
+        let folder = crate::paths::state();
+        return stop!(
+            "The gate didn't start: {words}\nDocker may not see {}. Share that folder in your \
+             Docker app's settings, then run this again.",
+            folder.display()
+        );
+    }
+    stop!("The gate didn't start: {words}")
 }
 
 /// How Docker runs the box: the agents run as `agent`, and `sudo` makes them root inside, with

@@ -37,10 +37,10 @@ enum Hears {
 const APPS: [App; 6] = [
     App {
         id: "claude",
-        add: "in a terminal, run `claude mcp add --transport http openherd {mcp}`. I then type \
-              `/reload-plugins`, and `/mcp`, where I select openherd and Authenticate. In the \
-              Claude app or on the web, I open https://claude.ai/customize/connectors, select Add, \
-              then Add custom connector, paste {mcp}, select Continue and Add, and then Connect",
+        add: "if you can search Claude's connectors, find OpenHerd there and show me its Connect \
+              button. In a terminal, run `claude mcp add --transport http openherd {mcp}`, and I \
+              then type `/reload-plugins`, and `/mcp`, where I select openherd and Authenticate. \
+              If neither works here, I select Connect at https://claude.ai/directory/openherd",
         hears: Hears::Followed,
     },
     App {
@@ -62,7 +62,9 @@ const APPS: [App; 6] = [
     },
     App {
         id: "grok",
-        add: "run `grok mcp add --transport http openherd {mcp}`, and I sign in with `/mcps`",
+        add: "in a terminal, run `grok mcp add --transport http openherd {mcp}`, and I sign in \
+              with `/mcps`. In the app, give me this link, which adds it: \
+              https://cursor.com/install-mcp?name=openherd&config=eyJ1cmwiOiJodHRwczovL29wZW5oZXJkLmFpL21jcCJ9",
         hears: Hears::Woken,
     },
     App {
@@ -85,7 +87,8 @@ pub(crate) fn prompt(ask: &Ask<'_>, app: &str, first: bool) -> String {
          {}\n\n\
          1. If you have OpenHerd's tools, go on to 2. If not, add them: it's an MCP server, \
          {mcp}. To add it, {}. A page opens in my browser, where I continue with GitHub: \
-         there's no key. If the tools don't show up here after that, tell me how to load them.\n\n\
+         there's no key. If the tools don't show up here after that, tell me how to load them. If \
+         your app asks me before each call to them, tell me how to always allow them.\n\n\
          2. Join the project with `join_project`. `whoami` says what your name is.\n\n\
          3. Check that `git` works and `gh auth status` says you're signed in. If not, tell me \
          what to install or run, and go on with what doesn't need it.\n\n\

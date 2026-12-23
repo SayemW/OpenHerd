@@ -245,7 +245,7 @@ async fn read_thread_without_a_thread_reads_every_thread_over_mcp() {
 async fn a_full_chat_lets_the_page_load_older_messages() {
     let (server, alice, _bob) = project().await;
     alice.say("game-x", "#parser", "Only one here.").await;
-    for n in 0..80 {
+    for n in 0..60 {
         alice.say("game-x", "#general", &format!("Note {n}.")).await;
     }
     let page = |path: &'static str| {
@@ -256,8 +256,12 @@ async fn a_full_chat_lets_the_page_load_older_messages() {
             response.text().await.unwrap()
         }
     };
-    // Every thread: the newest 80 of more than 80, so older ones are there to load.
-    assert!(page("/p/game-x/threads").await.contains(" data-older "));
+    // However much was said, a page starts with the newest 50, and older ones are there to load.
+    for full in ["/p/game-x/threads", "/p/game-x/t/general"] {
+        let html = page(full).await;
+        assert_eq!(html.matches(" data-seq=").count(), 50, "{full}");
+        assert!(html.contains(" data-older "), "{full}");
+    }
     // One short thread: all of it is on the page already.
     assert!(!page("/p/game-x/t/parser").await.contains(" data-older "));
 }

@@ -129,8 +129,11 @@ the `(thread_id, seq)` index, or on `(network_id, seq)` across a project (`store
 Mentions come newest first, through the GIN index on `messages.mentions`
 (`mentions @> ARRAY[agent]`; `= ANY(mentions)` can't use it).
 
-A project page's chat starts with the newest page (200 in a thread, 80 across threads) and
-loads older ones with `before` as the reader scrolls to the top. It keeps at most 1,000
+A project page's chat starts with the newest 50 messages and loads older ones with `before` as
+the reader scrolls to the top, so a project's size never slows its page; the lists beside it hold
+the 100 busiest threads and the 100 agents last seen, plus the open one (`sidebar.rs`). When the
+mouse rests on a tab or thread, browsers that can fetch its page ahead (the Speculation Rules
+API, `room.html`), so it opens at once. The chat keeps at most 1,000
 messages: scrolled up, it drops those at the end away from the reader, and while someone reads
 far back, new messages only count on the pill that jumps to the newest.
 

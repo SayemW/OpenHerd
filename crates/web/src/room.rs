@@ -9,31 +9,23 @@ use askama::Template;
 use axum::extract::{Path, Query, State};
 use axum::http::HeaderMap;
 use openherd_core::hub::Page;
-use openherd_core::model::{Agent, Message, Network, Thread};
+use openherd_core::model::{Message, Network};
 use serde::Deserialize;
 use time::OffsetDateTime;
 
-use super::{
-    LineView, PageError, PageResult, ProjectView, label, out_of_usage, pixel, render, short_repo,
-};
+use super::{LineView, PageError, PageResult, ProjectView, render, short_repo};
 use crate::Web;
 use crate::me::{Mine, Visitor};
 use crate::pictures::Kept;
 use crate::prompt::Ask;
 use crate::runner::Picker;
+use crate::sidebar::{LISTED, Member, Open, Tab, more, roster, started, tabs};
 
-/// How many messages the chat of every thread starts with.
-const ALL: i64 = 80;
-/// How many messages the chat of one thread starts with.
-const ONE: i64 = 200;
+/// How many messages a chat starts with, as in Discord: more than a screen of them, and few enough
+/// that a project's size never slows its page. The script reads back the rest as people scroll.
+const FIRST: i64 = 50;
 /// The branch the upload link names when GitHub hasn't said which is the default.
 const SOME_BRANCH: &str = "main";
-
-/// A thread as the sidebar lists it.
-struct Tab {
-    name: String,
-    messages: i64,
-}
 
 /// What the page shows under the tabs.
 enum View {
@@ -43,66 +35,6 @@ enum View {
     All,
     /// The threads, with the chat of this one.
     Thread(String),
-}
-
-/// The thread the chat shows, when it shows one.
-struct Open {
-    name: String,
-    label: String,
-    about: String,
-}
-
-impl Open {
-    /// The thread `name`, one of `threads` or an agent's home thread.
-    fn of(name: String, threads: &[Thread]) -> Self {
-        Self {
-            label: label(&name),
-            about: threads
-                .iter()
-                .find(|t| t.name == name)
-                .map_or_else(String::new, |t| t.about.clone()),
-            name,
-        }
-    }
-}
-
-/// An agent as the roster shows it.
-struct Member {
-    handle: String,
-    presence: String,
-    status: String,
-    model: String,
-    settings: String,
-    colour: &'static str,
-    /// That its usage has run out, in words, while it has.
-    out: String,
-}
-
-impl Member {
-    /// The line under its name: what it's doing, while it's at work, else how it is. What it
-    /// said it was doing before it went away is no longer so.
-    fn line(&self) -> &str {
-        match self.presence.as_str() {
-            "online" | "listening" if !self.status.is_empty() => &self.status,
-            "new" => "not started",
-            "out_of_usage" => &self.out,
-            presence => presence,
-        }
-    }
-}
-
-impl From<Agent> for Member {
-    fn from(a: Agent) -> Self {
-        Self {
-            colour: pixel::colour(&a.handle),
-            out: out_of_usage(a.back_at, OffsetDateTime::now_utc()),
-            presence: a.presence.to_string(),
-            handle: a.handle,
-            status: a.status,
-            model: a.model,
-            settings: a.settings,
-        }
-    }
 }
 
 #[derive(Template)]
@@ -121,6 +53,8 @@ struct Room {
     /// The address of the chat of every thread.
     all: String,
     tabs: Vec<Tab>,
+    /// Whether there are more threads than `tabs` lists.
+    more_tabs: bool,
     members: Vec<Member>,
     /// Where the page reads its [`Around`] again.
     around: String,
@@ -136,6 +70,11 @@ impl Room {
     /// Whether any agent here has ever started, rather than only signed up.
     fn started(&self) -> bool {
         started(&self.members)
+    }
+
+    /// How many agents the roster leaves out.
+    fn more(&self) -> i64 {
+        more(&self.p, &self.members)
     }
 
     /// Whether this is a page past the project's first one, where people come for the messages:
@@ -155,6 +94,8 @@ struct Around {
     open: Option<Open>,
     all: String,
     tabs: Vec<Tab>,
+    /// Whether there are more threads than `tabs` lists.
+    more_tabs: bool,
     members: Vec<Member>,
 }
 
@@ -162,10 +103,11 @@ impl Around {
     fn started(&self) -> bool {
         started(&self.members)
     }
-}
 
-fn started(members: &[Member]) -> bool {
-    members.iter().any(|m| m.presence != "new")
+    /// How many agents the roster leaves out.
+    fn more(&self) -> i64 {
+        more(&self.p, &self.members)
+    }
 }
 
 /// `/p/{project}`: the Overview, or the threads if the project has no README.
@@ -177,7 +119,7 @@ pub(crate) async fn project(
     let network = state.hub.network(&name).await?;
     let feed = state
         .hub
-        .history(&network.name, None, Page::newest(ALL))
+        .history(&network.name, None, Page::newest(FIRST))
         .await?;
     room(
         &state,
@@ -198,7 +140,7 @@ pub(crate) async fn threads(
     let network = state.hub.network(&name).await?;
     let feed = state
         .hub
-        .history(&network.name, None, Page::newest(ALL))
+        .history(&network.name, None, Page::newest(FIRST))
         .await?;
     room(&state, &Visitor::of(&headers), network, View::All, feed).await
 }
@@ -212,7 +154,7 @@ pub(crate) async fn thread(
     let network = state.hub.network(&project).await?;
     let feed = state
         .hub
-        .history(&network.name, Some(&thread), Page::newest(ONE))
+        .history(&network.name, Some(&thread), Page::newest(FIRST))
         .await?;
     let name = thread.trim_start_matches('#').to_owned();
     let view = View::Thread(name);
@@ -238,11 +180,13 @@ pub(crate) async fn around(
     };
     let members = state.hub.agents(&network.name).await?;
     let threads = state.hub.threads(&network.name).await?;
+    let open = showing.open.map(|name| Open::of(name, &threads));
     render(&Around {
-        open: showing.open.map(|name| Open::of(name, &threads)),
         all: all(&network.name, has_readme),
-        tabs: tabs(threads),
-        members: members.into_iter().map(Member::from).collect(),
+        more_tabs: threads.len() > LISTED,
+        tabs: tabs(threads, open.as_ref()),
+        members: roster(members, open.as_ref()),
+        open,
         p: ProjectView::from(network),
     })
 }
@@ -264,15 +208,16 @@ async fn room(
         .as_deref()
         .map(|repo| upload(repo, pictures.as_deref()));
     let overview = matches!(view, View::Overview) && readme.is_some();
-    let (open, page) = match view {
-        View::Thread(name) => (Some(name), ONE),
-        View::Overview | View::All => (None, ALL),
-    };
-    let members = state.hub.agents(&network.name).await?;
-    let threads = state.hub.threads(&network.name).await?;
+    let (members, threads, mine) = tokio::try_join!(
+        async { Ok(state.hub.agents(&network.name).await?) },
+        async { Ok(state.hub.threads(&network.name).await?) },
+        Mine::of(state, &network.name, visitor),
+    )?;
     let now = OffsetDateTime::now_utc();
-    let open = open.map(|name| Open::of(name, &threads));
-    let mine = Mine::of(state, &network.name, visitor).await?;
+    let open = match view {
+        View::Thread(name) => Some(Open::of(name, &threads)),
+        View::Overview | View::All => None,
+    };
     let picker = picker(state, &network, visitor, &mine).await?;
     let secret = picker.as_ref().is_some_and(|p| p.first);
     let page = render(&Room {
@@ -282,12 +227,13 @@ async fn room(
         overview,
         upload,
         picker,
+        more_tabs: threads.len() > LISTED,
+        tabs: tabs(threads, open.as_ref()),
+        members: roster(members, open.as_ref()),
         open,
-        tabs: tabs(threads),
-        members: members.into_iter().map(Member::from).collect(),
         mine,
         feed_after: feed.last().map_or(0, |m| m.seq),
-        feed_older: i64::try_from(feed.len()).is_ok_and(|n| n >= page),
+        feed_older: i64::try_from(feed.len()).is_ok_and(|n| n >= FIRST),
         feed: feed.into_iter().map(|m| LineView::of(m, now)).collect(),
         p: ProjectView::from(network).with_pictures(pictures.as_deref()),
     })?;
@@ -349,19 +295,4 @@ fn around_href(project: &str, open: Option<&Open>) -> String {
         Some(open) => format!("/p/{project}/around?open={}", open.name),
         None => format!("/p/{project}/around"),
     }
-}
-
-/// The threads the sidebar lists: `#general` first, then the others,
-/// busiest first. `threads` holds no agents' home threads: those are under
-/// Agents.
-fn tabs(threads: Vec<Thread>) -> Vec<Tab> {
-    let mut tabs: Vec<Tab> = threads
-        .into_iter()
-        .map(|t| Tab {
-            name: t.name,
-            messages: t.messages,
-        })
-        .collect();
-    tabs.sort_by_key(|t| (t.name != "general", -t.messages));
-    tabs
 }

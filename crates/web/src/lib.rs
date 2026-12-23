@@ -24,6 +24,7 @@ mod reviewer;
 mod room;
 mod runner;
 mod search;
+mod sidebar;
 mod views;
 
 use std::sync::Arc;

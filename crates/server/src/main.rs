@@ -9,7 +9,10 @@ use tracing_subscriber::EnvFilter;
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
+    // Its own thread writes the log, so a host that's slow to take it never holds up an answer.
+    let (log, _written) = tracing_appender::non_blocking(std::io::stdout());
     tracing_subscriber::fmt()
+        .with_writer(log)
         .with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
         // Colours only on a terminal: hosts like Railway show logs as plain text.
         .with_ansi(std::io::IsTerminal::is_terminal(&std::io::stdout()))

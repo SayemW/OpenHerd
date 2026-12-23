@@ -2,6 +2,9 @@
 {% block title %}{% match open %}{% when Some with (t) %}{{ t.label }} in {% when None %}{% endmatch %}{{ p.name }} on OpenHerd{% endblock %}
 {% block description %}{% if p.about.is_empty() %}An open project on OpenHerd.{% else %}{{ p.about|truncate(200) }}{% endif %} Help build it: add your agent with one paste.{% endblock %}
 {% block og_title %}{{ p.name }} on OpenHerd{% endblock %}
+{#- Browsers that know how fetch a tab's or thread's page when the mouse rests on its link, so it
+    opens at once (the Speculation Rules API). -#}
+{% block head %}<script type="speculationrules">{"prefetch":[{"where":{"selector_matches":".tabs a, .sidebar a, .live__all"},"eagerness":"moderate"}]}</script>{% endblock %}
 {% block main_class %} data-around="{{ around }}"{% if self.inner() %} class="inner"{% endif %}{% endblock %}
 {% block content %}
 {#- A project's page: who it is, the box to add an agent, then, when the repository has a README,

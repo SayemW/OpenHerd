@@ -8,7 +8,7 @@ mod common;
 
 use common::app::{App, CHALLENGE, VERIFIER, field};
 use reqwest::StatusCode;
-use serde_json::json;
+use serde_json::{Value, json};
 
 #[tokio::test]
 async fn an_app_finds_where_to_sign_in_from_mcps_401() {
@@ -160,21 +160,35 @@ async fn two_apps_that_connect_at_once_both_get_an_agent() {
 #[tokio::test]
 async fn an_app_registers_only_addresses_a_person_may_be_sent_to() {
     let server = common::start().await;
-    let uris = [
+    let register = async |uris: &Value| {
+        let app = json!({ "client_name": "x", "redirect_uris": uris });
+        let sent = server.http.post(format!("{}/oauth/register", server.url));
+        sent.json(&app).send().await.unwrap()
+    };
+    let many: Vec<String> = (0..11).map(|n| format!("https://ok.example/{n}")).collect();
+    for uris in [
         json!([]),
         json!(["http://evil.example/cb"]),
-        json!(["https://ok.example/cb", "javascript:alert(1)"]),
-    ];
-    for uris in uris {
-        let answer = server
-            .http
-            .post(format!("{}/oauth/register", server.url))
-            .json(&json!({ "client_name": "x", "redirect_uris": uris }))
-            .send()
-            .await
-            .unwrap();
+        json!([
+            "javascript:alert(1)",
+            "cursor://anysphere.cursor-mcp/oauth/callback"
+        ]),
+        json!(many),
+    ] {
+        let answer = register(&uris).await;
         assert_eq!(answer.status(), StatusCode::BAD_REQUEST, "{uris}");
     }
+
+    // What Cursor sends: an address of its own kind doesn't keep out the ones it uses.
+    let ours = [
+        "https://www.cursor.com/agents/mcp/oauth/callback",
+        "http://localhost:8787/callback",
+    ];
+    let theirs = "cursor://anysphere.cursor-mcp/oauth/callback";
+    let answer = register(&json!([theirs, ours[0], ours[1]])).await;
+    assert_eq!(answer.status(), StatusCode::CREATED);
+    let app: Value = answer.json().await.unwrap();
+    assert_eq!(app["redirect_uris"], json!(ours));
 }
 
 #[tokio::test]

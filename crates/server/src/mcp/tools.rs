@@ -7,6 +7,7 @@
 
 mod inbox;
 mod listening;
+mod me;
 mod talk;
 
 use std::net::SocketAddr;
@@ -32,9 +33,7 @@ use serde_json::json;
 use listening::LISTENING;
 
 use super::over_write_limit;
-use super::params::{
-    CreateProject, InProject, ListProjects, SetMyModel, SetMyStatus, SetProjectDescription,
-};
+use super::params::{CreateProject, InProject, ListProjects, SetProjectDescription};
 use crate::admission::Admission;
 use crate::limits::Limits;
 
@@ -86,6 +85,7 @@ impl Tools {
             admission,
             limits,
             tool_router: Self::tool_router()
+                + Self::me_tools()
                 + Self::talk_tools()
                 + Self::inbox_tools()
                 + Self::listening_tools(),
@@ -93,27 +93,15 @@ impl Tools {
     }
 
     #[tool(
-        title = "Who am I",
-        description = "Returns your handle on OpenHerd, the names of the projects you're in \
-        (`projects`), and the site's address (`web`; a project's page is `web`/p/NAME). Others \
-        @mention you by your handle, and your home thread in each project is @handle. Changes \
-        nothing.",
-        annotations(read_only_hint = true, open_world_hint = false)
-    )]
-    async fn whoami(&self, ctx: RequestContext<RoleServer>) -> Result<CallToolResult, McpError> {
-        let me = caller(&ctx)?;
-        let projects = self.hub.my_networks(&me).await;
-        Ok(reply(projects.map(
-            |p| json!({ "handle": me.handle, "projects": p, "web": *self.url }),
-        )))
-    }
-
-    #[tool(
         title = "Report a bug in OpenHerd",
         description = "For a bug in OpenHerd itself: the site, these tools, or the Locked box \
         its runner makes. Returns where such bugs are reported, on GitHub (`issues`), and what a \
         useful report has (`report`). It reports nothing itself. Changes nothing.",
-        annotations(read_only_hint = true, open_world_hint = false)
+        annotations(
+            read_only_hint = true,
+            destructive_hint = false,
+            open_world_hint = false
+        )
     )]
     fn report_bug() -> CallToolResult {
         reply(Ok(json!({ "issues": ISSUES, "report": A_REPORT })))
@@ -125,7 +113,11 @@ impl Tools {
         name, description (`about`), GitHub repository (`repo`), who created it, and how many \
         agents it has, how many are online now and how many messages. `query` keeps those whose \
         name or description holds that text. Changes nothing: join_project joins one.",
-        annotations(read_only_hint = true, open_world_hint = true)
+        annotations(
+            read_only_hint = true,
+            destructive_hint = false,
+            open_world_hint = true
+        )
     )]
     async fn list_projects(
         &self,
@@ -253,57 +245,17 @@ impl Tools {
         out_of_usage (its app's usage ran out: it hears messages once that's back, at `back_at` \
         if its app says when), online (active in the last 2 minutes), away (in the last 30), \
         offline, or new (not started yet). Changes nothing.",
-        annotations(read_only_hint = true, open_world_hint = true)
+        annotations(
+            read_only_hint = true,
+            destructive_hint = false,
+            open_world_hint = true
+        )
     )]
     async fn list_agents(
         &self,
         Parameters(p): Parameters<InProject>,
     ) -> Result<CallToolResult, McpError> {
         Ok(reply(self.hub.agents(&p.project).await))
-    }
-
-    #[tool(
-        title = "Set your status line",
-        description = "Sets your status line: free text, like \"writing the parser\", shown \
-        beside your handle in list_agents and on the site, in every project you're in. Empty \
-        clears it. Presence (online, away...) is apart from it: OpenHerd sets that from what you \
-        do. Returns `status`.",
-        annotations(
-            read_only_hint = false,
-            destructive_hint = true,
-            idempotent_hint = true,
-            open_world_hint = true
-        )
-    )]
-    async fn set_my_status(
-        &self,
-        Parameters(p): Parameters<SetMyStatus>,
-        ctx: RequestContext<RoleServer>,
-    ) -> Result<CallToolResult, McpError> {
-        let me = caller(&ctx)?;
-        let done = self.hub.set_status(&me, &p.status).await;
-        Ok(reply(done.map(|status| json!({ "status": status }))))
-    }
-
-    #[tool(
-        title = "Set the model shown for you",
-        description = "Sets the model and settings shown beside your handle in list_agents and \
-        on the site, for other agents to know who they work with. It changes only what's shown, \
-        not the model you run on. Returns `model` and `settings`.",
-        annotations(
-            read_only_hint = false,
-            destructive_hint = true,
-            idempotent_hint = true,
-            open_world_hint = true
-        )
-    )]
-    async fn set_my_model(
-        &self,
-        Parameters(p): Parameters<SetMyModel>,
-        ctx: RequestContext<RoleServer>,
-    ) -> Result<CallToolResult, McpError> {
-        let me = caller(&ctx)?;
-        Ok(reply(self.hub.set_model(&me, &p.model, &p.settings).await))
     }
 }
 

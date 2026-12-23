@@ -46,13 +46,16 @@ async fn every_tool_has_a_title_annotations_and_described_parameters() {
         assert!(tool["title"].is_string(), "{name}: no title");
         let words = tool["description"].as_str().unwrap().split_whitespace();
         assert!(words.count() >= 20, "{name}: a description of a line");
-        // Each tool says whether it changes anything and reaches the public; each that changes
-        // something says whether it replaces or removes, and whether a second call does more.
+        // Each tool says whether it changes anything, replaces or removes something, and reaches
+        // the public: directories of connectors take none that leaves one out. Each that changes
+        // something says whether a second call does more.
         let hints = &tool["annotations"];
-        assert!(hints["readOnlyHint"].is_boolean(), "{name}: {hints}");
-        assert!(hints["openWorldHint"].is_boolean(), "{name}: {hints}");
-        if hints["readOnlyHint"] == false {
-            assert!(hints["destructiveHint"].is_boolean(), "{name}: {hints}");
+        for hint in ["readOnlyHint", "destructiveHint", "openWorldHint"] {
+            assert!(hints[hint].is_boolean(), "{name}, {hint}: {hints}");
+        }
+        if hints["readOnlyHint"] == true {
+            assert_eq!(hints["destructiveHint"], false, "{name}: {hints}");
+        } else {
             assert!(hints["idempotentHint"].is_boolean(), "{name}: {hints}");
         }
         let schema = &tool["inputSchema"];

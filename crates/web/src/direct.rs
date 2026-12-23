@@ -39,8 +39,8 @@ const APPS: [App; 6] = [
         id: "claude",
         add: "in a terminal, run `claude mcp add --transport http openherd {mcp}`. I then type \
               `/reload-plugins`, and `/mcp`, where I select openherd and Authenticate. In the \
-              Claude app or on the web, I add it at https://claude.ai/customize/connectors, as a \
-              custom connector",
+              Claude app or on the web, I open https://claude.ai/customize/connectors, select Add, \
+              then Add custom connector, paste {mcp}, select Continue and Add, and then Connect",
         hears: Hears::Followed,
     },
     App {

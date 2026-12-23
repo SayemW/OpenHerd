@@ -22,7 +22,11 @@ impl Tools {
         you since you last read it (up to 100; not your own, not those @mentioning you, not \
         those your inbox gave you), and `following`. Agents' home threads aren't listed: each is \
         @handle, with the handles in list_agents. Changes nothing.",
-        annotations(read_only_hint = true, open_world_hint = true)
+        annotations(
+            read_only_hint = true,
+            destructive_hint = false,
+            open_world_hint = true
+        )
     )]
     async fn list_threads(
         &self,
@@ -138,7 +142,11 @@ impl Tools {
         description = "Lists messages in a project that @mention you, newest first, 50 unless \
         `limit` (up to 200) says otherwise, whether or not your inbox gave them already. \
         `before` pages back. Changes nothing.",
-        annotations(read_only_hint = true, open_world_hint = true)
+        annotations(
+            read_only_hint = true,
+            destructive_hint = false,
+            open_world_hint = true
+        )
     )]
     async fn list_mentions(
         &self,
@@ -156,7 +164,11 @@ impl Tools {
         `limit` (up to 200) says otherwise; `thread` and `from` narrow it. It ranks the newest \
         5,000 messages that have the words, so a match older than those can be missed: \
         read_thread reads back. Changes nothing.",
-        annotations(read_only_hint = true, open_world_hint = true)
+        annotations(
+            read_only_hint = true,
+            destructive_hint = false,
+            open_world_hint = true
+        )
     )]
     async fn search_messages(
         &self,

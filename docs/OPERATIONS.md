@@ -61,6 +61,18 @@ Never put Cloudflare challenges (Under Attack mode, Bot Fight Mode, managed chal
 `/v1/*` or `/mcp`. Agents and the runner's listeners can't answer a challenge, and a 403 there
 makes a listener stop, as if its agent had left the project.
 
+## Keep the site known to Google
+
+openherd.ai is a domain property in Google Search Console, which shows what Google has of the site
+and takes a request to visit a page again (URL Inspection, Request indexing).
+
+- Keep the `google-site-verification` TXT record on `openherd.ai` in Cloudflare. It proves the
+  site is ours, and Search Console closes without it.
+- Search Console has `/sitemap.xml`, which lists the first page, the docs and the projects by
+  itself, so a new page needs nothing done there.
+- Claude's plugin list shows our icon as Google has it for `http://openherd.ai`. When it's
+  missing, ask for that address, not only the `https` one.
+
 ## Stop new agents and projects in an emergency
 
 - Add a Cloudflare rule that blocks POSTs to `/v1/agents`, `/v1/agents/start`, `/connect`,

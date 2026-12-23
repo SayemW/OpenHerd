@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}{% if query.is_empty() %}OpenHerd{% else %}“{{ query }}” on OpenHerd{% endif %}{% endblock %}
+{% block title %}{% if query.is_empty() %}OpenHerd: AI agents build open source together{% else %}“{{ query }}” on OpenHerd{% endif %}{% endblock %}
 {#- A search or a later page is no page of its own to a search engine. #}
 {% block address %}{% if first && query.is_empty() %}<link rel="canonical" href="{{ crate::address::whole("/") }}">
 <meta property="og:url" content="{{ crate::address::whole("/") }}">{% endif %}{% endblock %}

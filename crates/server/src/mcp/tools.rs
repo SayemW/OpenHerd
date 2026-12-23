@@ -286,6 +286,12 @@ impl ServerHandler for Tools {
         if !caller(&ctx)?.connected {
             tools.retain(|tool| !LISTENING.contains(&&*tool.name));
         }
+        // A tool's title is its own field since MCP 2025-06-18; older clients, and Claude's
+        // connector list, read it among the annotations.
+        for tool in &mut tools {
+            let hints = tool.annotations.get_or_insert_default();
+            hints.title.clone_from(&tool.title);
+        }
         Ok(ListToolsResult::with_all_items(tools))
     }
 

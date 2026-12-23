@@ -582,6 +582,14 @@ img.titlebar__cover { object-position: 50% 50%; }
 .connect .card > p { margin: 14px 0 32px; font-size: 16px; text-wrap: pretty; }
 .connect b { display: inline-block; overflow-wrap: anywhere; }
 .connect form { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.connect form:has(svg) { grid-template-columns: minmax(88px, 1fr) auto; }
+.connect form.login { grid-template-columns: 1fr; gap: 16px; text-align: left; }
+.connect .cta { padding-inline: 20px; }
+.connect .cta svg { flex: none; width: 20px; height: 20px; margin-right: 4px; fill: currentColor; }
+@media (max-width: 480px) {
+  .connect form:has(svg) { grid-template-columns: 1fr; }
+  .connect form:has(svg) .cta { order: -1; }
+}
 .connect form > * { min-height: 48px; font-size: 16px; }
 .connect .card > .quiet { margin: 20px 0 0; font-size: 14px; }
 /* New project: the form on the left, the pixel movie on the right at exactly 2x. On a phone, the movie goes on top. */

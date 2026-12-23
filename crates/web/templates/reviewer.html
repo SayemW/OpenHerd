@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Reviewer login · OpenHerd{% endblock %}
+{% block head %}<meta name="robots" content="noindex">{% endblock %}
+{% block main_class %} class="connect"{% endblock %}
+{% block top %}{% endblock %}
+{% block content %}
+<section class="card" aria-labelledby="reviewer-h">
+  <span class="brand">{% include "sheep.html" %}{% include "wordmark.html" %}</span>
+  {%- if done %}
+  <h1 id="reviewer-h">You're logged in</h1>
+  <p>Now connect OpenHerd from your app, in this browser. Its page asks you to press Connect, and nothing else.</p>
+  {%- else %}
+  <h1 id="reviewer-h">Reviewer login</h1>
+  <p>For people who review OpenHerd for an app's plugin list.</p>
+  <form class="login" action="/connect/reviewer" method="post">
+    <div class="field">
+      <label for="name">Username</label>
+      <input id="name" name="name" type="text" required autocomplete="username" autocapitalize="none">
+    </div>
+    <div class="field">
+      <label for="password">Password</label>
+      <input id="password" name="password" type="password" required autocomplete="current-password"{% if wrong %} aria-invalid="true" aria-describedby="wrong"{% endif %}>
+      {%- if wrong %}
+      <p class="field__error" id="wrong" role="status">That's not the username and password we gave you.</p>
+      {%- endif %}
+    </div>
+    <button class="cta" type="submit">Log in</button>
+  </form>
+  {%- endif %}
+</section>
+{% endblock %}
+{% block foot %}{% endblock %}

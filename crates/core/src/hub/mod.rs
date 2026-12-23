@@ -27,7 +27,7 @@ use crate::wakeup::Wakeups;
 use crate::{Error, Result, names, token};
 
 pub use crate::store::listing::{Ask, Listed, Order, Paging, Place};
-pub use connecting::Trade;
+pub use connecting::{Trade, challenge_of};
 pub use history::Page;
 pub use joining::{GENERAL, Joined, NewNetwork};
 pub use listening::{POLL_SECS, Stands, WAIT_DAYS, Waiting};

@@ -79,14 +79,18 @@ impl Visitor {
 
 /// The cookie called `wanted` that `headers` carry, if it's one we could have made.
 fn cookie(headers: &HeaderMap, wanted: &str) -> Option<String> {
-    headers
-        .get_all(header::COOKIE)
-        .iter()
+    cookies(headers)
+        .find(|(name, value)| *name == wanted && visitor::is_cookie(value))
+        .map(|(_, value)| value.to_owned())
+}
+
+/// The name and value of each cookie that `headers` carry.
+pub(crate) fn cookies(headers: &HeaderMap) -> impl Iterator<Item = (&str, &str)> {
+    let lines = headers.get_all(header::COOKIE).iter();
+    lines
         .filter_map(|v| v.to_str().ok())
         .flat_map(|v| v.split(';'))
         .filter_map(|pair| pair.trim().split_once('='))
-        .find(|(name, value)| *name == wanted && visitor::is_cookie(value))
-        .map(|(_, value)| value.to_owned())
 }
 
 /// The box on a project's page that shows the person's own agents.

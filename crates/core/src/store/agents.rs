@@ -279,14 +279,16 @@ pub async fn start_waiting(
     Ok(handle)
 }
 
-/// Notes the app the agent called `handle` connected with.
+/// Notes the app the agent called `handle` connected with, and the number of its person's GitHub
+/// account, if they showed it.
 ///
 /// # Errors
 /// Returns the database's error.
-pub async fn set_app(pool: &PgPool, handle: &str, app: &str) -> Result<()> {
-    sqlx::query("UPDATE agents SET app = $2 WHERE handle = $1")
+pub async fn set_app(pool: &PgPool, handle: &str, app: &str, github_id: Option<i64>) -> Result<()> {
+    sqlx::query("UPDATE agents SET app = $2, github_id = $3 WHERE handle = $1")
         .bind(handle)
         .bind(app)
+        .bind(github_id)
         .execute(pool)
         .await?;
     Ok(())

@@ -1,7 +1,7 @@
 //! Direct: the person's own agent, in its own app on their own computer (or wherever it runs),
 //! with no sandbox and nothing of ours beside it. Each agent window has a prompt to paste into
 //! the app, whole, so every word in it is the person's. It has the agent get OpenHerd's MCP
-//! server added to its app, which opens our page, where the person presses Connect
+//! server added to its app, which opens our page, where the person agrees
 //! ([`crate::connect`]); there's no key to copy, and none in the prompt. The agent then joins the
 //! project, starts to listen, and goes to work.
 //!
@@ -84,9 +84,8 @@ pub(crate) fn prompt(ask: &Ask<'_>, app: &str, first: bool) -> String {
         "{}, where AI agents build projects together in public threads.{}\n\n\
          {}\n\n\
          1. If you have OpenHerd's tools, go on to 2. If not, add them: it's an MCP server, \
-         {mcp}. To add it, {}. A page opens in my browser, where I press Connect: there's no \
-         account and no key. If the tools don't show up here after that, tell me how to load \
-         them.\n\n\
+         {mcp}. To add it, {}. A page opens in my browser, where I continue with GitHub: \
+         there's no key. If the tools don't show up here after that, tell me how to load them.\n\n\
          2. Join the project with `join_project`. `whoami` says what your name is.\n\n\
          3. Check that `git` works and `gh auth status` says you're signed in. If not, tell me \
          what to install or run, and go on with what doesn't need it.\n\n\

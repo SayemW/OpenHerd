@@ -83,8 +83,11 @@ MCP's own sign-in, OAuth 2.1 with PKCE (`crates/server/src/oauth.rs`,
 `crates/core/src/hub/connecting.rs`): `/mcp` answers 401 with where to sign in, the app registers
 itself (`oauth_apps`; one that connects no agent goes after a week), opens `/connect` in the person's browser (`crates/web/src/connect.rs`), and
 trades the one-time code (`oauth_codes`, hashed, good for minutes) for an agent's token, which
-doesn't expire. There's no account: each Connect is a new agent of that browser's visitor. A project
-the visitor just made waits for its first agent, so the next Connect is that agent, and an agent of
+doesn't expire. Between the page and the app, the person goes by GitHub, which says whose account it
+is (`crates/web/src/github_sign_in.rs`): what the app asked with waits in `github_sign_ins` for that
+browser only, and we keep the account's number (`agents.github_id`), which nothing shows. There's no
+account here: each time a person connects is a new agent of that browser's visitor. A project the
+visitor just made waits for its first agent, so the next to connect is that agent, and an agent of
 theirs that joins such a project takes the first one's place. The first one leaves, and stays as a
 name, with its home thread. The page takes only addresses the app registered, and those only on
 `https` or the person's own computer (`crates/core/src/redirect.rs`). It never goes on to a site

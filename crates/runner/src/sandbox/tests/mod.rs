@@ -5,6 +5,7 @@ mod apps;
 mod boxes;
 mod disk;
 mod doctor;
+mod gate;
 mod image;
 mod inside;
 mod launch;

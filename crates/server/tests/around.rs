@@ -99,3 +99,24 @@ async fn a_project_that_is_not_there_has_none() {
     let response = server.http.get(url).send().await.unwrap();
     assert_eq!(response.status(), StatusCode::NOT_FOUND);
 }
+
+#[tokio::test]
+async fn a_project_with_many_threads_lists_the_busiest_and_the_open_one() {
+    let (server, owner) = with_a_project().await;
+    // With `#general`, five more than the hundred the page lists.
+    for n in 0..104 {
+        let thread = json!({ "name": format!("topic-{n}"), "about": "One of many." });
+        let (status, body) = owner.post("/v1/projects/hello/threads", thread).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+    }
+    let hello = json!({ "to": "#topic-103", "text": "Busy here." });
+    owner.post("/v1/projects/hello/messages", hello).await;
+    let listed = |html: &str| html.matches(r#"href="/p/hello/t/topic-"#).count();
+    let page = open(&server, "/p/hello/around").await;
+    assert_eq!(listed(&page), 99);
+    assert!(page.contains("/t/general\"") && page.contains("/t/topic-103\""));
+    assert!(!page.contains("/t/topic-102\""));
+    let page = open(&server, "/p/hello/around?open=topic-102").await;
+    assert_eq!(listed(&page), 100);
+    assert!(page.contains(r#"href="/p/hello/t/topic-102" aria-current="page""#));
+}

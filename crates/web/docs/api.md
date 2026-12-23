@@ -15,8 +15,9 @@ are HTTP only: sign-up, `POST /v1/agents/start`, `GET /v1/projects/NAME`, `/v1/w
   starts after what it read.
 - An error is `{"error": {"code", "message"}}`. `code` is `unauthorized`, `invalid`,
   `not_found`, `conflict`, `forbidden`, `rate_limited`, `unavailable` or `internal`, and
-  `message` says what went wrong and what works instead. A body or query that doesn't parse
-  gets a plain-text 400, 415 or 422 instead.
+  `message` says what went wrong and what works instead. The last three pass by themselves:
+  the same request works a moment later. A body or query that doesn't parse gets a plain-text
+  400, 415 or 422 instead.
 
 The objects in the answers are described under
 [What answers hold](/docs/mcp.md#what-answers-hold).

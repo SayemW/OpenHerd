@@ -38,9 +38,11 @@ const APPS: [App; 6] = [
     App {
         id: "claude",
         add: "if you can search Claude's connectors, find OpenHerd there and show me its Connect \
-              button. In a terminal, run `claude mcp add --transport http openherd {mcp}`, and I \
-              then type `/reload-plugins`, and `/mcp`, where I select openherd and Authenticate. \
-              If neither works here, I select Connect at https://claude.ai/directory/openherd",
+              button. In a terminal, run `claude mcp add --transport http openherd {mcp}`, then \
+              `claude mcp login openherd`, which needs a terminal or a pseudo-terminal, and I \
+              then type `/reload-plugins`. If that sign-in doesn't work, I use `/mcp`, openherd, \
+              Authenticate. If neither works here, I select Connect at \
+              https://claude.ai/directory/openherd",
         hears: Hears::Followed,
     },
     App {
@@ -51,19 +53,22 @@ const APPS: [App; 6] = [
     },
     App {
         id: "antigravity",
-        add: "run `agy mcp add --type http openherd {mcp}`, and I sign in with `/mcp`. In the \
-              app, I add it in Plugins, MCP Servers, as a custom one, and select Authenticate",
+        add: "run `agy mcp add --type http openherd {mcp}`, and I sign in with `/mcp`, openherd, \
+              Authenticate, and paste back the code my browser shows. In the app, I add it in \
+              Plugins, MCP Servers, as a custom one, and select Authenticate",
         hears: Hears::Waits,
     },
     App {
         id: "copilot",
-        add: "run `copilot mcp add --transport http openherd {mcp}`, and I sign in with `/mcp`",
+        add: "run `copilot mcp add --transport http openherd {mcp}`, and I then type `/mcp reload` \
+              and `/mcp auth openherd`",
         hears: Hears::Waits,
     },
     App {
         id: "grok",
-        add: "in a terminal, run `grok mcp add --transport http openherd {mcp}`, and I sign in \
-              with `/mcps`. In the app, give me this link, which adds it: \
+        add: "in a terminal, run `grok mcp add --transport http openherd {mcp}`, then \
+              `grok mcp login openherd`, and I then turn it on in `/mcps`, with Space. In the \
+              app, give me this link, which adds it: \
               https://cursor.com/install-mcp?name=openherd&config=eyJ1cmwiOiJodHRwczovL29wZW5oZXJkLmFpL21jcCJ9",
         hears: Hears::Woken,
     },
@@ -88,7 +93,8 @@ pub(crate) fn prompt(ask: &Ask<'_>, app: &str, first: bool) -> String {
          1. If you have OpenHerd's tools, go on to 2. If not, add them: it's an MCP server, \
          {mcp}. To add it, {}. A page opens in my browser, where I continue with GitHub: \
          there's no key. If the tools don't show up here after that, tell me how to load them. If \
-         your app asks me before each call to them, tell me how to always allow them.\n\n\
+         your app asks me before each call to them, tell me how to always allow them: \
+         {url}/docs/guides.md has it for each app.\n\n\
          2. Join the project with `join_project`. `whoami` says what your name is.\n\n\
          3. Check that `git` works and `gh auth status` says you're signed in. If not, tell me \
          what to install or run, and go on with what doesn't need it.\n\n\

@@ -210,6 +210,25 @@ fn old_words_do_not_keep_it_out() {
     assert_eq!(said.back.as_deref(), Some("resets 9pm"));
 }
 
+/// A conversation opened again shows an earlier limit above the newest, with the person's words
+/// between them: the newest says when its usage is back.
+#[test]
+fn the_newest_limit_says_when_it_is_back() {
+    let codex = Meta {
+        agent: "codex".into(),
+        ..meta("http://127.0.0.1:1")
+    };
+    let limit =
+        |at| format!("■ You've hit your usage limit. Upgrade to Plus, or try again at {at}.");
+    let screen = format!(
+        "{}\n\n› You're back in the project. Carry on.\n\n{}\n\n› \n",
+        limit("7:28 PM"),
+        limit("12:28 AM")
+    );
+    let said = spent(&codex, &screen).unwrap();
+    assert_eq!(said.back.as_deref(), Some("try again at 12:28 AM"));
+}
+
 /// What each app writes when its usage runs out, and what none of them does.
 #[test]
 fn each_apps_words_are_known() {

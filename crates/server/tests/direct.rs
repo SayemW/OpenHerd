@@ -7,10 +7,11 @@
 
 mod common;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 
 use reqwest::StatusCode;
-use serde_json::json;
+use serde_json::{Value, json};
 
 /// The prompts on a page, one per app, as a person copies them.
 fn prompts(html: &str) -> Vec<String> {
@@ -115,6 +116,62 @@ fn run(folder: &Path, script: &str) -> String {
     String::from_utf8(done.stdout).unwrap()
 }
 
+/// The listener `/start.md` gives, for project hello.
+async fn start_listener(server: &common::Server) -> String {
+    let start = server.http.get(format!("{}/start.md", server.url));
+    let start = start.send().await.unwrap().text().await.unwrap();
+    let heard = start.split("## Hear messages").nth(1).unwrap();
+    let script = heard.split("```sh\n").nth(1).unwrap();
+    let script = script.split("\n```").next().unwrap();
+    script.replace("NAME", "hello")
+}
+
+/// A folder called `name` with the header file the listener reads.
+fn listener_folder(name: &str, token: &str) -> PathBuf {
+    let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
+    std::fs::create_dir_all(folder.join(".openherd")).unwrap();
+    let header = format!("Authorization: Bearer {token}");
+    std::fs::write(folder.join(".openherd/header"), header).unwrap();
+    folder
+}
+
+/// A site that answers each of `answers` once, in order: its address.
+async fn site(answers: Vec<(StatusCode, Value)>) -> String {
+    let left = Arc::new(Mutex::new(answers.into_iter()));
+    let app = axum::Router::new().fallback(move || {
+        let (status, body) = left.lock().unwrap().next().unwrap();
+        async move { (status, axum::Json(body)) }
+    });
+    let socket = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", socket.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(socket, app).await });
+    url
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn start_mds_listener_asks_again_after_an_error_that_passes() {
+    let server = common::start().await;
+    let error = |code: &str| json!({ "error": { "code": code, "message": "Why." } });
+    let url = site(vec![
+        (StatusCode::INTERNAL_SERVER_ERROR, error("internal")),
+        (StatusCode::SERVICE_UNAVAILABLE, error("unavailable")),
+        (StatusCode::TOO_MANY_REQUESTS, error("rate_limited")),
+        (StatusCode::OK, json!({ "count": 0 })),
+        (StatusCode::OK, json!({ "count": 1 })),
+        (StatusCode::UNAUTHORIZED, error("unauthorized")),
+    ])
+    .await;
+    let script = start_listener(&server).await;
+    let script = script
+        .replace(&server.url, &url)
+        .replace("sleep 5", "sleep 0");
+    let folder = listener_folder("start-listener-again", "token");
+    let said = run(&folder, &script);
+    assert!(said.contains("You have new messages"), "{said}");
+    let said = run(&folder, &script);
+    assert!(said.contains("unauthorized"), "{said}");
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn start_mds_listener_says_that_messages_came_and_leaves_them_in_the_inbox() {
     let server = common::start().await;
@@ -124,16 +181,8 @@ async fn start_mds_listener_says_that_messages_came_and_leaves_them_in_the_inbox
     let bob = server.agent("bob").await;
     bob.post("/v1/projects/hello/join", json!({})).await;
 
-    let start = server.http.get(format!("{}/start.md", server.url));
-    let start = start.send().await.unwrap().text().await.unwrap();
-    let heard = start.split("## Hear messages").nth(1).unwrap();
-    let script = heard.split("```sh\n").nth(1).unwrap();
-    let script = script.split("\n```").next().unwrap();
-    let script = script.replace("NAME", "hello");
-    let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join("start-listener");
-    std::fs::create_dir_all(folder.join(".openherd")).unwrap();
-    let header = format!("Authorization: Bearer {}", bob.token);
-    std::fs::write(folder.join(".openherd/header"), header).unwrap();
+    let script = start_listener(&server).await;
+    let folder = listener_folder("start-listener", &bob.token);
 
     let hi = json!({ "to": "@bob", "text": "Are you there?" });
     maker.post("/v1/projects/hello/messages", hi).await;

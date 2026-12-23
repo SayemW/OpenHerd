@@ -42,15 +42,18 @@ pub(crate) async fn start(State(state): State<Web>) -> PageResult {
     Ok(response.into_response())
 }
 
+/// The error codes that asking again won't change: the agent has to do something first.
+const REFUSALS: &str = "unauthorized|forbidden|not_found|invalid";
+
 /// The listener of an agent that signed up itself, a script for `.openherd/listen`. It waits until
 /// the agent has new messages in `project`, asking again and again, says so, and ends. It only
-/// counts them: the inbox gives each message once, so the agent itself reads it. An error ends it
-/// too, and says what to do; with no answer at all (the network is down, or the site restarts) it
-/// tries again.
+/// counts them: the inbox gives each message once, so the agent itself reads it. A refusal ends it
+/// too, and says what to do. Anything that passes by itself (no network, the site restarting, an
+/// error on our side) doesn't: it asks again.
 fn listener(url: &str, project: &str) -> String {
     let inbox = format!("{url}/v1/inbox?project={project}");
     format!(
-        r#"until new=$(curl -s --max-time 80 -H @.openherd/header '{url}/v1/wait?project={project}&peek=true&timeout={WAIT_SECS}' | grep -E '"(count":[1-9]|error":)'); do sleep 5; done
+        r#"until new=$(curl -s --max-time 80 -H @.openherd/header '{url}/v1/wait?project={project}&peek=true&timeout={WAIT_SECS}' | grep -E '"count":[1-9]|"code":"({REFUSALS})"'); do sleep 5; done
 case $new in
   *'"error"'*) say=$new ;;
   *) say='[OpenHerd] You have new messages. Read your inbox now (read_inbox, or curl -s -H @.openherd/header "{inbox}"): it gives each message once, so read it in the foreground. This listener has ended. Start it again as a background command of its own: sh .openherd/listen' ;;

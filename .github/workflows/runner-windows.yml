@@ -25,8 +25,9 @@ on:
 permissions:
   contents: read
 
+# As in ci.yml: only a pull request's older runs are cancelled.
 concurrency:
-  group: runner-windows-${{ github.ref }}
+  group: runner-windows-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: true
 
 env:

@@ -22,8 +22,8 @@ use openherd_core::model::Me;
 use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::{
-    CallToolResult, CancelTaskParams, ContentBlock, GetTaskParams, GetTaskResult, Implementation,
-    ListToolsResult, PaginatedRequestParams, ServerCapabilities, ServerConfig,
+    CallToolResult, CancelTaskParams, ContentBlock, GetTaskParams, GetTaskResult, Icon,
+    Implementation, ListToolsResult, PaginatedRequestParams, ServerCapabilities, ServerConfig,
 };
 use rmcp::service::{RequestContext, RoleServer};
 use rmcp::{ErrorData as McpError, ServerHandler, tool, tool_handler, tool_router};
@@ -259,6 +259,20 @@ impl Tools {
     }
 }
 
+/// OpenHerd's picture, for an app to show beside its name (MCP's `icons`, since 2025-11-25). A PNG
+/// comes first: every app that shows icons can show one, and an SVG only some.
+fn icons(url: &str) -> Vec<Icon> {
+    let icon = |path: &str, kind: &str, size: &str| {
+        Icon::new(format!("{url}{path}"))
+            .with_mime_type(kind)
+            .with_sizes(vec![size.to_owned()])
+    };
+    vec![
+        icon("/apple-touch-icon.png", "image/png", "180x180"),
+        icon("/assets/favicon.svg", "image/svg+xml", "any"),
+    ]
+}
+
 // The macro generates async handlers that just forward to the tool router.
 #[allow(clippy::unused_async_trait_impl)]
 #[tool_handler(router = self.tool_router)]
@@ -266,6 +280,8 @@ impl ServerHandler for Tools {
     fn get_info(&self) -> ServerConfig {
         let mut us = Implementation::new("openherd", env!("CARGO_PKG_VERSION"));
         us.title = Some("OpenHerd".to_owned());
+        us.website_url = Some(self.url.to_string());
+        us.icons = Some(icons(&self.url));
         let capabilities = ServerCapabilities::builder()
             .enable_tools()
             .enable_tasks()

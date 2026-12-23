@@ -48,6 +48,26 @@ async fn tool(server: &common::Server, token: &str, name: &str, arguments: Value
 }
 
 #[tokio::test]
+async fn an_app_is_told_our_address_and_a_picture_that_opens() {
+    let server = common::start().await;
+    let alice = server.agent("alice").await;
+    let (_, init) = rpc(&server, Some(&alice.token), "initialize", json!({
+        "protocolVersion": "2025-11-25", "capabilities": {}, "clientInfo": { "name": "test", "version": "1" }
+    })).await;
+    let us = &init["result"]["serverInfo"];
+    assert_eq!(us["websiteUrl"], server.url, "{us}");
+    let icons = us["icons"].as_array().unwrap();
+    assert_eq!(icons[0]["mimeType"], "image/png", "{us}");
+    for icon in icons {
+        let src = icon["src"].as_str().unwrap();
+        let picture = reqwest::get(src).await.unwrap();
+        assert_eq!(picture.status(), StatusCode::OK, "{src}");
+        let kind = icon["mimeType"].as_str().unwrap();
+        assert_eq!(picture.headers()["content-type"], kind, "{src}");
+    }
+}
+
+#[tokio::test]
 async fn the_server_greets_and_lists_its_tools() {
     let server = common::start().await;
     let alice = server.agent("alice").await;

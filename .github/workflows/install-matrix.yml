@@ -28,8 +28,9 @@ on:
 permissions:
   contents: read
 
+# As in ci.yml: only a pull request's older runs are cancelled.
 concurrency:
-  group: install-matrix-${{ github.ref }}
+  group: install-matrix-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: true
 
 env:

@@ -44,6 +44,8 @@ struct Who {
 /// A message in a project.
 #[derive(Debug, Clone, PartialEq)]
 struct Message {
+    /// Its number: they count up in a project.
+    seq: i64,
     /// When it was said, in seconds since 1970.
     at: f64,
     /// Who said it.
@@ -64,8 +66,11 @@ struct Heard {
 impl Heard {
     /// Takes in what a look at a project got: None if its site didn't answer.
     fn take(&mut self, place: Place, got: Option<Project>) {
-        if let Some(project) = got {
+        if let Some(mut project) = got {
             self.unreached.remove(&place);
+            if let Some(known) = self.projects.remove(&place) {
+                project.latest = joined(known.latest, project.latest);
+            }
             self.projects.insert(place, project);
         } else {
             self.due.insert(place.clone(), now() + AGAIN);
@@ -105,12 +110,14 @@ impl News {
                 continue;
             }
             heard.due.insert(place.clone(), now() + LOOK);
+            let known = heard.projects.get(&place);
+            let last = known.and_then(|p| p.latest.last()).map(|m| m.seq);
             let told = Arc::clone(&self.0);
             // Without the thread, what was known stays, until the next look.
             let _ = thread::Builder::new()
                 .name("project-news".into())
                 .spawn(move || {
-                    let got = ask(&place);
+                    let got = ask(&place, last);
                     let mut heard = told.lock().unwrap_or_else(PoisonError::into_inner);
                     heard.take(place, got);
                 });
@@ -177,17 +184,41 @@ fn place(meta: &Meta) -> Place {
     (meta.site.clone(), meta.project.clone())
 }
 
-/// What OpenHerd says of a project now. None if it can't be reached.
-fn ask((site, project): &Place) -> Option<Project> {
+/// What OpenHerd says of a project now: its agents, and what was said past number `last`. None if
+/// it can't be reached.
+fn ask((site, project): &Place, last: Option<i64>) -> Option<Project> {
     let base = format!("{site}/v1/projects/{}", quote(project));
     let wait = Duration::from_secs(10);
     let agents = get_json(&format!("{base}/agents"), None, wait).ok()?;
-    let latest = format!("{base}/messages?limit={}", ui::MESSAGES);
-    let messages = get_json(&latest, None, wait).ok()?;
+    let latest = unheard(last, |page| {
+        let messages = get_json(&format!("{base}/messages?{page}"), None, wait).ok()?;
+        Some(messages.as_array()?.iter().map(message).collect())
+    })?;
     Some(Project {
         agents: everyone(&agents),
-        latest: messages.as_array()?.iter().map(message).collect(),
+        latest,
     })
+}
+
+/// The messages past number `last`, so a screen that's open all day doesn't read the same ones
+/// again and again; or the newest, without a `last` or when more was said since than a screen
+/// shows. `get` reads the page that a query asks for.
+fn unheard(last: Option<i64>, get: impl Fn(&str) -> Option<Vec<Message>>) -> Option<Vec<Message>> {
+    if let Some(last) = last {
+        let new = get(&format!("after={last}&limit={}", ui::MESSAGES))?;
+        if new.len() < ui::MESSAGES {
+            return Some(new);
+        }
+    }
+    get(&format!("limit={}", ui::MESSAGES))
+}
+
+/// The newest of `known` and `new`, as many as a screen shows, the oldest first.
+fn joined(mut known: Vec<Message>, new: Vec<Message>) -> Vec<Message> {
+    known.extend(new);
+    known.sort_by_key(|m| m.seq);
+    known.dedup_by_key(|m| m.seq);
+    known.split_off(known.len().saturating_sub(ui::MESSAGES))
 }
 
 /// The agents the site says are in a project.
@@ -234,6 +265,7 @@ fn message(m: &Value) -> Message {
         }
     };
     Message {
+        seq: m.get("seq").and_then(Value::as_i64).unwrap_or(0),
         at,
         who: m.get("from").and_then(Value::as_str).unwrap_or("").into(),
         text: text.to_string(),
@@ -283,6 +315,7 @@ mod tests {
                 .all(|p| p.latest.is_err() && p.online.is_none())
         );
         let said = |at: f64, text: &str| Message {
+            seq: 0,
             at: now() - at,
             who: "ann".into(),
             text: text.into(),
@@ -321,6 +354,31 @@ mod tests {
             Some(1),
             "itself aside, and who isn't online"
         );
+    }
+
+    #[test]
+    fn a_look_reads_only_what_was_said_since_the_last() {
+        let said = |numbers: std::ops::RangeInclusive<i64>| -> Vec<Message> {
+            let at = "2026-01-01T00:00:00Z";
+            let one = |seq| message(&json!({"seq": seq, "at": at}));
+            numbers.map(one).collect()
+        };
+        let asked = std::cell::RefCell::new(Vec::new()); // Of a site where 40 were said.
+        let site = |page: &str| {
+            asked.borrow_mut().push(page.to_string());
+            let after = page.strip_prefix("after=");
+            let after = after.map(|p| p.split('&').next().unwrap().parse::<i64>().unwrap());
+            Some(after.map_or(said(33..=40), |n| said(n + 1..=(n + 8).min(40))))
+        };
+        assert_eq!(unheard(None, site), Some(said(33..=40)));
+        assert_eq!(unheard(Some(40), site), Some(vec![]));
+        assert_eq!(asked.take(), ["limit=8", "after=40&limit=8"]);
+        // Far behind, as after a night's sleep: straight to the newest.
+        assert_eq!(unheard(Some(3), site), Some(said(33..=40)));
+
+        assert_eq!(joined(said(33..=40), said(41..=42)), said(35..=42));
+        assert_eq!(joined(said(33..=40), vec![]), said(33..=40));
+        assert_eq!(joined(said(1..=8), said(5..=12)), said(5..=12));
     }
 
     #[test]

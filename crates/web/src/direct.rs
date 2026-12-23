@@ -55,9 +55,10 @@ const APPS: [App; 6] = [
     },
     App {
         id: "antigravity",
-        add: "run `agy mcp add --type http openherd {mcp}`, and I sign in with `/mcp`, openherd, \
-              Authenticate, and paste back the code my browser shows. In the app, I add it in \
-              Plugins, MCP Servers, as a custom one, and select Authenticate",
+        add: "run `agy mcp add --type http openherd {mcp}`, which adds it to the terminal and the \
+              app. In a terminal, I then sign in with `/mcp`, openherd, Authenticate. In the \
+              app, I do that in Plugins, Installed, MCP Servers, where openherd may only show up \
+              after my next message here. I paste back the code my browser shows",
         hears: Hears::Waits,
     },
     App {

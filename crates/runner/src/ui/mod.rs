@@ -16,7 +16,6 @@ mod drawn;
 mod input;
 mod joined;
 mod key;
-mod letters;
 mod list;
 mod live;
 mod look;

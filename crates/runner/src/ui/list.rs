@@ -6,7 +6,6 @@ use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
-use super::letters::letters;
 use super::look::{AMBER, GREEN, MUTED, PICKED, RULE, bold, clip, paint, strong};
 use super::page::{indented, plain};
 use super::projects::{column, padded};
@@ -119,18 +118,20 @@ pub(crate) fn rows(v: &Now, home: bool) -> Vec<Row> {
 }
 
 /// The list on the left, `rows` tall: Home, adding an agent, the agents, and at the bottom those
-/// that left, by their names alone. `picked` stands out. The name over it is in the site's
-/// letters where all of it fits under them.
+/// that left, by their names alone. `picked` stands out.
 pub(crate) fn narrow(v: &Now, picked: &Row, rows: usize) -> Vec<Entry> {
     let cols = usize::from(COLS);
     let row = |a: &Agent, line| entry(line, Some((Row::Agent(a.name.clone()), picked, cols)));
     let home = indented([Span::raw("⌂ Home")]);
-    let mut list = vec![
+    let mut all = vec![
+        gap(),
+        entry(indented([strong("OpenHerd")]), None),
+        gap(),
         entry(home, Some((Row::Home, picked, cols))),
         add(picked, cols),
     ];
     for a in those(v, true) {
-        list.extend([
+        all.extend([
             gap(),
             row(a, state_line(a, &a.project, cols)),
             row(a, name_line(a, cols)),
@@ -138,30 +139,11 @@ pub(crate) fn narrow(v: &Now, picked: &Row, rows: usize) -> Vec<Entry> {
     }
     let mut past = past(v, cols);
     past.extend(those(v, false).map(|a| row(a, state_line(a, &a.name, cols))));
-    let mut all = name_over(rows.saturating_sub(list.len() + past.len()));
-    all.extend(list);
     // What's free is above those that left, but for a row under them.
     let free = rows.saturating_sub(all.len() + past.len());
     all.extend(std::iter::repeat_with(gap).take(free.saturating_sub(1)));
     all.extend(past);
     all
-}
-
-/// "OpenHerd" over the list, with a gap under it: in the site's letters if they fit in `room`
-/// rows, else in a line.
-fn name_over(room: usize) -> Vec<Entry> {
-    let mut big = vec![gap(), gap()];
-    big.extend(
-        letters()
-            .into_iter()
-            .map(|l| entry(indented(l.spans), None)),
-    );
-    big.push(gap());
-    if big.len() <= room {
-        big
-    } else {
-        vec![gap(), entry(indented([strong("OpenHerd")]), None), gap()]
-    }
 }
 
 /// The list across a window `cols` wide, with what each agent is doing.

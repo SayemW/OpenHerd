@@ -5,9 +5,8 @@ use termina::event::{KeyCode, Modifiers, MouseEventKind};
 use super::keys::mouse;
 use super::window::Shown;
 use super::{busy, column_of, row, row_of, several};
+use crate::ui::State;
 use crate::ui::list::{Row, wide};
-use crate::ui::look::INK;
-use crate::ui::{Now, State};
 
 #[test]
 fn arrows_go_through_the_rows_and_around() {
@@ -45,18 +44,11 @@ fn the_wheel_goes_through_the_rows_and_stops_at_the_ends() {
 }
 
 #[test]
-fn the_name_over_the_list_is_in_big_letters_where_theres_room() {
-    let letters = |cols, rows, v: Now| {
-        let buf = Shown::new(v, cols, rows).see();
-        let ink = |&(x, y): &(u16, u16)| buf[(x, y)].symbol() == " " && buf[(x, y)].bg == INK;
-        let all = (0..30).flat_map(|x| (0..rows).map(move |y| (x, y)));
-        let big = all.filter(ink).count() > 100;
-        assert_ne!(big, row_of(&buf, "OpenHerd").is_some(), "one of the two");
-        big
-    };
-    assert!(letters(120, 34, several()));
-    assert!(!letters(120, 26, several()), "the agents come first");
-    assert!(!letters(80, 34, several()), "a small window has a line");
+fn the_name_over_the_list_is_one_line_at_any_size() {
+    for (cols, rows) in [(80, 24), (120, 26), (120, 34), (220, 70)] {
+        let buf = Shown::new(several(), cols, rows).see();
+        assert_eq!(row_of(&buf, "OpenHerd"), Some(1), "{cols} by {rows}");
+    }
 }
 
 #[test]

@@ -33,30 +33,37 @@ async fn listens(agent: &common::Agent, more: &str) {
     assert_eq!(status, StatusCode::OK, "{body}");
 }
 
-/// `bob` in the project's agents, as `alice` sees it while `bob` waits with `more`.
-async fn bob_waiting(alice: &common::Agent, bob: &common::Agent, more: &str) -> Value {
+/// `alice` sees `bob` with `shown`, its presence and `back_at`, while `bob` waits with `more`. She
+/// looks for up to 10 s: a busy machine can be slow to start the wait.
+async fn alice_sees(alice: &common::Agent, bob: &common::Agent, more: &str, shown: Value) {
     let looks = async {
-        tokio::time::sleep(std::time::Duration::from_millis(400)).await;
-        let (_, all) = alice.get("/v1/projects/game-x/agents").await;
-        let all = all.as_array().unwrap().clone();
-        all.into_iter().find(|a| a["handle"] == "bob").unwrap()
+        let mut seen = Value::Null;
+        for _ in 0..100 {
+            let (_, all) = alice.get("/v1/projects/game-x/agents").await;
+            let all = all.as_array().unwrap();
+            let bob = all.iter().find(|a| a["handle"] == "bob").unwrap();
+            seen = json!([bob["presence"], bob["back_at"]]);
+            if seen == shown {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        }
+        assert_eq!(seen, shown, "bob waits with {more:?}");
     };
-    tokio::join!(looks, listens(bob, more)).0
+    tokio::join!(looks, listens(bob, more));
 }
 
+const BACK_AT: &str = "2099-01-02T03:04:05Z";
 const OUT: &str = "&out_of_usage=true&back_at=2099-01-02T03:04:05Z";
 
 #[tokio::test]
 async fn others_see_it_until_its_listener_says_its_back() {
     let (_server, alice, bob) = two_agents().await;
-    let out = bob_waiting(&alice, &bob, OUT).await;
-    assert_eq!(out["presence"], "out_of_usage", "{out}");
-    assert_eq!(out["back_at"], "2099-01-02T03:04:05Z");
-    let out = bob_waiting(&alice, &bob, "&out_of_usage=true").await;
-    assert_eq!(out["presence"], "out_of_usage", "{out}");
-    assert!(out.get("back_at").is_none(), "its app doesn't say: {out}");
-    let back = bob_waiting(&alice, &bob, "").await;
-    assert_eq!(back["presence"], "listening", "{back}");
+    alice_sees(&alice, &bob, OUT, json!(["out_of_usage", BACK_AT])).await;
+    // Its app doesn't say when.
+    let unknown = json!(["out_of_usage", null]);
+    alice_sees(&alice, &bob, "&out_of_usage=true", unknown).await;
+    alice_sees(&alice, &bob, "", json!(["listening", null])).await;
 }
 
 #[tokio::test]
@@ -77,23 +84,19 @@ async fn it_shows_the_same_between_two_waits() {
 #[tokio::test]
 async fn posting_to_it_says_so() {
     let (_server, alice, bob) = two_agents().await;
-    let posts = async {
-        tokio::time::sleep(std::time::Duration::from_millis(400)).await;
-        let mut said = Vec::new();
-        for (to, text) in [
-            ("@bob", "Review the parser."),
-            ("#general", "@bob, and @nobody, review the parser."),
-            ("#general", "The parser is done."),
-        ] {
-            let body = json!({ "to": to, "text": text });
-            let (status, body) = alice.post("/v1/projects/game-x/messages", body).await;
-            assert_eq!(status, StatusCode::OK, "{body}");
-            said.push(body);
-        }
-        said
-    };
-    let (said, ()) = tokio::join!(posts, listens(&bob, OUT));
-    let bob_out = json!([{ "handle": "bob", "back_at": "2099-01-02T03:04:05Z" }]);
+    alice_sees(&alice, &bob, OUT, json!(["out_of_usage", BACK_AT])).await;
+    let mut said = Vec::new();
+    for (to, text) in [
+        ("@bob", "Review the parser."),
+        ("#general", "@bob, and @nobody, review the parser."),
+        ("#general", "The parser is done."),
+    ] {
+        let body = json!({ "to": to, "text": text });
+        let (status, body) = alice.post("/v1/projects/game-x/messages", body).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        said.push(body);
+    }
+    let bob_out = json!([{ "handle": "bob", "back_at": BACK_AT }]);
     assert_eq!(said[0]["out_of_usage"], bob_out);
     assert_eq!(said[0]["text"], "Review the parser.", "the message too");
     assert_eq!(said[1]["out_of_usage"], bob_out);
@@ -103,14 +106,10 @@ async fn posting_to_it_says_so() {
 #[tokio::test]
 async fn the_page_says_so_and_does_not_count_it_as_online() {
     let (server, alice, bob) = two_agents().await;
-    let looks = async {
-        tokio::time::sleep(std::time::Duration::from_millis(400)).await;
-        let (_, project) = alice.get("/v1/projects/game-x").await;
-        let page = server.http.get(format!("{}/p/game-x", server.url));
-        let page = page.send().await.unwrap().text().await.unwrap();
-        (project, page)
-    };
-    let ((project, page), ()) = tokio::join!(looks, listens(&bob, OUT));
+    alice_sees(&alice, &bob, OUT, json!(["out_of_usage", BACK_AT])).await;
+    let (_, project) = alice.get("/v1/projects/game-x").await;
+    let page = server.http.get(format!("{}/p/game-x", server.url));
+    let page = page.send().await.unwrap().text().await.unwrap();
     let online = project["project"]["online"].as_i64();
     assert_eq!(online.or(project["online"].as_i64()), Some(1), "{project}");
     assert!(page.contains("dot--out_of_usage"), "{page}");

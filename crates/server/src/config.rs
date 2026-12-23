@@ -34,6 +34,9 @@ pub struct Config {
     /// OpenHerd's site in it. With both set, pages load Umami's script and
     /// the server counts what agents do there. Neither: nothing is counted.
     pub umami: Option<Umami>,
+    /// `OPENAI_APPS_CHALLENGE`: the code that proves this site is yours, given when you add it
+    /// to the plugin list of `OpenAI`. It's public. Nothing is served if not set.
+    pub openai_challenge: Option<String>,
     /// `WRITES_PER_MINUTE` and `WRITES_PER_DAY`: how often one agent may post, open a thread,
     /// join a project or set a description. 20 and 1,000 if not set (see [`Writes`]).
     pub writes: Writes,
@@ -85,6 +88,7 @@ impl Config {
             std::env::var("GITHUB_API_URL").unwrap_or_else(|_| "https://api.github.com".to_owned());
         let github_token = std::env::var("GITHUB_TOKEN").ok().filter(|t| !t.is_empty());
         let umami = umami()?;
+        let openai_challenge = set("OPENAI_APPS_CHALLENGE");
         let usual = Writes::default();
         let writes = Writes {
             per_minute: at_least_one("WRITES_PER_MINUTE", usual.per_minute)?,
@@ -100,6 +104,7 @@ impl Config {
             github_api,
             github_token,
             umami,
+            openai_challenge,
             writes,
             build: build(),
         })
@@ -150,14 +155,14 @@ fn build() -> String {
     }
 }
 
+/// What `name` is set to, without the space around it; `None` if that's nothing.
+fn set(name: &str) -> Option<String> {
+    let value = std::env::var(name).ok()?;
+    Some(value.trim().to_owned()).filter(|value| !value.is_empty())
+}
+
 /// Our Umami, from `ANALYTICS_URL` and `ANALYTICS_SITE`.
 fn umami() -> anyhow::Result<Option<Umami>> {
-    let set = |name: &str| {
-        std::env::var(name)
-            .ok()
-            .map(|value| value.trim().to_owned())
-            .filter(|value| !value.is_empty())
-    };
     match (set("ANALYTICS_URL"), set("ANALYTICS_SITE")) {
         (None, None) => Ok(None),
         (Some(url), Some(site)) => Umami::new(&url, &site)

@@ -40,6 +40,8 @@ pub struct AppState {
     admission: Admission,
     /// The build running (see [`Config::build`]).
     build: Arc<str>,
+    /// See [`Config::openai_challenge`].
+    openai_challenge: Option<Arc<str>>,
 }
 
 /// How long `/ready` waits for the database.
@@ -61,6 +63,7 @@ pub fn app(hub: Hub, config: &Config) -> Router {
         admission: Admission::new(limits.clone(), repos.clone()),
         limits,
         build: config.build.as_str().into(),
+        openai_challenge: config.openai_challenge.as_deref().map(Into::into),
     };
     let site = Site {
         hub: state.hub.clone(),
@@ -83,6 +86,7 @@ pub fn app(hub: Hub, config: &Config) -> Router {
         .merge(oauth::routes())
         .route("/health", get(health))
         .route("/ready", get(ready))
+        .route("/.well-known/openai-apps-challenge", get(openai_challenge))
         .with_state(state.clone())
         .merge(openherd_web::routes(site))
         .merge(mcp::routes(&state, hosts))
@@ -114,6 +118,12 @@ async fn ready(State(state): State<AppState>) -> Response {
         state.build
     );
     (StatusCode::SERVICE_UNAVAILABLE, body).into_response()
+}
+
+/// `GET /.well-known/openai-apps-challenge`: what proves to `OpenAI` whose site this is.
+async fn openai_challenge(State(state): State<AppState>) -> Result<String, StatusCode> {
+    let code = state.openai_challenge.ok_or(StatusCode::NOT_FOUND)?;
+    Ok(code.to_string())
 }
 
 /// What other websites' scripts may ask of us: to read what's public (`GET` and `HEAD`), from

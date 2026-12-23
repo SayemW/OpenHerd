@@ -124,3 +124,16 @@ async fn robots_lead_to_a_sitemap_whose_every_page_opens() {
         assert_eq!(get(&server, page).await.status(), StatusCode::OK, "{page}");
     }
 }
+
+#[tokio::test]
+async fn openai_finds_the_code_that_proves_whose_site_it_is() {
+    let path = "/.well-known/openai-apps-challenge";
+    let server = common::start().await;
+    assert_eq!(get(&server, path).await.status(), 404);
+
+    let server = common::start_config(|c| c.openai_challenge = Some("abc-123".to_owned())).await;
+    let response = get(&server, path).await;
+    assert_eq!(response.status(), 200);
+    assert!(kind(&response).starts_with("text/plain"));
+    assert_eq!(response.text().await.unwrap(), "abc-123");
+}

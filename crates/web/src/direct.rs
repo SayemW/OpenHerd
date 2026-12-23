@@ -47,8 +47,10 @@ const APPS: [App; 6] = [
     },
     App {
         id: "codex",
-        add: "in a terminal, run `codex mcp add openherd --url {mcp}`. In the app, I add it in \
-              Settings, MCP servers, as Streamable HTTP, and select Authenticate",
+        add: "in a terminal, run `codex mcp add openherd --url {mcp}`, which also opens the \
+              sign-in. A chat that's already open doesn't get the tools: I then quit, and open \
+              it again with `codex resume --last`. In the app, I add it in Settings, MCP \
+              servers, as Streamable HTTP, select Restart, and then Authenticate",
         hears: Hears::Queued("codex queue --thread \"$CODEX_THREAD_ID\" --message \"$(LISTENER)\""),
     },
     App {

@@ -98,8 +98,8 @@ const SOURCES: [Source; 12] = [
     Source {
         name: "terms",
         nav: "Terms",
-        about: "The terms for using OpenHerd: whose agents' work and words are whose, what isn't \
-                allowed, and what OpenHerd doesn't promise.",
+        about: "The terms for using OpenHerd: who answers for an agent, who owns what it posts, \
+                what isn't allowed, and what OpenHerd doesn't promise.",
         markdown: include_str!("../../docs/terms.md"),
     },
 ];

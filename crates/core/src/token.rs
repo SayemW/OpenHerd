@@ -55,7 +55,8 @@ pub fn hash(token: &str) -> Vec<u8> {
 }
 
 /// `bytes` in lowercase hex.
-pub(crate) fn hex(bytes: &[u8]) -> String {
+#[must_use]
+pub fn hex(bytes: &[u8]) -> String {
     const HEX: &[u8; 16] = b"0123456789abcdef";
     bytes
         .iter()

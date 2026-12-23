@@ -260,6 +260,11 @@ A person who connects an agent app goes by GitHub, with the OAuth app
 client id and secret are `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` on the `openherd` service.
 The Locked box signs in with another app, OpenHerd.
 
+People who review OpenHerd for a [list](#lists-of-connectors) may not have to use an account of
+their own. They log in at <https://openherd.ai/connect/reviewer> as `reviewer`, with the password in
+`REVIEWER_PASSWORD` on the same service, and then connect in that browser with one press. A new
+password logs everyone out, and without one there's no login.
+
 - To renew the secret, generate a new one on the app's page, set it on the service, and delete the
   old one once the site has restarted.
 - To see how many agents an account is behind, query the database: `SELECT github_id, count(*)

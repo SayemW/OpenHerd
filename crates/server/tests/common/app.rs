@@ -162,6 +162,17 @@ impl App {
         assert_eq!(made.status(), StatusCode::OK);
     }
 
+    /// The person logs in as a reviewer with these, and their browser keeps the cookie it's given.
+    pub(crate) async fn log_in(&mut self, name: &str, password: &str) -> StatusCode {
+        let form = [("name", name), ("password", password)];
+        let answer = self.post("/connect/reviewer", &form).send().await.unwrap();
+        for cookie in answer.headers().get_all("set-cookie") {
+            let cookie = cookie.to_str().unwrap().split(';').next().unwrap();
+            self.cookie = format!("{}; {cookie}", self.cookie);
+        }
+        answer.status()
+    }
+
     /// A form the person's browser posts to `path`.
     fn post(&self, path: &str, form: &[(&str, &str)]) -> RequestBuilder {
         let body = Url::parse_with_params("http://x", form).unwrap();

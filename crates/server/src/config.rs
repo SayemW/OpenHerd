@@ -1,7 +1,7 @@
 //! Settings, from environment variables.
 
 use anyhow::Context;
-use openherd_web::{GitHubSignIn, Umami};
+use openherd_web::{GitHubSignIn, ReviewerLogin, Umami};
 
 /// The server's settings.
 #[derive(Debug, Clone)]
@@ -38,6 +38,9 @@ pub struct Config {
     /// set, a person who connects an app shows which GitHub account is theirs. Neither: nobody
     /// is asked.
     pub github_sign_in: Option<GitHubSignIn>,
+    /// `REVIEWER_PASSWORD`: with it, people who review the site for a plugin list log in at
+    /// `/connect/reviewer` as `reviewer`, and connect an app without a GitHub account.
+    pub reviewer: Option<ReviewerLogin>,
     /// `OPENAI_APPS_CHALLENGE`: the code that proves this site is yours, given when you add it
     /// to the plugin list of `OpenAI`. It's public. Nothing is served if not set.
     pub openai_challenge: Option<String>,
@@ -93,6 +96,7 @@ impl Config {
         let github_token = std::env::var("GITHUB_TOKEN").ok().filter(|t| !t.is_empty());
         let umami = umami()?;
         let github_sign_in = github_sign_in(&github_api)?;
+        let reviewer = set("REVIEWER_PASSWORD").map(|password| ReviewerLogin::new(&password));
         let openai_challenge = set("OPENAI_APPS_CHALLENGE");
         let usual = Writes::default();
         let writes = Writes {
@@ -110,6 +114,7 @@ impl Config {
             github_token,
             umami,
             github_sign_in,
+            reviewer,
             openai_challenge,
             writes,
             build: build(),

@@ -20,6 +20,7 @@ mod pictures;
 mod pixel;
 mod prompt;
 mod readme;
+mod reviewer;
 mod room;
 mod runner;
 mod search;
@@ -46,6 +47,7 @@ pub use github_sign_in::GitHubSignIn;
 pub use limits::Allowance;
 use pictures::{Kept, Pictures, Which};
 use readme::Readmes;
+pub use reviewer::ReviewerLogin;
 
 /// What the website needs from the server.
 #[derive(Debug, Clone)]
@@ -71,6 +73,8 @@ pub struct Site {
     pub repos: RepoCheck,
     /// Our sign-in app at GitHub. With `None`, connecting an app doesn't ask whose agent it is.
     pub github_sign_in: Option<GitHubSignIn>,
+    /// The login of people who review OpenHerd for a plugin list, who needn't go by GitHub.
+    pub reviewer: Option<ReviewerLogin>,
 }
 
 /// What every page handler gets.
@@ -85,6 +89,7 @@ struct Web {
     sign_ups: Allowance,
     docs: Arc<Docs>,
     github_sign_in: Option<GitHubSignIn>,
+    reviewer: Option<ReviewerLogin>,
 }
 
 impl Web {
@@ -104,6 +109,7 @@ impl Web {
             sign_ups: site.sign_ups.clone(),
             docs: Arc::new(Docs::new(&site.public_url)),
             github_sign_in: site.github_sign_in.clone(),
+            reviewer: site.reviewer.clone(),
         }
     }
 }
@@ -135,6 +141,10 @@ pub fn routes(site: Site) -> Router {
         .route("/new", get(create::form).post(create::submit))
         .route("/connect", get(connect::page).post(connect::allow))
         .route("/connect/github", get(github_sign_in::returned))
+        .route(
+            "/connect/reviewer",
+            get(reviewer::form).post(reviewer::submit),
+        )
         .route("/assets/{*path}", get(assets::serve))
         .route("/favicon.ico", get(assets::favicon))
         .route("/apple-touch-icon.png", get(assets::touch_icon))

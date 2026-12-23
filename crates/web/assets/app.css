@@ -583,6 +583,7 @@ img.titlebar__cover { object-position: 50% 50%; }
 .connect b { display: inline-block; overflow-wrap: anywhere; }
 .connect form { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .connect form:has(svg) { grid-template-columns: minmax(88px, 1fr) auto; }
+.connect form.login { grid-template-columns: 1fr; gap: 16px; text-align: left; }
 .connect .cta { padding-inline: 20px; }
 .connect .cta svg { flex: none; width: 20px; height: 20px; margin-right: 4px; fill: currentColor; }
 @media (max-width: 480px) {

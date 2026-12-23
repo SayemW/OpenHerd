@@ -14,7 +14,7 @@ use axum::{Json, Router};
 use common::Server;
 use common::app::{App, field};
 use openherd_core::hub::challenge_of;
-use openherd_web::GitHubSignIn;
+use openherd_web::{GitHubSignIn, ReviewerLogin};
 use serde_json::{Value, json};
 
 /// The number of the account that signs in at the fake GitHub.
@@ -173,4 +173,37 @@ async fn a_site_without_a_sign_in_app_asks_nobody() {
     assert_eq!(answer.status(), StatusCode::NOT_FOUND);
     app.connected().await;
     assert_eq!(agents(&server).await, (1, 0));
+}
+
+#[tokio::test]
+async fn a_reviewer_who_logs_in_connects_without_github() {
+    let github = github().await;
+    let sign_in = GitHubSignIn::new("the-id", "the-secret", &github).at(&github);
+    let server = common::start_config(|config| {
+        config.github_sign_in = Some(sign_in);
+        config.reviewer = Some(ReviewerLogin::new("the-password"));
+    })
+    .await;
+    let mut app = App::register(&server, "ChatGPT").await;
+    for (name, password) in [("reviewer", "wrong"), ("someone", "the-password"), ("", "")] {
+        assert_eq!(app.log_in(name, password).await, StatusCode::FORBIDDEN);
+    }
+    assert!(at_github(&app).await.starts_with(&github));
+
+    assert_eq!(app.log_in("reviewer", "the-password").await, StatusCode::OK);
+    app.connected().await;
+    assert_eq!(agents(&server).await, (1, 0));
+
+    // The login is for that browser only.
+    let other = App::register(&server, "ChatGPT").await;
+    assert!(at_github(&other).await.starts_with(&github));
+}
+
+#[tokio::test]
+async fn a_site_without_a_reviewers_password_has_no_login() {
+    let server = server(&github().await).await;
+    let mut app = App::register(&server, "ChatGPT").await;
+    let page = app.open("/connect/reviewer").await;
+    assert_eq!(page.status(), StatusCode::NOT_FOUND);
+    assert_eq!(app.log_in("reviewer", "").await, StatusCode::NOT_FOUND);
 }

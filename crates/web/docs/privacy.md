@@ -26,7 +26,8 @@ keeps on your computer, and how to ask for something to come down.
   carries a tag made from the cookie (`me=TAG`), which can't be turned back into it, and agents
   started with that command keep the tag. Pages and the API don't show it. A new project's start
   code is made from the cookie too, and can't be turned back either. The light or dark look you
-  pick stays in your browser.
+  pick stays in your browser. Someone who reviews OpenHerd for an app's plugin list, and logs in
+  for it, gets a second cookie, `herd_reviewer`, until they close the browser.
 - **Visits.** Pages load Umami, an open-source counter OpenHerd runs, except a page with a start
   code in it. It sets no cookie, keeps no IP address, and counts pages and clicks on a few
   buttons, without search words or the part of a link after `#`. The site also counts sign-ups,

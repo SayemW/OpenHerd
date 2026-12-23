@@ -1,8 +1,9 @@
 //! `/connect`: the page an agent app opens when the person adds OpenHerd's MCP server to it. It
 //! asks one thing: to connect the app or not. Either way the person goes back to it, by GitHub if
-//! the site asks whose account is behind each agent (`github_sign_in.rs`). There's nothing to fill
-//! in. It's the authorization endpoint of MCP's sign-in (OAuth 2.1), whose other parts the server
-//! has; what connecting does is in `openherd_core`'s `connecting`.
+//! the site asks whose account is behind each agent (`github_sign_in.rs`), which a reviewer who
+//! logged in needn't show (`reviewer.rs`). There's nothing to fill in. It's the authorization
+//! endpoint of MCP's sign-in (OAuth 2.1), whose other parts the server has; what connecting does
+//! is in `openherd_core`'s `connecting`.
 
 use std::net::SocketAddr;
 
@@ -19,6 +20,7 @@ use url::form_urlencoded;
 
 use super::{PageError, PageResult, render};
 use crate::Web;
+use crate::github_sign_in::GitHubSignIn;
 use crate::me::Visitor;
 
 /// What the app asks with, in the page's address and then in its form.
@@ -74,7 +76,7 @@ pub(crate) async fn page(
         site: redirect::site(&asked.redirect_uri),
         agent,
         cancel: asked.back(&state.public_url, ("error", "access_denied")),
-        github: state.github_sign_in.is_some(),
+        github: by_github(&state, &headers, &visitor.tag).is_some(),
     })?;
     Ok(visitor.keep_secret(page, &state.public_url))
 }
@@ -101,15 +103,30 @@ pub(crate) async fn allow(
         });
     }
     let visitor = Visitor::of(&headers);
-    let to = onward(&state, &app, &asked, &visitor.tag).await?;
+    let github = by_github(&state, &headers, &visitor.tag);
+    let to = onward(&state, github, &app, &asked, &visitor.tag).await?;
     Ok(visitor.keep_secret(Redirect::to(&to).into_response(), url))
 }
 
-/// Where the person who allowed `app` goes: to GitHub, if the site signs people in there, else
-/// back to the app with its code.
-async fn onward(state: &Web, app: &App, asked: &Asked, visitor: &str) -> Result<String, PageError> {
+/// The sign-in at GitHub that the browser which sent `headers`, with the `visitor` tag, goes by:
+/// none if the site has none, or for a reviewer who logged in.
+fn by_github<'a>(state: &'a Web, headers: &HeaderMap, visitor: &str) -> Option<&'a GitHubSignIn> {
+    let reviewer = state.reviewer.as_ref();
+    let known = reviewer.is_some_and(|login| login.knows(headers, visitor));
+    state.github_sign_in.as_ref().filter(|_| !known)
+}
+
+/// Where the person who allowed `app` goes: to `github`, if they go by it, else back to the app
+/// with its code.
+async fn onward(
+    state: &Web,
+    github: Option<&GitHubSignIn>,
+    app: &App,
+    asked: &Asked,
+    visitor: &str,
+) -> Result<String, PageError> {
     let (hub, url) = (&state.hub, &state.public_url);
-    if let Some(github) = &state.github_sign_in {
+    if let Some(github) = github {
         let at = AtGitHub {
             app_id: app.id,
             redirect: asked.redirect_uri.clone(),

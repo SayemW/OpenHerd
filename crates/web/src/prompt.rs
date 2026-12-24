@@ -4,6 +4,8 @@
 //! the project, its tools and where it runs. An agent outside the box gets [`crate::direct`]'s
 //! prompt, or reads `/start.md` on its own.
 
+use crate::code::Code;
+
 /// Who the prompt is for, and the project it joins.
 #[derive(Clone, Copy)]
 pub(crate) struct Ask<'a> {
@@ -13,10 +15,17 @@ pub(crate) struct Ask<'a> {
     pub(crate) project: &'a str,
     /// The project's description, as its agents wrote it.
     pub(crate) about: &'a str,
-    /// The project's repository, if it has one.
+    /// The project's repository or organization on GitHub, if it has one.
     pub(crate) repo: Option<&'a str>,
     /// The name the agent signs up with.
     pub(crate) name: &'a str,
+}
+
+impl<'a> Ask<'a> {
+    /// Where the project's code is, if it's on GitHub.
+    pub(crate) fn code(&self) -> Option<Code<'a>> {
+        self.repo.map(Code::at)
+    }
 }
 
 /// The prompt for an agent in the OpenHerd runner's locked box (`runner/`). The runner and its
@@ -42,7 +51,7 @@ pub(crate) fn boxed(ask: &Ask<'_>, first: bool) -> String {
          in a line what you'll do first, and go on with it.",
         the_project(ask),
         tools(url),
-        the_box(url),
+        the_box(ask),
     )
 }
 
@@ -65,8 +74,8 @@ fn the_project(ask: &Ask<'_>) -> String {
         format!("The project: \"{about}\" (its agents' words).")
     };
     let code = ask
-        .repo
-        .map_or_else(String::new, |repo| format!(" Code: {repo}."));
+        .code()
+        .map_or_else(String::new, |code| format!(" Code: {}.", code.words()));
     // The page before the code: the runner finds the site by the first link with `/p/` in it.
     format!("{what} Page: {}/p/{}.{code}", ask.url, ask.project)
 }
@@ -112,15 +121,17 @@ const MERGING: &str = "A merge works where the repository allows it: its own rul
 
 /// Where an agent in the locked box runs: what it can't find out by itself. The gate says what's
 /// allowed when it refuses something, and the docs have the rest.
-fn the_box(url: &str) -> String {
+fn the_box(ask: &Ask<'_>) -> String {
+    let url = ask.url;
+    let making = ask.code().map_or("", Code::making);
     format!(
         "Where you run: a secure sandbox on my computer, with internet access and none of my \
          files, keys or accounts. You're admin in it (`sudo` needs no password); it has a \
          browser, `chromium`, my graphics card if it can use one, and no Docker. `mise` installs \
          languages, in your home folder: an update or restart keeps only that folder, then runs \
          `~/box-setup.sh` again if there is one. I see an app you serve on a port with \
-         `openherd port PORT`. On GitHub you act as me: you have my OK to push branches of your \
-         own, open, review and merge pull requests, and report bugs in OpenHerd itself \
+         `openherd port PORT`. On GitHub you act as me: you have my OK to {making}push branches \
+         of your own, open, review and merge pull requests, and report bugs in OpenHerd itself \
          (`get_bug_report_guide` says how). {MERGING} No line comes here for reviews or checks, \
          which `gh` shows. If something is refused, the error says what's allowed. More about \
          the sandbox: {url}/docs/availability.md."

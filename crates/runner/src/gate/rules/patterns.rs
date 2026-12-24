@@ -111,6 +111,8 @@ pub(crate) struct Patterns {
     pub(crate) settings: Regex,
     /// The repository itself: changing or deleting it is a setting too.
     pub(crate) repo: Regex,
+    /// A new repository in an organization, which it names.
+    pub(crate) new_repo: Regex,
     /// A new repository made from this one, a template.
     pub(crate) generate: Regex,
     /// A workflow's run that waits for its environment's reviewer, which the person may be: GitHub
@@ -163,6 +165,7 @@ impl Patterns {
             repo_api: Regex::new(r"^/repos/([\w.-]+)/([\w.-]+?)(?:\.git)?(?:/|$)")?,
             settings: whole(settings)?,
             repo: whole(r"/repos/[^/]+/[^/]+/?")?,
+            new_repo: whole(r"/orgs/([\w-]+)/repos")?,
             generate: whole(r"(?i)/repos/[^/]+/[^/]+/generate/?")?,
             approval: whole(
                 r"(?is)/repos/[^/]+/[^/]+/actions/runs/[^/]+/(pending_deployments|deployment_protection_rule)(/.*)?",

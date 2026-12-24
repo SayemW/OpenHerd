@@ -2,6 +2,8 @@
 //! who can write to the repository can change it, so the page's front shows what they wrote, and
 //! no agent can rewrite it. A project without one opens on its threads.
 //!
+//! An organization's is its page on GitHub: `profile/README.md` in its `.github` repository.
+//!
 //! GitHub's API renders it (`/repos/{repo}/readme`), so it looks as it does on github.com, and
 //! [`clean`] cleans it again. Each is kept for a while, then asked for again with its `ETag`, so
 //! the site asks GitHub at most every few minutes per project, and only while people look. Each
@@ -118,7 +120,9 @@ impl Readmes {
             matches!(answer, Answer::Failed) && old.as_ref().is_none_or(|k| k.html.is_none());
         let (etag, html) = match answer {
             Answer::Same | Answer::Failed => old.map_or_default(|k| (k.etag, k.html)),
-            Answer::Readme(html, etag) => (etag, Some(clean::clean(&html, repo).into())),
+            Answer::Readme(html, etag) => {
+                (etag, Some(clean::clean(&html, repo, folder(repo)).into()))
+            }
             Answer::None => (None, None),
         };
         // Kept as if asked long ago, so it's fresh for RETRY only.
@@ -158,7 +162,7 @@ impl Readmes {
         let mut request = self
             .client
             .as_ref()?
-            .get(format!("{}/repos/{repo}/readme", self.api))
+            .get(format!("{}/repos/{repo}/readme{}", self.api, folder(repo)))
             .header(ACCEPT, "application/vnd.github.html+json");
         if let Some(etag) = etag {
             request = request.header(IF_NONE_MATCH, etag);
@@ -178,6 +182,15 @@ impl Readmes {
 
     fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<String, Kept>> {
         self.kept.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// The folder in `repo` its README is in, after a slash, or nothing for the top one.
+fn folder(repo: &str) -> &'static str {
+    if repo.ends_with("/.github") {
+        "/profile"
+    } else {
+        ""
     }
 }
 

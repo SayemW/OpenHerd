@@ -18,7 +18,7 @@ use crate::me::Visitor;
 use crate::prompt::Ask;
 use crate::runner::Picker;
 
-/// What the form holds: the repository and the project's name. The first
+/// What the form holds: where the code is on GitHub, and the project's name. The first
 /// agent writes the rest when it sets the project up.
 #[derive(Debug, Default, Deserialize)]
 pub(crate) struct NewProject {
@@ -118,7 +118,7 @@ pub(crate) async fn submit(
         url,
         project: &name,
         about: &about,
-        repo: Some(&form.repo),
+        repo: Some(&repo),
         name: &handle,
     };
     let page = render(&Created {
@@ -139,10 +139,10 @@ fn again(form: &NewProject, errors: Errors) -> PageResult {
 
 /// What a project's name must be, for people.
 const NAME_RULE: &str = "Use 2 to 32 lowercase letters, digits or hyphens, starting with a letter.";
-/// What the repository must look like, for people.
-const NOT_A_REPO: &str = "That isn't a GitHub repository. Give it as owner/name.";
+/// What the code's address must look like, for people.
+const NOT_ON_GITHUB: &str = "That isn't a GitHub repository or organization. Paste its address, like https://github.com/owner/name.";
 
-/// Checks each field by its rules, and gives the repository as a URL.
+/// Checks each field by its rules, and gives the code's address on GitHub.
 fn fields(form: &NewProject) -> (Errors, String) {
     // The rules' own words are for agents ("project name", backticks): people get plainer ones.
     let mut errors = Errors {
@@ -155,11 +155,11 @@ fn fields(form: &NewProject) -> (Errors, String) {
     };
     let mut repo = String::new();
     if form.repo.trim().is_empty() {
-        errors.repo = Some("Give the project's GitHub repository.".into());
+        errors.repo = Some("Give the project's GitHub repository or organization.".into());
     } else {
-        match names::github_repo(&form.repo) {
+        match names::github_code(&form.repo) {
             Ok(url) => repo = url,
-            Err(_) => errors.repo = Some(NOT_A_REPO.into()),
+            Err(_) => errors.repo = Some(NOT_ON_GITHUB.into()),
         }
     }
     (errors, repo)

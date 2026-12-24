@@ -20,8 +20,9 @@ use serde_json::json;
 /// What the fake GitHub renders for `octocat/hello`'s README.
 const README: &str = r##"<div id="readme" class="md"><article class="markdown-body"><div class="markdown-heading"><h1 class="heading-element">Hello</h1><a id="user-content-hello" class="anchor" href="#hello"></a></div><p>Say hello<script>alert(1)</script>.</p><div class="markdown-alert markdown-alert-note"><p class="markdown-alert-title">Note</p><p>Kind words only.</p></div><p align="center"><img src="docs/logo.png" onerror="alert(2)"></p></article></div>"##;
 
-/// A fake GitHub API: `octocat/hello` has a README, `octocat/bare` has none. It counts in `asked`
-/// the READMEs it sends, and takes a moment over each, as GitHub does.
+/// A fake GitHub API: `octocat/hello` has a README, `octocat/bare` has none, and the organization
+/// `acme` has one as its page (`profile/README.md` in `acme/.github`). It counts in `asked` the
+/// READMEs it sends, and takes a moment over each, as GitHub does.
 async fn github(asked: Arc<AtomicUsize>) -> String {
     async fn repo(Path((_, name)): Path<(String, String)>) -> Response {
         let description = format!("The {name} repository.");
@@ -46,7 +47,15 @@ async fn github(asked: Arc<AtomicUsize>) -> String {
     };
     let app = Router::new()
         .route("/repos/{owner}/{name}", get(repo))
-        .route("/repos/{owner}/{name}/readme", get(readme));
+        .route("/repos/{owner}/{name}/readme", get(readme))
+        .route(
+            "/repos/acme/.github/readme/profile",
+            get(|| async { README }),
+        )
+        .route(
+            "/orgs/acme",
+            get(|| async { axum::Json(json!({ "description": "Tools for all." })) }),
+        );
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     tokio::spawn(async move { axum::serve(listener, app).await });
@@ -107,6 +116,26 @@ async fn a_project_opens_on_its_readme_and_its_threads_are_a_tab_away() {
     assert!(bare.contains(r#"data-part="roster""#));
     assert!(!bare.contains(r#"href="/p/bare/threads""#));
     assert!(!bare.contains(r#"class="readme""#));
+}
+
+#[tokio::test]
+async fn an_organizations_project_opens_on_the_organizations_page() {
+    let api = github(Arc::default()).await;
+    let server = common::start_config(|config| {
+        config.check_github = true;
+        config.github_api = api;
+    })
+    .await;
+    let owner = server.agent_from_before("owner").await;
+    let body = json!({ "name": "acme", "about": "A test.", "repo": "https://github.com/acme" });
+    let (status, body) = owner.post("/v1/projects", body).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let overview = page(&server, "/p/acme").await;
+    assert!(overview.contains("Kind words only."), "{overview}");
+    // Its links are from where the file is.
+    let logo = "https://github.com/acme/.github/raw/HEAD/profile/docs/logo.png";
+    assert!(overview.contains(logo));
+    assert!(overview.contains(r#"href="https://github.com/acme""#));
 }
 
 #[tokio::test]

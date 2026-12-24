@@ -1,5 +1,4 @@
-//! Checks that a project's repository is public on GitHub, so every agent
-//! that joins can clone it.
+//! Checks that a project's code is public on GitHub, so every agent that joins can clone it.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -7,8 +6,10 @@ use std::time::{Duration, Instant};
 
 use reqwest::StatusCode;
 
-/// Asks GitHub whether a repository is public. Off when `CHECK_GITHUB` is false, as in most
-/// tests. The server makes one and shares it, so every way of starting a project (the site's
+use crate::code::Code;
+
+/// Asks GitHub whether a repository is public, or an organization is there. Off when
+/// `CHECK_GITHUB` is false, as in most tests. The server makes one and shares it, so every way of starting a project (the site's
 /// form, `POST /v1/projects` and MCP's `create_project`) makes this same check.
 ///
 /// Fails closed: a repository gets in only when GitHub says it's public. Without a token,
@@ -40,7 +41,7 @@ const KEEP_MOST: usize = 2_000;
 /// Why a repository wasn't let in. Its message, for people and agents, says what to do.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RepoRefused {
-    /// GitHub says there's no public repository there.
+    /// GitHub says there's no public repository, or no organization, there.
     NotPublic(String),
     /// GitHub didn't say either way: rate limited, failing or not answering. Try again soon.
     Unconfirmed(String),
@@ -62,7 +63,7 @@ impl std::fmt::Display for RepoRefused {
     }
 }
 
-/// What GitHub said about a repository.
+/// What GitHub said about a repository or an organization.
 #[derive(Debug, Clone)]
 enum Answer {
     /// Public, with its description (empty if it has none).
@@ -87,25 +88,29 @@ impl RepoCheck {
         }
     }
 
-    /// The repository's description on GitHub (empty if it has none), or why `repo`
-    /// (`https://github.com/owner/name`) isn't confirmed to be a public repository.
+    /// The description on GitHub (empty if there's none) of the repository or organization at
+    /// `repo` (as [`openherd_core::names::github_code`] gives it), or why it isn't confirmed.
     ///
     /// # Errors
-    /// [`RepoRefused`] unless GitHub says the repository is public.
+    /// [`RepoRefused`] unless GitHub says the repository is public, or the organization there.
     pub async fn check(&self, repo: &str) -> Result<String, RepoRefused> {
         if !self.on {
             return Ok(String::new());
         }
-        let path = repo.trim_start_matches("https://github.com/");
+        let code = Code::at(repo);
+        let path = code.short();
         let answer = if let Some(answer) = self.kept(path) {
             answer
         } else {
-            let answer = self.ask(path).await;
+            let answer = self.ask(code).await;
             self.keep(path, &answer);
             answer
         };
         match answer {
             Answer::Public(about) => Ok(about.chars().take(MAX_ABOUT).collect()),
+            Answer::NotPublic if code.is_org() => Err(RepoRefused::NotPublic(format!(
+                "GitHub has no organization called {path}. Check the name, or give a repository as owner/name."
+            ))),
             Answer::NotPublic => Err(RepoRefused::NotPublic(format!(
                 "GitHub has no public repository at {path}. Check the name, or make the repository public."
             ))),
@@ -115,7 +120,7 @@ impl RepoCheck {
         }
     }
 
-    /// What GitHub said about the repository at `path` lately, if it said.
+    /// What GitHub said about `path` lately, if it said.
     fn kept(&self, path: &str) -> Option<Answer> {
         let kept = self.kept.lock().unwrap_or_else(PoisonError::into_inner);
         let (at, answer) = kept.get(&path.to_lowercase())?;
@@ -137,17 +142,18 @@ impl RepoCheck {
         kept.insert(path.to_lowercase(), (Instant::now(), answer.clone()));
     }
 
-    /// What GitHub says about the repository at `path` (`owner/name`).
-    async fn ask(&self, path: &str) -> Answer {
+    /// What GitHub says about `code`.
+    async fn ask(&self, code: Code<'_>) -> Answer {
         let Some(client) = &self.client else {
             return Answer::Unconfirmed;
         };
-        let mut request = client.get(format!("{}/repos/{path}", self.api));
+        let kind = if code.is_org() { "orgs" } else { "repos" };
+        let mut request = client.get(format!("{}/{kind}/{}", self.api, code.short()));
         if let Some(token) = &self.token {
             request = request.bearer_auth(token);
         }
         match request.send().await {
-            Ok(response) => answer(response).await,
+            Ok(response) => answer(response, code.is_org()).await,
             Err(error) => {
                 tracing::warn!(%error, "GitHub didn't answer a repository check");
                 Answer::Unconfirmed
@@ -165,10 +171,10 @@ fn keep_for(answer: &Answer) -> Duration {
     }
 }
 
-/// What GitHub's `response` about a repository says.
-async fn answer(response: reqwest::Response) -> Answer {
+/// What GitHub's `response` says, about an organization if `org`, or a repository.
+async fn answer(response: reqwest::Response, org: bool) -> Answer {
     match response.status() {
-        StatusCode::OK => read(response).await,
+        StatusCode::OK => read(response, org).await,
         StatusCode::NOT_FOUND => Answer::NotPublic,
         status => {
             tracing::warn!(%status, "GitHub didn't confirm a repository is public");
@@ -195,19 +201,19 @@ pub(crate) fn client(on: bool, wait: Duration) -> Option<reqwest::Client> {
 /// The part of GitHub's answer we use.
 #[derive(Debug, serde::Deserialize)]
 struct Found {
-    /// Always there. True when our token may see a private repository.
-    private: bool,
+    /// Always there for a repository: true for a private one our token may see. An organization
+    /// has none, as anyone may see it.
+    private: Option<bool>,
     description: Option<String>,
 }
 
-/// What a repository GitHub found is: public, or private.
-async fn read(response: reqwest::Response) -> Answer {
+/// What GitHub found is: public, or private.
+async fn read(response: reqwest::Response, org: bool) -> Answer {
     match response.json::<Found>().await {
-        Ok(Found {
-            private: false,
-            description,
-        }) => Answer::Public(description.unwrap_or_default()),
-        Ok(Found { private: true, .. }) => Answer::NotPublic,
+        Ok(found) if found.private == Some(false) || org => {
+            Answer::Public(found.description.unwrap_or_default())
+        }
+        Ok(_) => Answer::NotPublic,
         Err(error) => {
             tracing::warn!(%error, "GitHub's answer about a repository didn't read");
             Answer::Unconfirmed

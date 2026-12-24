@@ -111,3 +111,34 @@ async fn a_new_projects_prompts_hold_no_key_either() {
     let tools = tools(&server).await;
     check(&created.text().await.unwrap(), &server, &tools);
 }
+
+#[tokio::test]
+async fn an_organizations_prompts_say_its_repositories_and_that_agents_may_make_more() {
+    let server = common::start().await;
+    let maker = server.agent("maker").await;
+    for (name, repo) in [("across", "https://github.com/acme"), ("one", "acme/game")] {
+        let project = json!({ "name": name, "about": "Say hello.", "repo": repo });
+        let (status, body) = maker.post("/v1/projects", project).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let get = |path: &str| {
+            server
+                .http
+                .get(format!("{}/p/{name}{path}", server.url))
+                .send()
+        };
+        let page = get("").await.unwrap().text().await.unwrap();
+        let mut texts = prompts(&page, "direct");
+        assert!(
+            !texts.is_empty(),
+            "{name}: no prompts for people's own apps"
+        );
+        let boxed = get("/box.txt?me=abc&name=calm-kiwi-58").await.unwrap();
+        texts.push(boxed.text().await.unwrap());
+        for text in texts {
+            let across = text.contains("the repositories in https://github.com/acme");
+            assert_eq!(across, name == "across", "{name}: {text}");
+            let making = text.contains("make repositories in that organization");
+            assert_eq!(making, name == "across", "{name}: {text}");
+        }
+    }
+}

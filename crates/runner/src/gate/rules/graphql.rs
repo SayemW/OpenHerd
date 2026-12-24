@@ -66,6 +66,11 @@ pub(crate) fn check(gate: &Gate, req: &mut Req) -> Verdict {
     if words(&query).is_some_and(|w| w.iter().any(|w| SECRET_FIELDS.contains(w))) {
         return refuse("a repository's settings stay your person's");
     }
+    if fields.iter().any(|f| f == "createRepository") {
+        return refuse(
+            "a new repository goes by REST, in the organization of a project: gh api orgs/ORG/repos -f name=NAME",
+        );
+    }
     if let Some(field) = fields
         .iter()
         .find(|f| !TALK_MUTATIONS.contains(&f.as_str()))

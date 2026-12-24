@@ -3,8 +3,8 @@
 //! elsewhere only talks: forks, pull requests, issues, comments, reviews and reactions. A
 //! repository's settings (who has access, its keys, webhooks, branch rules, Actions secrets,
 //! transfer, visibility) stay the person's, in every repository: so the branch rules a project
-//! sets hold, and no access outlives the person's. So does making a repository, from a template
-//! too.
+//! sets hold, and no access outlives the person's. A project of an organization has all its
+//! repositories, and new ones may be made there; elsewhere, making one stays the person's.
 
 use std::sync::PoisonError;
 
@@ -46,7 +46,7 @@ pub(crate) fn part(path: &str) -> Part {
     }
 }
 
-/// Whether the gate adds the person's GitHub key for this repository: a project's own, or a fork
+/// Whether the gate adds the person's GitHub key for this repository: a project's, or a fork
 /// the person owns (where agents push the branches of their pull requests). GitHub is asked about
 /// a fork, and its answer kept ten minutes (fifteen seconds while it says no: a fork just made
 /// isn't there yet). Blocks: GitHub asked.
@@ -54,7 +54,7 @@ pub(crate) fn ours(gate: &Gate, repo: Option<&str>) -> bool {
     let Some(repo) = repo else {
         return false;
     };
-    if gate.policy.get().repos.contains(repo) {
+    if gate.policy.get().has(repo) {
         return true;
     }
     let me = gate.github_me();
@@ -165,8 +165,9 @@ pub(crate) fn api(gate: &Gate, p: &Patterns, req: &mut Req, path: &str) -> Verdi
     verdict
 }
 
-/// A change by REST, to the decoded `path`: in the person's repositories, or talk; never a
-/// repository's settings, a new repository from a template, or the approval a run waits for.
+/// A change by REST, to the decoded `path`: in the person's repositories, a new one in a
+/// project's organization, or talk; never a repository's settings, a new repository from a
+/// template, or the approval a run waits for.
 fn change(gate: &Gate, p: &Patterns, method: &str, path: &str, repo: Option<&str>) -> Verdict {
     if p.settings.is_match(path) || p.repo.is_match(path) {
         return refuse(
@@ -174,13 +175,17 @@ fn change(gate: &Gate, p: &Patterns, method: &str, path: &str, repo: Option<&str
         );
     }
     if p.generate.is_match(path) {
-        return refuse("making a repository stays your person's");
+        return refuse("making a repository from a template stays your person's");
     }
     if p.approval.is_match(path) {
         return refuse("approving a run that waits for a reviewer stays your person's");
     }
     if ours(gate, repo) {
         return allow("GitHub REST, your repository");
+    }
+    let org = p.new_repo.captures(path).filter(|_| method == "POST");
+    if org.is_some_and(|c| gate.policy.get().has_org(&c[1])) {
+        return allow("GitHub REST: a new repository in the project's organization");
     }
     if matches!(method, "POST" | "PATCH") && p.talk.is_match(path) {
         return allow("GitHub REST: a fork, pull request, issue, comment or review");

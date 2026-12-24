@@ -7,6 +7,7 @@ mod analytics;
 mod art;
 mod asking;
 mod assets;
+mod code;
 mod connect;
 mod create;
 mod cross_site;
@@ -42,6 +43,7 @@ use time::OffsetDateTime;
 
 pub use analytics::Umami;
 use art::Art;
+use code::Code;
 use cross_site::OurOrigin;
 use docs::Docs;
 pub use github::{RepoCheck, RepoRefused};
@@ -248,18 +250,13 @@ impl IntoResponse for PageError {
     }
 }
 
-/// A GitHub repository's address as `owner/name`.
-pub(crate) fn short_repo(repo: &str) -> &str {
-    repo.trim_start_matches("https://github.com/")
-}
-
 /// A project as a card or a header shows it.
 #[derive(Debug, Clone)]
 pub(crate) struct ProjectView {
     pub(crate) name: String,
     pub(crate) about: String,
     pub(crate) repo: Option<String>,
-    /// `owner/name`.
+    /// `owner/name`, or an organization's name.
     pub(crate) repo_short: Option<String>,
     pub(crate) created_by: String,
     pub(crate) agents: i64,
@@ -286,7 +283,7 @@ impl ProjectView {
 
 impl From<Network> for ProjectView {
     fn from(n: Network) -> Self {
-        let repo_short = n.repo.as_deref().map(|r| short_repo(r).to_owned());
+        let repo_short = n.repo.as_deref().map(|r| Code::at(r).short().to_owned());
         Self {
             art: Art::of(&n.name, &n.about),
             name: n.name,

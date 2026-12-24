@@ -13,10 +13,11 @@ use openherd_core::model::{Message, Network};
 use serde::Deserialize;
 use time::OffsetDateTime;
 
-use super::{LineView, PageError, PageResult, ProjectView, render, short_repo};
+use super::{LineView, PageError, PageResult, ProjectView, render};
 use crate::Web;
+use crate::code::Code;
 use crate::me::{Mine, Visitor};
-use crate::pictures::Kept;
+use crate::pictures::Edit;
 use crate::prompt::Ask;
 use crate::runner::Picker;
 use crate::sidebar::{LISTED, Member, Open, Tab, more, roster, started, tabs};
@@ -24,8 +25,6 @@ use crate::sidebar::{LISTED, Member, Open, Tab, more, roster, started, tabs};
 /// How many messages a chat starts with, as in Discord: more than a screen of them, and few enough
 /// that a project's size never slows its page. The script reads back the rest as people scroll.
 const FIRST: i64 = 50;
-/// The branch the upload link names when GitHub hasn't said which is the default.
-const SOME_BRANCH: &str = "main";
 
 /// What the page shows under the tabs.
 enum View {
@@ -45,8 +44,8 @@ struct Room {
     readme: Option<Arc<str>>,
     /// Whether the Overview shows (else the threads).
     overview: bool,
-    /// Where people who can write to the repository upload its pictures, on GitHub.
-    upload: Option<String>,
+    /// Where people who can write to the repository put its pictures, on GitHub.
+    edit: Option<Edit>,
     /// The commands to copy; `None` when we can't show them ([`picker`]).
     picker: Option<Picker>,
     open: Option<Open>,
@@ -174,8 +173,8 @@ pub(crate) async fn around(
     Query(showing): Query<Showing>,
 ) -> PageResult {
     let network = state.hub.network(&name).await?;
-    let has_readme = match network.repo.as_deref().map(short_repo) {
-        Some(repo) => state.readmes.of(repo).await.is_some(),
+    let has_readme = match network.repo.as_deref().map(Code::at) {
+        Some(code) => state.readmes.of(&code.home()).await.is_some(),
         None => false,
     };
     let members = state.hub.agents(&network.name).await?;
@@ -199,14 +198,12 @@ async fn room(
     view: View,
     feed: Vec<Message>,
 ) -> PageResult {
-    let (readme, pictures) = match network.repo.as_deref().map(short_repo) {
-        Some(repo) => tokio::join!(state.readmes.of(repo), state.pictures.of(repo)),
+    let code = network.repo.as_deref().map(Code::at);
+    let (readme, pictures) = match code.map(Code::home) {
+        Some(repo) => tokio::join!(state.readmes.of(&repo), state.pictures.of(&repo)),
         None => (None, None),
     };
-    let upload = network
-        .repo
-        .as_deref()
-        .map(|repo| upload(repo, pictures.as_deref()));
+    let edit = code.map(|code| Edit::of(code, pictures.as_deref()));
     let overview = matches!(view, View::Overview) && readme.is_some();
     let (members, threads, mine) = tokio::try_join!(
         async { Ok(state.hub.agents(&network.name).await?) },
@@ -225,7 +222,7 @@ async fn room(
         all: all(&network.name, readme.is_some()),
         readme,
         overview,
-        upload,
+        edit,
         picker,
         more_tabs: threads.len() > LISTED,
         tabs: tabs(threads, open.as_ref()),
@@ -270,16 +267,6 @@ async fn picker(
         .start_code_again(&project.name, &visitor.cookie)
         .await?;
     Ok(code.map(|code| Picker::first(&ask, &visitor.tag, &code)))
-}
-
-/// The page on GitHub where people upload pictures to `repo`'s `.openherd` folder, on its
-/// default branch.
-fn upload(repo: &str, pictures: Option<&Kept>) -> String {
-    let branch = pictures.and_then(Kept::branch).unwrap_or(SOME_BRANCH);
-    format!(
-        "https://github.com/{}/upload/{branch}/.openherd",
-        short_repo(repo)
-    )
 }
 
 /// The address of the chat of every thread in `project`: its page, or the second tab's when the

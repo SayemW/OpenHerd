@@ -52,7 +52,7 @@ impl Hub {
         let about = bounded("description", new.about, MAX_ABOUT)?;
         crate::screen::text("description", &about)?;
         let repo = match new.repo.map(str::trim).filter(|r| !r.is_empty()) {
-            Some(raw) => Some(names::github_repo(raw)?),
+            Some(raw) => Some(names::github_code(raw)?),
             None => None,
         };
         let row = networks::New {

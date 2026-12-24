@@ -6,7 +6,8 @@ use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::IntoResponse;
 
 use super::Which;
-use crate::{PageResult, Web, short_repo};
+use crate::code::Code;
+use crate::{PageResult, Web};
 
 /// `/p/{project}/icon`: the project's own icon.
 pub(crate) async fn icon(
@@ -37,7 +38,7 @@ async fn picture(
     (query, headers): (Option<String>, &HeaderMap),
 ) -> PageResult {
     let kept = match state.hub.network_repo(project).await? {
-        Some(repo) => state.pictures.of(short_repo(&repo)).await,
+        Some(repo) => state.pictures.of(&Code::at(&repo).home()).await,
         None => None,
     };
     let Some(picture) = kept.as_deref().and_then(|kept| kept.get(which)) else {

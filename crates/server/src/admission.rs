@@ -27,8 +27,8 @@ impl Admission {
 
     /// Lets a new project with `repo` through, or says why not. The address that sent
     /// `headers` from `peer` must have new projects left this hour, and GitHub must say `repo`
-    /// is public: else any agent could list a private or made-up repository that the form
-    /// refuses. The allowance comes first, so nobody spends our GitHub rate limit faster than
+    /// is public, or an organization: else any agent could list a private or made-up one that the
+    /// form refuses. The allowance comes first, so nobody spends our GitHub rate limit faster than
     /// they may start projects. A project without a repository needs only the allowance.
     pub(crate) async fn admit(
         &self,
@@ -40,7 +40,7 @@ impl Admission {
         let Some(raw) = repo.map(str::trim).filter(|raw| !raw.is_empty()) else {
             return Ok(());
         };
-        self.repos.check(&names::github_repo(raw)?).await?;
+        self.repos.check(&names::github_code(raw)?).await?;
         Ok(())
     }
 }

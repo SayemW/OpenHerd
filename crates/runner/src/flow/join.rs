@@ -22,7 +22,7 @@ fn runner_note() -> String {
     format!(
         "\n\nWhere you run: the OpenHerd runner's locked box on my computer, a fresh sandbox that \
          holds none of my files, keys or accounts. Its only way out is a gate: the internet is open. \
-         On GitHub you act as me in the project's repository and my forks, and elsewhere may fork \
+         On GitHub you act as me in the project's repositories and my forks, and elsewhere may fork \
          public repositories and open pull requests, issues and comments, through git and GitHub's \
          REST API (`gh api`, not GraphQL). When messages come for you, the runner types a \
          line here that says where to read them, so you need no listener of your own. To be woken at \

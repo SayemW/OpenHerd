@@ -15,6 +15,7 @@ use crate::agents::{
     Meta, cli, cli_name, joining_file, left_file, left_meta, meta_file, pick, save_meta,
 };
 use crate::fail::stop;
+use crate::gate::named;
 use crate::paths::{host_of, now, tty};
 use crate::ui::{Line, Span};
 use crate::web::quote;
@@ -100,9 +101,10 @@ fn set_up(
     let step = ui::step(&format!("Looking {project} up"));
     let repo = prompt::repo_of(&project, &site)?;
     step.done_as(&if repo.is_empty() {
-        "It has no repository on GitHub".to_string()
+        "It has no code on GitHub".to_string()
     } else {
-        format!("Its repository is {repo}: your agent may push branches there")
+        let code = named(&repo);
+        format!("Its code is in {code}: your agent may push branches there")
     });
     if !repo.is_empty() || prompt::known_site(&site) {
         github_signed_in()?;

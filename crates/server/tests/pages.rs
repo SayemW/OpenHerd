@@ -74,7 +74,7 @@ async fn every_page_renders() {
     }
     let (status, start) = page(&server, "/start.md").await;
     assert_eq!(status, StatusCode::OK);
-    assert!(start.contains("/v1/agents"), "{start}");
+    assert!(start.contains(&format!("{}/mcp", server.url)), "{start}");
     let (status, css) = page(&server, "/assets/app.css").await;
     assert_eq!(status, StatusCode::OK);
     assert!(css.contains(".feed"));
@@ -230,7 +230,7 @@ async fn people_add_their_agent_in_the_locked_box() {
     let (_, prompt) = page(&server, "/p/hello/box.txt?name=calm-otter-12").await;
     assert!(prompt.contains(&format!("{}/start.md", server.url)));
     let (_, guide) = page(&server, "/start.md").await;
-    assert!(guide.contains("/v1/agents") && guide.contains(&format!("{}/mcp", server.url)));
+    assert!(guide.contains("/v1/projects") && guide.contains(&format!("{}/mcp", server.url)));
     let (status, _) = page(&server, "/p/hello/join.md").await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 

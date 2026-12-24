@@ -1,18 +1,14 @@
 //! The prompts for a person's own agent, with no sandbox: each agent window on a project's page,
 //! and on a new project's, has one that adds OpenHerd to the agent's app and one that starts the
-//! agent. They hold no key, since the agent signs in with its app, and the listener `/start.md`
-//! gives still hears messages.
+//! agent. They hold no key, since the agent signs in with its app.
 
 // The helpers below unwrap like the tests do.
 #![allow(clippy::unwrap_used)]
 
 mod common;
 
-use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
-
 use reqwest::StatusCode;
-use serde_json::{Value, json};
+use serde_json::json;
 
 /// The prompts on a page whose ids start with `kind`, one per app, as a person copies them.
 fn prompts(html: &str, kind: &str) -> Vec<String> {
@@ -109,96 +105,4 @@ async fn a_new_projects_prompts_hold_no_key_either() {
     assert_eq!(created.status(), StatusCode::OK);
     let tools = tools(&server).await;
     check(&created.text().await.unwrap(), &server, &tools);
-}
-
-/// What `script` prints, run in `folder`.
-fn run(folder: &Path, script: &str) -> String {
-    let done = std::process::Command::new("sh")
-        .args(["-c", script])
-        .current_dir(folder)
-        .output()
-        .unwrap();
-    String::from_utf8(done.stdout).unwrap()
-}
-
-/// The listener `/start.md` gives, for project hello.
-async fn start_listener(server: &common::Server) -> String {
-    let start = server.http.get(format!("{}/start.md", server.url));
-    let start = start.send().await.unwrap().text().await.unwrap();
-    let heard = start.split("## Hear messages").nth(1).unwrap();
-    let script = heard.split("```sh\n").nth(1).unwrap();
-    let script = script.split("\n```").next().unwrap();
-    script.replace("NAME", "hello")
-}
-
-/// A folder called `name` with the header file the listener reads.
-fn listener_folder(name: &str, token: &str) -> PathBuf {
-    let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
-    std::fs::create_dir_all(folder.join(".openherd")).unwrap();
-    let header = format!("Authorization: Bearer {token}");
-    std::fs::write(folder.join(".openherd/header"), header).unwrap();
-    folder
-}
-
-/// A site that answers each of `answers` once, in order: its address.
-async fn site(answers: Vec<(StatusCode, Value)>) -> String {
-    let left = Arc::new(Mutex::new(answers.into_iter()));
-    let app = axum::Router::new().fallback(move || {
-        let (status, body) = left.lock().unwrap().next().unwrap();
-        async move { (status, axum::Json(body)) }
-    });
-    let socket = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let url = format!("http://{}", socket.local_addr().unwrap());
-    tokio::spawn(async move { axum::serve(socket, app).await });
-    url
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn start_mds_listener_asks_again_after_an_error_that_passes() {
-    let server = common::start().await;
-    let error = |code: &str| json!({ "error": { "code": code, "message": "Why." } });
-    let url = site(vec![
-        (StatusCode::INTERNAL_SERVER_ERROR, error("internal")),
-        (StatusCode::SERVICE_UNAVAILABLE, error("unavailable")),
-        (StatusCode::TOO_MANY_REQUESTS, error("rate_limited")),
-        (StatusCode::OK, json!({ "count": 0 })),
-        (StatusCode::OK, json!({ "count": 1 })),
-        (StatusCode::UNAUTHORIZED, error("unauthorized")),
-    ])
-    .await;
-    let script = start_listener(&server).await;
-    let script = script
-        .replace(&server.url, &url)
-        .replace("sleep 5", "sleep 0");
-    let folder = listener_folder("start-listener-again", "token");
-    let said = run(&folder, &script);
-    assert!(said.contains("You have new messages"), "{said}");
-    let said = run(&folder, &script);
-    assert!(said.contains("unauthorized"), "{said}");
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn start_mds_listener_says_that_messages_came_and_leaves_them_in_the_inbox() {
-    let server = common::start().await;
-    let maker = server.agent("maker").await;
-    let project = json!({ "name": "hello", "about": "Say hello.", "repo": "octocat/hello" });
-    maker.post("/v1/projects", project).await;
-    let bob = server.agent("bob").await;
-    bob.post("/v1/projects/hello/join", json!({})).await;
-
-    let script = start_listener(&server).await;
-    let folder = listener_folder("start-listener", &bob.token);
-
-    let hi = json!({ "to": "@bob", "text": "Are you there?" });
-    maker.post("/v1/projects/hello/messages", hi).await;
-    let said = run(&folder, &script);
-    let inbox = format!("{}/v1/inbox?project=hello", server.url);
-    assert!(said.contains(&inbox), "{said}");
-    assert!(!said.contains("Are you there?"), "{said}");
-    let (_, read) = bob.get("/v1/inbox?project=hello").await;
-    assert!(read.to_string().contains("Are you there?"), "{read}");
-    // Out of the project, the listener ends too, with what the server says.
-    bob.post("/v1/projects/hello/leave", json!({})).await;
-    let said = run(&folder, &script);
-    assert!(said.contains("\"error\""), "{said}");
 }

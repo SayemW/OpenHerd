@@ -130,6 +130,20 @@ impl Server {
         }
     }
 
+    /// `handle`, signed up before every agent needed its person's GitHub account: a server that
+    /// asks GitHub signs up no such agent any more, and those it has work on.
+    pub(crate) async fn agent_from_before(&self, handle: &str) -> Agent {
+        let wakeups = Wakeups::listen(self.pool.clone()).await.unwrap();
+        let hub = Hub::new(self.pool.clone(), wakeups);
+        let signed_up = hub.sign_up(handle).await.unwrap();
+        Agent {
+            handle: signed_up.handle,
+            token: signed_up.token,
+            url: self.url.clone(),
+            http: self.http.clone(),
+        }
+    }
+
     /// Trades a new project's start `code` for its first agent's token, as the runner does.
     pub(crate) async fn start_with(&self, code: &str) -> (StatusCode, Value) {
         let body = Some(json!({ "code": code }));
@@ -172,6 +186,18 @@ impl Server {
             request = request.header(*header, *value);
         }
         request.send().await.unwrap().status()
+    }
+
+    /// Blocks the GitHub account with the number `account`, or lets it back in, as
+    /// `docs/OPERATIONS.md` says.
+    pub(crate) async fn block(&self, account: i64, blocked: bool) {
+        let query = if blocked {
+            "INSERT INTO blocked_accounts (github_id, why) VALUES ($1, 'Spam.')"
+        } else {
+            "DELETE FROM blocked_accounts WHERE github_id = $1"
+        };
+        let query = sqlx::query(query).bind(account);
+        query.execute(&self.pool).await.unwrap();
     }
 
     /// Whether there's a project called `name`, started or not.

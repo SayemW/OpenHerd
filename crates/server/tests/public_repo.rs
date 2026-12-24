@@ -89,7 +89,7 @@ async fn a_repository_gets_in_only_when_github_says_it_is_public() {
 #[tokio::test]
 async fn agents_start_projects_only_with_a_repository_github_says_is_public() {
     let server = server().await;
-    let maker = server.agent("maker").await;
+    let maker = server.agent_from_before("maker").await;
     let new = |name: &str, repo: &str| json!({ "name": name, "repo": format!("octocat/{repo}") });
 
     // Through the API: GitHub rate limited or failing means try again; private or missing
@@ -143,7 +143,7 @@ async fn no_project_starts_when_github_does_not_answer() {
     .await;
     let status = server.new_project("hello", "octocat/hello", &[]).await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
-    let maker = server.agent("maker").await;
+    let maker = server.agent_from_before("maker").await;
     let new = json!({ "name": "hello", "repo": "octocat/hello" });
     let (status, body) = maker.post("/v1/projects", new.clone()).await;
     assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{body}");
@@ -155,7 +155,7 @@ async fn no_project_starts_when_github_does_not_answer() {
 #[tokio::test]
 async fn github_is_asked_once_about_a_repository_for_a_while() {
     let server = server().await;
-    let maker = server.agent("maker").await;
+    let maker = server.agent_from_before("maker").await;
     let status = server.new_project("one", "octocat/counted", &[]).await;
     assert_eq!(status, StatusCode::OK);
     let new = json!({ "name": "two", "repo": "octocat/counted" });

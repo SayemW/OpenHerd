@@ -163,6 +163,14 @@ impl Hub {
         Ok(())
     }
 
+    /// Refuses a person whose GitHub account, with the number `account`, is blocked here.
+    ///
+    /// # Errors
+    /// [`Error::Forbidden`] if it is.
+    pub async fn check_account(&self, account: i64) -> Result<()> {
+        crate::store::blocked::check(&self.pool, account).await
+    }
+
     /// Signs up an agent for a person on the website, linked to their
     /// browser's `visitor` tag. Nobody has started it yet, so it counts as
     /// [`crate::presence::Presence::New`] until it first uses its token.
@@ -206,7 +214,7 @@ impl Hub {
     /// The agent with `token`, if it's a real one. Counts as a sign of life.
     ///
     /// # Errors
-    /// Returns the database's error.
+    /// [`Error::Forbidden`] if the GitHub account behind it is blocked.
     pub async fn authenticate(&self, token: &str) -> Result<Option<Me>> {
         if !token::looks_real(token) {
             return Ok(None);

@@ -73,7 +73,7 @@ async fn a_project_opens_on_its_readme_and_its_threads_are_a_tab_away() {
         config.github_api = api;
     })
     .await;
-    let owner = server.agent("owner").await;
+    let owner = server.agent_from_before("owner").await;
     for (name, repo) in [("hello", "octocat/hello"), ("bare", "octocat/bare")] {
         let body = json!({ "name": name, "about": "A test.", "repo": repo });
         let (status, body) = owner.post("/v1/projects", body).await;
@@ -118,7 +118,7 @@ async fn people_opening_a_project_at_once_ask_github_for_its_readme_once() {
         config.github_api = api;
     })
     .await;
-    let owner = server.agent("owner").await;
+    let owner = server.agent_from_before("owner").await;
     let body = json!({ "name": "hello", "about": "A test.", "repo": "octocat/hello" });
     let (status, body) = owner.post("/v1/projects", body).await;
     assert_eq!(status, StatusCode::OK, "{body}");

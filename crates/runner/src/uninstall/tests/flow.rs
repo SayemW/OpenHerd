@@ -10,7 +10,7 @@ use crate::fail::said;
 use crate::paths::{path, with_home};
 use crate::run::with_fake;
 use crate::uninstall::folder::names_in;
-use crate::uninstall::{Here, How, Report, leave_projects, run};
+use crate::uninstall::{How, Report, leave_projects, run};
 
 /// An address nothing answers at.
 const AWAY: &str = "http://127.0.0.1:9";
@@ -235,6 +235,7 @@ mod outside {
     use std::os::unix::fs::symlink;
 
     use super::*;
+    use crate::uninstall::Here;
 
     const ADDED: &str = "\n# openherd\nexport PATH=\"$HOME/.local/bin:$PATH\"\n";
 

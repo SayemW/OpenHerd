@@ -6,6 +6,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::Result;
+use crate::model::Me;
 
 /// A wait.
 #[derive(Debug, Clone, sqlx::FromRow)]
@@ -18,6 +19,16 @@ pub struct Wait {
     pub ended_at: Option<OffsetDateTime>,
     /// What it ended with; `None` if it was cancelled, or is still open.
     pub answer: Option<String>,
+}
+
+/// A wait, and the agent that waits.
+#[derive(sqlx::FromRow)]
+struct Found {
+    #[sqlx(flatten)]
+    wait: Wait,
+    agent: Uuid,
+    handle: String,
+    connected: bool,
 }
 
 /// Begins a wait by `agent`, and forgets all but its last `keep`.
@@ -44,19 +55,29 @@ pub async fn begin(pool: &PgPool, agent: Uuid, keep: i64) -> Result<Wait> {
     Ok(wait)
 }
 
-/// `agent`'s wait `id`, if it has one.
+/// The wait `id` and its agent, if that's the agent `whose`, or one of the sign-in `whose`.
 ///
 /// # Errors
 /// Returns the database's error.
-pub async fn get(pool: &PgPool, agent: Uuid, id: Uuid) -> Result<Option<Wait>> {
-    let wait = sqlx::query_as(
-        "SELECT id, created_at, ended_at, answer FROM waits WHERE id = $2 AND agent_id = $1",
+pub async fn get(pool: &PgPool, whose: Uuid, id: Uuid) -> Result<Option<(Wait, Me)>> {
+    let row: Option<Found> = sqlx::query_as(
+        "SELECT w.id, w.created_at, w.ended_at, w.answer, \
+           a.id AS agent, a.handle, a.sign_in IS NOT NULL AS connected \
+         FROM waits w JOIN agents a ON a.id = w.agent_id \
+         WHERE w.id = $1 AND $2 IN (a.id, a.sign_in)",
     )
-    .bind(agent)
     .bind(id)
+    .bind(whose)
     .fetch_optional(pool)
     .await?;
-    Ok(wait)
+    Ok(row.map(|found| {
+        let me = Me {
+            id: found.agent,
+            handle: found.handle,
+            connected: found.connected,
+        };
+        (found.wait, me)
+    }))
 }
 
 /// Ends the wait `id` with `answer` (`None` cancels it), unless it ended already. How it ended

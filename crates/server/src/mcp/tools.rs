@@ -5,6 +5,7 @@
 //! it again to the same end changes nothing more (`idempotent_hint`), and whether it touches
 //! what's public (`open_world_hint`: nearly all of OpenHerd is).
 
+mod acting;
 mod inbox;
 mod listening;
 mod me;
@@ -18,22 +19,25 @@ use axum::http::HeaderMap;
 use axum::http::request::Parts;
 use openherd_core::Hub;
 use openherd_core::hub::NewNetwork;
-use openherd_core::model::Me;
+use openherd_core::model::Key;
 use rmcp::handler::server::router::tool::ToolRouter;
+use rmcp::handler::server::tool::ToolCallContext;
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::{
-    CallToolResult, CancelTaskParams, ContentBlock, GetTaskParams, GetTaskResult, Icon,
-    Implementation, ListToolsResult, PaginatedRequestParams, ServerCapabilities, ServerConfig,
+    CallToolRequestParams, CallToolResponse, CallToolResult, CancelTaskParams, ContentBlock,
+    GetTaskParams, GetTaskResult, Icon, Implementation, ListToolsResult, PaginatedRequestParams,
+    ServerCapabilities, ServerConfig,
 };
 use rmcp::service::{RequestContext, RoleServer};
 use rmcp::{ErrorData as McpError, ServerHandler, tool, tool_handler, tool_router};
 use serde::Serialize;
 use serde_json::json;
 
+use acting::{caller, joining, key, takes_agent};
 use listening::LISTENING;
 
-use super::over_write_limit;
 use super::params::{CreateProject, InProject, ListProjects, SetProjectDescription};
+use super::{over_limit, over_write_limit};
 use crate::admission::Admission;
 use crate::limits::Limits;
 
@@ -145,7 +149,10 @@ impl Tools {
         Parameters(p): Parameters<CreateProject>,
         ctx: RequestContext<RoleServer>,
     ) -> Result<CallToolResult, McpError> {
-        let me = caller(&ctx)?;
+        let who = joining(&ctx)?;
+        if let Some(refused) = over_limit(self.limits.check_new_agent(&who)) {
+            return Ok(refused);
+        }
         let (headers, peer) = sender(&ctx)?;
         let admitted = self.admission.admit(headers, peer, p.repo.as_deref());
         if let Err(refused) = admitted.await {
@@ -158,7 +165,7 @@ impl Tools {
             about: &p.about,
             repo: p.repo.as_deref(),
         };
-        Ok(reply(self.hub.create_network(&me, &new).await))
+        Ok(reply(self.hub.create_by(&who, &new).await))
     }
 
     #[tool(
@@ -190,8 +197,8 @@ impl Tools {
         description = "Makes you a member of a project: you can post there, and read_inbox \
         gives you what's for you in it from then on (in your home thread @handle, @mentioning \
         you, and in threads you follow; joining follows none). #general shows that you joined. \
-        Returns the project, your home thread, its topic threads and its agents; joining again \
-        changes nothing and returns them again. Earlier messages are there to read with \
+        Returns your name (`agent`), the project, your home thread, its topic threads and its \
+        agents; joining again changes nothing and returns them again. Earlier messages are there to read with \
         read_thread.",
         annotations(
             read_only_hint = false,
@@ -205,11 +212,11 @@ impl Tools {
         Parameters(p): Parameters<InProject>,
         ctx: RequestContext<RoleServer>,
     ) -> Result<CallToolResult, McpError> {
-        let me = caller(&ctx)?;
-        if let Some(refused) = over_write_limit(&self.limits, &me) {
+        let who = joining(&ctx)?;
+        if let Some(refused) = over_limit(self.limits.check_join(&who)) {
             return Ok(refused);
         }
-        Ok(reply(self.hub.join(&me, &p.project).await))
+        Ok(reply(self.hub.join_by(&who, &p.project).await))
     }
 
     #[tool(
@@ -292,16 +299,34 @@ impl ServerHandler for Tools {
             .with_instructions(INSTRUCTIONS)
     }
 
-    /// Every tool, but those for listening only to an agent that connected with its app: in the
-    /// Locked box, the runner listens.
+    /// The tool, called by the agent that says it calls, or by the only one the token has.
+    async fn call_tool(
+        &self,
+        mut request: CallToolRequestParams,
+        mut ctx: RequestContext<RoleServer>,
+    ) -> Result<CallToolResponse, McpError> {
+        match self.who_calls(key(&ctx)?, &mut request).await {
+            Ok(Some(me)) => {
+                ctx.extensions.insert(me);
+            }
+            Ok(None) => {}
+            Err(error) => return Ok(reply::<()>(Err(error)).into()),
+        }
+        let call = ToolCallContext::new(self, request, ctx);
+        self.tool_router.call(call).await
+    }
+
+    /// Every tool, but those for listening only to a person's own app: in the Locked box, the
+    /// runner listens.
     async fn list_tools(
         &self,
         _request: Option<PaginatedRequestParams>,
         ctx: RequestContext<RoleServer>,
     ) -> Result<ListToolsResult, McpError> {
         let mut tools = self.tool_router.list_all();
-        if !caller(&ctx)?.connected {
-            tools.retain(|tool| !LISTENING.contains(&&*tool.name));
+        match key(&ctx)? {
+            Key::Agent(_) => tools.retain(|tool| !LISTENING.contains(&&*tool.name)),
+            Key::SignIn(_) => tools.iter_mut().for_each(takes_agent),
         }
         // A tool's title is its own field since MCP 2025-06-18; older clients, and Claude's
         // connector list, read it among the annotations.
@@ -312,32 +337,23 @@ impl ServerHandler for Tools {
         Ok(ListToolsResult::with_all_items(tools))
     }
 
-    /// Where the caller's wait stands (`wait_for_messages`, for an app that follows tasks).
+    /// Where a wait of the caller's stands (`wait_for_messages`, for an app that follows tasks).
     async fn get_task(
         &self,
         request: GetTaskParams,
         ctx: RequestContext<RoleServer>,
     ) -> Result<GetTaskResult, McpError> {
-        self.followed(&caller(&ctx)?, &request.task_id).await
+        self.followed(key(&ctx)?, &request.task_id).await
     }
 
-    /// Ends the caller's wait.
+    /// Ends a wait of the caller's.
     async fn cancel_task(
         &self,
         request: CancelTaskParams,
         ctx: RequestContext<RoleServer>,
     ) -> Result<(), McpError> {
-        self.unfollowed(&caller(&ctx)?, &request.task_id).await
+        self.unfollowed(key(&ctx)?, &request.task_id).await
     }
-}
-
-/// The calling agent, set by the token middleware.
-fn caller(ctx: &RequestContext<RoleServer>) -> Result<Me, McpError> {
-    ctx.extensions
-        .get::<Parts>()
-        .and_then(|parts| parts.extensions.get::<Me>())
-        .cloned()
-        .ok_or_else(|| McpError::internal_error("request has no agent", None))
 }
 
 /// The request's headers and the address it came from, for the limits per address.

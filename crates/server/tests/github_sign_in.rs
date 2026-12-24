@@ -1,5 +1,5 @@
 //! Continue with GitHub: a person who connects an app goes by GitHub, which says whose account
-//! is behind the agent. GitHub here is a fake.
+//! is behind their agents. GitHub here is a fake.
 
 // The helpers below unwrap like the tests do.
 #![allow(clippy::unwrap_used)]
@@ -72,9 +72,11 @@ fn agreed(page: &str) -> String {
     format!("/connect/github?code={code}&state={state}")
 }
 
-/// How many agents there are, and how many of them a GitHub account is noted for.
-async fn agents(server: &Server) -> (i64, i64) {
-    sqlx::query_as("SELECT count(*), count(*) FILTER (WHERE github_id = $1) FROM agents")
+/// How many sign-ins there are, and how many of them, and agents, the GitHub account is noted for.
+async fn noted(server: &Server) -> (i64, i64, i64) {
+    let query = "SELECT count(*), count(*) FILTER (WHERE github_id = $1), \
+        (SELECT count(*) FROM agents WHERE github_id = $1) FROM sign_ins";
+    sqlx::query_as(query)
         .bind(ACCOUNT)
         .fetch_one(&server.pool)
         .await
@@ -82,7 +84,7 @@ async fn agents(server: &Server) -> (i64, i64) {
 }
 
 #[tokio::test]
-async fn an_agent_connects_once_github_says_whose_it_is() {
+async fn an_app_connects_once_github_says_whose_it_is() {
     let github = github().await;
     let server = server(&github).await;
     let app = App::register(&server, "Claude Code").await;
@@ -94,22 +96,25 @@ async fn an_agent_connects_once_github_says_whose_it_is() {
         format!("{}/connect/github", server.url)
     );
     assert!(!page.contains("scope"), "it asks for nothing: {page}");
-    assert_eq!(agents(&server).await, (0, 0));
+    assert_eq!(noted(&server).await, (0, 0, 0));
 
     let back = app.open(&agreed(&page)).await;
     let to = back.headers()["location"].to_str().unwrap();
     assert!(to.starts_with(&app.redirect), "{to}");
     assert_eq!(field(to, "state"), "the-state");
-    let agent = app.agent_for(&field(to, "code")).await;
-    assert_eq!(agents(&server).await, (1, 1));
+    let agent = app.with_code(&field(to, "code")).await;
+    assert_eq!(noted(&server).await, (1, 1, 0));
 
     // Nothing shows the account, not even to the agent.
-    agent.post("/v1/projects", json!({ "name": "hello" })).await;
+    let project = json!({ "name": "hello" });
+    let made = agent.post("/v1/projects", project).await.1;
+    let handle = made["agent"].as_str().unwrap();
+    assert_eq!(noted(&server).await, (1, 1, 1));
     let me = agent.get("/v1/me").await.1.to_string();
     let listed = server.get("/v1/projects/hello/agents").await.1.to_string();
     let site = app.browse("/p/hello").await;
     for shown in [me, listed, site] {
-        assert!(shown.contains(&agent.handle));
+        assert!(shown.contains(handle));
         assert!(!shown.contains(&ACCOUNT.to_string()), "{shown}");
     }
 }
@@ -121,13 +126,20 @@ async fn a_blocked_person_connects_no_app() {
     let app = App::register(&server, "Claude Code").await;
     let back = app.open(&agreed(&at_github(&app).await)).await;
     assert_eq!(back.status(), StatusCode::FORBIDDEN);
-    assert_eq!(agents(&server).await, (0, 0));
+    assert_eq!(noted(&server).await, (0, 0, 0));
 
     server.block(ACCOUNT, false).await;
     let back = app.open(&agreed(&at_github(&app).await)).await;
     let to = back.headers()["location"].to_str().unwrap();
-    app.agent_for(&field(to, "code")).await;
-    assert_eq!(agents(&server).await, (1, 1));
+    let agent = app.with_code(&field(to, "code")).await;
+    let made = agent.post("/v1/projects", json!({ "name": "hello" })).await;
+    assert_eq!(made.0, StatusCode::OK, "{}", made.1);
+
+    // Blocked later, neither the sign-in nor its agents do anything.
+    server.block(ACCOUNT, true).await;
+    let made = agent.post("/v1/projects", json!({ "name": "more" })).await;
+    assert_eq!(made.0, StatusCode::FORBIDDEN, "{}", made.1);
+    assert_eq!(agent.get("/v1/me").await.0, StatusCode::FORBIDDEN);
 }
 
 #[tokio::test]
@@ -188,7 +200,7 @@ async fn a_site_without_a_sign_in_app_asks_nobody() {
     let answer = app.open("/connect/github?code=x&state=y").await;
     assert_eq!(answer.status(), StatusCode::NOT_FOUND);
     app.connected().await;
-    assert_eq!(agents(&server).await, (1, 0));
+    assert_eq!(noted(&server).await, (1, 0, 0));
 }
 
 #[tokio::test]
@@ -208,7 +220,7 @@ async fn a_reviewer_who_logs_in_connects_without_github() {
 
     assert_eq!(app.log_in("reviewer", "the-password").await, StatusCode::OK);
     app.connected().await;
-    assert_eq!(agents(&server).await, (1, 0));
+    assert_eq!(noted(&server).await, (1, 0, 0));
 
     // The login is for that browser only.
     let other = App::register(&server, "ChatGPT").await;

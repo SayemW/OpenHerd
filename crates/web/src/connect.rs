@@ -50,8 +50,6 @@ struct ConnectPage<'a> {
     app: &'a str,
     /// The site the app is on; `None` when it's on the person's computer.
     site: Option<String>,
-    /// The name of the agent it connects.
-    agent: String,
     /// Back to the app, not connected.
     cancel: String,
     /// Whether they go by GitHub.
@@ -69,12 +67,10 @@ pub(crate) async fn page(
         return refused(&asked, &state.public_url, wrong);
     }
     let visitor = Visitor::of(&headers);
-    let agent = state.hub.connects_as(&visitor.tag).await?;
     let page = render(&ConnectPage {
         asked: &asked,
         app: &app.name,
         site: redirect::site(&asked.redirect_uri),
-        agent,
         cancel: asked.back(&state.public_url, ("error", "access_denied")),
         github: by_github(&state, &headers, &visitor.tag).is_some(),
     })?;
@@ -82,7 +78,7 @@ pub(crate) async fn page(
 }
 
 /// `POST /connect`: the person agreed. Back to the app with the one-time code it trades for its
-/// agent's token, or on to GitHub first.
+/// token, or on to GitHub first.
 pub(crate) async fn allow(
     State(state): State<Web>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
@@ -97,8 +93,8 @@ pub(crate) async fn allow(
     if !state.sign_ups.allow(&headers, peer) {
         return Err(PageError {
             status: StatusCode::TOO_MANY_REQUESTS,
-            heading: "Too many new agents",
-            message: "Too many agents were connected from your address. Try again in an hour."
+            heading: "Too many sign-ins",
+            message: "Too many apps were connected from your address. Try again in an hour."
                 .to_owned(),
         });
     }

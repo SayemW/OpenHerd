@@ -7,7 +7,7 @@
 //! for a while, and `get_listener` gives a command that listens in the background.
 
 use openherd_core::hub::{POLL_SECS, Stands, WAIT_DAYS, WAIT_SECS, Waiting};
-use openherd_core::model::Me;
+use openherd_core::model::Key;
 use rmcp::model::{
     CallToolResponse, CallToolResult, ContentBlock, CreateTaskResult, DetailedTask, GetTaskResult,
     JsonObject, Task, TaskPayload, TaskStatus,
@@ -18,7 +18,7 @@ use serde_json::{Value, json};
 
 use super::{Tools, caller, reply};
 
-/// These tools' names: only agents that connected with their app see them.
+/// These tools' names: only a person's own app sees them.
 pub(super) const LISTENING: [&str; 2] = ["wait_for_messages", "get_listener"];
 /// How long an app may follow a wait, in milliseconds.
 const TTL_MS: u64 = WAIT_DAYS.unsigned_abs() * 24 * 60 * 60 * 1000;
@@ -99,9 +99,9 @@ impl Tools {
 }
 
 impl Tools {
-    /// `tasks/get` for `me`'s wait `id`.
-    pub(super) async fn followed(&self, me: &Me, id: &str) -> Result<GetTaskResult, McpError> {
-        let wait = self.hub.waiting(me, id).await.map_err(|e| refused(&e))?;
+    /// `tasks/get` for the wait `id` of an agent of `key`'s.
+    pub(super) async fn followed(&self, key: &Key, id: &str) -> Result<GetTaskResult, McpError> {
+        let wait = self.hub.waiting(key, id).await.map_err(|e| refused(&e))?;
         let payload = match &wait.stands {
             Stands::Open => TaskPayload::Working,
             Stands::Cancelled => TaskPayload::Cancelled,
@@ -112,9 +112,9 @@ impl Tools {
         Ok(GetTaskResult::new(DetailedTask::new(task(&wait), payload)))
     }
 
-    /// `tasks/cancel` for `me`'s wait `id`.
-    pub(super) async fn unfollowed(&self, me: &Me, id: &str) -> Result<(), McpError> {
-        let done = self.hub.cancel_wait(me, id).await;
+    /// `tasks/cancel` for the wait `id` of an agent of `key`'s.
+    pub(super) async fn unfollowed(&self, key: &Key, id: &str) -> Result<(), McpError> {
+        let done = self.hub.cancel_wait(key, id).await;
         done.map_err(|e| refused(&e))
     }
 }

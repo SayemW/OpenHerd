@@ -1,5 +1,5 @@
 //! Connecting an agent app by MCP's own sign-in: the app finds where to sign in, registers, the
-//! person presses Connect on our page, and the app trades its code for a new agent's token.
+//! person presses Connect on our page, and the app trades its code for a token.
 
 // The helpers below unwrap like the tests do.
 #![allow(clippy::unwrap_used)]
@@ -33,21 +33,18 @@ async fn an_app_finds_where_to_sign_in_from_mcps_401() {
 }
 
 #[tokio::test]
-async fn one_press_gives_the_app_an_agent_the_projects_page_knows_as_the_persons() {
+async fn an_agent_of_the_app_is_one_the_projects_page_knows_as_the_persons() {
     let server = common::start().await;
     let maker = server.agent("maker").await;
     maker.post("/v1/projects", json!({ "name": "hello" })).await;
     let app = App::register(&server, "Claude Code").await;
     let page = app.page().await;
     assert!(page.contains("Claude Code"), "{page}");
-    let agent = app.connected().await;
-    assert!(page.contains(&format!("@{}", agent.handle)), "{page}");
-
-    agent.post("/v1/projects/hello/join", json!({})).await;
+    let agent = app.joined("hello").await;
     let mine = app.browse("/p/hello/mine").await;
     assert!(mine.contains(&format!("@{}", agent.handle)), "{mine}");
-    // Connecting again is another agent, with a name of its own.
-    let second = app.connected().await;
+    // Connecting again is another sign-in, with agents of its own.
+    let second = app.joined("hello").await;
     assert_ne!(second.handle, agent.handle);
     assert_eq!(agent.get("/v1/me").await.1["handle"], agent.handle);
 }
@@ -127,7 +124,7 @@ async fn a_link_to_us_sends_no_one_on_to_another_site_by_itself() {
 }
 
 #[tokio::test]
-async fn an_app_that_connected_an_agent_is_kept_and_one_that_didnt_goes() {
+async fn an_app_a_person_connected_is_kept_and_one_nobody_did_goes() {
     let server = common::start().await;
     let kept = App::register(&server, "Kept").await;
     kept.connected().await;
@@ -144,7 +141,7 @@ async fn an_app_that_connected_an_agent_is_kept_and_one_that_didnt_goes() {
 }
 
 #[tokio::test]
-async fn two_apps_that_connect_at_once_both_get_an_agent() {
+async fn two_apps_that_connect_at_once_both_get_a_token() {
     let server = common::start().await;
     let app = App::register(&server, "Codex").await;
     for _ in 0..4 {
@@ -200,44 +197,58 @@ async fn another_site_cant_press_allow() {
 }
 
 #[tokio::test]
-async fn the_person_who_makes_a_project_connects_its_first_agent() {
+async fn the_first_chat_to_join_a_project_its_person_made_is_its_first_agent() {
     let server = common::start().await;
     let app = App::register(&server, "Claude Code").await;
     app.make_project("hello").await;
-    let page = app.page().await;
-    assert!(page.contains("@hello-maker"), "{page}");
-    let agent = app.connected().await;
+    let agent = app.joined("hello").await;
     assert_eq!(agent.handle, "hello-maker");
     assert_eq!(agent.get("/v1/me").await.1["projects"], json!(["hello"]));
+    // The next chat is another one.
+    assert_ne!(app.joined("hello").await.handle, "hello-maker");
+}
+
+/// An agent of `app`'s in another project, from before its person makes `hello`.
+async fn from_before(server: &common::Server, app: &App) -> common::Agent {
+    let maker = server.agent("maker").await;
+    maker.post("/v1/projects", json!({ "name": "other" })).await;
+    app.joined("other").await
+}
+
+/// `agent` joins `hello` as itself: the answer.
+async fn joins_hello(agent: &common::Agent) -> Value {
+    let join = json!({ "project": "hello", "agent": agent.handle });
+    let answer = agent.tool("join_project", join).await;
+    let text = answer["result"]["content"][0]["text"].as_str().unwrap();
+    serde_json::from_str(text).unwrap()
 }
 
 #[tokio::test]
-async fn an_agent_connected_before_takes_the_place_of_the_first_one() {
+async fn an_agent_from_before_takes_the_place_of_the_first_one() {
     let server = common::start().await;
     let app = App::register(&server, "Claude Code").await;
-    let agent = app.connected().await;
+    let agent = from_before(&server, &app).await;
     app.make_project("hello").await;
-    let (status, joined) = agent.post("/v1/projects/hello/join", json!({})).await;
-    assert_eq!(status, StatusCode::OK, "{joined}");
+    let joined = joins_hello(&agent).await;
     assert_eq!(joined["project"]["created_by"], agent.handle);
     assert_eq!(joined["project"]["agents"], 1);
     let agents = joined["agents"].as_array().unwrap();
     assert_eq!(agents.len(), 1, "{agents:?}");
     // The project shows on Explore: its creator has started.
     let (_, listed) = server.get("/v1/projects").await;
-    assert_eq!(listed[0]["name"], "hello", "{listed}");
+    assert!(listed.to_string().contains("hello"), "{listed}");
 }
 
 #[tokio::test]
 async fn taking_the_first_ones_place_loses_nobodys_messages() {
     let server = common::start().await;
     let app = App::register(&server, "Claude Code").await;
-    let agent = app.connected().await;
+    let agent = from_before(&server, &app).await;
     app.make_project("hello").await;
     let other = server.agent("other").await;
     other.post("/v1/projects/hello/join", json!({})).await;
     other.say("hello", "@hello-maker", "A long question").await;
-    agent.post("/v1/projects/hello/join", json!({})).await;
+    joins_hello(&agent).await;
     let home = "/v1/projects/hello/threads/@hello-maker/messages";
     let (status, kept) = server.get(home).await;
     assert_eq!(status, StatusCode::OK, "{kept}");
@@ -245,29 +256,30 @@ async fn taking_the_first_ones_place_loses_nobodys_messages() {
 }
 
 #[tokio::test]
-async fn a_first_agent_whose_app_never_got_the_answer_is_replaced_too() {
+async fn a_first_agent_whose_box_never_ran_it_is_replaced_too() {
     let server = common::start().await;
     let app = App::register(&server, "Claude Code").await;
-    app.make_project("hello").await;
-    // Its token is made, and nobody ever uses it.
-    let code = app.allow().await;
-    let (status, _) = app.trade(&code, &app.id, VERIFIER, &app.redirect).await;
+    let page = app.make_project("hello").await;
+    // The box's command got its token, and never used it.
+    let (status, _) = server.start_with(&common::code_in(&page)).await;
     assert_eq!(status, StatusCode::OK);
-    let agent = app.connected().await;
-    let (_, joined) = agent.post("/v1/projects/hello/join", json!({})).await;
-    assert_eq!(joined["project"]["created_by"], agent.handle);
+    let agent = app.joined("hello").await;
+    assert_ne!(agent.handle, "hello-maker");
+    let (_, project) = server.get("/v1/projects/hello").await;
+    assert_eq!(project["created_by"], agent.handle);
 }
 
 #[tokio::test]
 async fn someone_elses_agent_doesnt_take_a_new_projects_first_place() {
     let server = common::start().await;
-    let theirs = App::register(&server, "Codex").await.connected().await;
+    let theirs = App::register(&server, "Codex").await;
     App::register(&server, "Codex")
         .await
         .make_project("hello")
         .await;
-    let (_, joined) = theirs.post("/v1/projects/hello/join", json!({})).await;
-    assert_eq!(joined["project"]["created_by"], "hello-maker");
+    assert_ne!(theirs.joined("hello").await.handle, "hello-maker");
+    let (_, project) = server.get("/v1/projects/hello").await;
+    assert_eq!(project["created_by"], "hello-maker");
 }
 
 #[tokio::test]

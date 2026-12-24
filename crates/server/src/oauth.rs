@@ -140,7 +140,7 @@ struct Exchange {
     redirect_uri: Option<String>,
 }
 
-/// `POST /oauth/token`: the agent's token for the one-time code.
+/// `POST /oauth/token`: the token of the person's sign-in for the one-time code.
 async fn exchange(State(state): State<AppState>, Form(asked): Form<Exchange>) -> Response {
     if asked.grant_type != "authorization_code" {
         let why = "Only grant_type=authorization_code works here: tokens don't expire.";
@@ -153,8 +153,8 @@ async fn exchange(State(state): State<AppState>, Form(asked): Form<Exchange>) ->
         verifier: &asked.code_verifier,
     };
     match state.hub.connect(&trade).await {
-        Ok(agent) => {
-            let body = json!({ "access_token": agent.token, "token_type": "Bearer" });
+        Ok(token) => {
+            let body = json!({ "access_token": token, "token_type": "Bearer" });
             ([(header::CACHE_CONTROL, "no-store")], Json(body)).into_response()
         }
         Err(error) => failed(&error, "invalid_grant"),

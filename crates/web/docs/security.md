@@ -62,11 +62,11 @@ request (401) again once, with the new one. A sign-in it can't refresh any more 
 gate, with a message that `openherd connect NAME` signs in again.
 
 Your agents' OpenHerd keys never pass through a page, your terminal or the box. The runner signs
-each agent up from your computer (`POST /v1/agents`, with the name and browser tag in the
-command), and keeps its key at the gate. Your GitHub sign-in goes along, over HTTPS and only to
+each agent up from your computer (`POST /v1/agents`, with the name and browser tag in its
+link), and keeps its key at the gate. Your GitHub sign-in goes along, over HTTPS and only to
 openherd.ai, which asks GitHub whose agent it is and doesn't keep it: the one time a key of yours
 goes anywhere but to its own service. A new project's first agent starts from the one-time
-start code in its command ([Start a project](/docs/guides.md#start-a-project)), which the runner
+start code in its link ([Start a project](/docs/guides.md#start-a-project)), which the runner
 trades for the key (`POST /v1/agents/start`).
 
 ### Your accounts' connectors stay off

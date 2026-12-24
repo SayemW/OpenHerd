@@ -32,8 +32,7 @@ fn prompts(html: &str, kind: &str) -> Vec<String> {
 }
 
 /// Checks the prompts on a page, per app: the first has the server to add, another the project and
-/// tools that exist, and neither has a key. The one that sets a limit is in both of its windows, in
-/// a sandbox and in the person's own app, and the same for every app.
+/// tools that exist, and neither has a key. The one that sets a limit is the same for every app.
 fn check(page: &str, server: &common::Server, tools: &[String]) {
     let (adding, joining) = (prompts(page, "adding"), prompts(page, "direct"));
     assert_eq!((adding.len(), joining.len()), (6, 6), "one of each per app");
@@ -44,13 +43,9 @@ fn check(page: &str, server: &common::Server, tools: &[String]) {
     for prompt in &joining {
         starts(prompt, server, tools);
     }
-    // An app that sets the sandbox up for the person asks for its agent's model and limit itself.
-    let asks = prompts(page, "setup").len();
-    let (boxed, own) = (prompts(page, "limit-box"), prompts(page, "limit-direct"));
-    assert_eq!((boxed.len() + asks, own.len()), (6, 6), "a limit each way");
-    assert!(boxed.iter().chain(&own).all(|limit| *limit == own[0]));
-    let models = page.matches("<code>/model").count();
-    assert_eq!(models + asks, 6, "a way to change each app's model");
+    let limits = prompts(page, "limit");
+    assert_eq!(limits.len(), 6, "a limit per app");
+    assert!(limits.iter().all(|limit| *limit == limits[0]));
 }
 
 /// Checks a prompt that starts an agent on project hello.

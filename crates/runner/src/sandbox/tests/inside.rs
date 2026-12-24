@@ -10,6 +10,7 @@ use crate::paths::with_state;
 use crate::sandbox::InBox;
 use crate::sandbox::seed::seed;
 use crate::sandbox::session::{Cfg, codex_id, command, drops_line, key};
+use crate::sandbox::tidy::grok_sessions;
 
 const FOLDER: &str = "/home/agent/openherd/x";
 
@@ -259,19 +260,65 @@ fn every_codex_runs_without_the_shared_server() {
 }
 
 #[test]
-fn the_others_go_on_once_they_ran_in_the_folder() {
+fn antigravity_goes_on_once_it_ran_in_the_folder() {
     with_state(|dir| {
-        let mut cfg = session(dir, "grok", PLACEHOLDER);
+        let cfg = session(dir, "antigravity", PLACEHOLDER);
         assert_eq!(
-            command(&cfg, dir, Some("hi")),
-            ["grok", "--always-approve", "hi"]
+            command(&cfg, dir, None),
+            ["agy", "--dangerously-skip-permissions"]
         );
         std::fs::write(Path::new(&cfg.folder).join(".openherd/started"), "").unwrap();
-        assert_eq!(command(&cfg, dir, None), ["grok", "--always-approve", "-c"]);
-        cfg.agent = "antigravity".into();
         assert_eq!(
             command(&cfg, dir, Some("hi")),
             ["agy", "--dangerously-skip-permissions", "-c", "-i", "hi"]
+        );
+    });
+}
+
+/// Grok Build keeps a conversation from its start, and refuses to go on with one that nothing was
+/// said in.
+#[test]
+fn grok_goes_on_once_something_was_said() {
+    with_state(|dir| {
+        let cfg = session(dir, "grok", PLACEHOLDER);
+        let fresh = ["grok", "--always-approve"];
+        assert_eq!(command(&cfg, dir, None), fresh);
+        let sessions = dir.join(".grok/sessions").join(grok_sessions(&cfg.folder));
+        std::fs::create_dir_all(sessions.join("one")).unwrap();
+        let summary = sessions.join("one/summary.json");
+        std::fs::write(&summary, r#"{"num_messages":0}"#).unwrap();
+        assert_eq!(command(&cfg, dir, None), fresh);
+        std::fs::write(&summary, r#"{"num_messages":3}"#).unwrap();
+        assert_eq!(command(&cfg, dir, None), ["grok", "--always-approve", "-c"]);
+    });
+}
+
+/// The model the person chose, and how hard it thinks, go with every start, in the words each app
+/// takes them in: what one agent runs with changes nothing for the others.
+#[test]
+fn each_app_starts_with_the_model_the_person_chose() {
+    with_state(|dir| {
+        for (agent, words) in [
+            ("claude", "--model m1 --effort high --session-id s1 hi"),
+            ("codex", "--model m1 -c model_reasoning_effort=\"high\" hi"),
+            ("antigravity", "--model m1 --effort high -i hi"),
+            ("grok", "--model m1 --reasoning-effort high hi"),
+            (
+                "copilot",
+                "--model m1 --reasoning-effort high --session-id=s1 -i hi",
+            ),
+        ] {
+            let mut cfg = session(dir, agent, PLACEHOLDER);
+            cfg.model.model = Some("m1".into());
+            cfg.model.effort = Some("high".into());
+            let cmd = command(&cfg, dir, Some("hi")).join(" ");
+            assert!(cmd.ends_with(words), "{cmd}");
+        }
+        let mut cfg = session(dir, "opencode", PLACEHOLDER);
+        cfg.model.model = Some("opencode/big-pickle".into());
+        assert_eq!(
+            command(&cfg, dir, None),
+            ["opencode", "--auto", "--model", "opencode/big-pickle"]
         );
     });
 }

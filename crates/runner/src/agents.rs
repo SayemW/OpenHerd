@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::fail::stop;
+use crate::model::Model;
 use crate::paths::path;
 
 /// An agent CLI the box runs: its id (as in `--agent`), its name, and what its terminal shows
@@ -126,6 +127,9 @@ pub(crate) struct Meta {
     /// Its conversation's id, which its CLI resumes.
     #[serde(default)]
     pub(crate) session: String,
+    /// The model it runs with, and how hard it thinks, if the person chose.
+    #[serde(flatten)]
+    pub(crate) model: Model,
     /// When it was started, in seconds since 1970.
     #[serde(default)]
     pub(crate) started: f64,
@@ -189,8 +193,8 @@ fn none_yet() -> anyhow::Error {
             m.project
         ),
         None => stop!(
-            "No agent here yet. On a project's page, pick your agent under Help build and paste \
-             the command it gives."
+            "No agent here yet. Pick one under Help build, on a project's page: \
+             https://openherd.ai/projects"
         ),
     }
 }

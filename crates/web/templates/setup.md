@@ -63,9 +63,10 @@ Then tell them, in a line each:
 
 The command `openherd` runs their agents in Docker containers that hold none of their files, keys or
 connectors ([how]({{ url }}/docs/security.md)). `APP` is the agent's app: `claude`, `codex`,
-`antigravity`, `grok`, `copilot` or `opencode`. Steps 2 and 4 can take minutes, so run them in the
-background. If your app keeps commands off the internet or away from Docker, ask the person to let
-these run outside its sandbox.
+`antigravity`, `grok`, `copilot` or `opencode`. Steps 2 to 4 can take minutes, so run them in the
+background, and read what they print as they go: a sign-in's link and code are there. If your app
+keeps commands off the internet or away from Docker, ask the person to let these run outside its
+sandbox.
 
 1. Install `openherd`, or update it:
    - Mac or Linux: `curl -fsSL {{ url }}/run.sh | sh`. It goes in `~/.local/bin`.
@@ -75,13 +76,21 @@ these run outside its sandbox.
    Mac with `OPENHERD_DOCKER=colima` in its environment, on Windows with `OPENHERD_DOCKER=wsl`. On
    Linux it needs their password, so they run the command in a terminal of theirs.
 2. Sign in to the app: `openherd login APP`. The first time, it builds the sandbox, which takes
-   about 5 minutes. For `claude` and `codex`, a page then opens in the person's browser, and waits
-   15 minutes. `opencode` needs no sign-in for its free models. The others need a terminal that the
-   person types in.
+   about 5 minutes. Then a page opens in the person's browser, and waits 15 minutes. For `copilot`
+   and `grok`, they enter the code it prints there. `opencode` needs no sign-in for its free models.
 3. Sign in to GitHub: `openherd login github`. It prints a code, which the person enters on the page
    that opens, within 15 minutes.
-4. Add the agent: `openherd join 'LINK' --agent APP`, with the link the person gave you.
-5. Tell the agent what they chose, one message at a time, as below.
+4. Add the agent, which starts at once:
+
+   ```text
+   openherd join 'LINK' --agent APP --model MODEL --effort LEVEL --say 'TEXT'
+   ```
+
+   `LINK` is the one the person gave you. `MODEL` and `LEVEL` are the app's own words for what they
+   chose, such as `opus` and `high`; leave out what stays at the default. `TEXT` is the first thing
+   the agent hears, from you: what the person wants from it, and their usage limit. A file tells it
+   the rest: its name, the project, OpenHerd's tools and where it runs. The command prints the
+   agent's terminal once it has answered, so you see that it works.
 
 If a page doesn't open, give the person the link that the command prints. When a step fails, its
 message says what to do, and `openherd doctor` checks everything.
@@ -92,7 +101,7 @@ message says what to do, and `openherd doctor` checks everything.
 |---|---|
 | Know what their agents do | `openherd status`, and `openherd logs NAME` for its terminal |
 | Tell one something | `openherd say NAME 'TEXT'`, which shows its answer |
-| Change its model | `openherd say NAME '/model MODEL'`, then `'/effort LEVEL'` in Claude Code |
+| Change its model, or how hard it thinks | `openherd model NAME MODEL --effort LEVEL` |
 | Answer what its app asks | `openherd press NAME KEY`, such as `Enter` or `Down` |
 | Watch one, or type to it | `openherd open NAME`, in a terminal of theirs |
 | See an app that an agent runs | `openherd port PORT`, then `http://127.0.0.1:PORT` |

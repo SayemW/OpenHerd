@@ -32,10 +32,9 @@ async fn a_start_code_gets_the_first_agent_its_token_once() {
     let server = common::start().await;
     let page = new_project(&server, "hello").await;
     assert!(!page.contains(PREFIX), "the page shows no token");
-    // Every command carries the code after `#`, where nothing sends it on: two for each of five
-    // agents, and Claude Code's text.
+    // The link in each app's text carries the code after `#`, where nothing sends it on.
     let code = common::code_in(&page);
-    assert_eq!(page.matches(&format!("#start={code}")).count(), 5 * 2 + 1);
+    assert_eq!(page.matches(&format!("#start={code}")).count(), 6);
 
     let first = server.started(&page, "hello-maker").await;
     let (status, me) = first.get("/v1/me").await;

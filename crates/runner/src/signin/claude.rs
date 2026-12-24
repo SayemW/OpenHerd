@@ -11,7 +11,7 @@ use std::time::Duration;
 use regex::Regex;
 use serde_json::json;
 
-use super::browser::{elsewhere, sign_in};
+use super::browser::{by_page, elsewhere};
 use super::keys::{key_for, private_dirs};
 use super::login::{sign_in_dir, signin_box};
 use super::net::{self, Ask, Body};
@@ -23,8 +23,9 @@ use crate::web::{WebError, service_said};
 /// Where Anthropic counts a message's tokens: free, and a model-only token may do it.
 pub(super) const COUNT_TOKENS: &str = "https://api.anthropic.com/v1/messages/count_tokens";
 
-/// A terminal's escape codes, which a screen's recording holds between the words.
-static CODES: LazyLock<Option<Regex>> = LazyLock::new(|| {
+/// A terminal's escape codes, which a screen's recording holds between the words, and some CLIs
+/// write whatever they write to.
+pub(super) static CODES: LazyLock<Option<Regex>> = LazyLock::new(|| {
     Regex::new(
         r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-9;?<>=]*[ -/]*[@-~]|\x1b[()][0-9A-Za-z]|\x1b.",
     )
@@ -57,7 +58,7 @@ pub(super) fn claude_login() -> anyhow::Result<()> {
         tell("Claude Code's sign-in starts. Follow its steps; the runner keeps its token.");
         signin_box("claude", &["sh", "-c", SETUP_TOKEN], Some(&out)).map(|_| ())
     } else {
-        sign_in("claude", "Claude Code", IN_BROWSER, &out)
+        by_page("claude", "Claude Code", IN_BROWSER, &out)
     };
     let key = ran.map(|()| token_from_screen(&out.join("screen")));
     let _ = fs::remove_dir_all(&out); // a throwaway folder

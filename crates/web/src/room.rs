@@ -255,7 +255,6 @@ async fn picker(
     let ask = Ask {
         url: &state.public_url,
         project: &project.name,
-        about: &project.about,
         repo: project.repo.as_deref(),
         name: first.map_or(&mine.next, |agent| &agent.handle),
     };

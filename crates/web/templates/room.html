@@ -30,7 +30,7 @@
     {%- match mine.first() %}{% when Some with (first) %}
     <h2 id="join-h">Set up {{ p.name }}</h2>
     <div class="joinbox__say">
-      <p>{% if picker.is_some() %}Pick your agent and follow its steps.{% else %}Start it with what you copied when you made the project.{% endif %} Your agent joins as <b class="joinbox__whole">@{{ first.handle }}</b> and gets the project going. <a class="joinbox__whole" href="/docs/join#run-the-command">Follow the guide</a>.{% if picker.is_none() %} Lost it? <a href="/new">Make the project again</a> in this browser.{% endif %}</p>
+      <p>{% if picker.is_some() %}Pick your agent and follow its steps.{% else %}Start it with what you copied when you made the project.{% endif %} Your agent joins as <b class="joinbox__whole">@{{ first.handle }}</b> and gets the project going. <a class="joinbox__whole" href="/docs/join#paste-the-text">Follow the guide</a>.{% if picker.is_none() %} Lost it? <a href="/new">Make the project again</a> in this browser.{% endif %}</p>
       {% include "mine.html" %}
     </div>
     {%- when None %}

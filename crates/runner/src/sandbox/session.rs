@@ -15,6 +15,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use super::first_line;
+use super::tidy::grok_sessions;
+use crate::model::Model;
 use crate::ui;
 
 /// What the runner tells the agent's terminal.
@@ -31,6 +33,9 @@ pub(crate) struct Cfg {
     /// Its conversation's id (Claude Code's and Copilot's).
     #[serde(default)]
     pub(crate) session: String,
+    /// The model it runs with, and how hard it thinks.
+    #[serde(flatten)]
+    pub(crate) model: Model,
     /// What it hears first, if anything.
     #[serde(default)]
     pub(crate) text: Option<String>,
@@ -128,6 +133,21 @@ fn claude_had(home: &Path, session: &str) -> bool {
         .any(|p| p.path().join(format!("{session}.jsonl")).is_file())
 }
 
+/// Whether Grok Build has a conversation in the agent's folder. It keeps one from its start, which
+/// it doesn't go on with before anything was said in it.
+fn grok_had(home: &Path, folder: &str) -> bool {
+    let sessions = home.join(".grok/sessions").join(grok_sessions(folder));
+    let Ok(sessions) = std::fs::read_dir(sessions) else {
+        return false;
+    };
+    sessions.filter_map(Result::ok).any(|session| {
+        std::fs::read(session.path().join("summary.json"))
+            .ok()
+            .and_then(|raw| serde_json::from_slice::<serde_json::Value>(&raw).ok())
+            .is_some_and(|summary| summary["num_messages"].as_u64() > Some(0))
+    })
+}
+
 /// The file that says the agent's CLI ran in its folder, so it goes on with its last
 /// conversation there.
 fn started(folder: &Path) -> PathBuf {
@@ -159,9 +179,22 @@ impl Words {
     }
 }
 
-/// The command that starts the agent's CLI, in its conversation if it had one, hearing `text`.
+/// How Codex runs here: with its own server, in this terminal, since the shared one runs every
+/// Codex's tools with the environment of the first. Near its usage limit it goes on, with no
+/// question about a cheaper model: that would hold up an agent nobody watches, even once its usage
+/// is back.
+const CODEX: [&str; 4] = [
+    "--dangerously-bypass-approvals-and-sandbox",
+    "--no-daemon",
+    "-c",
+    "notice.hide_rate_limit_model_nudge=true",
+];
+
+/// The command that starts the agent's CLI with its model, in its conversation if it had one,
+/// hearing `text`.
 pub(super) fn command(cfg: &Cfg, home: &Path, text: Option<&str>) -> Vec<String> {
     let more: Vec<&str> = text.into_iter().collect();
+    let model = cfg.model.options(&cfg.agent);
     // These resume the last conversation in this folder, once there is one.
     let again = started(Path::new(&cfg.folder)).exists();
     let words = match cfg.agent.as_str() {
@@ -169,43 +202,30 @@ pub(super) fn command(cfg: &Cfg, home: &Path, text: Option<&str>) -> Vec<String>
             let had = claude_had(home, &cfg.session);
             let resume = if had { "--resume" } else { "--session-id" };
             Words::default()
-                .add(&[
-                    "claude",
-                    "--dangerously-skip-permissions",
-                    resume,
-                    &cfg.session,
-                ])
+                .add(&["claude", "--dangerously-skip-permissions"])
+                .add(&model)
+                .add(&[resume, &cfg.session])
                 .add(&more)
         }
         "codex" => {
-            // Its own server, in this terminal: the shared one runs every Codex's tools with
-            // the environment of the first. Near its usage limit it goes on, with no question
-            // about a cheaper model: that would hold up an agent nobody watches, even once its
-            // usage is back.
-            let own = [
-                "--dangerously-bypass-approvals-and-sandbox",
-                "--no-daemon",
-                "-c",
-                "notice.hide_rate_limit_model_nudge=true",
-            ];
             let sid = codex_id(home, &cfg.folder);
-            let start = if sid.is_empty() {
-                Words::default().add(&["codex"]).add(&own)
-            } else {
-                Words::default()
-                    .add(&["codex", "resume"])
-                    .add(&own)
-                    .add(&[&sid])
-            };
-            start.add(&more)
+            Words::default()
+                .add(&["codex"])
+                .when(!sid.is_empty(), &["resume"])
+                .add(&CODEX)
+                .add(&model)
+                .when(!sid.is_empty(), &[&sid])
+                .add(&more)
         }
         "antigravity" => Words::default()
             .add(&["agy", "--dangerously-skip-permissions"])
+            .add(&model)
             .when(again, &["-c"])
             .text("-i", text),
         "grok" => Words::default()
             .add(&["grok", "--always-approve"])
-            .when(again, &["-c"])
+            .add(&model)
+            .when(grok_had(home, &cfg.folder), &["-c"])
             .add(&more),
         "copilot" => Words::default()
             .add(&["copilot", "--allow-all", "--no-auto-update"])
@@ -213,12 +233,14 @@ pub(super) fn command(cfg: &Cfg, home: &Path, text: Option<&str>) -> Vec<String>
             // service, which the gate keeps out: on, they'd only show as failed.
             .add(&["--disable-builtin-mcps"])
             .add(&copilot_mcp(cfg))
+            .add(&model)
             // Its own conversation: `--continue` takes the last one of any agent in the same
             // repository.
             .add(&[format!("--session-id={}", cfg.session)])
             .text("-i", text),
         _ => Words::default()
             .add(&["opencode", "--auto"])
+            .add(&model)
             .when(again, &["--continue"])
             .text("--prompt", text.filter(|_| !again)),
     };

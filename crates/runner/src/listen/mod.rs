@@ -50,9 +50,9 @@ pub(crate) use parting::{ask_to_leave, leave_file};
 pub(crate) use process::on_its_own;
 pub(crate) use process::{detach_listener, listener_pid, lock_file, start_detached};
 pub(crate) use restart::{
-    Before, Reopened, after_restart, all_idle, before_restart, reopen_all, reopen_file,
+    Before, Reopened, after_restart, all_idle, before_restart, reopen, reopen_all, reopen_file,
 };
-pub(crate) use saying::{press, say};
+pub(crate) use saying::{press, say, show_start};
 pub(crate) use spent::spent_agents;
 pub(crate) use strays::mend;
 pub(crate) use terminal::{look, notify, type_in};

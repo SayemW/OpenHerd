@@ -3,7 +3,7 @@
 
 use std::time::{Duration, Instant};
 
-use crate::agents::{Meta, agents, cli_name};
+use crate::agents::{Meta, agents, cli_name, try_meta};
 use crate::fail::stop;
 use crate::run::{MCP, WORK, in_box, last_chars};
 
@@ -108,6 +108,23 @@ pub(crate) fn put_token(meta: &mut Meta, placeholder: &str) -> anyhow::Result<()
     Ok(())
 }
 
+/// Writes `facts`, who the agent is and where it runs, where its CLI reads them each time it
+/// starts: `AGENTS.md` in its folder, which Claude Code reads through a `CLAUDE.md`. From then on
+/// the files are the agent's.
+pub(crate) fn put_facts(meta: &Meta, facts: &str) -> anyhow::Result<()> {
+    let write = r#"mkdir -p "$1" && cd "$1" && printf "%s\n" "$2" > AGENTS.md && echo "@AGENTS.md" > CLAUDE.md"#;
+    let folder = format!("{WORK}/{}", meta.name);
+    let out = in_box(&["sh", "-c", write, "sh", &folder, facts], None);
+    if out.ok() {
+        return Ok(());
+    }
+    Err(stop!(
+        "Couldn't write to {}'s folder in the box: {}. Run the same command again.",
+        meta.name,
+        last_chars(out.stderr.trim(), 300)
+    ))
+}
+
 /// Readies the agent's folder before its CLI starts: the box's settings for its CLI, and
 /// OpenHerd's MCP server added with its placeholder key (see [`mcp_commands`]). The server's
 /// address, or empty while the folder holds no placeholder.
@@ -137,9 +154,8 @@ fn ready_folder(meta: &Meta, folder: &str) -> String {
 }
 
 /// Starts the agent's terminal in the box: its CLI, in its own folder, in tmux, so a window on
-/// this computer can show it, with OpenHerd's MCP server added. A new agent starts a new
-/// conversation with `text`; one that had a conversation goes on with it, hearing `text` if
-/// given.
+/// this computer can show it, with OpenHerd's MCP server added. It goes on with its conversation if
+/// it had one, and hears `text`, if given.
 pub(crate) fn launch(meta: &Meta, text: Option<&str>) -> anyhow::Result<()> {
     let folder = format!("{WORK}/{}", meta.name);
     let url = ready_folder(meta, &folder);
@@ -190,6 +206,8 @@ fn start(meta: &Meta, folder: &str, url: String, text: Option<&str>) -> anyhow::
         name: meta.name.clone(),
         title: cli_name(meta).to_string(),
         session: meta.session.clone(),
+        // As its record has it now: `meta` may be a listener's, from before it changed.
+        model: try_meta(&meta.name).map_or_else(|| meta.model.clone(), |now| now.model),
         text: text.map(str::to_string),
         mcp: url,
     };

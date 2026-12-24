@@ -112,12 +112,11 @@ pub(crate) async fn submit(
     };
     let name = form.name.trim().to_lowercase();
     let url = &state.public_url;
-    // The first agent's command, or its prompt, carries a one-time start code, not its token: the
+    // The first agent's link, or its prompt, carries a one-time start code, not its token: the
     // runner, or the agent itself, trades the code for the token.
     let ask = Ask {
         url,
         project: &name,
-        about: &about,
         repo: Some(&repo),
         name: &handle,
     };

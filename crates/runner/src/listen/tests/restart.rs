@@ -3,7 +3,7 @@
 //! restarting the box: which agents hear what it cut off.
 
 use super::super::restart::{
-    Reopened, after_restart, all_idle, before_restart, cut_off, reopen_all, reopen_file,
+    Reopened, after_restart, all_idle, before_restart, cut_off, reopen, reopen_all, reopen_file,
 };
 use super::{ASKS, BUSY, IDLE, boxed, in_test, meta};
 use crate::agents::{Meta, save_meta};
@@ -44,6 +44,23 @@ fn idle_agents_are_reopened_at_once_and_the_others_wait() {
         assert!(the_box.typed().is_empty(), "nothing typed into any");
         let waits = |name: &str| reopen_file(name).exists();
         assert!(waits("asks") && waits("busy") && !waits("idle") && !waits("off"));
+    });
+}
+
+/// Changing one agent's model reopens that one, and no other.
+#[test]
+fn one_agent_is_reopened_on_its_own() {
+    with_state(|_| {
+        let (busy, idle, off) = (saved("busy"), saved("idle"), saved("off"));
+        saved("other");
+        let the_box = boxed(&[("busy", BUSY), ("idle", IDLE), ("other", IDLE)]);
+        let one = |agent: &Meta| in_test(&the_box, 0.0, || reopen(agent)).unwrap();
+        assert_eq!(one(&idle), Some(true));
+        assert_eq!(one(&busy), Some(false), "its listener does, once it's idle");
+        assert_eq!(one(&off), None, "it reads its settings when it starts");
+        let stopped = the_box.lock().unwrap().ran_with(&["tmux", "kill-session"]);
+        assert_eq!(stopped.len(), 1);
+        assert!(reopen_file("busy").exists() && !reopen_file("off").exists());
     });
 }
 

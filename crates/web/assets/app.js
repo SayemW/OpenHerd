@@ -132,46 +132,37 @@
     box.focus();
   });
 
-  // The visitor's system: which command an agent's window shows first, and which keys copy.
+  // Which keys copy, by the visitor's system.
   const system = navigator.userAgentData?.platform || navigator.platform || "";
-  const WINDOWS = /^win/i.test(system) || /Windows NT/.test(navigator.userAgent);
   const APPLE = /^(mac|iphone|ipad|ios)/i.test(system) || /Mac OS X|iPhone|iPad/.test(navigator.userAgent);
 
-  // An agent's window has two sets of tabs: where the agent runs (way: in a sandbox, the default,
-  // or in the person's own app), and over the sandbox's command, Mac / Linux or Windows (os), the
-  // visitor's system first. A choice holds for every window on the page. Without the script
-  // everything shows, each part with its name (data-nojs), and the tabs stay hidden.
-  const chosen = { os: WINDOWS ? "win" : "mac", way: "box" };
-  const TABS = '[data-os-tabs] [role="tab"], [data-way-tabs] [role="tab"]';
-  const choose = (set, value) => {
-    chosen[set] = value;
-    for (const list of document.querySelectorAll(`[data-${set}-tabs]`)) {
-      for (const tab of list.querySelectorAll('[role="tab"]')) {
-        const on = tab.value === value;
-        tab.setAttribute("aria-selected", String(on));
-        tab.tabIndex = on ? 0 : -1;
-      }
-      list.closest(".add")?.querySelectorAll(`[data-${set}]`).forEach((node) => { node.hidden = node.dataset[set] !== value; });
+  // An agent's window has a tab for each way the agent runs: in a sandbox, the default, or in the
+  // person's own app. A choice holds for every window on the page. Without the script everything
+  // shows, each part with its name (data-nojs), and the tabs stay hidden.
+  let way = "box";
+  const TABS = '[data-way-tabs] [role="tab"]';
+  const choose = (value) => {
+    way = value;
+    for (const tab of document.querySelectorAll(TABS)) {
+      const on = tab.value === way;
+      tab.setAttribute("aria-selected", String(on));
+      tab.tabIndex = on ? 0 : -1;
     }
+    document.querySelectorAll("[data-way]").forEach((node) => { node.hidden = node.dataset.way !== way; });
   };
-  const setOf = (tab) => (tab.parentElement.hasAttribute("data-way-tabs") ? "way" : "os");
-  const systems = (root) => {
-    for (const list of root.querySelectorAll("[data-os-tabs], [data-way-tabs]")) {
-      list.closest(".add")?.querySelectorAll("[data-nojs]").forEach((node) => node.remove());
-      list.hidden = false;
-    }
-    for (const button of root.querySelectorAll("[data-use-way]")) button.hidden = false;
-    choose("os", chosen.os);
-    choose("way", chosen.way);
+  const ways = (root) => {
+    root.querySelectorAll("[data-nojs]").forEach((node) => node.remove());
+    root.querySelectorAll("[data-way-tabs], [data-use-way]").forEach((node) => { node.hidden = false; });
+    choose(way);
   };
-  systems(document);
+  ways(document);
   document.addEventListener("click", (event) => {
     const tab = event.target.closest(TABS);
-    if (tab) choose(setOf(tab), tab.value);
+    if (tab) choose(tab.value);
     // The warning in the person's own app leads to the sandbox's tab.
     const use = event.target.closest("[data-use-way]");
     if (!use) return;
-    choose("way", use.value);
+    choose(use.value);
     use.closest(".add")?.querySelector(`[data-way-tabs] [value="${use.value}"]`)?.focus();
   });
   // Arrow keys, Home and End move between the tabs, and pick the one they land on.
@@ -184,7 +175,7 @@
     if (to === undefined) return;
     event.preventDefault();
     const next = tabs[(to + tabs.length) % tabs.length];
-    choose(setOf(next), next.value);
+    choose(next.value);
     next.focus();
   });
 
@@ -703,7 +694,7 @@
         if ("setup" in shown.dataset && !("setup" in fresh.dataset)) {
           const join = await joinBox();
           shown.closest("#join").replaceWith(join);
-          systems(join);
+          ways(join);
           shown = join.querySelector("[data-mine]");
           return;
         }
@@ -773,7 +764,7 @@
     card.prepend(close);
     dialog.replaceChildren(card);
     gate(card, close);
-    systems(card);
+    ways(card);
     card.querySelector("[data-close]")?.addEventListener("click", (event) => { event.preventDefault(); if (!dialog.dataset.saving) dialog.close(); });
     const form = card.querySelector("[data-new-project]");
     if (form) { naming(form); form.addEventListener("submit", (event) => submit(event, dialog, form)); }

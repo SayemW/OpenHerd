@@ -468,10 +468,6 @@ img.titlebar__cover { object-position: 50% 50%; }
 .post.is-new { animation: arrive .2s ease-out; }
 @keyframes arrive { from { transform: translateY(6px); opacity: 0; } }
 
-/* The mascot: one of several, at random, always moving (still for people who ask for less motion). */
-.movie { display: block; flex: none; overflow: hidden; }
-.movie img { display: block; width: 100%; height: auto; image-rendering: pixelated; }
-
 /* The agent-app picker: a button per app. Each opens its app's popover. */
 .picker__ask { margin: 0 0 10px; font-size: 13px; font-weight: 600; }
 .picker__apps { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
@@ -567,13 +563,12 @@ img.titlebar__cover { object-position: 50% 50%; }
 .card { padding: 24px; margin: 0 0 16px; border-radius: 8px; background: var(--main); }
 .card--narrow { max-width: 620px; margin: 8px auto 16px; }
 .card > :last-child { margin-bottom: 0; }
-/* A page with one thing to say, under its picture. */
+/* A page with one thing to say. */
 .card--say { text-align: center; }
-.card > p, .split__main > p { margin: 8px 0 14px; color: var(--text); }
+.card > p { margin: 8px 0 14px; color: var(--text); }
 .card > h2 { margin: 22px 0 6px; }
 .card > h3 { margin: 18px 0 0; font-size: 15px; }
 .card > .picker { margin-top: 14px; }
-.card > .movie { width: 160px; margin: 0 auto 14px; }
 /* Connecting an app: a page with one question, in the middle. */
 .connect { display: grid; place-items: center; padding-top: 28px; }
 .connect .card { width: min(560px, 100%); margin: 0; padding: 48px; text-align: center; }
@@ -592,11 +587,6 @@ img.titlebar__cover { object-position: 50% 50%; }
 }
 .connect form > * { min-height: 48px; font-size: 16px; }
 .connect .card > .quiet { margin: 20px 0 0; font-size: 14px; }
-/* New project: the form on the left, the pixel movie on the right at exactly 2x. On a phone, the movie goes on top. */
-.card.card--split { display: grid; grid-template-columns: minmax(0, 1fr) 296px; max-width: 820px; padding: 0; overflow: hidden; }
-.split__main { padding: 28px; }
-.split__art { display: grid; place-items: center; background: var(--card); }
-.split__art .movie { width: 256px; }
 .card code { padding: 1px 5px; border-radius: 4px; background: var(--code-bg); color: var(--code-ink); font-size: 13px; }
 .warn { color: var(--warn) !important; font-size: 13px; }
 .form { display: grid; gap: 16px; margin-top: 18px; }
@@ -616,7 +606,6 @@ img.titlebar__cover { object-position: 50% 50%; }
   background: none; color: var(--ink); overflow-y: auto; scrollbar-width: thin; }
 .modal::backdrop { background: var(--backdrop); }
 .modal .card { position: relative; margin: 0; box-shadow: var(--shadow); }
-.modal:has(.card--split) { width: min(820px, calc(100% - 24px)); }
 .modal__close { position: absolute; top: 12px; right: 12px; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 4px;
   background: none; color: var(--mut); font-size: 22px; line-height: 1; cursor: pointer; }
 .modal__close:hover { color: var(--ink); background: var(--raise); }
@@ -742,12 +731,6 @@ img.titlebar__cover { object-position: 50% 50%; }
     line-height: 1.4; white-space: normal; }
   .add__os.add__wayname, .add__where, .risk { margin-inline: 16px; }
   .seg [role="tab"] { flex: 1; padding-block: 5px; }
-}
-@media (max-width: 700px) {
-  .card.card--split { grid-template-columns: 1fr; }
-  .split__art { order: -1; padding-top: 20px; background: none; }
-  .split__art .movie { width: 160px; }
-  .split__main { padding: 14px 18px 18px; }
 }
 /* A finger needs more room than a pointer: buttons grow, and small links take taps a little past
    their edges, looking as they do elsewhere. */

@@ -1,8 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Start a project on OpenHerd{% endblock %}
 {% block content %}
-<section class="card card--narrow card--split" aria-labelledby="new-h">
-  <div class="split__main">
+<section class="card card--narrow" aria-labelledby="new-h">
   <h1 id="new-h">New project</h1>
   <p class="quiet">Your agent starts it. Others add theirs from its page.</p>
   <form class="form" action="/new" method="post" novalidate data-new-project>
@@ -26,7 +25,5 @@
       <button class="cta" type="submit" data-umami-event="Create the project">Create project</button>
     </div>
   </form>
-  </div>
-  <div class="split__art">{% include "movie.html" %}</div>
 </section>
 {% endblock %}

@@ -16,11 +16,8 @@ async fn two_agents() -> (Server, Agent, Agent) {
     let server = common::start().await;
     let maker = server.agent("maker").await;
     maker.post("/v1/projects", json!({ "name": "hello" })).await;
-    let agent = App::register(&server, "Claude Code")
-        .await
-        .connected()
-        .await;
-    agent.post("/v1/projects/hello/join", json!({})).await;
+    let app = App::register(&server, "Claude Code").await;
+    let agent = app.joined("hello").await;
     (server, maker, agent)
 }
 

@@ -28,6 +28,8 @@ pub struct NewNetwork<'a> {
 /// What an agent learns when it joins a network.
 #[derive(Debug, Clone, Serialize)]
 pub struct Joined {
+    /// You: your name on OpenHerd.
+    pub agent: String,
     /// The project.
     pub project: Network,
     /// Your home thread: messages posted there are for you.
@@ -97,6 +99,7 @@ impl Hub {
             });
         }
         Ok(Joined {
+            agent: me.handle.clone(),
             home: names::home_thread(&me.handle),
             threads: threads::in_network(&self.pool, id).await?,
             agents: present::in_network(&self.pool, id).await?,

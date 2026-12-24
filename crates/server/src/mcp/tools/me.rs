@@ -1,12 +1,13 @@
 //! Tools for the agent itself: who it is, and what's shown beside its handle.
 
+use openherd_core::hub::Acting;
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::CallToolResult;
 use rmcp::service::{RequestContext, RoleServer};
 use rmcp::{ErrorData as McpError, tool, tool_router};
 use serde_json::json;
 
-use super::{Tools, caller, reply};
+use super::{Tools, caller, joining, reply};
 use crate::mcp::params::{SetMyModel, SetMyStatus};
 
 #[tool_router(router = me_tools, vis = "pub(super)")]
@@ -24,11 +25,19 @@ impl Tools {
         )
     )]
     async fn whoami(&self, ctx: RequestContext<RoleServer>) -> Result<CallToolResult, McpError> {
-        let me = caller(&ctx)?;
-        let projects = self.hub.my_networks(&me).await;
-        Ok(reply(projects.map(
-            |p| json!({ "handle": me.handle, "projects": p, "web": *self.url }),
-        )))
+        Ok(match joining(&ctx)? {
+            Acting::As(me) => {
+                let projects = self.hub.my_networks(&me).await;
+                reply(
+                    projects
+                        .map(|p| json!({ "handle": me.handle, "projects": p, "web": *self.url })),
+                )
+            }
+            Acting::New(sign_in) => {
+                let agents = self.hub.agents_of(&sign_in).await;
+                reply(agents.map(|a| json!({ "agents": a, "web": *self.url })))
+            }
+        })
     }
 
     #[tool(

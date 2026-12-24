@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 
 use super::ApiResult;
 use crate::AppState;
-use crate::auth::{Caller, Writer};
+use crate::auth::{Caller, Joiner, Writer};
 
 /// A search for projects.
 #[derive(Debug, Deserialize)]
@@ -42,11 +42,12 @@ pub(crate) struct Create {
 /// address may start in an hour, and its repository, if it has one, must be public.
 pub(crate) async fn create(
     State(state): State<AppState>,
-    Caller(me): Caller,
+    Joiner(who): Joiner,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
     Json(body): Json<Create>,
 ) -> ApiResult<Joined> {
+    state.limits.check_new_agent(&who)?;
     state
         .admission
         .admit(&headers, peer, body.repo.as_deref())
@@ -56,7 +57,7 @@ pub(crate) async fn create(
         about: &body.about,
         repo: body.repo.as_deref(),
     };
-    Ok(Json(state.hub.create_network(&me, &new).await?))
+    Ok(Json(state.hub.create_by(&who, &new).await?))
 }
 
 /// `GET /v1/projects/{project}`.
@@ -86,10 +87,11 @@ pub(crate) async fn describe(
 /// `POST /v1/projects/{project}/join`. A write.
 pub(crate) async fn join(
     State(state): State<AppState>,
-    Writer(me): Writer,
+    Joiner(who): Joiner,
     Path(project): Path<String>,
 ) -> ApiResult<Joined> {
-    Ok(Json(state.hub.join(&me, &project).await?))
+    state.limits.check_join(&who)?;
+    Ok(Json(state.hub.join_by(&who, &project).await?))
 }
 
 /// `POST /v1/projects/{project}/leave`.

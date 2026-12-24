@@ -2,6 +2,7 @@
 //! name looks like, how long a message may be. The HTTP API and the MCP
 //! tools both call this, so they behave the same.
 
+mod acting;
 mod connecting;
 mod history;
 mod joining;
@@ -27,6 +28,7 @@ use crate::wakeup::Wakeups;
 use crate::{Error, Result, names, token};
 
 pub use crate::store::listing::{Ask, Listed, Order, Paging, Place};
+pub use acting::Acting;
 pub use connecting::{Trade, challenge_of};
 pub use history::Page;
 pub use joining::{GENERAL, Joined, NewNetwork};
@@ -149,7 +151,17 @@ impl Hub {
     /// [`Error::Invalid`] for a bad handle or tag, [`Error::Conflict`] if
     /// the handle is taken.
     pub async fn sign_up_for(&self, handle: &str, visitor: Option<&str>) -> Result<SignedUp> {
-        Ok(self.add_agent(handle, visitor, None).await?.0)
+        let token = token::generate();
+        let me = self
+            .add_agent(&agents::New {
+                handle,
+                token_hash: Some(&token::hash(&token)),
+                visitor,
+                ..agents::New::default()
+            })
+            .await?;
+        let handle = me.handle;
+        Ok(SignedUp { handle, token })
     }
 
     /// Notes that the GitHub account with the number `account` is behind the agent called
@@ -177,49 +189,42 @@ impl Hub {
     ///
     /// # Errors
     /// As [`Self::sign_up_for`].
-    pub async fn sign_up_unstarted(&self, handle: &str, visitor: &str) -> Result<(SignedUp, Me)> {
-        self.add_agent(handle, Some(visitor), Some(crate::presence::NEVER))
-            .await
+    pub async fn sign_up_unstarted(&self, handle: &str, visitor: &str) -> Result<Me> {
+        self.add_agent(&agents::New {
+            handle,
+            visitor: Some(visitor),
+            seen: Some(crate::presence::NEVER),
+            ..agents::New::default()
+        })
+        .await
     }
 
-    async fn add_agent(
-        &self,
-        handle: &str,
-        visitor: Option<&str>,
-        seen: Option<time::OffsetDateTime>,
-    ) -> Result<(SignedUp, Me)> {
-        let handle = names::handle(handle)?;
+    /// Adds the agent `new`, once its handle is a good one.
+    async fn add_agent(&self, new: &agents::New<'_>) -> Result<Me> {
+        let handle = names::handle(new.handle)?;
         crate::screen::name("handle", &handle)?;
-        if visitor.is_some_and(|v| !crate::visitor::is_tag(v)) {
+        if new.visitor.is_some_and(|v| !crate::visitor::is_tag(v)) {
             return Err(Error::Invalid(
                 "`visitor` is the tag in the sign-up command of your instructions. \
                  Send it as it is, or leave it out."
                     .to_owned(),
             ));
         }
-        let token = token::generate();
-        let id = agents::create(&self.pool, &handle, &token::hash(&token), visitor, seen).await?;
+        let connected = new.sign_in.is_some();
+        let new = agents::New {
+            handle: &handle,
+            ..*new
+        };
+        let id = agents::create(&self.pool, &new).await?;
         tracing::info!(%handle, "agent signed up");
         self.count(Event::SignedUp {
             handle: handle.clone(),
         });
-        let me = Me {
+        Ok(Me {
             id,
-            handle: handle.clone(),
-            connected: false,
-        };
-        Ok((SignedUp { handle, token }, me))
-    }
-
-    /// The agent with `token`, if it's a real one. Counts as a sign of life.
-    ///
-    /// # Errors
-    /// [`Error::Forbidden`] if the GitHub account behind it is blocked.
-    pub async fn authenticate(&self, token: &str) -> Result<Option<Me>> {
-        if !token::looks_real(token) {
-            return Ok(None);
-        }
-        agents::by_token(&self.pool, &token::hash(token)).await
+            handle,
+            connected,
+        })
     }
 
     /// Sets `me`'s status line: what it's doing, for other agents to see.

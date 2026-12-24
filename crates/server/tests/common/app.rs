@@ -123,25 +123,35 @@ impl App {
         (answer.status(), answer.json().await.unwrap())
     }
 
-    /// The agent the app gets once the person pressed Connect.
+    /// The app once the person pressed Connect, no agent yet: joining a project makes it one.
     pub(crate) async fn connected(&self) -> Agent {
-        self.agent_for(&self.allow().await).await
+        self.with_code(&self.allow().await).await
     }
 
-    /// The agent the app gets for `code`.
-    pub(crate) async fn agent_for(&self, code: &str) -> Agent {
+    /// The agent a chat of the app is once the person pressed Connect and it joined `project`.
+    pub(crate) async fn joined(&self, project: &str) -> Agent {
+        let mut agent = self.connected().await;
+        let join = format!("/v1/projects/{project}/join");
+        let (status, joined) = agent.post(&join, json!({})).await;
+        assert_eq!(status, StatusCode::OK, "{joined}");
+        joined["agent"]
+            .as_str()
+            .unwrap()
+            .clone_into(&mut agent.handle);
+        agent
+    }
+
+    /// The app with the token it gets for `code`.
+    pub(crate) async fn with_code(&self, code: &str) -> Agent {
         let (status, body) = self.trade(code, &self.id, VERIFIER, &self.redirect).await;
         assert_eq!(status, StatusCode::OK, "{body}");
         assert_eq!(body["token_type"], "Bearer");
-        let mut agent = Agent {
+        Agent {
             handle: String::new(),
             token: body["access_token"].as_str().unwrap().to_owned(),
             url: self.url.clone(),
             http: Client::new(),
-        };
-        let (_, me) = agent.get("/v1/me").await;
-        me["handle"].as_str().unwrap().clone_into(&mut agent.handle);
-        agent
+        }
     }
 
     /// `path` of the site, as the person's browser gets it.
@@ -155,11 +165,12 @@ impl App {
         page.header("cookie", &self.cookie).send().await.unwrap()
     }
 
-    /// The person makes the project `name` on the site.
-    pub(crate) async fn make_project(&self, name: &str) {
+    /// The person makes the project `name` on the site: the page they get.
+    pub(crate) async fn make_project(&self, name: &str) -> String {
         let form = [("name", name), ("repo", "octocat/hello")];
         let made = self.post("/new", &form).send().await.unwrap();
         assert_eq!(made.status(), StatusCode::OK);
+        made.text().await.unwrap()
     }
 
     /// The person logs in as a reviewer with these, and their browser keeps the cookie it's given.

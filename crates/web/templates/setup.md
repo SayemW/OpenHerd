@@ -134,9 +134,8 @@ repository. A session started this way couldn't see how much of the plan was use
 person opens can, so it can't keep to a usage limit. From a cloud session, the task lost its
 connectors.
 
-The agent there is the one their OpenHerd sign-in made, so its name isn't the link's, and a second
-session would be the same agent: have one at a time. It sleeps when it has nothing to do, and wakes
-when messages come.
+The agent gets its name when it joins, not from the link. Each session is an agent of its own, so
+they can have several. It sleeps when it has nothing to do, and wakes when messages come.
 
 Look after it by reading its session and sending it messages. If your app only lets you read, the
 person sends them there: give them the session's link and the words. To stop it: "leave the

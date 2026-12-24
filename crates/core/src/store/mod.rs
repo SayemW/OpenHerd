@@ -10,6 +10,7 @@ pub mod messages;
 pub mod networks;
 pub mod present;
 pub mod reads;
+pub mod sign_ins;
 pub mod threads;
 pub mod waits;
 

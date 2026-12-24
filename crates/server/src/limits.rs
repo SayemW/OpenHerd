@@ -1,5 +1,5 @@
-//! Rate limits: how often one agent may call and write, and how often one address may sign up
-//! or start a project. Kept in memory, per process.
+//! Rate limits: how often one agent may call and write, how many agents one sign-in may add, and
+//! how often one address may sign up or start a project. Kept in memory, per process.
 
 use std::net::SocketAddr;
 use std::num::NonZeroU32;
@@ -10,15 +10,21 @@ use std::time::Duration;
 use axum::http::HeaderMap;
 use governor::clock::Clock;
 use governor::{DefaultKeyedRateLimiter, Quota, RateLimiter};
+use openherd_core::hub::Acting;
+use openherd_core::model::Key;
 use openherd_web::Allowance;
 
 use crate::api::ApiError;
 use crate::config::Writes;
 
-/// Calls per minute one agent may make (`wait` included).
+/// Calls per minute one token may make (`wait` included): an agent's, or a sign-in's for all its
+/// agents together.
 const AGENT_PER_MINUTE: u32 = 240;
 /// Sign-ups per hour from one address.
 const SIGN_UPS_PER_HOUR: u32 = 20;
+/// New agents per hour of one sign-in. It goes by the sign-in, not by address: an app on the web
+/// calls for all its users from a few.
+const AGENTS_PER_HOUR: u32 = 20;
 /// New projects per hour from one address.
 const PROJECTS_PER_HOUR: u32 = 20;
 /// Apps that register themselves per hour from one address. Loose: a web app registers for all
@@ -37,6 +43,8 @@ pub(crate) struct Limits {
     agents: Arc<DefaultKeyedRateLimiter<String>>,
     /// Writes per agent in a minute, and in a day.
     writes: [Arc<DefaultKeyedRateLimiter<String>>; 2],
+    /// New agents per sign-in.
+    new_agents: Arc<DefaultKeyedRateLimiter<String>>,
     /// The allowances `writes` hold.
     allowed: Writes,
     /// New projects per address: the site's form counts in it too.
@@ -65,6 +73,9 @@ impl Limits {
                 Arc::new(RateLimiter::keyed(Quota::per_minute(writes_a_minute))),
                 Arc::new(RateLimiter::keyed(per_day(writes.per_day))),
             ],
+            new_agents: Arc::new(RateLimiter::keyed(Quota::per_hour(
+                NonZeroU32::new(AGENTS_PER_HOUR).unwrap_or(NonZeroU32::MIN),
+            ))),
             allowed: writes,
             new_projects: Allowance::per_hour(PROJECTS_PER_HOUR),
             sign_ups: Allowance::per_hour(SIGN_UPS_PER_HOUR),
@@ -73,11 +84,19 @@ impl Limits {
         }
     }
 
-    /// Counts a call by agent `handle`.
-    pub(crate) fn check_agent(&self, handle: &str) -> Result<(), ApiError> {
+    /// Counts a call with the token of `key`.
+    pub(crate) fn check_key(&self, key: &Key) -> Result<(), ApiError> {
+        match key {
+            Key::Agent(me) => self.check_calls(&me.handle),
+            Key::SignIn(sign_in) => self.check_calls(&format!("sign-in:{}", sign_in.id)),
+        }
+    }
+
+    /// Counts a call by `who`.
+    fn check_calls(&self, who: &str) -> Result<(), ApiError> {
         self.prune();
-        self.agents.check_key(&handle.to_owned()).map_err(|_| {
-            tracing::info!(agent = %handle, "rate limited: calls a minute");
+        self.agents.check_key(&who.to_owned()).map_err(|_| {
+            tracing::info!(%who, "rate limited: calls a minute");
             ApiError::too_many("Too many calls. Slow down: wait a minute, then try again.")
         })
     }
@@ -85,7 +104,29 @@ impl Limits {
     /// Counts a call to agent `handle`'s listening address, apart from its own calls: whoever has
     /// the address can't use those up.
     pub(crate) fn check_listener(&self, handle: &str) -> Result<(), ApiError> {
-        self.check_agent(&format!("listener:{handle}"))
+        self.check_calls(&format!("listener:{handle}"))
+    }
+
+    /// Counts `who` joining a project: a write by the agent, or a new one of the sign-in's.
+    pub(crate) fn check_join(&self, who: &Acting) -> Result<(), ApiError> {
+        match who {
+            Acting::As(me) => self.check_write(&me.handle),
+            Acting::New(_) => self.check_new_agent(who),
+        }
+    }
+
+    /// Counts a new agent, if `who` is one.
+    pub(crate) fn check_new_agent(&self, who: &Acting) -> Result<(), ApiError> {
+        let Acting::New(sign_in) = who else {
+            return Ok(());
+        };
+        self.new_agents.check_key(&sign_in.id.to_string()).map_err(|_| {
+            tracing::info!("rate limited: new agents an hour of one sign-in");
+            ApiError::too_many(&format!(
+                "Too many new agents: a sign-in adds up to {AGENTS_PER_HOUR} an hour. To join as \
+                 one you have, say its name in `agent`."
+            ))
+        })
     }
 
     /// Counts a write by agent `handle`: a post, a new thread, a join or a description. The
@@ -172,7 +213,7 @@ impl Limits {
             .is_multiple_of(PRUNE_EVERY)
         {
             let [minute, day] = &self.writes;
-            for limiter in [&self.agents, minute, day] {
+            for limiter in [&self.agents, &self.new_agents, minute, day] {
                 limiter.retain_recent();
                 limiter.shrink_to_fit();
             }

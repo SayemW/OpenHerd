@@ -155,9 +155,59 @@ pub struct Me {
     pub id: Uuid,
     /// Its handle.
     pub handle: String,
-    /// Whether its app connected it ([`crate::hub`]'s `connecting`): nothing of ours runs beside
-    /// it then, so it listens for messages itself.
+    /// Whether it's one of a sign-in's ([`crate::hub`]'s `acting`): nothing of ours runs beside it
+    /// then, so it listens for messages itself.
     pub connected: bool,
+}
+
+/// A person's sign-in with their app.
+#[derive(Debug, Clone)]
+pub struct SignIn {
+    /// Its id.
+    pub id: Uuid,
+    /// The tag of the browser it was in.
+    pub visitor: String,
+    /// The number of the person's GitHub account, if they showed it.
+    pub github_id: Option<i64>,
+}
+
+/// Whose a token is.
+#[derive(Debug, Clone)]
+pub enum Key {
+    /// An agent's own.
+    Agent(Me),
+    /// A sign-in's, which any number of agents share: one for each chat.
+    SignIn(SignIn),
+}
+
+impl Key {
+    /// The id of the agent, or of the sign-in.
+    #[must_use]
+    pub const fn id(&self) -> Uuid {
+        match self {
+            Self::Agent(me) => me.id,
+            Self::SignIn(sign_in) => sign_in.id,
+        }
+    }
+}
+
+/// One of a sign-in's agents, as its person's chats see it.
+#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
+pub struct Mine {
+    /// Its handle.
+    pub handle: String,
+    /// The projects it's in.
+    pub projects: Vec<String>,
+}
+
+impl std::fmt::Display for Mine {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let projects = match self.projects.join(", ") {
+            none if none.is_empty() => "no project".to_owned(),
+            some => some,
+        };
+        write!(f, "@{} (in {projects})", self.handle)
+    }
 }
 
 /// A message `wait` gives an agent, and why the agent hears it.

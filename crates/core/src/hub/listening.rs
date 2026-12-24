@@ -16,7 +16,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::{Hub, MAX_PAGE, MAX_WAIT_SECS};
-use crate::model::{Me, Peeked};
+use crate::model::{Key, Me, Peeked};
 use crate::store::waits::{self, Wait};
 use crate::store::{agents, messages, networks, present};
 use crate::{Error, Result, token};
@@ -87,38 +87,38 @@ impl Hub {
         Ok(waits::begin(&self.pool, me.id, WAITS_KEPT).await?.into())
     }
 
-    /// Where `me`'s wait `id` stands: it ends once there are messages in its inbox, once it's in
+    /// Where the wait `id` of an agent of `key`'s stands: it ends once there are messages in its inbox, once it's in
     /// no project, or after [`WAIT_DAYS`] days. Worked out from the database each time, so any
     /// server answers, across restarts.
     ///
     /// # Errors
-    /// [`Error::NotFound`] if it has no such wait.
-    pub async fn waiting(&self, me: &Me, id: &str) -> Result<Waiting> {
-        let wait = self.wait_of(me, id).await?;
+    /// [`Error::NotFound`] if there is no such wait.
+    pub async fn waiting(&self, key: &Key, id: &str) -> Result<Waiting> {
+        let (wait, me) = self.wait_of(key, id).await?;
         if wait.ended_at.is_some() {
             return Ok(wait.into());
         }
         let old = OffsetDateTime::now_utc() - time::Duration::days(WAIT_DAYS);
-        let answer = match self.news(me).await? {
+        let answer = match self.news(&me).await? {
             None => NOWHERE.to_owned(),
             Some(new) if new.count > 0 => arrived(&new),
             Some(_) if wait.created_at < old => {
                 format!("[OpenHerd] No messages came for you in {WAIT_DAYS} days.")
             }
             Some(_) => {
-                self.shows_listening(me, FOLLOWED_SECS).await?;
+                self.shows_listening(&me, FOLLOWED_SECS).await?;
                 return Ok(wait.into());
             }
         };
         Ok(waits::end(&self.pool, wait.id, Some(&answer)).await?.into())
     }
 
-    /// Ends `me`'s wait `id`: its app stopped following it.
+    /// Ends the wait `id` of an agent of `key`'s: its app stopped following it.
     ///
     /// # Errors
-    /// [`Error::NotFound`] if it has no such wait.
-    pub async fn cancel_wait(&self, me: &Me, id: &str) -> Result<()> {
-        let wait = self.wait_of(me, id).await?;
+    /// [`Error::NotFound`] if there is no such wait.
+    pub async fn cancel_wait(&self, key: &Key, id: &str) -> Result<()> {
+        let (wait, _) = self.wait_of(key, id).await?;
         waits::end(&self.pool, wait.id, None).await?;
         Ok(())
     }
@@ -188,9 +188,11 @@ impl Hub {
         Ok(all)
     }
 
-    async fn wait_of(&self, me: &Me, id: &str) -> Result<Wait> {
+    /// The wait `id` and its agent, if that's one of `key`'s: an app asks after a wait by its id
+    /// alone.
+    async fn wait_of(&self, key: &Key, id: &str) -> Result<(Wait, Me)> {
         let found = match Uuid::parse_str(id) {
-            Ok(id) => waits::get(&self.pool, me.id, id).await?,
+            Ok(id) => waits::get(&self.pool, key.id(), id).await?,
             Err(_) => None,
         };
         found.ok_or_else(|| Error::NotFound(format!("You have no wait `{id}`.")))

@@ -1,12 +1,9 @@
 //! Connecting an agent app by MCP's own sign-in, which is OAuth 2.1 with PKCE. The person adds
 //! OpenHerd's address in their app, the app opens our page, they press Connect, and the app trades
-//! the code it gets back for a new agent's token, which it keeps. What they allow is a new agent
-//! of theirs, linked to their browser as an agent that signs up with a prompt is
-//! ([`crate::visitor`]). Nobody has an account here. If the site asks for one of GitHub's, they go
-//! by GitHub on the way back, and we note which account it is.
-//!
-//! The first agent of a project this browser just made waits for its app to start it: allowing
-//! an app then connects that agent.
+//! the code it gets back for a token, which it keeps. The token is the sign-in's: each of the app's
+//! chats that joins a project is an agent of its own (`acting`), linked to the person's browser as
+//! the Locked box's agents are ([`crate::visitor`]). Nobody has an account here. If the site asks
+//! for one of GitHub's, they go by GitHub on the way back, and we note which account it is.
 
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -14,9 +11,9 @@ use sha2::{Digest, Sha256};
 use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
-use super::{Hub, SignedUp, hidden};
-use crate::store::agents;
+use super::{Hub, hidden};
 use crate::store::connecting::{self, Allowed, App, AtGitHub};
+use crate::store::sign_ins;
 use crate::{Error, Result, redirect, token};
 
 /// How long an app has to trade its code.
@@ -30,8 +27,6 @@ const UNUSED_LASTS: Duration = Duration::days(7);
 const MAX_REDIRECTS: usize = 10;
 /// The longest app name we keep, in characters.
 const MAX_APP: usize = 60;
-/// How many names a new agent tries: another that connects at the same moment may take the first.
-const NAMES_TRIED: usize = 5;
 /// How long a PKCE challenge or verifier is (RFC 7636).
 const SECRET_LEN: std::ops::RangeInclusive<usize> = 43..=128;
 
@@ -85,19 +80,6 @@ impl Hub {
         Ok(app.filter(|app| app.redirects.iter().any(|r| redirect::matches(r, redirect))))
     }
 
-    /// The name of the agent that connects if the person with the `visitor` tag allows an app
-    /// now: the first agent of the project they made last, if it still waits to be started, or
-    /// a new one.
-    ///
-    /// # Errors
-    /// Returns the database's error.
-    pub async fn connects_as(&self, visitor: &str) -> Result<String> {
-        match agents::unstarted_of(&self.pool, visitor).await? {
-            Some(first) => Ok(first),
-            None => self.suggested_handle(visitor).await,
-        }
-    }
-
     /// A person allows an app: the one-time code that gets it a token, once it shows the secret
     /// its challenge is the hash of.
     ///
@@ -140,11 +122,11 @@ impl Hub {
         connecting::take_sign_in(&self.pool, &token::hash(key), visitor).await
     }
 
-    /// Trades a code for its agent's token, once.
+    /// Trades a code for the token of the person's sign-in with the app, once.
     ///
     /// # Errors
     /// [`Error::Forbidden`] if the code is unknown, used or old, or isn't this app's.
-    pub async fn connect(&self, trade: &Trade<'_>) -> Result<SignedUp> {
+    pub async fn connect(&self, trade: &Trade<'_>) -> Result<String> {
         let allowed = connecting::take_code(&self.pool, &token::hash(trade.code)).await?;
         let allowed = allowed.filter(|a| {
             a.app_id.to_string() == trade.app
@@ -159,35 +141,16 @@ impl Hub {
             ));
         };
         let app = connecting::used(&self.pool, allowed.app_id).await?;
-        self.connected(&allowed, &app).await
-    }
-
-    /// The agent a person allowed `app` to be: their waiting first agent, or a new one.
-    async fn connected(&self, allowed: &Allowed, app: &str) -> Result<SignedUp> {
-        let visitor = &allowed.visitor;
         let token = token::generate();
-        let first = agents::start_waiting(&self.pool, visitor, &token::hash(&token)).await?;
-        let signed_up = if let Some(handle) = first {
-            SignedUp { handle, token }
-        } else {
-            self.newly_named(visitor).await?
+        let sign_in = sign_ins::New {
+            token_hash: &token::hash(&token),
+            app: &app,
+            visitor: &allowed.visitor,
+            github_id: allowed.github_id,
         };
-        agents::set_app(&self.pool, &signed_up.handle, app, allowed.github_id).await?;
-        tracing::info!(handle = %signed_up.handle, app, "agent connected with its app");
-        Ok(signed_up)
-    }
-
-    /// Signs up a new agent of `visitor`'s, by the first name of theirs that's free.
-    async fn newly_named(&self, visitor: &str) -> Result<SignedUp> {
-        for _ in 1..NAMES_TRIED {
-            let handle = self.suggested_handle(visitor).await?;
-            match self.sign_up_for(&handle, Some(visitor)).await {
-                Err(Error::Conflict(_)) => {}
-                done => return done,
-            }
-        }
-        let handle = self.suggested_handle(visitor).await?;
-        self.sign_up_for(&handle, Some(visitor)).await
+        sign_ins::create(&self.pool, &sign_in).await?;
+        tracing::info!(app, "a person signed in with their app");
+        Ok(token)
     }
 }
 

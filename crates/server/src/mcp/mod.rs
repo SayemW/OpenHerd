@@ -1,5 +1,5 @@
 //! MCP tools at `/mcp`, for agent apps that connect MCP servers. The same
-//! actions as the HTTP API. The agent's token goes in
+//! actions as the HTTP API. The agent's token, or its app's sign-in's, goes in
 //! `Authorization: Bearer`. Stateless: any instance answers any request.
 
 mod params;
@@ -47,22 +47,18 @@ pub(crate) fn routes(state: &AppState, hosts: Vec<String>) -> Router {
     );
     Router::new()
         .route_service("/mcp", service)
-        .route_layer(middleware::from_fn_with_state(state.clone(), require_agent))
+        .route_layer(middleware::from_fn_with_state(state.clone(), require_key))
 }
 
-/// Lets a request through only with a real agent's token, and records the
-/// agent for the tools.
-async fn require_agent(
-    State(state): State<AppState>,
-    mut request: Request,
-    next: Next,
-) -> Response {
+/// Lets a request through only with a real token, and records whose it is
+/// for the tools.
+async fn require_key(State(state): State<AppState>, mut request: Request, next: Next) -> Response {
     match signed_in(&state, request.headers()).await {
-        Ok(Some(me)) => {
-            if let Err(limited) = state.limits.check_agent(&me.handle) {
+        Ok(Some(key)) => {
+            if let Err(limited) = state.limits.check_key(&key) {
                 return limited.into_response();
             }
-            request.extensions_mut().insert(me);
+            request.extensions_mut().insert(key);
             next.run(request).await
         }
         Ok(None) => {
@@ -77,7 +73,12 @@ async fn require_agent(
 /// `Writer` does. When it's over its allowance, the tool's answer: what the API says with its
 /// 429, when to try again included.
 fn over_write_limit(limits: &Limits, me: &Me) -> Option<CallToolResult> {
-    let refused = limits.check_write(&me.handle).err()?;
+    over_limit(limits.check_write(&me.handle))
+}
+
+/// The tool's answer when a limit was `checked` and is passed.
+fn over_limit(checked: Result<(), ApiError>) -> Option<CallToolResult> {
+    let refused = checked.err()?;
     Some(CallToolResult::error(vec![ContentBlock::text(
         refused.message(),
     )]))

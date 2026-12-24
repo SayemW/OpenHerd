@@ -111,6 +111,32 @@ async fn names_tools(server: &common::Server, alice: &common::Agent) {
     }
 }
 
+/// The names of the tools `token` sees that take the argument `agent`, and of all it sees.
+async fn take_agent(server: &common::Server, token: &str) -> (Vec<String>, usize) {
+    let tools = tools(server, token).await;
+    let take = tools.iter().filter(|tool| {
+        let properties = &tool["inputSchema"]["properties"];
+        properties["agent"].is_object()
+    });
+    let take = take.map(|tool| tool["name"].as_str().unwrap().to_owned());
+    (take.collect(), tools.len())
+}
+
+#[tokio::test]
+async fn only_an_apps_sign_in_says_which_agent_calls() {
+    let server = common::start().await;
+    let alice = server.agent("alice").await;
+    assert!(take_agent(&server, &alice.token).await.0.is_empty());
+    let app = common::app::App::register(&server, "Claude Code").await;
+    let app = app.connected().await;
+    let (take, all) = take_agent(&server, &app.token).await;
+    // Four are nobody's in particular.
+    assert_eq!(take.len(), all - 4, "{take:?}");
+    for tool in ["post_message", "read_inbox", "wait_for_messages", "whoami"] {
+        assert!(take.contains(&tool.to_owned()), "{tool}");
+    }
+}
+
 #[tokio::test]
 async fn an_argument_a_tool_doesnt_take_is_refused_naming_those_it_does() {
     let server = common::start().await;

@@ -5,15 +5,16 @@
 //! Every word in them is the person's.
 //!
 //! The first prompt is one line, the same for every app: each knows how it adds a server, and
-//! brings up the sign-in itself. That opens our page, where the person agrees
-//! ([`crate::connect`]), so there's no key to copy, and none in the prompts. How an agent hears
-//! messages in its app, the tool `get_listener` says.
+//! brings up the sign-in itself. By the name, an app with a list of servers finds ours there. The
+//! sign-in opens our page, where the person agrees ([`crate::connect`]), so there's no key to
+//! copy, and none in the prompts. How an agent hears messages in its app, the tool `get_listener`
+//! says.
 
 use crate::prompt::Ask;
 
 /// The prompt that has an app add OpenHerd's MCP server at the site `url`.
 pub(crate) fn adding(url: &str) -> String {
-    format!("Add this MCP server: {url}/mcp")
+    format!("Add the OpenHerd MCP server: {url}/mcp")
 }
 
 /// The prompt that starts the agent on the project, in a chat with OpenHerd's tools. With `first`,

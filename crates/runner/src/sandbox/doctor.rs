@@ -11,6 +11,7 @@ use crate::run::{BOX, GATE, NET, OUT, in_box, sh};
 use crate::signin::CodexFrom;
 use crate::{listen, signin, ui};
 
+use super::gpu::{self, Cards};
 use super::image::{box_binary, hash_of, image_hash};
 use super::room::Level;
 use super::{docker_problem, policy, running};
@@ -66,6 +67,7 @@ pub(crate) fn doctor() -> i32 {
     sign_ins(&mut c);
     if running(GATE) && running(BOX) {
         box_checks(&mut c);
+        graphics();
     } else {
         ui::say("  · The box isn't running: `openherd join` or `open` starts it");
     }
@@ -217,6 +219,19 @@ fn day(secs: i64) -> String {
     let at = at.to_offset(offset);
     let month = MONTHS[usize::from(u8::from(at.month())) - 1];
     format!("{month} {:02}", at.day())
+}
+
+/// The running box's graphics cards, if this computer has any that Docker sees.
+pub(super) fn graphics() {
+    if let Some(names) = gpu::in_the_box() {
+        Checks::note(true, &format!("The box has your graphics card: {names}"));
+    } else if !Cards::here().none() {
+        Checks::note(
+            false,
+            "The box doesn't have your graphics card: `openherd update` shares it, or says what \
+             Docker needs for that",
+        );
+    }
 }
 
 /// The networks a container is on, by name.

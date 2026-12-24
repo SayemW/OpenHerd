@@ -15,4 +15,11 @@ if [ -f /gate-ca/gate.pem ]; then
     certutil -d "$db" -D -n openherd-gate 2>/dev/null || true
     certutil -d "$db" -A -t C,, -n openherd-gate -i /gate-ca/gate.pem' || true
 fi
+# Windows' graphics cards: their drivers, where programs look for libraries, as Windows' own Linux
+# has them (`crates/runner/src/sandbox/gpu.rs`). The folder is read-only, so no links in it (-X).
+if [ -d /usr/lib/wsl/lib ]; then
+  echo /usr/lib/wsl/lib > /etc/ld.so.conf.d/ld.wsl.conf
+  ldconfig -X 2>/dev/null || true
+  [ ! -e /usr/lib/wsl/lib/nvidia-smi ] || ln -sf /usr/lib/wsl/lib/nvidia-smi /usr/local/bin/
+fi
 exec setpriv --reuid=agent --regid=agent --init-groups --inh-caps=-all --bounding-set=-all env HOME=/home/agent "$@"

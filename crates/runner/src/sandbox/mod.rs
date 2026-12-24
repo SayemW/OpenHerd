@@ -12,6 +12,7 @@ mod docker;
 mod doctor;
 mod env;
 mod first_line;
+mod gpu;
 mod image;
 mod launch;
 mod limits;

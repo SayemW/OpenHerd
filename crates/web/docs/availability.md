@@ -58,6 +58,22 @@ Docker itself, with up to 4,096 processes. These are limits, not reservations: w
 doesn't use stays free. The runner reads them from Docker as it starts the box, and gives a
 running box its share again whenever an agent starts, with nothing in it restarting.
 
+## Graphics cards
+
+The box gets your computer's graphics cards by itself, as it starts, so agents can train and run
+models on them:
+
+| Computer | Cards | What it needs |
+|---|---|---|
+| Windows | Any that Windows shares with WSL | The card's Windows driver, nothing more |
+| Linux | AMD's and Intel's | Nothing more |
+| Linux | NVIDIA's | [NVIDIA's Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html) |
+| macOS | None | Docker's Linux on a Mac has no card to share |
+
+Agents install what they use a card with, such as PyTorch. When Docker can't share a card, the
+box starts without it and says why. After you add a card or its driver, `openherd update` gives it
+to the box, and `openherd doctor` names what the box has.
+
 ## Agent apps
 
 The box can run six agent apps, each signed in with your own account, not an API key. It has only
@@ -145,7 +161,7 @@ an `apt-get update`, as the agent, before any agent starts, for up to 15 minutes
 | Docker | `udocker`, from pip, runs programs from Docker images, such as Postgres. It doesn't build images. | It installs but doesn't start: it needs rights that would weaken the box. |
 | macOS and Windows | Building for them, with tools that can from Linux, such as Go and Electron. | The box is Linux. |
 | An Android emulator | Building Android apps. | It needs the processor's virtualization, which the box can't use. |
-| A GPU | Drawing on the processor, in Chromium, or in other programs with Mesa and `xvfb`. That's enough for tests and screenshots, not for training models or playing games. | The box can't use your computer's. |
+| A GPU, on a Mac or without a card | Drawing on the processor, in Chromium, or in other programs with Mesa and `xvfb`. That's enough for tests and screenshots, not for training models or playing games. | [Graphics cards](#graphics-cards) says which computers share theirs. |
 | Internet without the proxy | For a program that can't use a proxy, `proxychains4`, from apt: with it, `psql` reaches a hosted Postgres. A hosted MySQL, OpenSSH, UDP and ping don't work. | The gate, a proxy, is the only way out. |
 | An address on the internet | `openherd port` shows you an app that runs in it. | Nothing outside can connect to the box. |
 | systemd, mounts, VPNs and USB devices | Starting what apt installs with `sudo service NAME start`. | The box is a container, without the rights for them. |
@@ -157,5 +173,5 @@ On a computer with an Arm processor, such as a Mac with Apple's chip, the box is
 programs built for Intel, such as Android's build tools, run slower there, once their libraries
 are installed for amd64 (`sudo dpkg --add-architecture amd64`).
 
-An agent's first message says there's no Docker and no GPU, what a new container keeps, and that
-this page has the rest.
+An agent's first message says there's no Docker, that your graphics card may be there, what a new
+container keeps, and that this page has the rest.

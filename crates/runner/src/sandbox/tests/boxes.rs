@@ -10,6 +10,7 @@ use super::{Ran, agent, box_cmds, recording, starts};
 use crate::agents::save_meta;
 use crate::paths::{path, with_state};
 use crate::run::{IMAGE, said, with_fake};
+use crate::sandbox::gpu::Cards;
 use crate::sandbox::image::{hash_of, with_box_binary};
 use crate::sandbox::limits::{CAPS, Size};
 use crate::sandbox::up::{
@@ -145,10 +146,13 @@ const DOCKERS: &str = "CHOWN DAC_OVERRIDE FSETID FOWNER MKNOD NET_RAW SETGID SET
 
 #[test]
 fn root_in_the_box_has_dockers_defaults_but_raw_sockets_and_devices() {
-    let args = box_command(Size {
-        cpus: 10,
-        memory_mib: 6398,
-    });
+    let args = box_command(
+        Size {
+            cpus: 10,
+            memory_mib: 6398,
+        },
+        &Cards::default(),
+    );
     assert_eq!(after(&args, "--cap-drop"), ["ALL"]);
     let added: BTreeSet<&str> = after(&args, "--cap-add").into_iter().collect();
     let want: BTreeSet<&str> = DOCKERS
@@ -176,10 +180,13 @@ fn root_in_the_box_has_dockers_defaults_but_raw_sockets_and_devices() {
 #[test]
 fn the_box_has_no_way_out_but_the_gate_and_placeholders_for_keys() {
     with_state(|_| {
-        let args = box_command(Size {
-            cpus: 2,
-            memory_mib: 4096,
-        });
+        let args = box_command(
+            Size {
+                cpus: 2,
+                memory_mib: 4096,
+            },
+            &Cards::default(),
+        );
         assert!(args.contains(&"--init".to_string()));
         let env: Vec<&String> = args
             .windows(2)
@@ -208,7 +215,7 @@ fn the_box_has_no_way_out_but_the_gate_and_placeholders_for_keys() {
 
 /// A stand-in for Docker with the box's image built from `hash`, with Claude Code, the gate and box
 /// running (`up`), and the running box built from `box_hash`.
-fn docker(hash: String, up: bool, box_hash: String) -> (Ran, crate::run::Fake) {
+pub(super) fn docker(hash: String, up: bool, box_hash: String) -> (Ran, crate::run::Fake) {
     recording(move |args| {
         let line = args.join(" ");
         if line.starts_with("docker image inspect") {
@@ -236,7 +243,7 @@ fn docker(hash: String, up: bool, box_hash: String) -> (Ran, crate::run::Fake) {
 }
 
 /// Runs `f` with a made-up box program, in a state folder where the gate's certificate is made.
-fn ready<T>(f: impl FnOnce(&Path, String) -> T) -> T {
+pub(super) fn ready<T>(f: impl FnOnce(&Path, String) -> T) -> T {
     with_state(|state| {
         let binary = state.join("openherd-box");
         std::fs::write(&binary, b"\x7fELF made up").unwrap();

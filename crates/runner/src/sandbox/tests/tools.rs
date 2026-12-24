@@ -5,6 +5,7 @@ use std::collections::BTreeSet;
 
 use crate::paths::with_state;
 use crate::sandbox::env::{TRUST, box_env, way_out};
+use crate::sandbox::gpu::Cards;
 use crate::sandbox::limits::Size;
 use crate::sandbox::up::box_command;
 
@@ -106,10 +107,13 @@ fn plain_pip_install_works_as_the_agent_and_under_sudo() {
 #[test]
 fn shared_memory_is_half_the_memory_as_on_an_ordinary_linux() {
     with_state(|_| {
-        let args = box_command(Size {
-            cpus: 2,
-            memory_mib: 4096,
-        });
+        let args = box_command(
+            Size {
+                cpus: 2,
+                memory_mib: 4096,
+            },
+            &Cards::default(),
+        );
         let at = args.iter().position(|a| a == "--shm-size").unwrap();
         assert_eq!(args[at + 1], "2048m");
     });

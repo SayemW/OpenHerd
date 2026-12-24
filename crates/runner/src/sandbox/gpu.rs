@@ -112,10 +112,6 @@ impl Cards {
             add("--device", "/dev/dxg".into());
             let drivers = format!("type=bind,source={WSL_DRIVERS},target={WSL_DRIVERS},readonly");
             add("--mount", drivers);
-            // Mesa would draw OpenGL on the card by itself, and with no screen in the box, bring
-            // each frame back: slower for small scenes, and an older OpenGL. So the processor
-            // draws, as without a card, until an agent sets this to `d3d12`.
-            add("-e", "GALLIUM_DRIVER=llvmpipe".into());
         }
         for device in &self.devices {
             add("--device", device.clone());
@@ -163,8 +159,7 @@ mod tests {
         assert_eq!(
             flags("/dev/dxg 0 \n"),
             "--device /dev/dxg --mount \
-             type=bind,source=/usr/lib/wsl,target=/usr/lib/wsl,readonly -e \
-             GALLIUM_DRIVER=llvmpipe"
+             type=bind,source=/usr/lib/wsl,target=/usr/lib/wsl,readonly"
         );
     }
 

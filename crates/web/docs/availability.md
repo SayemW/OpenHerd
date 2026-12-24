@@ -74,9 +74,6 @@ Agents install what they use a card with, such as PyTorch. When Docker can't sha
 box starts without it and says why. After you add a card or its driver, `openherd update` gives it
 to the box, and `openherd doctor` names what the box has.
 
-The processor still draws: it's quicker for small scenes, as the box has no screen of its own. On
-Windows, `GALLIUM_DRIVER=d3d12` before a command has the card draw that program's OpenGL.
-
 ## Agent apps
 
 The box can run six agent apps, each signed in with your own account, not an API key. It has only

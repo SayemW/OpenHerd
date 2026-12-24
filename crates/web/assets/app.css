@@ -478,32 +478,33 @@ img.titlebar__cover { object-position: 50% 50%; }
 .pick:hover, .pick:focus-visible { background: var(--sel); }
 
 /* An agent's window: the command for Mac / Linux or Windows (tabs, app.js), where to paste it, what
-   happens next, and one line on how to stop the agent. It hangs where its longer tab (980px) would
-   be centred, so its tabs stay under the pointer, and ends above the screen's edge. */
-.add { --top: max(16px, (100dvh - 980px) / 2); width: min(620px, calc(100% - 24px));
+   happens next, and how to set a limit. It hangs where its longer tab (800px) would be centred, so
+   its tabs stay under the pointer, and ends above the screen's edge. */
+.add { --top: max(16px, (100dvh - 800px) / 2); width: min(760px, calc(100% - 24px));
   max-height: calc(100dvh - 16px - var(--top)); margin-top: var(--top); padding: 0; border: 0; border-radius: 8px;
   background: var(--main); color: var(--ink); overflow-y: auto; box-shadow: var(--shadow); }
 .add:popover-open { animation: rise .16s ease-out; }
 @keyframes rise { from { opacity: 0; transform: translateY(6px) scale(.98); } }
 .add::backdrop { background: var(--backdrop); }
-.add__head { display: flex; align-items: center; gap: 12px; padding: 16px 12px 6px 20px; }
+.add__head { display: flex; align-items: center; gap: 12px; padding: 10px 12px 2px 20px; }
 .add__head img { width: 36px; height: 36px; padding: 6px; border-radius: 4px; background: #fff; }
 .add__head h2 { font-size: 18px; }
 .add__x { display: grid; place-items: center; width: 44px; height: 44px; margin-left: auto; padding: 0; border: 0;
   border-radius: 4px; background: none; color: var(--mut); cursor: pointer; }
 .add__x:hover { color: var(--ink); background: var(--raise); }
 .add__x svg { width: 14px; height: 14px; fill: currentColor; }
-.add__steps { margin: 0; padding: 12px 20px 2px; list-style: none; counter-reset: step; }
-.add__steps li { display: grid; grid-template-columns: 26px minmax(0, 1fr); column-gap: 12px; padding-bottom: 18px;
+.add__steps { margin: 0; padding: 10px 20px 2px; list-style: none; counter-reset: step; }
+.add__steps li { display: grid; grid-template-columns: 26px minmax(0, 1fr); column-gap: 12px; padding-bottom: 10px;
   counter-increment: step; }
 .add__steps li > * { grid-column: 2; }
 .add__steps li::before { content: counter(step); grid-row: span 2; display: grid; place-items: center; width: 26px; height: 26px;
   border-radius: 50%; background: var(--a); color: var(--a-ink); font-size: 13px; font-weight: 700; }
-.add__steps h3 { margin: 2px 0 6px; font-size: 15px; }
+.add__steps h3 { margin: 2px 0 4px; font-size: 15px; }
 .add__row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin: -1px 0 10px; }
 .add__row h3 { margin: 0; }
+.add__opt { margin-left: 6px; color: var(--mut); font-size: 12.5px; font-weight: 600; }
 .add__note { color: var(--text); font-size: 14px; }
-.add__note + .add__cmd, .add__cmd + .add__note { margin-top: 8px; }
+.add__note + .add__cmd, .add__cmd + .add__note { margin-top: 6px; }
 /* Mac / Linux or Windows: a segmented control, in the look of the page's tabs. */
 .seg { display: inline-flex; gap: 2px; padding: 2px; border-radius: 6px; background: var(--card); }
 .seg :is([role="tab"], a) { padding: 3px 11px; border: 0; border-radius: 4px; background: none; color: var(--mut);
@@ -524,13 +525,13 @@ img.titlebar__cover { object-position: 50% 50%; }
 .add__where { margin: 14px 20px 0; color: var(--mut); font-size: 14px; }
 .add__os.add__wayname { margin: 16px 20px 0; }
 /* Direct's warning, over its steps, and its way back to the sandbox. */
-.risk { display: flex; gap: 10px; margin: 12px 20px 0; padding: 12px 14px; border-radius: 6px;
+.risk { display: flex; gap: 10px; margin: 10px 20px 0; padding: 10px 14px 7px; border-radius: 6px;
   background: color-mix(in srgb, var(--warn) 12%, transparent); font-size: 14px; }
 .risk svg { flex: none; width: 20px; height: 20px; fill: var(--warn); }
 .risk :is(h3, p) { margin: 0 0 3px; }
 .risk h3 { font-size: 14px; }
 .risk p { color: var(--text); }
-.risk__instead { margin: 5px 0 0; padding: 0; border: 0; background: none; color: var(--link); font: 600 14px var(--font);
+.risk__instead { padding: 0; border: 0; background: none; color: var(--link); font: 600 14px var(--font);
   cursor: pointer; }
 .risk__instead:hover { text-decoration: underline; }
 /* The projects' orders, on the home page: a little larger. */
@@ -538,17 +539,20 @@ img.titlebar__cover { object-position: 50% 50%; }
 /* The command, with its copy button in the corner: the text wraps around it. Without the script
    both commands show, each under its name. */
 .add__cmd { display: flow-root; }
-.add__cmd .prompt { margin: 0; padding: 12px 14px; }
+.add__cmd .prompt { margin: 0; padding: 9px 14px; }
+.add__cmd .copy--float { margin: 4px 4px 2px 12px; }
 .add__cmd:not([hidden]) + .add__cmd { margin-top: 14px; }
-/* Direct's prompt is long: its box takes the height that the rest of the window (690px) leaves, so
-   that a laptop shows every step at once, and scrolls beside its copy button, which stays in the
-   corner, clear of the scrollbar. On a phone the window scrolls anyway, so the box is whole. */
+/* Direct's prompt is long, and people copy it more than they read it: its box is small, smaller
+   still where the rest of the window (674px) leaves less, so that a laptop shows every step at
+   once. It scrolls beside its copy button, which stays in the corner, clear of the scrollbar: one that
+   always shows, on a Mac too, so that people see there's more. */
 .add__cmd--long { position: relative; }
-.add__cmd--long .copy { right: 14px; }
+.add__cmd--long .copy { top: 4px; right: 14px; }
 .add__cmd--long .copy:hover { background: var(--sel); }
-.add__cmd--long .prompt { max-height: max(110px, 100dvh - 690px); padding-right: 56px; overflow: auto; overscroll-behavior: contain;
-  scrollbar-width: thin; }
-@media (max-width: 560px) { .add__cmd--long .prompt { max-height: none; } }
+.add__cmd--long .prompt { max-height: clamp(78px, 100dvh - 674px, 160px); padding-right: 56px; overflow: auto;
+  overscroll-behavior: contain; }
+.add__cmd--long .prompt::-webkit-scrollbar { width: 8px; }
+.add__cmd--long .prompt::-webkit-scrollbar-thumb { border-radius: 4px; background: color-mix(in srgb, var(--mut) 55%, transparent); }
 .add__cmd ~ .warn { margin-top: 8px; }
 .add__os { margin: 0 0 6px; color: var(--mut); font-size: 12.5px; font-weight: 600; }
 .add__cmd .copy-status:not(.is-hint) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0);

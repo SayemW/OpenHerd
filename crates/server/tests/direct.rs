@@ -1,6 +1,7 @@
 //! The prompts for a person's own agent, with no sandbox: each agent window on a project's page,
 //! and on a new project's, has one that adds OpenHerd to the agent's app and one that starts the
-//! agent. They hold no key, since the agent signs in with its app.
+//! agent. They hold no key, since the agent signs in with its app. One more, the same in a sandbox,
+//! sets a limit on the person's usage.
 
 // The helpers below unwrap like the tests do.
 #![allow(clippy::unwrap_used)]
@@ -30,8 +31,9 @@ fn prompts(html: &str, kind: &str) -> Vec<String> {
         .collect()
 }
 
-/// Checks the prompts on a page, two per app: the first has the server to add, the other the
-/// project and tools that exist, and neither has a key.
+/// Checks the prompts on a page, per app: the first has the server to add, another the project and
+/// tools that exist, and neither has a key. The one that sets a limit is in both of its windows, in
+/// a sandbox and in the person's own app, and the same for every app.
 fn check(page: &str, server: &common::Server, tools: &[String]) {
     let (adding, joining) = (prompts(page, "adding"), prompts(page, "direct"));
     assert_eq!((adding.len(), joining.len()), (6, 6), "one of each per app");
@@ -42,6 +44,9 @@ fn check(page: &str, server: &common::Server, tools: &[String]) {
     for prompt in &joining {
         starts(prompt, server, tools);
     }
+    let (boxed, own) = (prompts(page, "limit-box"), prompts(page, "limit-direct"));
+    assert_eq!((boxed.len(), &boxed), (6, &own), "a limit in every window");
+    assert!(boxed.iter().all(|limit| *limit == boxed[0]), "{boxed:?}");
 }
 
 /// Checks a prompt that starts an agent on project hello.

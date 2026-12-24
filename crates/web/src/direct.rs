@@ -2,7 +2,8 @@
 //! with no sandbox and nothing of ours beside it. Each agent's window has three steps, the same in
 //! a terminal and on the desktop: paste a prompt that has the app add OpenHerd's MCP server, open
 //! a new chat, where apps load new tools, and paste a prompt that starts the agent on the project.
-//! Every word in them is the person's.
+//! A fourth, for who wants one, sets a limit on their usage, as in the sandbox's window. Every
+//! word in them is the person's.
 //!
 //! The first prompt is one line, the same for every app: each knows how it adds a server, and
 //! brings up the sign-in itself. By the name, an app with a list of servers finds ours there. The

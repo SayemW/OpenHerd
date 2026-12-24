@@ -263,7 +263,7 @@ Some messages are expected:
    - On a Mac where OpenHerd set up Docker (Colima), `uninstall` asks whether to remove that too.
      To remove it later, install OpenHerd again and run `openherd uninstall --colima`.
    - On Linux, Docker's [install guide](https://docs.docker.com/engine/install/) says how to
-     remove it.
+     remove it. With an NVIDIA card, the package `nvidia-container-toolkit` stays too.
    - On Windows, the Docker that OpenHerd set up in WSL goes with `uninstall`. If you use Docker
      Desktop, `winget uninstall -e --id Docker.DockerDesktop` removes it.
 

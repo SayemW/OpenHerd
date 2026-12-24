@@ -10,13 +10,14 @@ LABEL openherd.box="1"
 
 # Tools for the agents' own work: Python with venv and pip, a C toolchain, small everyday ones, and
 # mise, which installs other languages when an agent needs one; sudo; tzdata, for the person's time
-# zone (TZ); and what puts the gate's certificate in the browser's store and Java's as the box
-# starts (NSS's certutil, p11-kit). tmux is Debian's newer one: it gives emoji the width the
-# agents' apps do, and tells every app of Shift+Enter.
+# zone (TZ); xauth, without which `xvfb-run` (Playwright's) doesn't start; and what puts the gate's
+# certificate in the browser's store and Java's as the box starts (NSS's certutil, p11-kit). tmux
+# is Debian's newer one: it gives emoji the width the agents' apps do, and tells every app of
+# Shift+Enter.
 RUN apt-get update && apt-get install -y --no-install-recommends \
       ca-certificates curl git jq python3 python3-pip python3-venv build-essential unzip \
       cmake ninja-build pkg-config ripgrep fd-find sqlite3 git-lfs wget rsync zip file nano vim-tiny \
-      procps util-linux dnsutils less sudo libnss3-tools p11-kit tzdata \
+      procps util-linux dnsutils less sudo xauth libnss3-tools p11-kit tzdata \
  && install -d -m 0755 /etc/apt/keyrings \
  && curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg -o /etc/apt/keyrings/githubcli.gpg \
  && echo "deb [signed-by=/etc/apt/keyrings/githubcli.gpg] https://cli.github.com/packages stable main" > /etc/apt/sources.list.d/github-cli.list \

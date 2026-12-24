@@ -6,6 +6,7 @@ mod boxes;
 mod disk;
 mod doctor;
 mod gate;
+mod gpu;
 mod image;
 mod inside;
 mod launch;

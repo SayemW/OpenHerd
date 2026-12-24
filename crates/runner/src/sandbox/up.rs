@@ -18,6 +18,7 @@ use crate::{signin, ui};
 
 use super::disk::OURS;
 use super::env::box_env;
+use super::gpu::Cards;
 use super::image::{agent_hash, box_hash, build, put_session};
 use super::limits::{CAPS, GATE_MEMORY, Size, resize, size};
 use super::policy::tell_gate;
@@ -186,9 +187,9 @@ pub(super) fn why_not_started(error: anyhow::Error) -> anyhow::Error {
 }
 
 /// How Docker runs the box: the agents run as `agent`, and `sudo` makes them root inside, with
-/// only [`CAPS`]; its share of the computer (`size`); and the volumes that keep the agents' home
-/// and folders.
-pub(super) fn box_command(size: Size) -> Vec<String> {
+/// only [`CAPS`]; its share of the computer (`size`), and its graphics cards; and the volumes that
+/// keep the agents' home and folders.
+pub(super) fn box_command(size: Size, cards: &Cards) -> Vec<String> {
     let mut args: Vec<String> = [
         "docker",
         "run",
@@ -212,6 +213,7 @@ pub(super) fn box_command(size: Size) -> Vec<String> {
     // Shared memory as an ordinary Linux has it, half the memory: Docker's 64 MB is too little
     // for programs that pass their work through it, such as PyTorch's data loaders.
     args.extend(["--shm-size".into(), format!("{}m", size.memory_mib / 2)]);
+    args.extend(cards.flags());
     let mounts = [
         mount(&path(&["gate.pem"]), "/gate-ca/gate.pem:ro"),
         format!("{HOME_VOLUME}:/home/agent"),
@@ -232,9 +234,22 @@ fn start_box() -> anyhow::Result<()> {
     for volume in [HOME_VOLUME, WORK_VOLUME] {
         sh_checked(&["docker", "volume", "create", "--label", OURS, volume])?;
     }
-    let args = box_command(size());
-    sh_checked(&args.iter().map(String::as_str).collect::<Vec<_>>())?;
-    Ok(())
+    let start = |cards: &Cards| {
+        let args = box_command(size(), cards);
+        sh_checked(&args.iter().map(String::as_str).collect::<Vec<_>>())
+    };
+    let cards = Cards::here();
+    let started = start(&cards);
+    // A card is a help, never a reason for the box not to start.
+    if let Err(why) = &started
+        && !cards.none()
+    {
+        sh(&["docker", "rm", "-f", BOX]); // made, though it didn't start
+        ui::say(&cards.unshared(&why.to_string()));
+        start(&Cards::default())?;
+        return Ok(());
+    }
+    started.map(drop)
 }
 
 /// Waits for the box to reach `site` through the gate, which takes a moment to open its port

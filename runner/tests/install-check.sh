@@ -5,8 +5,9 @@
 # from, the PATH line in that shell's file, and openherd by name in a new terminal of that
 # shell; that a second install changes nothing; that `sh -s -- ARGS` hands ARGS to openherd; and
 # that `openherd uninstall` takes all of it away, with the shell's file as it was.
-# That it waits while a new version is being published. And with no Docker, the installer says
-# so and installs nothing.
+# That it waits while a new version is being published. That Docker gets to share an NVIDIA card,
+# and one it can't share doesn't stop the install. And with no Docker, the installer says so and
+# installs nothing.
 #
 #   install-check.sh SOURCE RELEASE THIS_BUILD BOX_BUILD SHELL...
 #
@@ -208,6 +209,32 @@ if writable "$release/bin"; then
     check "publishing: this computer's build" same "$h/.openherd/runner/openherd" "$release/bin/$mine"
 else
     echo "skip  the release can't be changed here: $release"
+fi
+
+echo "== An NVIDIA card"
+# The installer knows one by its device, which root in a container can make. NVIDIA's toolkit is a
+# stand-in, and so is Docker, which lists the card once the toolkit has.
+if [ "$os" = Linux ] && [ ! -e /dev/nvidiactl ] && mknod /dev/nvidiactl c 195 255 2>/dev/null; then
+    mkdir -p "$work/shares" "$work/cannot"
+    printf '#!/bin/sh\n[ ! -e "%s" ] || echo "  cdi: nvidia.com/gpu=all"\n' "$work/listed" >"$work/shares/docker"
+    printf '#!/bin/sh\n[ "$1" = -v ] || exec "$@"\n' >"$work/shares/sudo"
+    cp "$work/shares/docker" "$work/shares/sudo" "$work/cannot"
+    printf '#!/bin/sh\ntouch "%s"\n' "$work/listed" >"$work/shares/nvidia-ctk"
+    printf '#!/bin/sh\nexit 1\n' >"$work/cannot/nvidia-ctk"
+    chmod 755 "$work/shares"/* "$work/cannot"/*
+    h="$work/home-nvidia"
+    mkdir -p "$h"
+    paste "$h" /bin/sh "$work/cannot:$PATH"
+    check "a card Docker can't share: the installer finishes" [ "$status" = 0 ] || said
+    check "a card Docker can't share: it says so" mentions "go on without the card" || said
+    check "a card Docker can't share: this computer's build" same "$h/.openherd/runner/openherd" "$release/bin/$mine"
+    paste "$h" /bin/sh "$work/shares:$PATH"
+    check "a card: Docker gets to share it" mentions "agents can use your graphics card" || said
+    paste "$h" /bin/sh "$work/shares:$PATH"
+    check "a card Docker shares already: nothing about it" [ "$(printf '%s\n' "$out" | grep -ci "graphics card")" = 0 ] || said
+    rm -f /dev/nvidiactl
+else
+    echo "skip  no pretend card can be made here"
 fi
 
 echo "== No Docker"

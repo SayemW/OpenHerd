@@ -103,6 +103,13 @@ function Test-OpenHerdOnWindows {
     Check "openherd up: the box built and the gate started, in $([int]((Get-Date) - $began).TotalSeconds) s" ($running -eq 'true') $running
     Note "Claude Code: $(D exec -u agent openherd-box claude --version 2>&1 | Text)"
     Note (D inspect -f 'box: {{.HostConfig.NanoCpus}} nano-CPUs, {{.HostConfig.Memory}} bytes, pids {{.HostConfig.PidsLimit}}, caps dropped {{.HostConfig.CapDrop}}' openherd-box 2>&1 | Text)
+    In-Linux test -c /dev/dxg
+    if ($LASTEXITCODE -eq 0) {
+        $drivers = D exec -u agent openherd-box sh -c 'test -r /dev/dxg && ldconfig -p | grep -c libdxcore.so' 2>&1 | Text
+        Check 'the box has this computer''s graphics card, and finds its drivers' ($drivers -match '^[1-9]') $drivers
+        Note "Its name, if it's NVIDIA's: $(D exec -u agent openherd-box nvidia-smi '--query-gpu=name' '--format=csv,noheader' 2>&1 | Text)"
+    }
+    else { Note '(to know) WSL has no graphics card here, so the box having it isn''t checked.' }
 
     Note '--- What OpenHerd''s Linux sees'
     # What's mounted, not what's in /mnt: WSL leaves an empty /mnt/c from this Linux's first start,

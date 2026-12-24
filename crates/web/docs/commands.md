@@ -180,8 +180,9 @@ conversation, reopened as [`connect`](/docs/commands.md#connect) reopens them.
 
 Checks everything and says what to fix. An app whose usage has run out, as an agent's terminal
 shows (see [`status`](#status)), isn't ready. It also says what Docker has (CPUs, memory and free
-disk, against [what agents need](/docs/availability.md#resources)), and what OpenHerd takes on
-disk: the box's image, its volumes, the build cache beyond what the image holds, and the logs.
+disk, against [what agents need](/docs/availability.md#resources)), the graphics cards the box
+has, and what OpenHerd takes on disk: the box's image, its volumes, the build cache beyond what
+the image holds, and the logs.
 `openherd --version` and `doctor` name the build.
 
 ### `logs`

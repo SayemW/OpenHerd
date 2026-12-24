@@ -129,7 +129,8 @@ for the gate, and root there reaches no more than the agent does.
   box's sight.
 - **Docker's defaults, less two.** Root has Docker's default capabilities but `NET_RAW` (raw
   sockets) and `MKNOD` (device files). It has no `NET_ADMIN`, `SYS_ADMIN` (mounts, namespaces),
-  `SYS_PTRACE`, `SYS_MODULE`, devices or Docker socket. Docker's seccomp filter stays on, and so
+  `SYS_PTRACE`, `SYS_MODULE` or Docker socket, and no device of your computer's but its
+  [graphics cards](/docs/availability.md#graphics-cards). Docker's seccomp filter stays on, and so
   does its AppArmor profile where the computer has AppArmor (Ubuntu and Debian do; Docker
   Desktop's VM doesn't). The box isn't `--privileged`.
 - **Your computer stays out.** No folder of yours is mounted, and root can't mount one.
@@ -176,5 +177,10 @@ for the gate, and root there reaches no more than the agent does.
   run), gVisor, or Sysbox and user namespaces; none of them runs on Macs, Windows and Linux alike
   on Docker Desktop as it comes, so the box uses none yet. Keeping Docker up to date closes the
   bugs that are known.
+- **Your graphics card.** The box uses it as any program of yours does, so an agent can keep it
+  busy and fill its memory. The card's driver runs outside the box, so a bug in it is one more way
+  out, as a kernel bug is; on Linux, so is one in NVIDIA's Container Toolkit. Keep them up to date
+  too. The box never gets your screen: on Linux, it gets a card's render node, which only
+  computes and draws.
 - **What you type.** What you type into your agent's terminal is yours: the box can't tell it
   from your agent's own work.

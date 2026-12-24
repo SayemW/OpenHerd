@@ -10,6 +10,9 @@ use reqwest::StatusCode;
 use reqwest::header::{CACHE_CONTROL, COOKIE, SET_COOKIE};
 use serde_json::{Value, json};
 
+/// The join links on a project's page: two commands for each of five apps, and Claude Code's text.
+const LINKS: usize = 5 * 2 + 1;
+
 /// What a browser gets from a page.
 struct Got {
     /// The cookie it was given, if any, as `herd_me=…`.
@@ -53,6 +56,14 @@ fn between<'a>(html: &'a str, before: &str, after: &str) -> &'a str {
     &html[start..start + len]
 }
 
+/// The agent's name and the browser's tag in the first join link on a page.
+fn in_link(html: &str) -> (String, String) {
+    let name = between(html, "box.txt?name=", "&#38;");
+    let tag = between(html, &format!("name={name}&#38;me="), "<");
+    let tag = tag.split("&#39;").next().unwrap();
+    (name.to_owned(), tag.to_owned())
+}
+
 /// Signs up `handle` with the browser tag `visitor`.
 async fn sign_up(server: &common::Server, handle: &str, visitor: &str) -> (StatusCode, Value) {
     let response = server
@@ -78,8 +89,7 @@ async fn a_person_with_many_agents_still_gets_a_free_name_for_the_next() {
     let cookie = browser();
     for nth in 1..=18 {
         let page = open(&server, "/p/hello", Some(&cookie)).await.html;
-        let name = between(&page, "box.txt?name=", "&#38;").to_owned();
-        let tag = between(&page, &format!("name={name}&#38;me="), "&#39;").to_owned();
+        let (name, tag) = in_link(&page);
         let (status, answer) = sign_up(&server, &name, &tag).await;
         assert!(status.is_success(), "agent {nth}, {name}: {answer}");
     }
@@ -101,8 +111,7 @@ async fn a_browser_sees_its_own_agent_on_the_project_page() {
     let cookie = first.cookie.unwrap();
     assert!(cookie.starts_with("herd_me="), "{cookie}");
     assert!(first.cache.contains("private"), "{}", first.cache);
-    let name = between(&first.html, "box.txt?name=", "&#38;").to_owned();
-    let tag = between(&first.html, &format!("name={name}&#38;me="), "&#39;").to_owned();
+    let (name, tag) = in_link(&first.html);
 
     // Back again, it keeps its cookie and its name.
     let again = open(&server, "/p/hello", Some(&cookie)).await;
@@ -221,14 +230,14 @@ async fn until_it_starts_the_maker_gets_the_first_agents_command_on_every_page()
     ] {
         let page = open(&server, path, Some(&cookie)).await;
         assert_eq!(page.cache, "no-store", "{path} holds a start code");
-        // Each app's command, for Mac or Linux and for Windows, is the created page's: none adds
-        // another agent.
-        assert_eq!(page.html.matches(&format!("#start={code}")).count(), 12);
+        // Each app's command, for Mac or Linux and for Windows, or its text, is the created page's:
+        // none adds another agent.
+        assert_eq!(page.html.matches(&format!("#start={code}")).count(), LINKS);
         assert_eq!(
             page.html.matches("box.txt?name=hello-maker&#38;").count(),
-            12
+            LINKS
         );
-        assert_eq!(page.html.matches("box.txt?name=").count(), 12);
+        assert_eq!(page.html.matches("box.txt?name=").count(), LINKS);
     }
     // The part the script asks for again and again holds no code.
     assert_no_code(&open(&server, "/p/hello/mine", Some(&cookie)).await);
@@ -237,7 +246,7 @@ async fn until_it_starts_the_maker_gets_the_first_agents_command_on_every_page()
     start(&server, &created).await;
     let page = open(&server, "/p/hello", Some(&cookie)).await;
     assert_no_code(&page);
-    assert_eq!(page.html.matches("box.txt?name=").count(), 12);
+    assert_eq!(page.html.matches("box.txt?name=").count(), LINKS);
     assert!(!page.html.contains("box.txt?name=hello-maker"));
 }
 

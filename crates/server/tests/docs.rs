@@ -196,7 +196,8 @@ async fn every_docs_page_and_link_resolves() {
     for markdown in &listed {
         let (status, kind, _) = site.get(markdown).await.clone();
         assert_eq!(status, StatusCode::OK, "{markdown}");
-        if markdown != "/start.md" {
+        // Two of them are for agents, with no HTML page.
+        if !["/start.md", "/setup.md"].contains(&markdown.as_str()) {
             assert!(kind.starts_with("text/markdown"), "{markdown}: {kind}");
             let html = markdown.strip_suffix(".md").unwrap();
             for page in [html, markdown.as_str()] {

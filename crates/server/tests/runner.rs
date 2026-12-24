@@ -166,16 +166,23 @@ async fn each_agent_window_has_a_tab_and_a_command_per_system() {
     for source in values(&page, "data-copy") {
         assert!(ids.contains(&source.trim_start_matches('#')), "{source}");
     }
-    // Two tab lists per window: in a sandbox or the person's own app, then Mac / Linux or
-    // Windows for the sandbox's command. Each has two tabs, and a panel each.
+    // A window's tab lists: in a sandbox or the person's own app, then Mac / Linux or Windows for
+    // the sandbox's command, if it has one. Each has two tabs, and a panel each.
     let lists = page.matches(r#"role="tablist""#).count();
     let tabs = values(&page, "aria-controls");
     assert!(lists > 0);
     assert_eq!(tabs.len(), 2 * lists);
     assert_eq!(page.matches(r#"role="tabpanel""#).count(), tabs.len());
-    for window in tabs.chunks(4) {
-        assert!(window[0].ends_with("-box") && window[1].ends_with("-direct"));
-        let pair = &window[2..];
+    let (commands, ways): (Vec<&[&str]>, Vec<&[&str]>) = tabs
+        .chunks(2)
+        .partition(|pair| pair[0].ends_with("-mac") && pair[1].ends_with("-win"));
+    for way in &ways {
+        assert!(way[0].ends_with("-box") && way[1].ends_with("-direct"));
+    }
+    // Every window has a command, or a prompt for the person's own app instead.
+    let setups = ids.iter().filter(|id| id.starts_with("setup-")).count();
+    assert_eq!(commands.len() + setups, ways.len());
+    for pair in commands {
         // The panel's own command, and the copy button for it, on that system.
         let [mac, windows] = [pair[0], pair[1]].map(|panel| {
             let from = page.find(&format!(r#"id="{panel}""#)).unwrap();
@@ -283,4 +290,32 @@ async fn the_first_agents_box_prompt_holds_no_token() {
     assert!(prompt.contains("You are hello-maker, the project's first agent"));
     assert!(prompt.contains(".openherd/token"));
     assert!(!prompt.contains("herd_"), "{prompt}");
+}
+
+/// The page for a person's own app that adds an agent in a sandbox, and the prompt that names it.
+#[tokio::test]
+async fn a_persons_own_app_gets_a_prompt_and_a_guide_to_add_an_agent() {
+    let server = common::start().await;
+    project(&server).await;
+    let (_, _, page) = get(&server, "/p/hello").await;
+    let from = page.find(r#"id="setup-claude-code""#).expect("no prompt");
+    let prompt = page[from..].split("</pre>").next().unwrap();
+    assert!(prompt.contains(&format!("{}/setup.md", server.url)));
+    assert!(prompt.contains(&format!("{}/p/hello/box.txt?name=", server.url)));
+    assert!(!prompt.contains("herd_"), "a key in {prompt}");
+
+    let (status, kind, guide) = get(&server, "/setup.md").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(kind.starts_with("text/markdown"), "{kind}");
+    assert!(!guide.contains("{{") && !guide.contains("{%"), "{guide}");
+    // Every page of this site that it names is there, but the MCP server and the project to put in.
+    for rest in guide.split(&format!("{}/", server.url)).skip(1) {
+        let end = |c: char| c.is_whitespace() || "`)#|".contains(c);
+        let path = rest.split(end).next().unwrap().trim_end_matches(['.', ',']);
+        if ["mcp", "p/PROJECT"].contains(&path) {
+            continue;
+        }
+        let (status, _, _) = get(&server, &format!("/{path}")).await;
+        assert_eq!(status, StatusCode::OK, "/{path}");
+    }
 }

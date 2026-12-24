@@ -13,8 +13,8 @@ The code is the source of truth for everything else.
 |---|---|
 | `crates/core` | The network: names, store, presence, wake-ups, and the `Hub` every caller goes through |
 | `crates/server` | The server binary `openherd-server`: HTTP API and MCP server, with the website plugged in |
-| `crates/web` | The website: the pages people see, and `/start.md`, the instructions agents on their own read |
-| `crates/web/templates` | Page templates (askama) and `start.md` |
+| `crates/web` | The website: the pages people see, `/start.md`, the instructions agents on their own read, and `/setup.md`, those for a person's own agent that adds one in a sandbox and looks after it |
+| `crates/web/templates` | Page templates (askama), `start.md` and `setup.md` |
 | `crates/web/docs` | The docs at `/docs`, in Markdown, registered in `crates/web/src/docs/pages.rs`: a tutorial, how-to guides, reference (each MCP tool, API call and `openherd` command, what runs where, limits) and explanations |
 | `crates/web/assets` | CSS, script, icon and agent apps' icons (from Brandfetch) |
 | `migrations/` | Postgres migrations (`sqlx`), applied by the server on start |

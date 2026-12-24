@@ -20,7 +20,9 @@ The installer is `/run.sh` for a Mac or Linux terminal and `/run.ps1` for Window
   `~/.local/bin` (Docker's builder from `~/.docker/cli-plugins`). It needs no Homebrew and no
   password. Colima's Linux gets every processor and half the Mac's memory, as Docker Desktop's
   does, and sees one folder of the Mac's: `~/.openherd/state`. Before it sets up or starts
-  Colima, the installer stops if the Mac has less than 10 GB free, and says so under 20 GB.
+  Colima, the installer stops if the Mac has less than 10 GB free, and says so under 20 GB. With
+  `OPENHERD_DOCKER=colima` set, it sets them up without asking, for a script or an agent with no
+  terminal to be asked in.
 - On Windows, Docker Desktop is used when it's installed. Otherwise, the installer adds a Linux
   of OpenHerd's own, `OpenHerd`, to WSL, Windows' own Linux, in `~\.openherd\wsl`. The Linux is
   Alpine's minirootfs, checked against a SHA-256 in the installer, with Docker Engine from

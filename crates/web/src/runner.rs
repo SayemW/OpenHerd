@@ -139,14 +139,34 @@ fn choosing(agent: &str) -> (&'static str, Option<&'static str>) {
     }
 }
 
-/// One agent's tile on a page, for the picker, and what its popover says: the command that
-/// starts the agent in the Locked box, for a Mac or Linux terminal and for Windows' PowerShell,
-/// and the prompts for the person's own agent, directly, with no sandbox.
+/// The agents, by the runner's name, whose own app on the person's computer can set the Locked box
+/// up for them: signing in to it there needs no terminal, and it's been tried from start to end.
+const SETS_UP: [&str; 1] = ["claude"];
+
+/// What a person pastes into their own `app`, for it to add an agent in a sandbox and look after
+/// it: in the Locked box, with the box prompt at `link`, or in a cloud session of its own.
+/// `/setup.md` says how, and has it ask the person which.
+fn setup(ask: &Ask<'_>, app: &str, link: &str) -> String {
+    let (url, project) = (ask.url, ask.project);
+    format!(
+        "Add a {app} agent to the OpenHerd project \"{project}\", in a sandbox, and look after it \
+         for me.\n\n\
+         Follow this guide: {url}/setup.md\n\
+         The agent's link: {link}"
+    )
+}
+
+/// One agent's tile on a page, for the picker, and what its popover says: the prompt that has the
+/// person's own app set the Locked box up, where it can, the command that starts the agent there,
+/// for a Mac or Linux terminal and for Windows' PowerShell, and the prompts for the person's own
+/// agent, directly, with no sandbox.
 pub(crate) struct Line {
     /// The app's id.
     pub(crate) id: &'static str,
     /// The app's name.
     pub(crate) name: &'static str,
+    /// The prompt that has the person's own app set the box up, for the apps that can ([`SETS_UP`]).
+    pub(crate) setup: Option<String>,
     /// The command, for a Mac or Linux terminal.
     pub(crate) text: String,
     /// The same command for Windows' PowerShell.
@@ -192,7 +212,8 @@ impl Picker {
 }
 
 /// The tiles, one per agent: commands that install the runner, or update it, and add that agent
-/// to the project with the box prompt at `link` (`openherd join`), and Direct's prompts.
+/// to the project with the box prompt at `link` (`openherd join`), the prompt that has the
+/// person's own app do that, and Direct's prompts.
 fn tiles(ask: &Ask<'_>, link: &str, first: bool) -> Vec<Line> {
     let url = ask.url;
     AGENTS
@@ -200,6 +221,7 @@ fn tiles(ask: &Ask<'_>, link: &str, first: bool) -> Vec<Line> {
         .map(|&(id, name, agent)| Line {
             id,
             name,
+            setup: SETS_UP.contains(&agent).then(|| setup(ask, name, link)),
             text: format!("curl -fsSL {url}/run.sh | sh -s -- join '{link}' --agent {agent}"),
             windows: format!(
                 "& ([scriptblock]::Create((irm {url}/run.ps1))) join '{link}' --agent {agent}"

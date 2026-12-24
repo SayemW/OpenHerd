@@ -130,6 +130,20 @@ fn what_another_container_uses_stays_and_is_named() {
 }
 
 #[test]
+fn a_sign_in_that_didnt_finish_goes_too() {
+    let mut things = openherds();
+    let image = "id-openherd-agent:latest";
+    things.push(container("openherd-signin-47594", image, &["bridge"], &[]));
+    things.push(container("openherd-signin-page", "id-nginx", &[], &[]));
+    let docker = Docker::new(things);
+    let report = removed(&docker, false).unwrap();
+    assert_eq!(docker.borrow().has(), ["container openherd-signin-page"]);
+    assert!(report.stays.is_empty(), "{:?}", report.stays);
+    let told = "1 sign-in that didn't finish".to_string();
+    assert!(report.goes.contains(&told), "{:?}", report.goes);
+}
+
+#[test]
 fn a_network_stays_for_a_container_that_never_started() {
     let mut things = openherds();
     let mut mine = container("mine", "id-nginx", &[], &[]);

@@ -121,7 +121,8 @@ The agent's link isn't needed here.
 1. **OpenHerd in their account.** Look for it among their app's connectors. If it's missing, they
    add it there (`{{ url }}/mcp`) and select **Continue with GitHub**.
 2. **The code.** Attach the project's repository, or their fork of it if they can't push to it. The
-   session can only push where their app's GitHub connection reaches.
+   session can only push where their app's GitHub connection reaches: if it doesn't reach that
+   repository, tell them before you start.
 3. **Set the session up** as [step 2](#2-see-whether-you-can-do-it) says, with the model they chose.
    Its first message is the text below, with the project's name for `PROJECT` and their usage limit
    added.

@@ -174,24 +174,31 @@ pub(crate) fn try_meta(name: &str) -> Option<Meta> {
     read(&meta_file(name))
 }
 
-/// The agent's record, or a stop that says there's no such agent here, and names those there are.
+/// The agent's record, or a stop that says there's no such agent here, and names those there are,
+/// or how to bring this one back.
 pub(crate) fn load_meta(name: &str) -> anyhow::Result<Meta> {
-    try_meta(name).ok_or_else(|| match agents().as_slice() {
-        [] => none_yet(),
-        all => stop!(
+    try_meta(name).ok_or_else(|| match (left_meta(name), agents().as_slice()) {
+        (Some(left), _) => gone(&left),
+        (None, []) => none_yet(),
+        (None, all) => stop!(
             "No agent called {name} here. Your agents here: {}",
             names(all)
         ),
     })
 }
 
+/// Says that this agent left its project, and what brings it back.
+fn gone(left: &Meta) -> anyhow::Error {
+    stop!(
+        "{0} left {1}. To bring it back: openherd open {0}",
+        left.name,
+        left.project
+    )
+}
+
 fn none_yet() -> anyhow::Error {
     match lately_left().first() {
-        Some((_, m)) => stop!(
-            "No agent is in a project now. To bring back {0}, which left {1}: openherd open {0}",
-            m.name,
-            m.project
-        ),
+        Some((_, left)) => gone(left),
         None => stop!(
             "No agent here yet. Pick one under Help build, on a project's page: \
              https://openherd.ai/projects"
@@ -328,6 +335,8 @@ mod tests {
             // Back in its project: not among those that left.
             save_meta(&of("brave-fox-91")).unwrap();
             assert_eq!(left(), ["calm-kiwi-58"]);
+            let gone = load_meta("calm-kiwi-58").unwrap_err().to_string();
+            assert!(gone.ends_with("openherd open calm-kiwi-58"), "{gone}");
         });
     }
 

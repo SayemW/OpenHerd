@@ -255,9 +255,12 @@ pub(super) fn ready(app: &str) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// What the names of the sign-ins' containers start with.
+pub(crate) const SIGN_IN: &str = "openherd-signin-";
+
 /// A sign-in container's name, its own: two sign-ins at once don't collide.
 pub(super) fn container_name() -> String {
-    format!("openherd-signin-{}", std::process::id())
+    format!("{SIGN_IN}{}", std::process::id())
 }
 
 /// The command that runs `cmd` in a throwaway container, with Docker's `flags` for it, and `out`

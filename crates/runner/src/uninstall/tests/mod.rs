@@ -251,7 +251,11 @@ impl Docker {
             let docker = args[0] == "docker";
             assert!(!docker || !args.iter().any(|a| a == "prune"), "{args:?}");
             let forced = docker && args.iter().any(|a| a == "-f" || a == "--force");
-            let own = ["id-openherd-box", "id-openherd-gate"];
+            let own = [
+                "id-openherd-box",
+                "id-openherd-gate",
+                "id-openherd-signin-47594",
+            ];
             assert!(
                 !forced || (args[1] == "container" && own.contains(&args[4].as_str())),
                 "{args:?}"

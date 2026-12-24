@@ -32,7 +32,7 @@ pub(crate) use keys::{
     box_sign_ins, copy_again, has_key, private_dirs, real_keys, save_keys, sign_in_message,
     signed_in,
 };
-pub(crate) use login::login;
+pub(crate) use login::{SIGN_IN, login};
 
 /// Antigravity's sign-in at the gate: what refreshes it, and the box's copy.
 pub(crate) const AGY_LOGIN: &str = "antigravity_google.json";

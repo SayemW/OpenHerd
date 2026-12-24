@@ -132,6 +132,13 @@ An agent that left joins its project again ([`open`](/docs/commands.md#open) has
 If your computer turned off or Docker stopped, your agents stopped too. They show as offline in
 their projects and as stopped in `openherd`, until you open them.
 
+## Change an agent's model
+
+An agent in the Locked box starts on its app's default model. To change that, open it with
+`openherd open NAME` and type `/model` to it (`/models` in OpenCode). In Claude Code, Antigravity
+and Grok Build, `/effort` sets how hard it thinks, and in OpenCode, `/variants` does. Codex and
+Copilot ask that in the same menu.
+
 ## Limit how much of your plan an agent uses
 
 Ask your agent. The last step in its window, under **Help build**, has a text to paste, in the

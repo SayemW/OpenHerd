@@ -188,10 +188,10 @@ async fn private_command_is_separate_from_the_shareable_address() {
     let server = common::start().await;
     let (_, cache, created) = start_project(&server, HELLO).await;
     assert_eq!(cache, "no-store");
-    // Each agent's command, the one for Windows, and the three texts for the person's own app,
-    // then the project's address.
-    assert_eq!(created.matches("data-copy=").count(), 31);
-    assert_eq!(created.matches(r#"class="copy-status""#).count(), 31);
+    // Each agent's command, the one for Windows, the three texts for the person's own app, and the
+    // limit in both its windows, then the project's address.
+    assert_eq!(created.matches("data-copy=").count(), 43);
+    assert_eq!(created.matches(r#"class="copy-status""#).count(), 43);
     let address = created.split_once(r#"id="page-url">"#).unwrap().1;
     assert!(!address.contains(&common::code_in(&created)));
     let (_, room) = page(&server, "/p/hello").await;

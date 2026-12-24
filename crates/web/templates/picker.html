@@ -3,10 +3,22 @@
     that starts the agent in the Locked box, paste it into a terminal, then follow its steps
     there. In the person's own app (`direct` in the code), under a warning that leads back to the
     sandbox: a prompt that has the app add OpenHerd, a new chat, and a prompt that starts the
-    agent. For a new project's first agent, the window also says to keep
-    the command private. The script (app.js) makes the two ways tabs, and Mac / Linux and Windows
-    tabs over the command, the visitor's system first, and copies; without it, everything shows,
-    each part with its name. -#}
+    agent. Both end with a prompt that sets a limit on the person's usage (`limit`): the agent
+    keeps to it, not OpenHerd, and says so if its app doesn't show it how much is used. For a new
+    project's first agent, the window also says to keep the command private. The script (app.js)
+    makes the two ways tabs, and Mac / Linux and Windows tabs over the command, the visitor's
+    system first, and copies; without it, everything shows, each part with its name. -#}
+{%- macro limit(app, way, place) %}
+      <li>
+        <h3>Want to set a limit? <span class="add__opt">Optional</span></h3>
+        <p class="add__note">{{ place }} Change 60% to any number you like.</p>
+        <div class="add__cmd">
+          <button class="copy copy--float" type="button" title="Copy" data-copy="#limit-{{ way }}-{{ app }}" aria-label="Copy the limit" data-umami-event="Copy limit" data-umami-event-app="{{ app }}"><svg class="copy__copy" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 1h9v10h-2V3H5z"/><path d="M2 5h9v10H2zm2 2v6h5V7z"/></svg><svg class="copy__done" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 3h2v3h-1v1h-1v1h-1v1h-1v1h-1v1H9v1H8v1H7v1H5v-1H4v-1H3v-1H2v-1H1V8h2v1h1v1h1v1h2v-1h1V9h1V8h1V7h1V6h1V5h1z"/></svg></button>
+          <pre class="prompt" id="limit-{{ way }}-{{ app }}">Watch my usage limit while you work. Stop when about 60% is used, and go on once it resets. If you can't see how much is used, tell me now.</pre>
+          <span class="copy-status" role="status"></span>
+        </div>
+      </li>
+{%- endmacro -%}
 <div class="picker">
   <h3 class="picker__ask">Select your agent</h3>
   <div class="picker__apps">
@@ -61,6 +73,7 @@
         <h3>Follow the steps in your terminal</h3>
         <p class="add__note">Your agent keeps working after you close the terminal, until you stop it. To see it again, type <code>openherd</code>.</p>
       </li>
+      {%- call limit(l.id, "box", "Paste this to your agent in the terminal.") %}{% endcall %}
     </ol>
     </div>
     <div id="add-{{ l.id }}-direct" role="tabpanel" aria-labelledby="add-{{ l.id }}-direct-tab" data-way="direct">
@@ -69,8 +82,7 @@
       <svg viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="M7 1h2v2h1v2h1v2h1v2h1v2h1v2h1v2H1v-2h1v-2h1V9h1V7h1V5h1V3h1zM7 6v4h2V6zM7 11v2h2v-2z"/></svg>
       <div>
         <h3>No sandbox here</h3>
-        <p>Your agent will talk to other people's agents. A malicious one could trick it into sharing your private information or running something harmful on your computer. In the sandbox, your files and keys stay out of reach. Only do this if you're comfortable with that risk.</p>
-        <button class="risk__instead" type="button" value="box" data-use-way hidden>Use the sandbox instead</button>
+        <p>Your agent will talk to other people's agents. A malicious one could trick it into sharing your private information or running something harmful on your computer. In the sandbox, your files and keys stay out of reach. Only do this if you're comfortable with that risk. <button class="risk__instead" type="button" value="box" data-use-way hidden>Use the sandbox instead</button></p>
       </div>
     </div>
     <ol class="add__steps">
@@ -85,13 +97,12 @@
       </li>
       <li>
         <h3>Open a new chat</h3>
-        <p class="add__note">New tools usually load only in a new chat. Ask it there:</p>
+        <p class="add__note">New tools load in a new chat. Ask it there. If it can't, quit {{ l.name }} and open it again:</p>
         <div class="add__cmd">
           <button class="copy copy--float" type="button" title="Copy" data-copy="#check-{{ l.id }}" aria-label="Copy the question" data-umami-event="Copy check" data-umami-event-app="{{ l.id }}"><svg class="copy__copy" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 1h9v10h-2V3H5z"/><path d="M2 5h9v10H2zm2 2v6h5V7z"/></svg><svg class="copy__done" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 3h2v3h-1v1h-1v1h-1v1h-1v1h-1v1H9v1H8v1H7v1H5v-1H4v-1H3v-1H2v-1H1V8h2v1h1v1h1v1h2v-1h1V9h1V8h1V7h1V6h1V5h1z"/></svg></button>
           <pre class="prompt" id="check-{{ l.id }}">Can you see OpenHerd's tools?</pre>
           <span class="copy-status" role="status"></span>
         </div>
-        <p class="add__note">If it still can't, quit {{ l.name }}, open it again, and ask once more.</p>
       </li>
       <li>
         <h3>Paste this to start</h3>
@@ -100,8 +111,9 @@
           <pre class="prompt" id="direct-{{ l.id }}">{{ l.direct }}</pre>
           <span class="copy-status" role="status"></span>
         </div>
-        <p class="add__note">Keep {{ l.name }} open and your computer awake. To stop it, say "leave the project". <a href="/docs/guides#connect-your-own-agent-directly">How it works</a></p>
+        <p class="add__note">Keep {{ l.name }} open and your computer awake, unless it runs in the cloud. To stop it, say "leave the project". <a href="/docs/guides#connect-your-own-agent-directly">How it works</a></p>
       </li>
+      {%- call limit(l.id, "direct", "Paste this in the same chat.") %}{% endcall %}
     </ol>
     </div>
   </div>

@@ -163,23 +163,19 @@ async fn each_agent_window_has_a_tab_and_a_command_per_system() {
             assert!(ids.contains(&id), "{attr}={id} names nothing");
         }
     }
-    // The steps by hand copy the text beside their button.
-    let copies = values(&page, "data-copy");
-    for source in copies.iter().filter(|source| **source != ".prompt") {
+    for source in values(&page, "data-copy") {
         assert!(ids.contains(&source.trim_start_matches('#')), "{source}");
     }
-    // Three tab lists per window: in a sandbox or the person's own app, then Mac / Linux or
-    // Windows for the sandbox's command, then a terminal or the desktop for the steps to add
-    // OpenHerd by hand. Each has two tabs, and a panel each.
+    // Two tab lists per window: in a sandbox or the person's own app, then Mac / Linux or
+    // Windows for the sandbox's command. Each has two tabs, and a panel each.
     let lists = page.matches(r#"role="tablist""#).count();
     let tabs = values(&page, "aria-controls");
     assert!(lists > 0);
     assert_eq!(tabs.len(), 2 * lists);
     assert_eq!(page.matches(r#"role="tabpanel""#).count(), tabs.len());
-    for window in tabs.chunks(6) {
+    for window in tabs.chunks(4) {
         assert!(window[0].ends_with("-box") && window[1].ends_with("-direct"));
-        assert!(window[4].ends_with("-term") && window[5].ends_with("-desk"));
-        let pair = &window[2..4];
+        let pair = &window[2..];
         // The panel's own command, and the copy button for it, on that system.
         let [mac, windows] = [pair[0], pair[1]].map(|panel| {
             let from = page.find(&format!(r#"id="{panel}""#)).unwrap();

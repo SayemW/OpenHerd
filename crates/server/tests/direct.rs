@@ -1,6 +1,7 @@
 //! The prompts for a person's own agent, with no sandbox: each agent window on a project's page,
-//! and on a new project's, has one to paste into the agent's app. They hold no key, since the
-//! agent signs in with its app, and the listener `/start.md` gives still hears messages.
+//! and on a new project's, has one that adds OpenHerd to the agent's app and one that starts the
+//! agent. They hold no key, since the agent signs in with its app, and the listener `/start.md`
+//! gives still hears messages.
 
 // The helpers below unwrap like the tests do.
 #![allow(clippy::unwrap_used)]
@@ -13,9 +14,9 @@ use std::sync::{Arc, Mutex};
 use reqwest::StatusCode;
 use serde_json::{Value, json};
 
-/// The prompts on a page, one per app, as a person copies them.
-fn prompts(html: &str) -> Vec<String> {
-    html.split("id=\"direct-")
+/// The prompts on a page whose ids start with `kind`, one per app, as a person copies them.
+fn prompts(html: &str, kind: &str) -> Vec<String> {
+    html.split(&format!("id=\"{kind}-"))
         .skip(1)
         .map(|part| {
             let from = part.find('>').unwrap() + 1;
@@ -33,10 +34,22 @@ fn prompts(html: &str) -> Vec<String> {
         .collect()
 }
 
-/// Checks what every prompt has: the server to add, the project, and tools that exist, with no
-/// key in it.
-fn check(prompt: &str, server: &common::Server, tools: &[String]) {
-    assert!(prompt.contains(&format!("{}/mcp", server.url)), "{prompt}");
+/// Checks the prompts on a page, two per app: the first has the server to add, the other the
+/// project and tools that exist, and neither has a key.
+fn check(page: &str, server: &common::Server, tools: &[String]) {
+    let (adding, joining) = (prompts(page, "adding"), prompts(page, "direct"));
+    assert_eq!((adding.len(), joining.len()), (6, 6), "one of each per app");
+    for prompt in &adding {
+        assert!(prompt.contains(&format!("{}/mcp", server.url)), "{prompt}");
+        assert!(!prompt.contains("herd_"), "a key in {prompt}");
+    }
+    for prompt in &joining {
+        starts(prompt, server, tools);
+    }
+}
+
+/// Checks a prompt that starts an agent on project hello.
+fn starts(prompt: &str, server: &common::Server, tools: &[String]) {
     assert!(prompt.contains(&format!("{}/p/hello", server.url)));
     assert!(prompt.contains("https://github.com/octocat/hello"));
     assert!(!prompt.contains("herd_"), "a key in {prompt}");
@@ -79,11 +92,7 @@ async fn each_apps_prompt_names_the_server_the_project_and_real_tools_and_no_key
     let tools = tools(&server).await;
     let page = server.http.get(format!("{}/p/hello", server.url));
     let page = page.send().await.unwrap().text().await.unwrap();
-    let prompts = prompts(&page);
-    assert_eq!(prompts.len(), 6, "one per app");
-    for prompt in &prompts {
-        check(prompt, &server, &tools);
-    }
+    check(&page, &server, &tools);
 }
 
 #[tokio::test]
@@ -98,12 +107,8 @@ async fn a_new_projects_prompts_hold_no_key_either() {
         .await
         .unwrap();
     assert_eq!(created.status(), StatusCode::OK);
-    let prompts = prompts(&created.text().await.unwrap());
-    assert_eq!(prompts.len(), 6, "one per app");
     let tools = tools(&server).await;
-    for prompt in &prompts {
-        check(prompt, &server, &tools);
-    }
+    check(&created.text().await.unwrap(), &server, &tools);
 }
 
 /// What `script` prints, run in `folder`.

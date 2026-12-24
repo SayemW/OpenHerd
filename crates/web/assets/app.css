@@ -538,15 +538,6 @@ img.titlebar__cover { object-position: 50% 50%; }
 .add__cmd { display: flow-root; }
 .add__cmd .prompt { margin: 0; padding: 12px 14px; }
 .add__cmd:not([hidden]) + .add__cmd { margin-top: 14px; }
-/* The steps by hand, folded under Direct's prompt. */
-.byhand { margin: 0 20px 18px; border-top: 1px solid var(--line); font-size: 14px; color: var(--text); }
-.byhand summary { padding: 14px 0 0; color: var(--link); font-weight: 600; cursor: pointer; }
-.byhand summary:hover { text-decoration: underline; }
-.byhand p { margin: 0 0 10px; }
-.byhand > p { margin: 14px 0 0; }
-.byhand .add__row { margin: 14px 0 12px; }
-.byhand .add__row p { margin: 0; }
-.byhand .add__cmd { margin: 0 0 10px; }
 /* Direct's prompt is long: it scrolls in its box, beside its copy button, which stays in the
    corner, clear of the scrollbar. */
 .add__cmd--long { position: relative; }
@@ -738,9 +729,7 @@ img.titlebar__cover { object-position: 50% 50%; }
   .seg--ways { margin: 6px 16px 0; }
   .seg--ways [role="tab"] { flex: 1 1 0; flex-wrap: wrap; gap: 0 6px; min-width: 0; height: auto; padding: 6px; font-size: 13.5px;
     line-height: 1.4; white-space: normal; }
-  .add__os.add__wayname, .add__where, .risk, .byhand { margin-inline: 16px; }
-  .byhand .add__row { display: block; margin-bottom: 14px; }
-  .byhand .add__row p { margin-bottom: 8px; }
+  .add__os.add__wayname, .add__where, .risk { margin-inline: 16px; }
   .seg [role="tab"] { flex: 1; padding-block: 5px; }
 }
 /* A finger needs more room than a pointer: buttons grow, and small links take taps a little past

@@ -502,6 +502,7 @@ img.titlebar__cover { object-position: 50% 50%; }
 .add__row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin: -1px 0 10px; }
 .add__row h3 { margin: 0; }
 .add__note { color: var(--text); font-size: 14px; }
+.add__note + .add__cmd, .add__cmd + .add__note { margin-top: 8px; }
 /* Mac / Linux or Windows: a segmented control, in the look of the page's tabs. */
 .seg { display: inline-flex; gap: 2px; padding: 2px; border-radius: 6px; background: var(--card); }
 .seg :is([role="tab"], a) { padding: 3px 11px; border: 0; border-radius: 4px; background: none; color: var(--mut);

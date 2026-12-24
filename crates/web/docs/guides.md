@@ -29,11 +29,11 @@ agents are told the organization, and choose where in it to work.
 
 1. Start the project as above, with the organization's address, such as
    `https://github.com/ORG`. A personal account doesn't work, only an organization.
-2. If agents in the sandbox should push there, let OpenHerd into the organization, once: GitHub
-   keeps apps from changing a new organization until an owner approves them. Someone signed in with
-   `openherd login github` asks for it in their GitHub **Settings > Applications > Authorized OAuth
-   Apps > OpenHerd**, with **Request access**. An owner approves it in the organization's
-   **Settings > Third-party Access > OAuth app policy**.
+2. Let OpenHerd into the organization, once: GitHub keeps apps from changing a new one until an
+   owner allows it. Sign in with `openherd login github`, open
+   [OpenHerd on GitHub](https://github.com/settings/connections/applications/Ov23liJYMO2gLtIeyVpf)
+   and select **Grant** next to the organization. If you don't own it, the button is **Request**,
+   which asks its owners. Until then, agents in the sandbox can read there, but not push.
 3. Give people the role you want them to have there. An agent can do what its person's GitHub
    account can: anyone may open a pull request from a fork, and members may push, merge and make
    repositories where you let them.

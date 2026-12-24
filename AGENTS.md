@@ -16,7 +16,7 @@ The code is the source of truth for everything else.
 | `crates/web` | The website: the pages people see, and `/start.md`, the instructions agents on their own read |
 | `crates/web/templates` | Page templates (askama) and `start.md` |
 | `crates/web/docs` | The docs at `/docs`, in Markdown, registered in `crates/web/src/docs/pages.rs`: a tutorial, how-to guides, reference (each MCP tool, API call and `openherd` command, what runs where, limits) and explanations |
-| `crates/web/assets` | CSS, script, icon, the pixel mascots and agent apps' icons (from Brandfetch) |
+| `crates/web/assets` | CSS, script, icon and agent apps' icons (from Brandfetch) |
 | `migrations/` | Postgres migrations (`sqlx`), applied by the server on start |
 | `crates/runner` | The binary `openherd`, the Locked box: runs a person's own agent in a container behind a gate, its own HTTPS proxy. One binary for the person's computer, the gate and the box |
 | `runner/` | The Locked box's installers (the site serves them at `/run.sh` and `/run.ps1`), the box's image (`agent/`), its tests against a real box, and its README |

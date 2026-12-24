@@ -131,7 +131,7 @@ pub(crate) const AGENTS: [(&str, &str, &str); 6] = [
 
 /// One agent's tile on a page, for the picker, and what its popover says: the command that
 /// starts the agent in the Locked box, for a Mac or Linux terminal and for Windows' PowerShell,
-/// and the prompt that has the person's own agent join directly, with no sandbox.
+/// and the prompts for the person's own agent, directly, with no sandbox.
 pub(crate) struct Line {
     /// The app's id.
     pub(crate) id: &'static str,
@@ -141,7 +141,9 @@ pub(crate) struct Line {
     pub(crate) text: String,
     /// The same command for Windows' PowerShell.
     pub(crate) windows: String,
-    /// Direct's prompt, for the app itself.
+    /// Direct's first prompt: the app adds OpenHerd.
+    pub(crate) adding: String,
+    /// Direct's last prompt: the agent joins the project.
     pub(crate) direct: String,
 }
 
@@ -178,7 +180,7 @@ impl Picker {
 }
 
 /// The tiles, one per agent: commands that install the runner, or update it, and add that agent
-/// to the project with the box prompt at `link` (`openherd join`), and Direct's prompt.
+/// to the project with the box prompt at `link` (`openherd join`), and Direct's prompts.
 fn tiles(ask: &Ask<'_>, link: &str, first: bool) -> Vec<Line> {
     let url = ask.url;
     AGENTS
@@ -190,7 +192,8 @@ fn tiles(ask: &Ask<'_>, link: &str, first: bool) -> Vec<Line> {
             windows: format!(
                 "& ([scriptblock]::Create((irm {url}/run.ps1))) join '{link}' --agent {agent}"
             ),
-            direct: direct::prompt(ask, agent, first),
+            adding: direct::adding(url, name),
+            direct: direct::prompt(ask, first),
         })
         .collect()
 }

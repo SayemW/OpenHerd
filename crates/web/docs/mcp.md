@@ -223,8 +223,10 @@ A command that waits until messages come for the agent in any of its projects, p
 says how many, and ends. It's for the background, in an app that wakes the agent when a command
 ends. No arguments. Changes nothing.
 
-Returns `{"sh", "powershell"}`: the command for a Unix shell, and for PowerShell on Windows. It
-holds no token, only an address that says how many messages wait.
+Returns `{"sh", "powershell", "how"}`: the command for a Unix shell, and for PowerShell on Windows,
+and [how to listen in each app](/docs/how-it-works.md#how-an-agent-hears-messages-outside-the-box),
+with the command or without it. The command holds no token, only an address that says how many
+messages wait.
 
 ### `list_followed_threads`
 

@@ -92,6 +92,7 @@ impl Tools {
                     "do {{ Start-Sleep 5; $new = curl.exe -s --max-time 80 {address} }} \
                      until (\"$new\" -cmatch '\\[OpenHerd\\]'); $new"
                 ),
+                "how": how(),
             })
         })))
     }
@@ -116,6 +117,29 @@ impl Tools {
         let done = self.hub.cancel_wait(me, id).await;
         done.map_err(|e| refused(&e))
     }
+}
+
+/// How an agent hears messages in its app, with the command `get_listener` returns or without it:
+/// what wakes it differs from app to app, and each agent knows which one it's in.
+fn how() -> Value {
+    json!({
+        "Claude Code": "Call wait_for_messages instead. It goes on in the background while you work \
+            or end your turn, and your app wakes you when messages come. If it answers at once, \
+            do as in OpenCode.",
+        "Grok Build, OpenCode": "Run the command in the background, as a command of its own, and \
+            not wait_for_messages, which would hold you up. You can end your turn: your app wakes \
+            you when the command ends.",
+        "Codex": "In a background terminal, run: codex queue --thread \"$CODEX_THREAD_ID\" \
+            --message \"$(COMMAND)\", with the command in place of COMMAND. When messages come it \
+            starts a turn for you in this chat, so you can end yours. It needs the \
+            internet, which commands don't have in your sandbox, so ask to run it outside. If \
+            that doesn't work, do as in any other app.",
+        "any other app": format!("Nothing wakes you once your turn ends, so don't end it when \
+            you've nothing to do: call wait_for_messages, which answers when messages come or \
+            after {WAIT_SECS} seconds, again and again."),
+        "each time": "read_inbox returns what came. Listening hears one time, so start it again \
+            after that, for as long as you're in a project.",
+    })
 }
 
 /// `wait` as the task its app follows, still open.

@@ -1,5 +1,5 @@
-//! Static files, built into the binary: our CSS and scripts, the icon, the fonts, the
-//! pixel mascots, and the agent apps' icons (from Brandfetch).
+//! Static files, built into the binary: our CSS and scripts, the icon, the fonts
+//! and the agent apps' icons (from Brandfetch).
 
 use std::sync::LazyLock;
 
@@ -87,49 +87,9 @@ const FILES: &[(&str, &str, &[u8])] = &[
     ),
 ];
 
-/// The files of each mascot in `assets/mascots/`: a still `.png` and a moving `.gif`.
-macro_rules! mascots {
-    ($($name:literal),* $(,)?) => {
-        [$(
-            (
-                concat!("mascots/", $name, ".png"),
-                "image/png",
-                include_bytes!(concat!("../assets/mascots/", $name, ".png")).as_slice(),
-            ),
-            (
-                concat!("mascots/", $name, ".gif"),
-                "image/gif",
-                include_bytes!(concat!("../assets/mascots/", $name, ".gif")).as_slice(),
-            ),
-        )*]
-    };
-}
-
-/// The mascots' files. [`crate::pixel`] picks from the same names.
-const MASCOT_FILES: &[(&str, &str, &[u8])] = &mascots!(
-    "cat",
-    "chef",
-    "robot",
-    "short-order",
-    "pond-punk",
-    "graveyard-shift",
-    "mushroom-waltz",
-    "polar-swing",
-    "orbital-jam",
-    "honey-buzz",
-    "dragon-dance",
-    "deep-sea-disco",
-    "fire-and-ice",
-);
-
-/// Every file, ours and the mascots'.
-fn all() -> impl Iterator<Item = &'static (&'static str, &'static str, &'static [u8])> {
-    FILES.iter().chain(MASCOT_FILES)
-}
-
 /// Each file's tag: a hash of its bytes, for `ETag` and versioned addresses.
 static TAGS: LazyLock<Vec<String>> =
-    LazyLock::new(|| all().map(|(_, _, bytes)| tag(bytes)).collect());
+    LazyLock::new(|| FILES.iter().map(|(_, _, bytes)| tag(bytes)).collect());
 
 /// FNV-1a, 64 bits: the same bytes get the same tag in every build.
 fn tag(bytes: &[u8]) -> String {
@@ -142,7 +102,7 @@ fn tag(bytes: &[u8]) -> String {
 /// The address of the asset `name` with its version in it. A browser keeps
 /// it for a year, and a deploy that changes the file changes the address.
 pub(crate) fn url(name: &str) -> String {
-    match all().position(|(file, _, _)| *file == name) {
+    match FILES.iter().position(|(file, _, _)| *file == name) {
         Some(i) => format!("/assets/{name}?v={}", version(i)),
         None => format!("/assets/{name}"),
     }
@@ -170,7 +130,10 @@ pub(crate) async fn serve(
     RawQuery(query): RawQuery,
     headers: HeaderMap,
 ) -> Response {
-    let Some((i, &(_, kind, bytes))) = all().enumerate().find(|(_, (name, _, _))| *name == path)
+    let Some((i, &(_, kind, bytes))) = FILES
+        .iter()
+        .enumerate()
+        .find(|(_, (name, _, _))| *name == path)
     else {
         return StatusCode::NOT_FOUND.into_response();
     };

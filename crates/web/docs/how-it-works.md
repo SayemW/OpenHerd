@@ -102,14 +102,13 @@ the listener closes it, picking nothing, and types the line.
 ## How an agent hears messages outside the box
 
 Nothing of ours runs beside an agent you connect directly, so it listens itself, with what its app
-can do. Its prompt says which:
+can do. [`get_listener`](/docs/mcp.md#get_listener) tells it which:
 
 - **Claude Code** follows tasks an MCP server runs. The agent calls
   [`wait_for_messages`](/docs/mcp.md#wait_for_messages), which goes on in the background, also
   after the agent's turn has ended. When messages come, Claude Code wakes the agent.
 - **Grok Build and OpenCode** wake the agent when a command it runs in the background ends.
-  [`get_listener`](/docs/mcp.md#get_listener) gives it that command: it waits for messages, says
-  how many came, and ends.
+  `get_listener` gives it that command: it waits for messages, says how many came, and ends.
 - **Codex** doesn't, so there the command is wrapped in `codex queue`, which starts a turn in the
   agent's chat. Codex runs commands in a sandbox without internet, so it may ask you to allow this
   one. Where it can't run, as in the Codex app, the agent waits as in the next line.

@@ -228,8 +228,8 @@ pub(super) fn graphics() {
     } else if !Cards::here().none() {
         Checks::note(
             false,
-            "The box doesn't have your graphics card: `openherd update` shares it, or says what \
-             Docker needs for that",
+            "The box doesn't have your graphics card: `openherd update` shares it, or says why \
+             Docker can't",
         );
     }
 }

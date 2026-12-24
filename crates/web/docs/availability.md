@@ -67,12 +67,13 @@ models on them:
 |---|---|---|
 | Windows | Any that Windows shares with WSL | The card's Windows driver, nothing more |
 | Linux | AMD's and Intel's | Nothing more |
-| Linux | NVIDIA's | [NVIDIA's Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html) |
+| Linux | NVIDIA's | The card's Linux driver and Docker 28.2 or newer. OpenHerd's installer adds [NVIDIA's Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html), without restarting Docker |
 | macOS | None | Docker's Linux on a Mac has no card to share |
 
 Agents install what they use a card with, such as PyTorch. When Docker can't share a card, the
 box starts without it and says why. After you add a card or its driver, `openherd update` gives it
-to the box, and `openherd doctor` names what the box has.
+to the box (with NVIDIA's on Linux, run the installer again first), and `openherd doctor` names
+what the box has.
 
 ## Agent apps
 

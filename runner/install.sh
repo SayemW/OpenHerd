@@ -1,6 +1,7 @@
 #!/bin/sh
 # Installs openherd: your AI agent works on an OpenHerd project from a locked box on this
-# computer. Sets up what it needs (Docker), asking you first.
+# computer. Sets up what it needs (Docker), asking you first, and has Docker share an NVIDIA
+# graphics card, if there is one.
 #
 #   curl -fsSL https://openherd.ai/run.sh | sh                 install or update
 #   curl -fsSL https://openherd.ai/run.sh | sh -s -- join LINK  and add your agent
@@ -34,6 +35,7 @@ MAC_DOCKER="$BASE/docker"
 MAC_ROOM_MIN_GB=10
 MAC_ROOM_GB=20
 ROOM_SAID=""
+NVIDIA_GUIDE=https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html
 SPINNER=""
 
 say() { spun; printf '%s\n' "$*"; }
@@ -304,6 +306,62 @@ need_docker() {
     start_docker
 }
 
+# An NVIDIA card on Linux: Docker shares the cards that NVIDIA's Container Toolkit lists for it
+# (CDI, on by default since Docker 28.2), and sees the list without a restart. When that can't be
+# set up, the box runs without the card.
+share_nvidia() {
+    [ "$OS" = Linux ] || return 0
+    [ -e /dev/nvidiactl ] || [ -e /proc/driver/nvidia/version ] || return 0
+    nvidia_shared && return 0
+    say "Your agents can use this computer's NVIDIA graphics card once Docker shares it. Setting that up with NVIDIA's Container Toolkit (needs your password)."
+    log=$(mktemp "${TMPDIR:-/tmp}/openherd-nvidia.XXXXXX")
+    if sudo -v && spin "Setting up your graphics card" \
+        && nvidia_list >"$log" 2>&1 </dev/null && nvidia_shared; then
+        spun "Your agents can use your graphics card"
+    else
+        spun
+        tail -n 5 "$log" >&2
+        say "That didn't work, so your agents go on without the card. It takes Docker 28.2 or newer, and NVIDIA's Container Toolkit ($NVIDIA_GUIDE). Then run \`openherd update\`."
+    fi
+    rm -f "$log"
+}
+
+nvidia_shared() { dock info 2>/dev/null | grep -q "nvidia.com/gpu=all"; }
+
+# Has NVIDIA's Container Toolkit list the cards for Docker. Where systemd runs, it does so as it's
+# installed, and again after each new driver.
+nvidia_list() {
+    has nvidia-ctk || nvidia_toolkit || return 1
+    nvidia_shared || sudo nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml
+}
+
+# Installs NVIDIA's Container Toolkit from NVIDIA's own packages, as its guide says, or from Arch's.
+nvidia_toolkit() {
+    from=https://nvidia.github.io/libnvidia-container
+    if has apt-get; then
+        key=/usr/share/keyrings/nvidia-container-toolkit-keyring.asc
+        signed=$(curl -fsSL "$from/gpgkey") \
+            && list=$(curl -fsSL "$from/stable/deb/nvidia-container-toolkit.list") || return 1
+        printf '%s\n' "$signed" | sudo tee "$key" >/dev/null
+        printf '%s\n' "$list" | sed "s#^deb https://#deb [signed-by=$key] https://#" \
+            | sudo tee /etc/apt/sources.list.d/nvidia-container-toolkit.list >/dev/null
+        sudo apt-get update || true # Another of its lists may be broken.
+        sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y nvidia-container-toolkit
+    elif has dnf; then
+        list=$(curl -fsSL "$from/stable/rpm/nvidia-container-toolkit.repo") || return 1
+        printf '%s\n' "$list" | sudo tee /etc/yum.repos.d/nvidia-container-toolkit.repo >/dev/null
+        sudo dnf install -y nvidia-container-toolkit
+    elif has zypper; then
+        sudo zypper addrepo "$from/stable/rpm/nvidia-container-toolkit.repo" || true # It may be there.
+        sudo zypper --gpg-auto-import-keys install -y nvidia-container-toolkit
+    elif has pacman; then
+        sudo pacman -S --needed --noconfirm nvidia-container-toolkit
+    else
+        echo "There's no package of it for this Linux."
+        return 1
+    fi
+}
+
 sha256() {
     if has sha256sum; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d ' ' -f 1
 }
@@ -403,6 +461,7 @@ add_to_path() {
 need_basics
 pick_targets
 need_docker
+share_nvidia
 download
 add_to_path
 

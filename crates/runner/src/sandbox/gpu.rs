@@ -9,7 +9,9 @@
 //!   computing on AMD's, as AMD shares them
 //!   (<https://rocm.docs.amd.com/projects/install-on-linux/en/latest/how-to/docker.html>). They
 //!   compute and draw, and never reach the screen, which `/dev/dri/card*` would.
-//! - On Linux, NVIDIA's come in by Docker's `--gpus`, which needs NVIDIA's Container Toolkit.
+//! - On Linux, NVIDIA's are what NVIDIA's Container Toolkit lists for Docker, drivers and all
+//!   (<https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/cdi-support.html>).
+//!   `install.sh` sets that up.
 //!
 //! Docker's Linux on a Mac has none.
 
@@ -21,9 +23,8 @@ use crate::run::{IMAGE, in_box, sh_input};
 const WSL_DRIVERS: &str = "/usr/lib/wsl";
 /// NVIDIA, as its cards name their maker.
 const NVIDIA: &str = "0x10de";
-/// How to have Docker on Linux share NVIDIA's cards.
-const TOOLKIT: &str =
-    "https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html";
+/// Every NVIDIA card, as NVIDIA's Container Toolkit lists them for Docker.
+const NVIDIA_CARDS: &str = "nvidia.com/gpu=all";
 
 /// Lists the cards' devices in Docker's Linux, whose `/dev` is at `/there`: each one's path, the
 /// group that may use it, and its maker, if it says.
@@ -120,22 +121,26 @@ impl Cards {
             add("--group-add", group.clone());
         }
         if self.nvidia {
-            add("--gpus", "all".into());
-            // Drawing and video too: by itself, it brings only what computing needs.
-            add("-e", "NVIDIA_DRIVER_CAPABILITIES=all".into());
+            add("--device", NVIDIA_CARDS.into());
         }
         flags
     }
 
-    /// What to do about these cards when Docker doesn't share them, saying `why`.
+    /// What to say when Docker doesn't share these cards, saying `why`.
     pub(super) fn unshared(&self, why: &str) -> String {
-        if self.nvidia {
-            return format!(
-                "The box runs without your graphics card: Docker shares an NVIDIA one with \
-                 NVIDIA's Container Toolkit. Install it ({TOOLKIT}), then run `openherd update`."
-            );
-        }
-        format!("The box runs without your graphics card, as Docker didn't share it: {why}")
+        let how = if self.nvidia {
+            ". OpenHerd's installer sets that up: run curl -fsSL https://openherd.ai/run.sh | sh, \
+             then `openherd update`."
+        } else {
+            ""
+        };
+        // Docker's own reason, without the command that failed.
+        let why = why
+            .lines()
+            .find_map(|line| Some(line.split_once("Error response from daemon: ")?.1))
+            .unwrap_or(why)
+            .trim_end_matches('.');
+        format!("The box runs without your graphics card, as Docker didn't share it: {why}{how}")
     }
 }
 
@@ -175,23 +180,30 @@ mod tests {
     }
 
     #[test]
-    fn nvidias_on_linux_come_by_its_toolkit_only() {
+    fn nvidias_on_linux_come_as_its_toolkit_lists_them() {
         let nvidia = "/dev/nvidiactl 0 \n/dev/dri/renderD128 992 0x10de\n";
-        assert_eq!(
-            flags(nvidia),
-            "--gpus all -e NVIDIA_DRIVER_CAPABILITIES=all"
-        );
-        let said = Cards::listed(nvidia).unshared("no known GPU vendor found");
-        assert!(
-            said.contains(TOOLKIT) && said.contains("openherd update"),
-            "{said}"
-        );
+        assert_eq!(flags(nvidia), "--device nvidia.com/gpu=all");
         // Beside the processor's own graphics, each its own way.
         assert_eq!(
             flags(&format!("{nvidia}/dev/dri/renderD129 992 0x8086\n")),
-            "--device /dev/dri/renderD129 --group-add 992 --gpus all -e \
-             NVIDIA_DRIVER_CAPABILITIES=all"
+            "--device /dev/dri/renderD129 --group-add 992 --device nvidia.com/gpu=all"
         );
+    }
+
+    #[test]
+    fn a_card_docker_didnt_share_comes_with_why_and_nvidias_with_what_sets_it_up() {
+        let why = "unresolvable CDI devices nvidia.com/gpu=all";
+        let docker =
+            format!("docker: Error response from daemon: {why}\n\nRun 'docker run --help'");
+        let installer = "https://openherd.ai/run.sh";
+        let said = |listed: &str| Cards::listed(listed).unshared(&docker);
+        let nvidia = said("/dev/nvidiactl 0 \n");
+        assert!(
+            nvidia.contains(why) && nvidia.contains(installer),
+            "{nvidia}"
+        );
+        let amd = said("/dev/kfd 992 \n");
+        assert!(amd.ends_with(why), "{amd}");
     }
 
     #[test]

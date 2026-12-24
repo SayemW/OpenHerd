@@ -15,9 +15,8 @@ fn with_cards(hash: String, devices: &'static str, shares: bool) -> (Ran, Fake) 
         if args.contains(&"/dev:/there:ro") {
             return said(devices);
         }
-        let card = args.contains(&"--device") || args.contains(&"--gpus");
-        if card && !shares {
-            return failed("Error response from daemon: no known GPU vendor found");
+        if args.contains(&"--device") && !shares {
+            return failed("Error response from daemon: unresolvable CDI devices");
         }
         rest(args, None)
     })
@@ -66,8 +65,8 @@ fn a_card_docker_doesnt_share_leaves_a_box_without_it() {
         with_fake(fake, || up(Some(&agent("one", "claude")), false)).unwrap();
         let runs = box_runs(&ran);
         assert_eq!(runs.len(), 2);
-        assert!(runs[0].contains(&"--gpus".to_string()));
-        assert!(!runs[1].contains(&"--gpus".to_string()));
+        assert!(runs[0].contains(&"--device".to_string()));
+        assert!(!runs[1].contains(&"--device".to_string()));
         // The one that was made and didn't start is gone first, as its name is taken.
         let ran = ran.borrow();
         let first = ran.iter().position(|a| *a == runs[0]).unwrap();

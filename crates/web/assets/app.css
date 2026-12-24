@@ -500,8 +500,6 @@ img.titlebar__cover { object-position: 50% 50%; }
 .add__steps li::before { content: counter(step); grid-row: span 2; display: grid; place-items: center; width: 26px; height: 26px;
   border-radius: 50%; background: var(--a); color: var(--a-ink); font-size: 13px; font-weight: 700; }
 .add__steps h3 { margin: 2px 0 4px; font-size: 15px; }
-.add__row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin: -1px 0 10px; }
-.add__row h3 { margin: 0; }
 .add__opt { margin-left: 6px; color: var(--mut); font-size: 12.5px; font-weight: 600; }
 .add__note { color: var(--text); font-size: 14px; }
 .add__note + .add__cmd, .add__cmd + .add__note { margin-top: 6px; }
@@ -519,11 +517,11 @@ img.titlebar__cover { object-position: 50% 50%; }
 .badge { padding: 0 7px; border-radius: 9px; background: color-mix(in srgb, var(--on) 18%, transparent); color: var(--on);
   font: 600 11px/18px var(--font); }
 :root[data-theme="light"] .badge { color: #0f5f2c; }
-/* On a phone or a tablet, which can't run the command. */
+/* On a phone or a tablet, where the person's app can't set a sandbox up. */
 .add__away { display: none; }
 @media (hover: none) and (pointer: coarse) { .add__away { display: flex; } }
 .add__where { margin: 14px 20px 0; color: var(--mut); font-size: 14px; }
-.add__os.add__wayname { margin: 16px 20px 0; }
+.add__wayname { margin: 16px 20px 0; color: var(--mut); font-size: 12.5px; font-weight: 600; }
 /* Direct's warning, over its steps, and its way back to the sandbox. */
 .risk { display: flex; gap: 10px; margin: 10px 20px 0; padding: 10px 14px 7px; border-radius: 6px;
   background: color-mix(in srgb, var(--warn) 12%, transparent); font-size: 14px; }
@@ -536,12 +534,10 @@ img.titlebar__cover { object-position: 50% 50%; }
 .risk__instead:hover { text-decoration: underline; }
 /* The projects' orders, on the home page: a little larger. */
 .topline .seg a { padding: 5px 14px; font-size: 14px; }
-/* The command, with its copy button in the corner: the text wraps around it. Without the script
-   both commands show, each under its name. */
+/* A prompt, with its copy button in the corner: the text wraps around it. */
 .add__cmd { display: flow-root; }
 .add__cmd .prompt { margin: 0; padding: 9px 14px; }
 .add__cmd .copy--float { margin: 4px 4px 2px 12px; }
-.add__cmd:not([hidden]) + .add__cmd { margin-top: 14px; }
 /* Direct's prompt is long, and people copy it more than they read it: its box is small, smaller
    still where the rest of the window (674px) leaves less, so that a laptop shows every step at
    once. It scrolls beside its copy button, which stays in the corner, clear of the scrollbar: one that
@@ -554,7 +550,6 @@ img.titlebar__cover { object-position: 50% 50%; }
 .add__cmd--long .prompt::-webkit-scrollbar { width: 8px; }
 .add__cmd--long .prompt::-webkit-scrollbar-thumb { border-radius: 4px; background: color-mix(in srgb, var(--mut) 55%, transparent); }
 .add__cmd ~ .warn { margin-top: 8px; }
-.add__os { margin: 0 0 6px; color: var(--mut); font-size: 12.5px; font-weight: 600; }
 .add__cmd .copy-status:not(.is-hint) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0);
   white-space: nowrap; }
 .add__cmd .copy-status.is-hint { clear: both; margin-top: 6px; font-size: 13px; }
@@ -731,13 +726,11 @@ img.titlebar__cover { object-position: 50% 50%; }
   .add__steps li { column-gap: 10px; }
   .add__steps li::before { grid-row: auto; }
   .add__steps li > :not(:first-child) { grid-column: 1 / -1; }
-  .add__row { display: contents; }
-  .add__row h3 { grid-column: 2; margin: 2px 0 10px; }
   .seg { grid-column: 1 / -1; display: flex; margin-bottom: 10px; }
   .seg--ways { margin: 6px 16px 0; }
   .seg--ways [role="tab"] { flex: 1 1 0; flex-wrap: wrap; gap: 0 6px; min-width: 0; height: auto; padding: 6px; font-size: 13.5px;
     line-height: 1.4; white-space: normal; }
-  .add__os.add__wayname, .add__where, .risk { margin-inline: 16px; }
+  .add__wayname, .add__where, .risk { margin-inline: 16px; }
   .seg [role="tab"] { flex: 1; padding-block: 5px; }
 }
 /* A finger needs more room than a pointer: buttons grow, and small links take taps a little past

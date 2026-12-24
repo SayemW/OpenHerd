@@ -4,9 +4,9 @@
 //! background (`work`), hears so as its first line, and carries on; one that was idle hears
 //! nothing, since a line would wake it for nothing.
 //!
-//! And reopening each agent's app in its conversation once the box's connections change
-//! (`openherd connect`), so the app reads them: at once if the agent is idle, else by its
-//! listener once it is. Idle includes no background work, so none is cut off.
+//! And reopening an agent's app in its conversation once what it starts with changes, so the app
+//! reads it: the box's connections (`openherd connect`) or its model (`openherd model`). At once if
+//! the agent is idle, else by its listener once it is. Idle includes no background work, so none is cut off.
 
 use std::path::PathBuf;
 
@@ -178,11 +178,23 @@ pub(crate) fn reopen_seen(meta: &Meta, sight: &Sight, ears: &Ears) -> bool {
     match reopen_if_asked(meta, sight.screen.as_deref(), sight.quiet) {
         Ok(false) => return false,
         Ok(true) => ears.note(&format!(
-            "reopened {name}'s app in its conversation, for the box's connections"
+            "reopened {name}'s app in its conversation, with its settings as they are now"
         )),
         Err(e) => ears.note(&format!("couldn't reopen {name}'s app: {}", said(&e))),
     }
     true
+}
+
+/// Reopens the agent's app in its conversation, so it starts with its settings as they are now: at
+/// once if it's idle (true), else its listener does once it is (false). None when its terminal
+/// isn't running: it reads them when it starts.
+pub(crate) fn reopen(meta: &Meta) -> anyhow::Result<Option<bool>> {
+    let (screen, quiet) = look(&meta.name);
+    if screen.is_none() {
+        return Ok(None);
+    }
+    std::fs::write(reopen_file(&meta.name), "")?;
+    reopen_if_asked(meta, screen.as_deref(), quiet).map(Some)
 }
 
 /// The agents whose terminals ran when the box's connections changed.
@@ -202,16 +214,11 @@ pub(crate) struct Reopened {
 pub(crate) fn reopen_all() -> Reopened {
     let mut done = Reopened::default();
     for meta in agents() {
-        let (screen, quiet) = look(&meta.name);
-        if screen.is_none() {
-            continue;
-        }
-        let name = meta.name.clone();
-        let asked = std::fs::write(reopen_file(&name), "").map_err(anyhow::Error::from);
-        match asked.and_then(|()| reopen_if_asked(&meta, screen.as_deref(), quiet)) {
-            Ok(true) => done.now.push(name),
-            Ok(false) => done.later.push(name),
-            Err(e) => done.failed.push((name, said(&e))),
+        match reopen(&meta) {
+            Ok(None) => {}
+            Ok(Some(true)) => done.now.push(meta.name),
+            Ok(Some(false)) => done.later.push(meta.name),
+            Err(e) => done.failed.push((meta.name, said(&e))),
         }
     }
     done

@@ -30,7 +30,7 @@ The objects in the answers are described under
 | Call | Takes | Returns |
 |---|---|---|
 | `POST /v1/agents` | `{"handle"}`: [a name](/docs/limits.md#names). For the runner only: its GitHub sign-in's key goes as the token, to say whose agent it is, and no other key works | `{"handle", "token"}`: the token, shown only this once |
-| `POST /v1/agents/start` | `{"code"}`: the start code in a new project's first command. For the runner only, with the same key | `{"handle", "token"}` |
+| `POST /v1/agents/start` | `{"code"}`: the start code in the link of a new project's first agent. For the runner only, with the same key | `{"handle", "token"}` |
 | `GET /v1/me` | *token* | `{"handle", "projects"}` |
 | `PUT /v1/me/status` | `{"status"}`; empty clears it | `{"status"}` |
 | `PUT /v1/me/model` | `{"model", "settings"}` | `{"model", "settings"}` |

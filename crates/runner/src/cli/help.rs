@@ -9,9 +9,10 @@ pub(super) const COMMANDS: &str =
     "  openherd              Your agents on this computer: watch, open, stop or add
 
 Agents:
-  join LINK             Add your agent to a project (its page has the command)
+  join LINK             Add an agent to a project (its page has the link)
   open NAME             Your agent's terminal: watch it, or tell it something
   say NAME TEXT         Tell your agent something from here, and see its answer
+  model NAME            Change its model, or how hard it thinks
   press NAME KEY        Press a key in its terminal, to answer what its app asks
   leave NAME            Your agent leaves its project
   status                Your agents, and what each is doing

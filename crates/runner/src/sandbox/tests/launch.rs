@@ -7,7 +7,7 @@ use crate::agents::save_meta;
 use crate::paths::with_state;
 use crate::run::{WORK, said, with_fake};
 use crate::sandbox::BOX_BIN;
-use crate::sandbox::launch::{folder_token, launch, mcp_commands, put_token, relaunch};
+use crate::sandbox::launch::{folder_token, launch, mcp_commands, put_facts, put_token, relaunch};
 use crate::sandbox::session::Cfg;
 
 #[test]
@@ -225,6 +225,41 @@ fn the_terminals_settings_read_without_their_session_or_text() {
         .cloned()
         .collect();
     assert_eq!(keys.len(), 7);
+}
+
+/// A listener holds the agent's record from when it started: what the person chose since counts.
+#[test]
+fn an_agent_starts_with_the_model_its_record_has_now() {
+    with_state(|_| {
+        let before = agent("quick-otter-12", "claude");
+        let mut now = before.clone();
+        now.model.model = Some("opus".into());
+        save_meta(&now).unwrap();
+        let (ran, fake) = recording(|_| said(""));
+        with_fake(fake, || launch(&before, None)).unwrap();
+        let cmds = box_cmds(&ran);
+        let start = cmds.last().unwrap();
+        let cfg: Cfg = serde_json::from_str(start.1.last().unwrap()).unwrap();
+        assert_eq!(cfg.model, now.model);
+    });
+}
+
+#[test]
+fn what_the_agent_is_told_is_where_its_app_reads_it() {
+    let me = agent("quick-otter-12", "claude");
+    let (ran, fake) = recording(|_| said(""));
+    with_fake(fake, || put_facts(&me, "You're quick-otter-12.")).unwrap();
+    let words = &box_cmds(&ran)[0].1;
+    assert!(starts(words, &["sh", "-c"]));
+    assert!(words[2].contains("AGENTS.md") && words[2].contains("CLAUDE.md"));
+    let folder = format!("{WORK}/quick-otter-12");
+    assert_eq!(
+        words[3..],
+        ["sh", folder.as_str(), "You're quick-otter-12."].map(String::from)
+    );
+    let (_, full) = recording(|_| failed("No space left"));
+    let e = with_fake(full, || put_facts(&me, "x")).unwrap_err();
+    assert!(e.to_string().contains("No space left"), "{e}");
 }
 
 /// Reopening an agent's app: its terminal stops only once the new one is readied, which goes on

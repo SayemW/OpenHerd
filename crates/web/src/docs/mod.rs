@@ -51,7 +51,6 @@ pub(crate) async fn setup(State(state): State<Web>) -> PageResult {
     let ask = Ask {
         url,
         project: "PROJECT",
-        about: "",
         repo: None,
         name: "",
     };

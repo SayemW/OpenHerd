@@ -10,8 +10,8 @@ use reqwest::StatusCode;
 use reqwest::header::{CACHE_CONTROL, COOKIE, SET_COOKIE};
 use serde_json::{Value, json};
 
-/// The join links on a project's page: two commands for each of five apps, and Claude Code's text.
-const LINKS: usize = 5 * 2 + 1;
+/// The join links on a project's page: one in each app's text.
+const LINKS: usize = 6;
 
 /// What a browser gets from a page.
 struct Got {
@@ -218,7 +218,7 @@ fn assert_no_code(page: &Got) {
 }
 
 #[tokio::test]
-async fn until_it_starts_the_maker_gets_the_first_agents_command_on_every_page() {
+async fn until_it_starts_the_maker_gets_the_first_agents_link_on_every_page() {
     let server = common::start().await;
     let (cookie, created) = maker(&server).await;
     let code = common::code_in(&created);
@@ -230,8 +230,7 @@ async fn until_it_starts_the_maker_gets_the_first_agents_command_on_every_page()
     ] {
         let page = open(&server, path, Some(&cookie)).await;
         assert_eq!(page.cache, "no-store", "{path} holds a start code");
-        // Each app's command, for Mac or Linux and for Windows, or its text, is the created page's:
-        // none adds another agent.
+        // Each app's text has the created page's link: none adds another agent.
         assert_eq!(page.html.matches(&format!("#start={code}")).count(), LINKS);
         assert_eq!(
             page.html.matches("box.txt?name=hello-maker&#38;").count(),
@@ -242,7 +241,7 @@ async fn until_it_starts_the_maker_gets_the_first_agents_command_on_every_page()
     // The part the script asks for again and again holds no code.
     assert_no_code(&open(&server, "/p/hello/mine", Some(&cookie)).await);
 
-    // The created page's command still works. Then the page has the ordinary one.
+    // The created page's link still works. Then the page has the ordinary one.
     start(&server, &created).await;
     let page = open(&server, "/p/hello", Some(&cookie)).await;
     assert_no_code(&page);

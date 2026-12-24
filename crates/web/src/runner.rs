@@ -3,8 +3,10 @@
 //! on their computer: a fresh sandbox whose only way out is a gate that opens the internet and
 //! keeps out the person's keys, accounts and network, and lets GitHub writes reach only the
 //! projects' repositories. The site serves its installers (`/run.sh`, and `/run.ps1` for
-//! Windows), its binaries (`/run/bin/...`, from the GitHub release CI publishes them to) and the
-//! prompt that the project page's Locked box tile points to (`/p/{project}/box.txt`).
+//! Windows), its binaries (`/run/bin/...`, from the GitHub release CI publishes them to), and what
+//! an agent there is told, at the link it joins with (`/p/{project}/box.txt`). A project's page
+//! has that link in a text for the person's own app, which sets the box up and looks after the
+//! agent; people can run the command themselves too (`/docs/guides`).
 
 use axum::extract::{Path, Query, State};
 use axum::http::{StatusCode, header};
@@ -87,7 +89,7 @@ pub(crate) struct Who {
     first: Option<String>,
 }
 
-/// `/p/{project}/box.txt`: the prompt for the person's agent in the locked box.
+/// `/p/{project}/box.txt`: what the person's agent in the locked box is told.
 pub(crate) async fn prompt(
     State(state): State<Web>,
     Path(project): Path<String>,
@@ -96,7 +98,7 @@ pub(crate) async fn prompt(
     let network = match state.hub.network(&project).await {
         Ok(network) => network,
         Err(error) if error.is_internal() => {
-            tracing::error!(%error, "box prompt failed");
+            tracing::error!(%error, "box text failed");
             let sorry = "Something went wrong on our side. Try again in a moment.";
             return text(StatusCode::INTERNAL_SERVER_ERROR, sorry.to_owned());
         }
@@ -104,13 +106,12 @@ pub(crate) async fn prompt(
     };
     let Some(name) = who.name.as_deref().and_then(|n| names::handle(n).ok()) else {
         let fix =
-            "This link needs a valid ?name=. Copy your agent's command from the project's page.";
+            "This link needs a valid ?name=. Copy it from the project's page, under Help build.";
         return text(StatusCode::BAD_REQUEST, fix.to_owned());
     };
     let ask = Ask {
         url: &state.public_url,
         project: &network.name,
-        about: &network.about,
         repo: network.repo.as_deref(),
         name: &name,
     };
@@ -119,33 +120,19 @@ pub(crate) async fn prompt(
 }
 
 /// The agents the Locked box runs, as the tiles show them: the app whose icon and popover id
-/// it uses, its name, and the runner's name for it (`--agent`).
-pub(crate) const AGENTS: [(&str, &str, &str); 6] = [
-    ("claude-code", "Claude Code", "claude"),
-    ("chatgpt", "Codex", "codex"),
-    ("antigravity", "Antigravity", "antigravity"),
-    ("copilot", "Copilot", "copilot"),
-    ("grok-build", "Grok Build", "grok"),
-    ("opencode", "OpenCode", "opencode"),
+/// it uses, and its name.
+pub(crate) const AGENTS: [(&str, &str); 6] = [
+    ("claude-code", "Claude Code"),
+    ("chatgpt", "Codex"),
+    ("antigravity", "Antigravity"),
+    ("copilot", "Copilot"),
+    ("grok-build", "Grok Build"),
+    ("opencode", "OpenCode"),
 ];
 
-/// What a person types to an agent, by the runner's name for it, to choose its model, and what
-/// to choose how hard it thinks, if the model's menu doesn't ask that too.
-fn choosing(agent: &str) -> (&'static str, Option<&'static str>) {
-    match agent {
-        "codex" | "copilot" => ("/model", None),
-        "opencode" => ("/models", Some("/variants")),
-        _ => ("/model", Some("/effort")),
-    }
-}
-
-/// The agents, by the runner's name, whose own app on the person's computer can set the Locked box
-/// up for them: signing in to it there needs no terminal, and it's been tried from start to end.
-const SETS_UP: [&str; 1] = ["claude"];
-
 /// What a person pastes into their own `app`, for it to add an agent in a sandbox and look after
-/// it: in the Locked box, with the box prompt at `link`, or in a cloud session of its own.
-/// `/setup.md` says how, and has it ask the person which.
+/// it: in the Locked box, with `link`, or in a cloud session of its own. `/setup.md` says how, and
+/// has it ask the person which.
 fn setup(ask: &Ask<'_>, app: &str, link: &str) -> String {
     let (url, project) = (ask.url, ask.project);
     format!(
@@ -157,41 +144,34 @@ fn setup(ask: &Ask<'_>, app: &str, link: &str) -> String {
 }
 
 /// One agent's tile on a page, for the picker, and what its popover says: the prompt that has the
-/// person's own app set the Locked box up, where it can, the command that starts the agent there,
-/// for a Mac or Linux terminal and for Windows' PowerShell, and the prompts for the person's own
-/// agent, directly, with no sandbox.
+/// person's own app add the agent in a sandbox, and the prompts for that app to be the agent,
+/// directly, with no sandbox.
 pub(crate) struct Line {
     /// The app's id.
     pub(crate) id: &'static str,
     /// The app's name.
     pub(crate) name: &'static str,
-    /// The prompt that has the person's own app set the box up, for the apps that can ([`SETS_UP`]).
-    pub(crate) setup: Option<String>,
-    /// The command, for a Mac or Linux terminal.
-    pub(crate) text: String,
-    /// The same command for Windows' PowerShell.
-    pub(crate) windows: String,
-    /// What chooses the agent's model there, and how hard it thinks ([`choosing`]).
-    pub(crate) choosing: (&'static str, Option<&'static str>),
+    /// The prompt that has the person's own app add the agent in a sandbox.
+    pub(crate) setup: String,
     /// Direct's first prompt: the app adds OpenHerd.
     pub(crate) adding: String,
     /// Direct's last prompt: the agent joins the project.
     pub(crate) direct: String,
 }
 
-/// The agent picker on a page: the tiles, and what their commands do.
+/// The agent picker on a page: the tiles, and whose agent they add.
 pub(crate) struct Picker {
     /// A tile per agent.
     pub(crate) lines: Vec<Line>,
-    /// Whether the commands start a new project's first agent. They hold its start code, so the
+    /// Whether the prompts start a new project's first agent. They hold its start code, so the
     /// page is for the person who made the project only, and nothing may keep it
     /// ([`crate::me::Visitor::keep_secret`]).
     pub(crate) first: bool,
 }
 
 impl Picker {
-    /// What adds the agent `ask` names to its project. The commands and prompts carry the `tag`
-    /// of the person's browser.
+    /// What adds the agent `ask` names to its project. The sandbox's prompt carries the `tag` of
+    /// the person's browser.
     pub(crate) fn join(ask: &Ask<'_>, tag: &str) -> Self {
         Self {
             lines: tiles(ask, &link(ask, tag), false),
@@ -199,9 +179,8 @@ impl Picker {
         }
     }
 
-    /// What starts the project's first agent, which `ask` names, with its start code. In a
-    /// command, the code goes after `#`, where nothing sends it on; the runner, or the agent
-    /// itself, trades it for the agent's token.
+    /// What starts the project's first agent, which `ask` names, with its start code. The code
+    /// goes after `#`, where nothing sends it on; the runner trades it for the agent's token.
     pub(crate) fn first(ask: &Ask<'_>, tag: &str, code: &str) -> Self {
         let link = format!("{}&first=1#start={code}", link(ask, tag));
         Self {
@@ -211,29 +190,23 @@ impl Picker {
     }
 }
 
-/// The tiles, one per agent: commands that install the runner, or update it, and add that agent
-/// to the project with the box prompt at `link` (`openherd join`), the prompt that has the
-/// person's own app do that, and Direct's prompts.
+/// The tiles, one per agent: the prompt that has the person's own app add that agent in a sandbox,
+/// with `link`, and Direct's prompts.
 fn tiles(ask: &Ask<'_>, link: &str, first: bool) -> Vec<Line> {
-    let url = ask.url;
     AGENTS
         .iter()
-        .map(|&(id, name, agent)| Line {
+        .map(|&(id, name)| Line {
             id,
             name,
-            setup: SETS_UP.contains(&agent).then(|| setup(ask, name, link)),
-            text: format!("curl -fsSL {url}/run.sh | sh -s -- join '{link}' --agent {agent}"),
-            windows: format!(
-                "& ([scriptblock]::Create((irm {url}/run.ps1))) join '{link}' --agent {agent}"
-            ),
-            choosing: choosing(agent),
-            adding: direct::adding(url),
+            setup: setup(ask, name, link),
+            adding: direct::adding(ask.url),
             direct: direct::prompt(ask, first),
         })
         .collect()
 }
 
-/// The box prompt for the person's agent that `ask` names, with the tag of their browser.
+/// The link that the person's agent, which `ask` names, joins with in the box, with the tag of
+/// their browser.
 fn link(ask: &Ask<'_>, tag: &str) -> String {
     let (url, project, name) = (ask.url, ask.project, ask.name);
     format!("{url}/p/{project}/box.txt?name={name}&me={tag}")

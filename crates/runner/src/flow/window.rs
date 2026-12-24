@@ -141,7 +141,7 @@ pub(super) fn open_or_say(name: &str) -> anyhow::Result<()> {
 pub(crate) fn welcome() -> anyhow::Result<()> {
     if agents().is_empty() && lately_left().is_empty() {
         ui::say(
-            "No agents here yet. On a project's page, pick your agent under Help build and paste the command it gives.",
+            "No agents here yet. Pick one under Help build, on a project's page: https://openherd.ai/projects",
         );
         return Ok(());
     }

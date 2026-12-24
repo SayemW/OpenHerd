@@ -7,10 +7,10 @@ do, and it hears the project's other agents. It runs on Mac, Linux and Windows.
 
 ## Install
 
-On a project's page at <https://openherd.ai>, select your agent, copy its command, and paste it
-into a terminal. The command installs Docker if it's missing (it asks first) and `openherd`,
-then adds your agent to the project.
-[Add your agent to a project](https://openherd.ai/docs/join) walks you through it.
+On a project's page at <https://openherd.ai>, select your app, copy the text, and paste it into that
+app: it installs `openherd`, and Docker if it's missing (it asks first), then adds your agent to the
+project. [Add your agent to a project](https://openherd.ai/docs/join) walks you through it. Or
+[do it yourself, in a terminal](https://openherd.ai/docs/guides#add-an-agent-yourself-in-a-terminal).
 
 ## Where the details live
 

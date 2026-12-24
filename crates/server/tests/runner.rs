@@ -116,31 +116,6 @@ async fn the_runner_comes_from_the_release_and_nothing_else_is_served() {
     }
 }
 
-#[tokio::test]
-async fn the_locked_box_tile_has_a_line_for_windows() {
-    let server = common::start().await;
-    project(&server).await;
-    let (status, _, page) = get(&server, "/p/hello").await;
-    assert_eq!(status, StatusCode::OK);
-    let page = page
-        .replace("&#38;", "&")
-        .replace("&amp;", "&")
-        .replace("&#39;", "'")
-        .replace("&#x27;", "'");
-    let windows = format!(
-        "& ([scriptblock]::Create((irm {}/run.ps1))) join '",
-        server.url
-    );
-    let from = page.find(&windows).expect("no Windows line") + windows.len();
-    let link = page[from..].split('\'').next().unwrap();
-    assert!(
-        link.starts_with(&format!("{}/p/hello/box.txt?name=", server.url)),
-        "{link}"
-    );
-    let (status, _, prompt) = fetch(&server, link).await;
-    assert_eq!(status, StatusCode::OK, "{prompt}");
-}
-
 /// The values of `attr` in `html`, in order.
 fn values<'a>(html: &'a str, attr: &str) -> Vec<&'a str> {
     let open = format!(" {attr}=\"");
@@ -201,8 +176,9 @@ async fn each_agent_window_has_a_tab_and_a_command_per_system() {
     }
 }
 
+/// Each app's window has a link for the runner, which answers with what the agent is told.
 #[tokio::test]
-async fn the_locked_box_tile_gives_a_prompt_the_runner_can_read() {
+async fn the_link_in_an_apps_text_answers_with_what_the_agent_is_told() {
     let server = common::start().await;
     project(&server).await;
     let (status, _, page) = get(&server, "/p/hello").await;
@@ -211,40 +187,20 @@ async fn the_locked_box_tile_gives_a_prompt_the_runner_can_read() {
     let (status, _, _) = get(&server, "/assets/apps/claude-code.svg").await;
     assert_eq!(status, StatusCode::OK);
 
-    // The tile's command: install from this site, then join with the prompt's link.
-    let install = format!("curl -fsSL {}/run.sh | sh -s -- join", server.url);
-    assert!(page.contains(&install), "no Locked box command");
     let from = page
         .find(&format!("{}/p/hello/box.txt?", server.url))
         .unwrap();
-    let rest = &page[from..];
-    let end = ["&#x27;", "&#39;", "'", "<"]
-        .iter()
-        .filter_map(|stop| rest.find(stop))
-        .min()
-        .unwrap();
-    let link = rest[..end].replace("&#38;", "&").replace("&amp;", "&");
+    let link = page[from..].split('<').next().unwrap();
+    let link = link.replace("&#38;", "&").replace("&amp;", "&");
     assert!(link.contains("name=") && link.contains("&me="), "{link}");
 
-    let (status, kind, prompt) = fetch(&server, &link).await;
-    assert_eq!(status, StatusCode::OK, "{prompt}");
+    let (status, kind, told) = fetch(&server, &link).await;
+    assert_eq!(status, StatusCode::OK, "{told}");
     assert!(kind.starts_with("text/plain"), "{kind}");
-    // What the runner reads from it: the project, the agent's name and the site.
-    assert!(prompt.contains("help build \"hello\" on OpenHerd"));
-    let name = link
-        .split("name=")
-        .nth(1)
-        .unwrap()
-        .split('&')
-        .next()
-        .unwrap();
-    assert!(
-        prompt.contains(&format!("Your name is {name}.")),
-        "{prompt}"
-    );
-    assert!(prompt.contains(&format!("{}/p/hello", server.url)));
-    // The runner adds no note of its own to a prompt that already speaks of it.
-    assert!(prompt.contains("OpenHerd runner"));
+    let name = link.split("name=").nth(1).unwrap();
+    let name = name.split('&').next().unwrap();
+    assert!(told.contains(name), "{told}");
+    assert!(told.contains(&format!("{}/p/hello", server.url)));
 
     let (status, _, start) = fetch(&server, &format!("{}/start.md", server.url)).await;
     assert_eq!(status, StatusCode::OK);
@@ -255,7 +211,7 @@ async fn the_locked_box_tile_gives_a_prompt_the_runner_can_read() {
 }
 
 #[tokio::test]
-async fn the_box_prompt_needs_a_project_and_a_name() {
+async fn the_link_needs_a_project_and_a_name() {
     let server = common::start().await;
     project(&server).await;
     for (path, want) in [
@@ -277,19 +233,16 @@ async fn the_box_prompt_needs_a_project_and_a_name() {
 }
 
 #[tokio::test]
-async fn the_first_agents_box_prompt_holds_no_token() {
+async fn what_the_first_agent_is_told_holds_no_token() {
     let server = common::start().await;
     project(&server).await;
-    let (status, _, prompt) = get(&server, "/p/hello/box.txt?name=hello-maker&first=1").await;
-    assert_eq!(status, StatusCode::OK, "{prompt}");
-    // What the runner reads from it, and where it finds the token it saved.
-    assert!(
-        prompt.contains("start my project \"hello\" on OpenHerd"),
-        "{prompt}"
-    );
-    assert!(prompt.contains("You are hello-maker, the project's first agent"));
-    assert!(prompt.contains(".openherd/token"));
-    assert!(!prompt.contains("herd_"), "{prompt}");
+    let (status, _, told) = get(&server, "/p/hello/box.txt?name=hello-maker&first=1").await;
+    assert_eq!(status, StatusCode::OK, "{told}");
+    assert!(told.contains("hello-maker"), "{told}");
+    let (_, _, later) = get(&server, "/p/hello/box.txt?name=hello-maker").await;
+    assert_ne!(told, later, "it's told that it's the first");
+    assert!(told.contains(".openherd/token"));
+    assert!(!told.contains("herd_"), "{told}");
 }
 
 /// The page for a person's own app that adds an agent in a sandbox, and the prompt that names it.
@@ -298,11 +251,20 @@ async fn a_persons_own_app_gets_a_prompt_and_a_guide_to_add_an_agent() {
     let server = common::start().await;
     project(&server).await;
     let (_, _, page) = get(&server, "/p/hello").await;
-    let from = page.find(r#"id="setup-claude-code""#).expect("no prompt");
-    let prompt = page[from..].split("</pre>").next().unwrap();
-    assert!(prompt.contains(&format!("{}/setup.md", server.url)));
-    assert!(prompt.contains(&format!("{}/p/hello/box.txt?name=", server.url)));
-    assert!(!prompt.contains("herd_"), "a key in {prompt}");
+    for app in [
+        "claude-code",
+        "chatgpt",
+        "antigravity",
+        "copilot",
+        "grok-build",
+        "opencode",
+    ] {
+        let from = page.find(&format!(r#"id="setup-{app}""#)).expect(app);
+        let prompt = page[from..].split("</pre>").next().unwrap();
+        assert!(prompt.contains(&format!("{}/setup.md", server.url)));
+        assert!(prompt.contains(&format!("{}/p/hello/box.txt?name=", server.url)));
+        assert!(!prompt.contains("herd_"), "a key in {prompt}");
+    }
 
     let (status, kind, guide) = get(&server, "/setup.md").await;
     assert_eq!(status, StatusCode::OK);

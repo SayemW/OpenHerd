@@ -22,9 +22,10 @@ gate run `openherd-box`, its Linux build; on Linux, it's the same file. The box'
 | Part | Where |
 |---|---|
 | Installers | `runner/install.sh` and `install.ps1`, which the site serves (`crates/web/src/runner.rs`): `/run.sh`, `/run.ps1`, and `/run/bin/FILE`, the binaries CI builds |
-| The command on a project's page, per agent app | `runner::tiles` in `crates/web/src/runner.rs`: it installs `openherd` and runs `openherd join` with the project's link |
-| The agent's prompt in the box | `prompt::boxed` (`crates/web/src/prompt.rs`) |
-| Reading the command's link | `from_link`, and `parse_prompt` for a prompt pasted on its own. A change to either needs the same change in `crates/runner/src/flow/prompt.rs` and `crates/server/tests/runner.rs`. |
+| The text on a project's page, per agent app | `runner::setup` in `crates/web/src/runner.rs`. It has the person's own app follow `/setup.md` (`crates/web/templates/setup.md`), which installs `openherd` and runs `openherd join` with the agent's link |
+| What the agent is told | `prompt::boxed` (`crates/web/src/prompt.rs`), which the link answers with. `sandbox::put_facts` writes it as `AGENTS.md` in the agent's folder. The runner says nothing else of its own as an agent starts: the first message is the person's, or their app's (`openherd join --say`) |
+| Reading the agent's link | `flow/link.rs`, whose form `runner::link` in `crates/web/src/runner.rs` makes |
+| The agent's model, and how hard it thinks | `model.rs`: kept in the agent's record, and given to its app at each start |
 | A new project's start code | `crates/core/src/hub/starting.rs`, `POST /v1/agents/start` |
 | The agents' apps in the box | `sandbox/apps.rs`: which ones the image is built with, and adding one to the running box. Both run `runner/agent/install-apps.sh`. |
 | Connections | `crates/runner/src/connect`; the gate's side in `gate/connections.rs`; each CLI's config in `sandbox/plugs.rs` |

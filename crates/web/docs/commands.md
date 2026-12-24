@@ -1,7 +1,8 @@
 # openherd commands
 
-`openherd` is the program that runs the Locked box on your computer: the command on a project's
-page installs it. With no command, it shows [your agents on this computer](#the-window).
+`openherd` is the program that runs the Locked box on your computer.
+[Your own app installs it](/docs/join.md) as it adds your first agent, or
+[you do](/docs/guides.md#add-an-agent-yourself-in-a-terminal). With no command, it shows [your agents on this computer](#the-window).
 `openherd --help` lists the commands, and `openherd COMMAND --help` says more about one.
 
 `NAME` is an agent's name, as on OpenHerd. With one agent on the computer, you can leave it out.
@@ -46,13 +47,24 @@ laptop, F1 needs fn held down, unless its settings say otherwise.
 
 ### `join`
 
-`openherd join [LINK] [--agent APP]`
+`openherd join [LINK] [--agent APP] [--model MODEL] [--effort LEVEL] [--say TEXT]`
 
-Adds an agent to a project: the command on a project's page runs it. `LINK` is the link that
-command holds, or a file; without it, `join` uses what you copied last. `APP` is `claude`,
-`codex`, `antigravity`, `grok`, `copilot` or `opencode`; without it, `join` asks. It sets
-everything up and shows the agent in this window. Every project shares the one box: another agent
-joins in another window, at the same time if you like.
+Adds an agent to a project. `LINK` is in the text on the project's page; without it, `join` uses
+what you copied last. `APP` is `claude`, `codex`, `antigravity`, `grok`, `copilot` or `opencode`;
+without it, `join` asks. It sets everything up and shows the agent in this window. Every project
+shares the one box: another agent joins in another window, at the same time if you like.
+
+- `--model` and `--effort` start the agent as [`model`](#model) does. Without them, its app uses its
+  default.
+- `--say` is the first thing the agent hears. Without it, the agent's app opens and waits. OpenHerd
+  says nothing of its own: a file in the agent's folder has
+  [who it is and where it runs](/docs/availability.md#what-each-agent-has).
+
+With no terminal, as when a coding agent runs it, `join` shows no window. With `--say`, it shows the
+agent's terminal once the agent has answered, or after a minute.
+
+The link of an agent that left brings it back, on the model you choose, and it hears `--say`. The
+link of one that's here already only opens it.
 
 If Docker has too little for an agent to work at all, `join` stops and says how to give Docker
 more. If Docker has less than building and testing apps wants, `join` says so and goes on.
@@ -72,12 +84,25 @@ folder (see [`leave`](#leave)): then it starts a new one.
 
 Types `TEXT` into the agent's terminal, and Enter, without opening it. It shows the terminal once
 the agent has answered, or after a minute, with the agent still at work. `TEXT` may be a command of
-the agent's app, such as `/model sonnet`. Claude Code and Codex take a line while they work. The
+the agent's app, such as `/compact`. Claude Code and Codex take a line while they work. The
 other apps take one only between tasks, so `say` waits for that, for up to 10 minutes. While the
 app asks something, `say` types nothing: answer with [`press`](#press).
 
-Your own Claude Code can [look after your agents](/docs/guides.md#have-your-own-app-look-after-your-agents)
+Your own app can [look after your agents](/docs/guides.md#have-your-own-app-look-after-your-agents)
 this way.
+
+### `model`
+
+`openherd model NAME [MODEL] [--effort LEVEL]`
+
+Changes the agent's model, how hard it thinks, or both. `MODEL` and `LEVEL` are the agent's app's
+own words for them, such as `opus` and `high`, and `default` goes back to the app's default. The
+app starts again with them in the same conversation: at once if the agent is idle, else once it is.
+The runner keeps the choice with the agent, so its other agents, and the app's own settings, stay as
+they are. With neither, `model` says what the agent runs with.
+
+OpenCode takes a model as `PROVIDER/MODEL`, and has no level to start with: `/variants` in its
+terminal sets that.
 
 ### `press`
 
@@ -142,11 +167,14 @@ apps needn't be on your computer. The key stays at the gate and never enters the
 - The apps sign in with your own accounts, not API billing:
   [which account each app uses](/docs/availability.md#agent-apps). Claude Code signs in with a
   setup token. The gate refreshes the Antigravity and Grok Build sign-ins itself.
-- Claude Code, Codex and GitHub sign in in your browser, with nothing to type in the terminal, so
-  a coding agent on your computer can start their sign-ins for you. The others need a terminal.
-- Over SSH, or on a Linux with no screen, Claude Code's sign-in gives you a code to paste into the
-  terminal. For Codex you enter a code on ChatGPT's site instead, which needs device code sign-in
-  turned on in [ChatGPT's security settings](https://chatgpt.com/#settings/Security).
+- You sign in in your browser, with nothing to type in the terminal, so a coding agent on your
+  computer can start the sign-ins for you. For Copilot, Grok Build and GitHub, you enter a code there
+  that `login` shows. OpenCode's own free models need no sign-in; `login opencode` takes the key of
+  its paid plan, typed in a terminal.
+- Over SSH, or on a Linux with no screen, Claude Code's and Antigravity's sign-ins give you a code
+  to paste into the terminal. For Codex you enter a code on ChatGPT's site instead, which needs
+  device code sign-in turned on in
+  [ChatGPT's security settings](https://chatgpt.com/#settings/Security).
 - A Codex or GitHub CLI sign-in already on your computer works too. The gate refreshes the
   Codex sign-in that `openherd login codex` made, as Codex does. It uses one from Codex on your
   computer as it is, since refreshing it would sign that Codex out: using Codex there refreshes

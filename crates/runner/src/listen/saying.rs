@@ -17,6 +17,8 @@ const FREE: f64 = 600.0;
 const ANSWERS: f64 = 60.0;
 /// Seconds an idle terminal stays the same before it counts as the answer.
 const SETTLED: f64 = 3.0;
+/// Seconds an app gets to start, before its terminal can count as idle.
+const STARTS: f64 = 10.0;
 /// Seconds an app gets to take a key before the next one.
 const KEY: f64 = 0.3;
 
@@ -61,6 +63,12 @@ pub(crate) fn press(meta: &Meta, keys: &[String]) -> anyhow::Result<()> {
     }
     show_answer(meta);
     Ok(())
+}
+
+/// Shows what a new agent makes of the first thing it heard, once its app has had time to start.
+pub(crate) fn show_start(meta: &Meta) {
+    clock::sleep(STARTS);
+    show_answer(meta);
 }
 
 /// Shows the end of the agent's terminal once it has answered: it's idle and stays the same for

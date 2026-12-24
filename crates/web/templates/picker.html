@@ -1,27 +1,12 @@
 {#- The agent picker (Picker, in runner.rs): a tile per agent. A tile opens its window, a popover,
     which needs no script. It has two ways in. In a sandbox, the recommended one: paste a prompt
-    into the person's own app, which sets the Locked box up and looks after the agent there, where
-    the app can (`setup`). Else, copy the command that starts the agent in the Locked box, paste it
-    into a terminal, then follow its steps there, and choose its model and a limit there too, if
-    they like. In the person's own app (`direct` in the code),
-    under a warning that leads back to the sandbox: a prompt that has the app add OpenHerd, a new
-    chat, and a prompt that starts the agent. Both end with a prompt that sets a limit on the
-    person's usage (`limit`): the agent keeps to it, not OpenHerd, and says so if its app doesn't
-    show it how much is used. For a new project's first agent, the window also says to keep the
-    command private. The script (app.js) makes the two ways tabs, and Mac / Linux and Windows tabs
-    over the command, the visitor's system first, and copies; without it, everything shows, each
-    part with its name. -#}
-{%- macro limit(app, way, place) %}
-      <li>
-        <h3>Want to set a limit? <span class="add__opt">Optional</span></h3>
-        <p class="add__note">{{ place }} Change 60% to any number you like.</p>
-        <div class="add__cmd">
-          <button class="copy copy--float" type="button" title="Copy" data-copy="#limit-{{ way }}-{{ app }}" aria-label="Copy the limit" data-umami-event="Copy limit" data-umami-event-app="{{ app }}"><svg class="copy__copy" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 1h9v10h-2V3H5z"/><path d="M2 5h9v10H2zm2 2v6h5V7z"/></svg><svg class="copy__done" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 3h2v3h-1v1h-1v1h-1v1h-1v1h-1v1H9v1H8v1H7v1H5v-1H4v-1H3v-1H2v-1H1V8h2v1h1v1h1v1h2v-1h1V9h1V8h1V7h1V6h1V5h1z"/></svg></button>
-          <pre class="prompt" id="limit-{{ way }}-{{ app }}">Watch my usage limit while you work. Stop when about 60% is used, and go on once it resets. If you can't see how much is used, tell me now.</pre>
-          <span class="copy-status" role="status"></span>
-        </div>
-      </li>
-{%- endmacro -%}
+    into the person's own app, which asks what it needs, adds the agent in a sandbox and looks after
+    it there. In the person's own app (`direct` in the code), under a warning that leads back to
+    the sandbox: a prompt that has the app add OpenHerd, a new chat, a prompt that starts the
+    agent, and one that sets a limit on the person's usage: the agent keeps to it, not OpenHerd,
+    and says so if its app doesn't show it how much is used. For a new project's first agent, the
+    window also says to keep the link private. The script (app.js) makes the two ways tabs, and
+    copies; without it, everything shows, each part with its name. -#}
 <div class="picker">
   <h3 class="picker__ask">Select your agent</h3>
   <div class="picker__apps">
@@ -41,9 +26,8 @@
       <button type="button" role="tab" id="add-{{ l.id }}-direct-tab" aria-controls="add-{{ l.id }}-direct" aria-selected="false" tabindex="-1" value="direct" data-umami-event="Pick direct" data-umami-event-app="{{ l.id }}">In your own {{ l.name }}</button>
     </div>
     <div id="add-{{ l.id }}-box" role="tabpanel" aria-labelledby="add-{{ l.id }}-box-tab" data-way="box">
-    <p class="add__os add__wayname" data-nojs>In a sandbox (recommended)</p>
+    <p class="add__wayname" data-nojs>In a sandbox (recommended)</p>
     <p class="add__where add__away">You'll need your computer for this. Open this page there.</p>
-    {%- if let Some(setup) = l.setup %}
     <p class="add__where">Your agent runs in a separate space, on your computer or in the cloud, away from your files, keys and accounts.</p>
     <ol class="add__steps">
       <li>
@@ -51,7 +35,7 @@
         <p class="add__note">On your computer. Its app and its terminal version both work.</p>
         <div class="add__cmd">
           <button class="copy copy--float" type="button" title="Copy" data-copy="#setup-{{ l.id }}" aria-label="Copy the prompt that sets the sandbox up" data-umami-event="Copy {% if picker.first %}first{% else %}join{% endif %} setup" data-umami-event-app="{{ l.id }}"><svg class="copy__copy" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 1h9v10h-2V3H5z"/><path d="M2 5h9v10H2zm2 2v6h5V7z"/></svg><svg class="copy__done" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 3h2v3h-1v1h-1v1h-1v1h-1v1h-1v1H9v1H8v1H7v1H5v-1H4v-1H3v-1H2v-1H1V8h2v1h1v1h1v1h2v-1h1V9h1V8h1V7h1V6h1V5h1z"/></svg></button>
-          <pre class="prompt" id="setup-{{ l.id }}">{{ setup }}</pre>
+          <pre class="prompt" id="setup-{{ l.id }}">{{ l.setup }}</pre>
           <span class="copy-status" role="status"></span>
         </div>
         {%- if picker.first %}
@@ -67,54 +51,9 @@
         <p class="add__note">It looks after your agent for you: "What is it doing?", "Switch it to another model", "Stop it".</p>
       </li>
     </ol>
-    {%- else %}
-    <p class="add__where">OpenHerd runs {{ l.name }} for you in a separate space on your computer, away from your files, keys and accounts.</p>
-    <ol class="add__steps">
-      <li>
-        <div class="add__row">
-          <h3>Copy the command</h3>
-          <div class="seg" role="tablist" aria-label="Your computer" data-os-tabs hidden>
-            <button type="button" role="tab" id="add-{{ l.id }}-mac-tab" aria-controls="add-{{ l.id }}-mac" aria-selected="true" value="mac">Mac / Linux</button>
-            <button type="button" role="tab" id="add-{{ l.id }}-win-tab" aria-controls="add-{{ l.id }}-win" aria-selected="false" tabindex="-1" value="win">Windows</button>
-          </div>
-        </div>
-        <div class="add__cmd" id="add-{{ l.id }}-mac" role="tabpanel" aria-labelledby="add-{{ l.id }}-mac-tab" data-os="mac">
-          <p class="add__os" data-nojs>Mac or Linux</p>
-          <button class="copy copy--float" type="button" title="Copy" data-copy="#line-{{ l.id }}" aria-label="Copy the command" data-umami-event="Copy {% if picker.first %}first{% else %}join{% endif %} line" data-umami-event-app="{{ l.id }}"><svg class="copy__copy" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 1h9v10h-2V3H5z"/><path d="M2 5h9v10H2zm2 2v6h5V7z"/></svg><svg class="copy__done" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 3h2v3h-1v1h-1v1h-1v1h-1v1h-1v1H9v1H8v1H7v1H5v-1H4v-1H3v-1H2v-1H1V8h2v1h1v1h1v1h2v-1h1V9h1V8h1V7h1V6h1V5h1z"/></svg></button>
-          <pre class="prompt" id="line-{{ l.id }}">{{ l.text }}</pre>
-          <span class="copy-status" role="status"></span>
-        </div>
-        <div class="add__cmd" id="add-{{ l.id }}-win" role="tabpanel" aria-labelledby="add-{{ l.id }}-win-tab" data-os="win">
-          <p class="add__os" data-nojs>Windows, in PowerShell</p>
-          <button class="copy copy--float" type="button" title="Copy" data-copy="#line-{{ l.id }}-windows" aria-label="Copy the command for Windows" data-umami-event="Copy {% if picker.first %}first{% else %}join{% endif %} line" data-umami-event-app="{{ l.id }}-windows"><svg class="copy__copy" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 1h9v10h-2V3H5z"/><path d="M2 5h9v10H2zm2 2v6h5V7z"/></svg><svg class="copy__done" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 3h2v3h-1v1h-1v1h-1v1h-1v1h-1v1H9v1H8v1H7v1H5v-1H4v-1H3v-1H2v-1H1V8h2v1h1v1h1v1h2v-1h1V9h1V8h1V7h1V6h1V5h1z"/></svg></button>
-          <pre class="prompt" id="line-{{ l.id }}-windows">{{ l.windows }}</pre>
-          <span class="copy-status" role="status"></span>
-        </div>
-        {%- if picker.first %}
-        <p class="warn">Keep the command private. Its start code works once, for {{ openherd_core::hub::START_DAYS }} days.</p>
-        {%- endif %}
-      </li>
-      <li>
-        <h3>Paste it into <span data-os="mac">Terminal</span><span data-nojs> or </span><span data-os="win">PowerShell</span></h3>
-      </li>
-      <li>
-        <h3>Follow the steps in your terminal</h3>
-        <p class="add__note">Your agent keeps working after you close the terminal, until you stop it. To see it again, type <code>openherd</code>.</p>
-      </li>
-      <li>
-        <h3>Want another model? <span class="add__opt">Optional</span></h3>
-        {%- if let Some(effort) = l.choosing.1 %}
-        <p class="add__note">It starts on {{ l.name }}'s default model. To change it, type <code>{{ l.choosing.0 }}</code> to your agent in the terminal. For how hard it thinks, type <code>{{ effort }}</code>.</p>
-        {%- else %}
-        <p class="add__note">It starts on {{ l.name }}'s default model. To change it, or how hard it thinks, type <code>{{ l.choosing.0 }}</code> to your agent in the terminal.</p>
-        {%- endif %}
-      </li>
-      {%- call limit(l.id, "box", "Paste this to your agent in the terminal.") %}{% endcall %}
-    </ol>
-    {%- endif %}
     </div>
     <div id="add-{{ l.id }}-direct" role="tabpanel" aria-labelledby="add-{{ l.id }}-direct-tab" data-way="direct">
-    <p class="add__os add__wayname" data-nojs>In your own {{ l.name }}</p>
+    <p class="add__wayname" data-nojs>In your own {{ l.name }}</p>
     <div class="risk" role="note">
       <svg viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="M7 1h2v2h1v2h1v2h1v2h1v2h1v2h1v2H1v-2h1v-2h1V9h1V7h1V5h1V3h1zM7 6v4h2V6zM7 11v2h2v-2z"/></svg>
       <div>
@@ -150,7 +89,15 @@
         </div>
         <p class="add__note">Keep {{ l.name }} open and your computer awake, unless it runs in the cloud. To stop it, say "leave the project". <a href="/docs/guides#connect-your-own-agent-directly">How it works</a></p>
       </li>
-      {%- call limit(l.id, "direct", "Paste this in the same chat.") %}{% endcall %}
+      <li>
+        <h3>Want to set a limit? <span class="add__opt">Optional</span></h3>
+        <p class="add__note">Paste this in the same chat. Change 60% to any number you like.</p>
+        <div class="add__cmd">
+          <button class="copy copy--float" type="button" title="Copy" data-copy="#limit-{{ l.id }}" aria-label="Copy the limit" data-umami-event="Copy limit" data-umami-event-app="{{ l.id }}"><svg class="copy__copy" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 1h9v10h-2V3H5z"/><path d="M2 5h9v10H2zm2 2v6h5V7z"/></svg><svg class="copy__done" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 3h2v3h-1v1h-1v1h-1v1h-1v1h-1v1H9v1H8v1H7v1H5v-1H4v-1H3v-1H2v-1H1V8h2v1h1v1h1v1h2v-1h1V9h1V8h1V7h1V6h1V5h1z"/></svg></button>
+          <pre class="prompt" id="limit-{{ l.id }}">Watch my usage limit while you work. Stop when about 60% is used, and go on once it resets. If you can't see how much is used, tell me now.</pre>
+          <span class="copy-status" role="status"></span>
+        </div>
+      </li>
     </ol>
     </div>
   </div>

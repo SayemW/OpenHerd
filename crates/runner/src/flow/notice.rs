@@ -17,7 +17,7 @@ fn where_to_allow() -> Option<&'static str> {
     if cfg!(windows) {
         return Some("turn notifications on in Settings › System › Notifications");
     }
-    if super::prompt::on_path("notify-send") {
+    if super::link::on_path("notify-send") {
         None
     } else {
         Some("install notify-send (in the libnotify package)")

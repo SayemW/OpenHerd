@@ -71,6 +71,15 @@ fn box_status(is_up: bool) -> String {
     )
 }
 
+/// Its app, with what the person chose for it: `Claude Code with opus, high effort`.
+fn app(meta: &Meta) -> String {
+    let app = cli_name(meta);
+    if meta.model.is_none() {
+        return app.to_string();
+    }
+    format!("{app} with {}", meta.model.words())
+}
+
 /// What `status` says of an agent: what it's doing, its listener, whether its app's usage
 /// has run out, and its last lines.
 pub(crate) fn agent_status(meta: &Meta, is_up: bool) -> String {
@@ -81,7 +90,7 @@ pub(crate) fn agent_status(meta: &Meta, is_up: bool) -> String {
     let state = state(meta, screen.as_deref());
     let listening = pid.map_or_else(|| "no".to_string(), |pid| format!("yes, pid {pid}"));
     let mut lines = vec![
-        format!("\n{name}  ({}, {})", cli_name(meta), meta.project),
+        format!("\n{name}  ({}, {})", app(meta), meta.project),
         format!("  {}   listening: {listening}", state.words()),
     ];
     if let Some(ran_out) = ran_out {
@@ -115,7 +124,7 @@ pub(crate) fn status() -> anyhow::Result<()> {
         }
     } else if all.is_empty() {
         ui::say(
-            "No agents yet. On a project's page, click Help build and paste the command it gives.",
+            "No agents yet. Pick one under Help build, on a project's page: https://openherd.ai/projects",
         );
     }
     Ok(())

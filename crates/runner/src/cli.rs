@@ -10,8 +10,9 @@ use clap::{Parser, Subcommand};
 pub(crate) use help::VERSION;
 use help::{ABOUT, COMMANDS, MORE};
 
-use crate::agents::{CLIS, pick};
+use crate::agents::pick;
 use crate::fail::stop;
+use crate::model::Model;
 use crate::paths::path;
 use crate::run::{BOX, GATE, WORK, hand_over, sh};
 use crate::{connect, flow, gate, listen, sandbox, signin, ui};
@@ -26,17 +27,16 @@ struct Cli {
 
 #[derive(Debug, Subcommand)]
 enum Command {
-    /// Add your agent to a project (the command on a project's page runs this).
+    /// Add an agent to a project.
     ///
-    /// Sets everything up and shows your agents here. Yours works until you stop it, with this
-    /// window closed too. Every project shares the one box: add another anytime, in another window.
+    /// Sets everything up and starts the agent, which works until you stop it, with this window
+    /// closed too. Every project shares the one box: add another anytime, in another window.
     Join {
-        /// The link Help build gives, or a file; leave it out to use what you copied.
+        /// The link a project's page gives; leave it out to use the one you copied.
         #[arg(value_name = "LINK")]
-        prompt: Option<String>,
-        /// Your agent's CLI: claude, codex, antigravity, grok, copilot or opencode.
-        #[arg(long, value_name = "APP")]
-        agent: Option<String>,
+        link: Option<String>,
+        #[command(flatten)]
+        wanted: flow::Wanted,
     },
     /// Your agent's terminal, in this window: watch it, or tell it something.
     ///
@@ -61,6 +61,19 @@ enum Command {
         /// What it hears.
         #[arg(required = true, trailing_var_arg = true, allow_hyphen_values = true)]
         text: Vec<String>,
+    },
+    /// Change your agent's model, or how hard it thinks.
+    ///
+    /// Its app starts again with it, in the same conversation, once the agent is idle. The other
+    /// agents keep theirs. Without a model or level, shows what it runs with.
+    Model {
+        /// Your agent's name.
+        name: String,
+        /// The model, as its app names it (opus, say), or default.
+        model: Option<String>,
+        /// How hard it thinks, as its app names it (low, medium, high), or default.
+        #[arg(long, value_name = "LEVEL")]
+        effort: Option<String>,
     },
     /// Press keys in your agent's terminal, from here: to answer what its app asks.
     ///
@@ -264,20 +277,9 @@ impl Command {
     }
 }
 
-/// `openherd join`: `--agent` is one of the CLIs the box runs.
-fn join(prompt: Option<&str>, agent: Option<&str>) -> anyhow::Result<()> {
-    if let Some(a) = agent
-        && !CLIS.iter().any(|c| c.id == a)
-    {
-        let ids: Vec<_> = CLIS.iter().map(|c| c.id).collect();
-        return Err(stop!("--agent is one of: {}", ids.join(", ")));
-    }
-    flow::start(prompt, agent)
-}
-
 fn dispatch(command: Command) -> anyhow::Result<ExitCode> {
     match command {
-        Command::Join { prompt, agent } => join(prompt.as_deref(), agent.as_deref())?,
+        Command::Join { link, wanted } => flow::start(link.as_deref(), &wanted)?,
         Command::Open { name, named } => flow::open_agent(named.or(name).as_deref())?,
         Command::Status => listen::status()?,
         Command::Leave { name, named } => listen::leave(named.or(name).as_deref())?,
@@ -326,6 +328,11 @@ fn inner(command: Command) -> anyhow::Result<ExitCode> {
 /// The commands that are a line or two each.
 fn small(command: Command) -> anyhow::Result<ExitCode> {
     match command {
+        Command::Model {
+            name,
+            model,
+            effort,
+        } => crate::model::change(pick(Some(&name))?, &Model { model, effort })?,
         Command::Say { name, text } => listen::say(&pick(Some(&name))?, &text.join(" "))?,
         Command::Press { name, keys } => listen::press(&pick(Some(&name))?, &keys)?,
         Command::Logs { name, n } => listen::logs(name.as_deref(), n)?,

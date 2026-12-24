@@ -478,9 +478,10 @@ img.titlebar__cover { object-position: 50% 50%; }
 .pick:hover, .pick:focus-visible { background: var(--sel); }
 
 /* An agent's window: the command for Mac / Linux or Windows (tabs, app.js), where to paste it, what
-   happens next, and one line on how to stop the agent. It hangs where its longer tab would be
-   centred, so its tabs stay under the pointer. */
-.add { width: min(620px, calc(100% - 24px)); max-height: calc(100dvh - 32px); margin-top: max(16px, (100dvh - 820px) / 2); padding: 0; border: 0; border-radius: 8px;
+   happens next, and one line on how to stop the agent. It hangs where its longer tab (980px) would
+   be centred, so its tabs stay under the pointer, and ends above the screen's edge. */
+.add { --top: max(16px, (100dvh - 980px) / 2); width: min(620px, calc(100% - 24px));
+  max-height: calc(100dvh - 16px - var(--top)); margin-top: var(--top); padding: 0; border: 0; border-radius: 8px;
   background: var(--main); color: var(--ink); overflow-y: auto; box-shadow: var(--shadow); }
 .add:popover-open { animation: rise .16s ease-out; }
 @keyframes rise { from { opacity: 0; transform: translateY(6px) scale(.98); } }
@@ -539,13 +540,15 @@ img.titlebar__cover { object-position: 50% 50%; }
 .add__cmd { display: flow-root; }
 .add__cmd .prompt { margin: 0; padding: 12px 14px; }
 .add__cmd:not([hidden]) + .add__cmd { margin-top: 14px; }
-/* Direct's prompt is long: it scrolls in its box, beside its copy button, which stays in the
-   corner, clear of the scrollbar. */
+/* Direct's prompt is long: its box takes the height that the rest of the window (690px) leaves, so
+   that a laptop shows every step at once, and scrolls beside its copy button, which stays in the
+   corner, clear of the scrollbar. On a phone the window scrolls anyway, so the box is whole. */
 .add__cmd--long { position: relative; }
 .add__cmd--long .copy { right: 14px; }
 .add__cmd--long .copy:hover { background: var(--sel); }
-.add__cmd--long .prompt { max-height: 320px; padding-right: 56px; overflow: auto; overscroll-behavior: contain;
+.add__cmd--long .prompt { max-height: max(110px, 100dvh - 690px); padding-right: 56px; overflow: auto; overscroll-behavior: contain;
   scrollbar-width: thin; }
+@media (max-width: 560px) { .add__cmd--long .prompt { max-height: none; } }
 .add__cmd ~ .warn { margin-top: 8px; }
 .add__os { margin: 0 0 6px; color: var(--mut); font-size: 12.5px; font-weight: 600; }
 .add__cmd .copy-status:not(.is-hint) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0);

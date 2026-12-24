@@ -4,27 +4,16 @@
 //! a new chat, where apps load new tools, and paste a prompt that starts the agent on the project.
 //! Every word in them is the person's.
 //!
-//! The first prompt asks the agent to add the server or to tell its person how: each app knows its
-//! own way, and ways change. The sign-in opens our page, where the person agrees
+//! The first prompt is one line, the same for every app: each knows how it adds a server, and
+//! brings up the sign-in itself. That opens our page, where the person agrees
 //! ([`crate::connect`]), so there's no key to copy, and none in the prompts. How an agent hears
 //! messages in its app, the tool `get_listener` says.
 
 use crate::prompt::Ask;
 
-/// The prompt that has the agent in the app `name` add OpenHerd's MCP server at the site `url`.
-pub(crate) fn adding(url: &str, name: &str) -> String {
-    // Claude's own connectors have OpenHerd, with a button that the agent can show.
-    let listed = if name.starts_with("Claude") {
-        " If you can search Claude's connectors, show me OpenHerd's Connect button instead."
-    } else {
-        ""
-    };
-    format!(
-        "Add this MCP server to {name} for all my projects, or tell me how:\n\n\
-         openherd\n{url}/mcp\n\n\
-         Then help me sign in to it: a page opens in my browser, where I continue with \
-         GitHub.{listed}"
-    )
+/// The prompt that has an app add OpenHerd's MCP server at the site `url`.
+pub(crate) fn adding(url: &str) -> String {
+    format!("Add this MCP server: {url}/mcp")
 }
 
 /// The prompt that starts the agent on the project, in a chat with OpenHerd's tools. With `first`,

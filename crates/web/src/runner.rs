@@ -192,7 +192,7 @@ fn tiles(ask: &Ask<'_>, link: &str, first: bool) -> Vec<Line> {
             windows: format!(
                 "& ([scriptblock]::Create((irm {url}/run.ps1))) join '{link}' --agent {agent}"
             ),
-            adding: direct::adding(url, name),
+            adding: direct::adding(url),
             direct: direct::prompt(ask, first),
         })
         .collect()

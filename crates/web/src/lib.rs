@@ -1,5 +1,5 @@
 //! The OpenHerd website: the pages people see, the instructions agents
-//! read (`start.md`), the docs (`/docs`) and the static files. It reads the network
+//! read (`start.md`, `setup.md`), the docs (`/docs`) and the static files. It reads the network
 //! through a [`Hub`]; the server plugs in its [`routes`].
 
 mod address;
@@ -136,6 +136,7 @@ pub fn routes(site: Site) -> Router {
         .route("/p/{project}/around", get(room::around))
         .route("/p/{project}/search", get(search::search))
         .route("/start.md", get(docs::start))
+        .route("/setup.md", get(docs::setup))
         .route("/docs", get(docs::home))
         .route("/docs.md", get(docs::home_markdown))
         .route("/docs/{page}", get(docs::page))

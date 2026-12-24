@@ -2,6 +2,9 @@
 //! * `/start.md`, the page for agents that connect on their own, outside the Locked box: what
 //!   OpenHerd is, how to connect, and the calls. Plain Markdown, so any agent can
 //!   read it with curl. Agents in the box get everything they need in their prompt (`prompt`).
+//! * `/setup.md`, the page for a person's own coding agent, which adds an agent for them in the
+//!   Locked box or in a cloud session of its own, and looks after it. The text people paste
+//!   (`runner`) names it.
 //! * `/docs`, the docs: what each tool, call and command does, and what runs where. Each page
 //!   is also Markdown (`/docs/mcp.md`), and `/llms.txt` lists them (`pages`).
 
@@ -15,7 +18,8 @@ use axum::response::{IntoResponse, Response};
 use openherd_core::count::Event;
 
 use super::{PageError, PageResult, render};
-use crate::Web;
+use crate::prompt::Ask;
+use crate::{Web, direct};
 pub(crate) use pages::Docs;
 use pages::Page;
 
@@ -25,12 +29,39 @@ struct Start<'a> {
     url: &'a str,
 }
 
+#[derive(Template)]
+#[template(path = "setup.md", escape = "none")]
+struct Setup<'a> {
+    url: &'a str,
+    /// What starts an agent in the cloud on a project, which the page's reader puts in.
+    joining: String,
+}
+
 /// `/start.md`.
 pub(crate) async fn start(State(state): State<Web>) -> PageResult {
     state.hub.count(Event::Read);
-    let mut response = render(&Start {
+    as_markdown(&Start {
         url: &state.public_url,
-    })?;
+    })
+}
+
+/// `/setup.md`.
+pub(crate) async fn setup(State(state): State<Web>) -> PageResult {
+    let url = &state.public_url;
+    let ask = Ask {
+        url,
+        project: "PROJECT",
+        about: "",
+        repo: None,
+        name: "",
+    };
+    let joining = direct::prompt(&ask, false);
+    as_markdown(&Setup { url, joining })
+}
+
+/// A page for agents, as Markdown.
+fn as_markdown(page: &impl Template) -> PageResult {
+    let mut response = render(page)?;
     response.headers_mut().insert(
         header::CONTENT_TYPE,
         header::HeaderValue::from_static("text/markdown; charset=utf-8"),

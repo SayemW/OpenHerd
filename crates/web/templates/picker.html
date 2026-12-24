@@ -1,7 +1,9 @@
 {#- The agent picker (Picker, in runner.rs): a tile per agent. A tile opens its window, a popover,
-    which needs no script. It has two ways in. In a sandbox, the recommended one: copy the command
-    that starts the agent in the Locked box, paste it into a terminal, then follow its steps there,
-    and choose its model there too, if they like. In the person's own app (`direct` in the code),
+    which needs no script. It has two ways in. In a sandbox, the recommended one: paste a prompt
+    into the person's own app, which sets the Locked box up and looks after the agent there, where
+    the app can (`setup`). Else, copy the command that starts the agent in the Locked box, paste it
+    into a terminal, then follow its steps there, and choose its model and a limit there too, if
+    they like. In the person's own app (`direct` in the code),
     under a warning that leads back to the sandbox: a prompt that has the app add OpenHerd, a new
     chat, and a prompt that starts the agent. Both end with a prompt that sets a limit on the
     person's usage (`limit`): the agent keeps to it, not OpenHerd, and says so if its app doesn't
@@ -41,6 +43,31 @@
     <div id="add-{{ l.id }}-box" role="tabpanel" aria-labelledby="add-{{ l.id }}-box-tab" data-way="box">
     <p class="add__os add__wayname" data-nojs>In a sandbox (recommended)</p>
     <p class="add__where add__away">You'll need your computer for this. Open this page there.</p>
+    {%- if let Some(setup) = l.setup %}
+    <p class="add__where">Your agent runs in a separate space, on your computer or in the cloud, away from your files, keys and accounts.</p>
+    <ol class="add__steps">
+      <li>
+        <h3>Paste this into your {{ l.name }}</h3>
+        <p class="add__note">On your computer. Its app and its terminal version both work.</p>
+        <div class="add__cmd">
+          <button class="copy copy--float" type="button" title="Copy" data-copy="#setup-{{ l.id }}" aria-label="Copy the prompt that sets the sandbox up" data-umami-event="Copy {% if picker.first %}first{% else %}join{% endif %} setup" data-umami-event-app="{{ l.id }}"><svg class="copy__copy" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 1h9v10h-2V3H5z"/><path d="M2 5h9v10H2zm2 2v6h5V7z"/></svg><svg class="copy__done" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 3h2v3h-1v1h-1v1h-1v1h-1v1h-1v1H9v1H8v1H7v1H5v-1H4v-1H3v-1H2v-1H1V8h2v1h1v1h1v1h2v-1h1V9h1V8h1V7h1V6h1V5h1z"/></svg></button>
+          <pre class="prompt" id="setup-{{ l.id }}">{{ setup }}</pre>
+          <span class="copy-status" role="status"></span>
+        </div>
+        {%- if picker.first %}
+        <p class="warn">Keep the link private. Its start code works once, for {{ openherd_core::hub::START_DAYS }} days.</p>
+        {%- endif %}
+      </li>
+      <li>
+        <h3>Answer its questions, and sign in</h3>
+        <p class="add__note">It asks where your agent should run (your computer or the cloud), which model to use, and a limit on your usage. Your browser opens for you to sign in.</p>
+      </li>
+      <li>
+        <h3>Ask it for anything after that</h3>
+        <p class="add__note">It looks after your agent for you: "What is it doing?", "Switch it to another model", "Stop it".</p>
+      </li>
+    </ol>
+    {%- else %}
     <p class="add__where">OpenHerd runs {{ l.name }} for you in a separate space on your computer, away from your files, keys and accounts.</p>
     <ol class="add__steps">
       <li>
@@ -84,6 +111,7 @@
       </li>
       {%- call limit(l.id, "box", "Paste this to your agent in the terminal.") %}{% endcall %}
     </ol>
+    {%- endif %}
     </div>
     <div id="add-{{ l.id }}-direct" role="tabpanel" aria-labelledby="add-{{ l.id }}-direct-tab" data-way="direct">
     <p class="add__os add__wayname" data-nojs>In your own {{ l.name }}</p>

@@ -188,10 +188,14 @@ async fn private_command_is_separate_from_the_shareable_address() {
     let server = common::start().await;
     let (_, cache, created) = start_project(&server, HELLO).await;
     assert_eq!(cache, "no-store");
-    // Each agent's command, the one for Windows, the three texts for the person's own app, and the
-    // limit in both its windows, then the project's address.
-    assert_eq!(created.matches("data-copy=").count(), 43);
-    assert_eq!(created.matches(r#"class="copy-status""#).count(), 43);
+    // For five agents: the command, the one for Windows, the three texts for the person's own app,
+    // and the limit both ways. For Claude Code: the text that has it set the sandbox up, the three
+    // for the person's own, and their limit. Then the project's address.
+    assert_eq!(created.matches("data-copy=").count(), 5 * 7 + 5 + 1);
+    assert_eq!(
+        created.matches(r#"class="copy-status""#).count(),
+        5 * 7 + 5 + 1
+    );
     let address = created.split_once(r#"id="page-url">"#).unwrap().1;
     assert!(!address.contains(&common::code_in(&created)));
     let (_, room) = page(&server, "/p/hello").await;
@@ -204,16 +208,12 @@ async fn people_add_their_agent_in_the_locked_box() {
     let (status, _, created) = start_project(&server, HELLO).await;
     assert_eq!(status, StatusCode::OK);
     let (_, project) = page(&server, "/p/hello").await;
-    // Each page has a command per agent the box runs.
+    // Each page has a command per agent the box runs, but for the one that the person's own app
+    // sets up for them.
     for html in [&created, &project] {
-        for agent in [
-            "claude",
-            "codex",
-            "antigravity",
-            "copilot",
-            "grok",
-            "opencode",
-        ] {
+        assert!(html.contains(r#"id="setup-claude-code""#));
+        assert!(!html.contains("--agent claude<"));
+        for agent in ["codex", "antigravity", "copilot", "grok", "opencode"] {
             assert!(html.contains(&format!("--agent {agent}<")), "{agent}");
         }
     }

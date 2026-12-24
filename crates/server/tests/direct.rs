@@ -44,11 +44,13 @@ fn check(page: &str, server: &common::Server, tools: &[String]) {
     for prompt in &joining {
         starts(prompt, server, tools);
     }
+    // An app that sets the sandbox up for the person asks for its agent's model and limit itself.
+    let asks = prompts(page, "setup").len();
     let (boxed, own) = (prompts(page, "limit-box"), prompts(page, "limit-direct"));
-    assert_eq!((boxed.len(), &boxed), (6, &own), "a limit in every window");
-    assert!(boxed.iter().all(|limit| *limit == boxed[0]), "{boxed:?}");
+    assert_eq!((boxed.len() + asks, own.len()), (6, 6), "a limit each way");
+    assert!(boxed.iter().chain(&own).all(|limit| *limit == own[0]));
     let models = page.matches("<code>/model").count();
-    assert_eq!(models, 6, "a way to change each app's model");
+    assert_eq!(models + asks, 6, "a way to change each app's model");
 }
 
 /// Checks a prompt that starts an agent on project hello.

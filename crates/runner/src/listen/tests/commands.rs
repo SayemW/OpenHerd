@@ -1,10 +1,10 @@
-//! The person's commands (`say`, `leave`, `stop`, `status`), the agent's key, and leaving on
+//! The person's commands (`leave`, `stop`, `status`), the agent's key, and leaving on
 //! OpenHerd. Python: `listener_check.py`, "the record's placeholder wins over the box's" to
 //! "leaving: OpenHerd out of reach".
 
 use serde_json::json;
 
-use super::super::commands::{agent_status, leave, say, stop_all, wait_idle};
+use super::super::commands::{agent_status, leave, stop_all, wait_idle};
 use super::super::goodbye::LEAVE;
 use super::super::parting::leave_file;
 use super::stub::{Stub, ok};
@@ -68,22 +68,6 @@ fn leaving_is_done_unless_openherd_cant_be_reached() {
         !leave_project(&away, "key"),
         "leaving: OpenHerd out of reach -> not off, so the person is told to try again"
     );
-}
-
-#[test]
-fn the_persons_words_are_typed_once_the_agent_is_idle() {
-    with_state(|_| {
-        let the_box = boxed(&[("quick-otter-12", IDLE)]);
-        in_test(&the_box, 0.0, || say(&meta("x"), "What's next?", true)).unwrap();
-        assert_eq!(the_box.lock().unwrap().typed(), ["What's next?"]);
-        let the_box = boxed(&[("quick-otter-12", ASKS)]);
-        let e = in_test(&the_box, 0.0, || say(&meta("x"), "Hi", false)).unwrap_err();
-        assert!(said(&e).starts_with("quick-otter-12 is asking you something in its terminal."));
-        let the_box = boxed(&[("quick-otter-12", BUSY)]);
-        let e = in_test(&the_box, 0.0, || say(&meta("x"), "Hi", false)).unwrap_err();
-        assert!(said(&e).contains("has been working for 10 minutes"));
-        assert!(the_box.lock().unwrap().typed().is_empty());
-    });
 }
 
 #[test]

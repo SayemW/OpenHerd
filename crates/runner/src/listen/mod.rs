@@ -10,7 +10,7 @@
 //!   is due (`crate::update`).
 //! * A window is only a view of the agents here (`here`): they work on once it's closed, which
 //!   its person hears (`closing`).
-//! * `say`, `status`, `leave` and `stop`.
+//! * `say` and `press` (`saying`), `status`, `leave` and `stop`.
 //!
 //! Ported from `runner/openherd-run` (Python): `look` … `notify`, the "Listening" and "The agent's
 //! window" sections, and `wait_idle`, `say`, `status`, `leave`, `free` (now `goodbye::ready`), `stop`.
@@ -28,6 +28,7 @@ mod mark;
 mod parting;
 mod process;
 mod restart;
+mod saying;
 mod spent;
 mod strays;
 mod terminal;
@@ -39,7 +40,7 @@ mod tests;
 
 // What the runner's other parts use.
 pub(crate) use closing::{Ending, tell_if_closed, works_on};
-pub(crate) use commands::{bring_back, leave, logs, say, status, stop_all, take_off};
+pub(crate) use commands::{bring_back, leave, logs, status, stop_all, take_off};
 pub(crate) use here::here;
 pub(crate) use kept::usage_file;
 pub(crate) use listening::listen;
@@ -51,6 +52,7 @@ pub(crate) use process::{detach_listener, listener_pid, lock_file, start_detache
 pub(crate) use restart::{
     Before, Reopened, after_restart, all_idle, before_restart, reopen_all, reopen_file,
 };
+pub(crate) use saying::{press, say};
 pub(crate) use spent::spent_agents;
 pub(crate) use strays::mend;
 pub(crate) use terminal::{look, notify, type_in};

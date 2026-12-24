@@ -227,8 +227,8 @@ install_colima() {
     [ "${major:-0}" -ge 13 ] \
         || fail "Docker is missing. Install Docker Desktop (https://www.docker.com/products/docker-desktop), start it, then run this again."
     need_mac_room
-    ask "Docker is missing. Set it up now? (Colima: free, no window, runs in the background; about 500 MB to download)" \
-        || fail "Docker is missing. Run this again to set it up, or install Docker Desktop (https://www.docker.com/products/docker-desktop), start it, then run this again."
+    [ "${OPENHERD_DOCKER:-}" = colima ] || ask "Docker is missing. Set it up now? (Colima: free, no window, runs in the background; about 500 MB to download)" \
+        || fail "Docker is missing. Run this again to set it up (with OPENHERD_DOCKER=colima set, it doesn't ask), or install Docker Desktop (https://www.docker.com/products/docker-desktop), start it, then run this again."
     mac_files
     gh=https://github.com
     mkdir -p "$MAC_DOCKER"

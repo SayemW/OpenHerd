@@ -1,4 +1,4 @@
-//! `say`, `status`, `logs`, `leave` and `stop`: the person's commands for their agents.
+//! `status`, `logs`, `leave` and `stop`: the person's commands for their agents.
 
 use serde_json::Value;
 
@@ -10,7 +10,7 @@ use super::parting::leave_file;
 use super::process::{halt_listener, listener_pid};
 use super::spent::spent;
 use super::strays::last_out;
-use super::terminal::{asking, look, tail, type_in, working};
+use super::terminal::{look, tail, working};
 use crate::agents::{Meta, agent_key, agents, cli_name, lately_left, pick};
 use crate::fail::stop;
 use crate::gate::named;
@@ -46,43 +46,6 @@ pub(crate) fn bring_back(meta: &Meta) -> anyhow::Result<()> {
         launch(meta, None)?;
     }
     super::spawn_listener(&meta.name)
-}
-
-/// Types the person's words into the agent's terminal, and waits for its answer (shown if `show`).
-pub(crate) fn say(meta: &Meta, text: &str, show: bool) -> anyhow::Result<()> {
-    let name = &meta.name;
-    if look(name).0.is_none() {
-        bring_back(meta)?;
-        clock::sleep(3.0);
-    }
-    if wait_idle(meta, 600.0, 0.0).is_none() {
-        return Err(stop!(
-            "{name} has been working for 10 minutes; try again later, or open it: openherd \
-             open {name}"
-        ));
-    }
-    if look(name).0.as_deref().and_then(asking).is_some() {
-        return Err(stop!(
-            "{name} is asking you something in its terminal. Answer it there: openherd open \
-             {name}"
-        ));
-    }
-    type_in(meta, text);
-    let began = clock::now();
-    while clock::now() - began < 30.0 {
-        // until it starts
-        if look(name).0.is_some_and(|screen| working(meta, &screen)) {
-            break;
-        }
-        clock::sleep(1.0);
-    }
-    if let Some(screen) = wait_idle(meta, 1800.0, 0.0)
-        && show
-    {
-        let lines = tail(Some(&screen), 25);
-        ui::say(&ui::quoted(lines.iter().map(String::as_str), 150));
-    }
-    Ok(())
 }
 
 /// The first line of `status`: whether the box and the gate run, and what they let agents do.

@@ -315,7 +315,7 @@ terminal to ask in.
 
 | It removes | Only if |
 |---|---|
-| The containers `openherd-box` and `openherd-gate` | They have the label `openherd.box` |
+| The containers `openherd-box` and `openherd-gate`, and any `openherd-signin-…` of a sign-in that didn't finish | They have the label `openherd.box` |
 | The networks `openherd-net` and `openherd-out`, and the volumes `openherd-home` and `openherd-work` | They have that label, or those containers use them; and no other container does |
 | The image `openherd-agent:latest`, and the box's older images | They have that label, and no other name; and no other container uses them |
 | On Windows, the Linux `OpenHerd` in WSL, which is OpenHerd's own Docker, with everything in it | WSL has it in OpenHerd's folder |

@@ -7,6 +7,7 @@
 //! own Docker on Windows (`wsl`); Docker itself, where OpenHerd's installer set it up on a Mac and
 //! the person says so (`colima`); and OpenHerd's files (`files`), its program last. What's cut short goes on when it's run again.
 
+mod ask;
 mod colima;
 mod docker;
 mod files;
@@ -167,13 +168,14 @@ impl Here {
     fn before(&self, how: How) -> Report {
         let mut report = Report::default();
         tell_agents(self.agents.iter(), &mut report);
+        let ours = self.colima.question().is_some();
+        let keeps_colima = !ours || (how.yes && !how.colima);
         match &self.docker {
+            Ok(found) if ours && how.colima => found.tell_ours(&mut report),
             Ok(found) => found.tell(&mut report),
             Err(_) => report.stays(docker::unreached()),
         }
         self.linux.tell(&mut report);
-        let ours = self.colima.question().is_some();
-        let keeps_colima = !ours || (how.yes && !how.colima);
         if keeps_colima {
             self.colima.tell(&mut report);
         } else if how.colima {
@@ -205,7 +207,10 @@ impl Here {
         let lock = crate::update::hold_off()?;
         let github = path(&["secrets", GITHUB_LOGIN]).exists();
         leave_projects(&self.agents, force, &mut report)?;
-        docker::remove(force, &mut report)?;
+        match &self.docker {
+            Ok(found) if with_colima => found.tell_ours(&mut report), // it goes with Colima
+            _ => docker::remove(force, &mut report)?,
+        }
         self.linux.remove(&mut report)?;
         if let Some(folder) = self.files.folder.as_ref().filter(|_| with_colima) {
             self.colima.remove(folder, &mut report)?;

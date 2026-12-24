@@ -235,6 +235,7 @@ mod outside {
     use std::os::unix::fs::symlink;
 
     use super::*;
+    use crate::uninstall::Here;
 
     const ADDED: &str = "\n# openherd\nexport PATH=\"$HOME/.local/bin:$PATH\"\n";
 
@@ -310,6 +311,27 @@ mod outside {
             let rc = std::fs::read_to_string(home.join(".zshrc")).unwrap();
             assert!(rc.contains("# openherd"), "it's on the PATH still");
             assert!(!docker.borrow().machines.is_empty());
+        });
+    }
+
+    #[test]
+    fn nothing_in_colima_is_said_to_stay_when_it_goes() {
+        installed(|home| {
+            let mut things = openherds();
+            things.push(container("mine", "id-openherd-agent:latest", &[], &[]));
+            let docker = Docker::new(things);
+            colima(home, &docker);
+            let whole = How {
+                colima: true,
+                ..YES
+            };
+            with_fake(fake(&docker), || {
+                let here = Here::find(whole).unwrap();
+                assert!(!here.before(whole).stays.join(" ").contains("mine"));
+                let after = here.remove(true, false).unwrap();
+                assert!(!after.stays.join(" ").contains("mine"), "{:?}", after.stays);
+            });
+            assert!(docker.borrow().machines.is_empty());
         });
     }
 

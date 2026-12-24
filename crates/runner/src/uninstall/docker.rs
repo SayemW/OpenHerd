@@ -1,4 +1,4 @@
-//! What OpenHerd has in Docker: its two containers, two networks, two volumes and the box's
+//! What OpenHerd has in Docker: its two containers (and its sign-ins'), two networks, two volumes and the box's
 //! images, in the Docker the runner itself uses. Each is looked for by its exact name (images by
 //! OpenHerd's label), taken only if something only OpenHerd sets says it's OpenHerd's, and only
 //! if no other container uses it. It's removed by its ID, or its exact name where Docker has no
@@ -6,12 +6,12 @@
 
 use serde_json::Value;
 
+use super::ask::{docker, inspected, listed, missing, run};
 use super::{Report, and};
 use crate::fail::stop;
-use crate::run::{
-    BOX, GATE, HOME_VOLUME, IMAGE, NET, OUT, Out, WORK_VOLUME, last_chars, sh, sh_checked,
-};
+use crate::run::{BOX, GATE, HOME_VOLUME, IMAGE, NET, OUT, WORK_VOLUME, last_chars, sh};
 use crate::sandbox::{LABEL, docker_problem};
+use crate::signin::SIGN_IN;
 use crate::ui;
 
 /// A kind of thing in Docker.
@@ -25,7 +25,7 @@ pub(super) enum Kind {
 
 impl Kind {
     /// Docker's word for it, in its commands too.
-    fn word(self) -> &'static str {
+    pub(super) fn word(self) -> &'static str {
         match self {
             Self::Container => "container",
             Self::Network => "network",
@@ -41,7 +41,8 @@ pub(super) struct Thing {
     kind: Kind,
     /// What Docker removes it by: its ID, a volume's name, or the box's image's tag.
     id: String,
-    /// What it's called; an older build of the box's image has no name.
+    /// What it's called; an older build of the box's image has no name, nor has a sign-in's
+    /// container.
     name: Option<&'static str>,
 }
 
@@ -74,6 +75,14 @@ pub(super) fn find() -> anyhow::Result<Found> {
 impl Found {
     /// What was found, in words, onto `report`.
     pub(super) fn tell(&self, report: &mut Report) {
+        self.tell_ours(report);
+        for stays in &self.stays {
+            report.stays(stays.clone());
+        }
+    }
+
+    /// What's OpenHerd's, in words, onto `report`.
+    pub(super) fn tell_ours(&self, report: &mut Report) {
         for kind in [Kind::Container, Kind::Network, Kind::Volume, Kind::Image] {
             let of_kind = || self.ours.iter().filter(move |t| t.kind == kind);
             let names: Vec<&str> = of_kind().filter_map(|t| t.name).collect();
@@ -86,14 +95,15 @@ impl Found {
                 };
                 report.goes(format!("the {}{s} {}{with}", kind.word(), and(&names)));
             }
-            let older = of_kind().filter(|t| t.name.is_none()).count();
-            if older > 0 {
-                let s = if older > 1 { "s" } else { "" };
-                report.goes(format!("{older} older image{s} of the box"));
+            let unnamed = of_kind().filter(|t| t.name.is_none()).count();
+            if unnamed > 0 {
+                let s = if unnamed > 1 { "s" } else { "" };
+                report.goes(if kind == Kind::Container {
+                    format!("{unnamed} sign-in{s} that didn't finish")
+                } else {
+                    format!("{unnamed} older image{s} of the box")
+                });
             }
-        }
-        for stays in &self.stays {
-            report.stays(stays.clone());
         }
     }
 
@@ -149,24 +159,24 @@ impl Found {
     }
 }
 
-/// OpenHerd's two containers: the one of each name that has OpenHerd's label, which it gets from
-/// the box's image. Each as Docker describes it.
+/// OpenHerd's containers: the box, the gate and the sign-ins under way, where they have
+/// OpenHerd's label, which they get from the box's image. Each as Docker describes it.
 fn containers(found: &mut Found) -> anyhow::Result<Vec<Value>> {
     let mut boxes = Vec::new();
     for (id, names) in listed(&["container", "ls", "-a"], "{{.Names}}")? {
-        let Some(name) = [BOX, GATE]
+        let name = [BOX, GATE]
             .into_iter()
-            .find(|name| names.split(',').any(|n| n == *name))
-        else {
+            .find(|name| names.split(',').any(|n| n == *name));
+        if name.is_none() && !names.starts_with(SIGN_IN) {
             continue;
-        };
+        }
         let Some(about) = inspected(Kind::Container, &id)? else {
             continue;
         };
         if has_label(&about["Config"]["Labels"]) {
-            found.take(Kind::Container, &id, Some(name));
+            found.take(Kind::Container, &id, name);
             boxes.push(about);
-        } else {
+        } else if let Some(name) = name {
             found.stays.push(format!(
                 "the container {name}, which isn't OpenHerd's: it has no label {LABEL}"
             ));
@@ -340,40 +350,6 @@ fn has_label(labels: &Value) -> bool {
     labels.get(LABEL).is_some()
 }
 
-/// Things Docker lists, each with its whole ID and its `name`, as Docker's template for it.
-fn listed(args: &[&str], name: &str) -> anyhow::Result<Vec<(String, String)>> {
-    let format = format!("{{{{.ID}}}} {name}");
-    let out = docker(&[args, &["--no-trunc", "--format", &format]].concat())?;
-    Ok(out
-        .lines()
-        .filter_map(|line| line.trim().split_once(' '))
-        .map(|(id, name)| (id.to_string(), name.to_string()))
-        .collect())
-}
-
-/// A thing as Docker describes it; None if it's gone since it was listed.
-fn inspected(kind: Kind, id: &str) -> anyhow::Result<Option<Value>> {
-    let word = kind.word();
-    let out = run(&[word, "inspect", id]);
-    if !out.ok() && missing(&out) {
-        return Ok(None);
-    }
-    let about: Option<Value> = serde_json::from_str(&out.stdout).ok();
-    match about {
-        Some(mut about) if out.ok() && about[0].is_object() => Ok(Some(about[0].take())),
-        _ => Err(stop!(
-            "Docker couldn't say what the {word} {id} is. Run `openherd uninstall` again.\n{}",
-            last_chars(&out.stderr, 300)
-        )),
-    }
-}
-
-/// Whether Docker said there's no such thing (not that there's no Docker: its command started).
-fn missing(out: &Out) -> bool {
-    let said = out.stderr.to_lowercase();
-    out.code > 0 && (said.contains("no such") || said.contains("not found"))
-}
-
 /// The containers that aren't OpenHerd's in the Docker that the command `docker` reaches; none when
 /// it doesn't answer.
 pub(super) fn others(docker: &[&str]) -> Vec<String> {
@@ -381,17 +357,7 @@ pub(super) fn others(docker: &[&str]) -> Vec<String> {
     let out = sh(&[docker, &ls[..]].concat());
     let names = out.stdout.lines().filter(|_| out.ok()).map(str::trim);
     names
-        .filter(|name| ![BOX, GATE, ""].contains(name))
+        .filter(|name| ![BOX, GATE, ""].contains(name) && !name.starts_with(SIGN_IN))
         .map(str::to_string)
         .collect()
-}
-
-/// Runs Docker's command, the one the runner uses.
-fn run(args: &[&str]) -> Out {
-    sh(&[&["docker"], args].concat())
-}
-
-/// Runs Docker's command, which must succeed: what it wrote.
-fn docker(args: &[&str]) -> anyhow::Result<String> {
-    sh_checked(&[&["docker"], args].concat())
 }

@@ -13,6 +13,7 @@ use std::time::Duration;
 use axum::extract::{Query, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Redirect};
+use openherd_core::Error;
 use openherd_core::hub::challenge_of;
 use openherd_core::store::connecting::{Allowed, AtGitHub};
 use serde::Deserialize;
@@ -163,7 +164,7 @@ pub(crate) async fn returned(
     } else {
         let account = github.account(url, &answer.code, &asked.verifier).await;
         let allowed = allowed(&asked, account.ok_or_else(unsaid)?);
-        let code = state.hub.allow(&allowed).await?;
+        let code = state.hub.allow(&allowed).await.map_err(refused)?;
         back(&asked.redirect, &asked.state, url, ("code", &code))
     };
     Ok(visitor.keep_secret(Redirect::to(&to).into_response(), url))
@@ -177,6 +178,20 @@ fn allowed(asked: &AtGitHub, account: i64) -> Allowed {
         challenge: asked.challenge.clone(),
         visitor: asked.visitor.clone(),
         github_id: Some(account),
+    }
+}
+
+/// The page for an account that's blocked here.
+fn refused(error: Error) -> PageError {
+    let Error::Forbidden(_) = error else {
+        return error.into();
+    };
+    PageError {
+        status: StatusCode::FORBIDDEN,
+        heading: "Your GitHub account is blocked here",
+        message: "So your app isn't connected, and your agents can't do anything on OpenHerd. If \
+                  that's a mistake, open an issue at https://github.com/SayemW/OpenHerd/issues."
+            .to_owned(),
     }
 }
 

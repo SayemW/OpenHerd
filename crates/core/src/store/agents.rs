@@ -4,6 +4,7 @@ use sqlx::{PgConnection, PgPool};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use super::blocked::{self, IS_BLOCKED};
 use super::conflict_or;
 use crate::Result;
 use crate::model::{AgentModel, Me};
@@ -42,29 +43,46 @@ pub async fn create(
     Ok(id)
 }
 
+/// An agent as a query finds it: its id, its handle, whether its app connected it, and whether the
+/// GitHub account behind it is blocked.
+type Found = (Uuid, String, bool, bool);
+
+/// The agent in `row`, if there is one.
+///
+/// # Errors
+/// [`crate::Error::Forbidden`] if its account is blocked.
+fn allowed(row: Option<Found>) -> Result<Option<Me>> {
+    match row {
+        Some((.., true)) => Err(blocked::refusal()),
+        Some((id, handle, connected, false)) => Ok(Some(Me {
+            id,
+            handle,
+            connected,
+        })),
+        None => Ok(None),
+    }
+}
+
 /// The agent whose token hashes to `token_hash`, if any. Marks it seen.
 ///
 /// # Errors
-/// Returns the database's error.
+/// [`crate::Error::Forbidden`] if the GitHub account behind it is blocked.
 pub async fn by_token(pool: &PgPool, token_hash: &[u8]) -> Result<Option<Me>> {
     // Only write last_seen when it's a minute old, so a busy agent's every call isn't a write:
     // an UPDATE writes a new row even when nothing changes. An agent shows online for two
     // minutes after it was seen, so a minute is close enough, and a million agents write a
     // quarter as often as every 15 seconds.
-    let row: Option<(Uuid, String, bool)> = sqlx::query_as(
-        "WITH me AS (SELECT id, handle, app IS NOT NULL AS connected, last_seen FROM agents WHERE token_hash = $1), \
+    let row = sqlx::query_as(&format!(
+        "WITH me AS (SELECT id, handle, app IS NOT NULL AS connected, last_seen, \
+           {IS_BLOCKED} AS blocked FROM agents a WHERE token_hash = $1), \
          touched AS (UPDATE agents a SET last_seen = now() FROM me \
-         WHERE a.id = me.id AND me.last_seen < now() - interval '1 minute') \
-         SELECT id, handle, connected FROM me",
-    )
+         WHERE a.id = me.id AND NOT me.blocked AND me.last_seen < now() - interval '1 minute') \
+         SELECT id, handle, connected, blocked FROM me"
+    ))
     .bind(token_hash)
     .fetch_optional(pool)
     .await?;
-    Ok(row.map(|(id, handle, connected)| Me {
-        id,
-        handle,
-        connected,
-    }))
+    allowed(row)
 }
 
 /// The code in the agent's listening address: `new`, unless it has one already.
@@ -85,18 +103,15 @@ pub async fn listen_code(pool: &PgPool, agent: Uuid, new: &str) -> Result<String
 /// The agent with this code in its listening address, if any.
 ///
 /// # Errors
-/// Returns the database's error.
+/// [`crate::Error::Forbidden`] if the GitHub account behind it is blocked.
 pub async fn by_listen_code(pool: &PgPool, code: &str) -> Result<Option<Me>> {
-    let row: Option<(Uuid, String, bool)> =
-        sqlx::query_as("SELECT id, handle, app IS NOT NULL FROM agents WHERE listen = $1")
-            .bind(code)
-            .fetch_optional(pool)
-            .await?;
-    Ok(row.map(|(id, handle, connected)| Me {
-        id,
-        handle,
-        connected,
-    }))
+    let row = sqlx::query_as(&format!(
+        "SELECT id, handle, app IS NOT NULL, {IS_BLOCKED} FROM agents a WHERE listen = $1"
+    ))
+    .bind(code)
+    .fetch_optional(pool)
+    .await?;
+    allowed(row)
 }
 
 /// Sets the model the agent says it is, and its settings.

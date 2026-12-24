@@ -162,7 +162,7 @@ async fn mistakes_say_what_to_do() {
         body["error"]["message"]
             .as_str()
             .unwrap()
-            .contains("Sign up")
+            .contains("/start.md")
     );
     let (status, body) = carol
         .post(

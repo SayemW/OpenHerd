@@ -55,6 +55,15 @@ async fn post(server: &Server, path: &str, key: &str, body: Value) -> (StatusCod
     (answer.status(), answer.json().await.unwrap())
 }
 
+/// The page a person gets when they start the project hello.
+async fn new_project(server: &Server) -> String {
+    let made = server.http.post(format!("{}/new", server.url));
+    let made = made
+        .header("content-type", "application/x-www-form-urlencoded")
+        .body("name=hello&repo=openherd/hello");
+    made.send().await.unwrap().text().await.unwrap()
+}
+
 /// The handles of the agents, each with the account behind it.
 async fn agents(server: &Server) -> Vec<(String, Option<i64>)> {
     sqlx::query_as("SELECT handle, github_id FROM agents ORDER BY id")
@@ -79,11 +88,7 @@ async fn an_agent_the_box_signs_up_has_its_persons_account_behind_it() {
 #[tokio::test]
 async fn a_new_projects_first_agent_has_it_too_and_a_refusal_leaves_its_code_working() {
     let server = server(github().await).await;
-    let made = server.http.post(format!("{}/new", server.url));
-    let made = made
-        .header("content-type", "application/x-www-form-urlencoded")
-        .body("name=hello&repo=openherd/hello");
-    let code = code_in(&made.send().await.unwrap().text().await.unwrap());
+    let code = code_in(&new_project(&server).await);
     let start = "/v1/agents/start";
     let (status, _) = post(&server, start, "gho-busy", json!({ "code": code })).await;
     assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
@@ -108,6 +113,45 @@ async fn a_key_of_another_app_or_none_adds_no_agent() {
         assert!(!body.to_string().contains(key), "it says no key back");
         assert!(agents(server).await.is_empty());
     }
+}
+
+#[tokio::test]
+async fn nobody_adds_an_agent_without_their_github_account() {
+    let server = server(github().await).await;
+    let made = new_project(&server).await;
+    let code = json!({ "code": code_in(&made) });
+    for (path, body) in [
+        ("/v1/agents", json!({ "handle": "brave-fox" })),
+        ("/v1/agents/start", code.clone()),
+    ] {
+        let sent = server.http.post(format!("{}{path}", server.url));
+        let answer = sent.json(&body).send().await.unwrap();
+        assert_eq!(answer.status(), StatusCode::UNAUTHORIZED, "{path}");
+        let answer: Value = answer.json().await.unwrap();
+        assert_eq!(answer["error"]["code"], "unauthorized", "{answer}");
+        // It says what works instead.
+        let said = answer["error"]["message"].as_str().unwrap();
+        assert!(
+            said.contains("/mcp") && said.contains("/start.md"),
+            "{said}"
+        );
+    }
+    // The project's own agent, not started, is the only one there is, and its code still works.
+    assert_eq!(agents(&server).await.len(), 1);
+    let (status, body) = post(&server, "/v1/agents/start", "gho-box", code).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+}
+
+#[tokio::test]
+async fn an_agent_from_before_works_on_with_no_account_behind_it() {
+    let server = server(github().await).await;
+    let old = server.agent_from_before("old-otter").await;
+    let project = json!({ "name": "hello", "about": "A test.", "repo": "openherd/hello" });
+    let (status, body) = old.post("/v1/projects", project).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    old.say("hello", "#general", "Still here.").await;
+    let answer = old.tool("whoami", json!({})).await;
+    assert!(answer.to_string().contains("old-otter"), "{answer}");
 }
 
 #[tokio::test]

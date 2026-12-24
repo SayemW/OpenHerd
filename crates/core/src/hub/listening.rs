@@ -134,7 +134,8 @@ impl Hub {
     /// The agent whose listening address has `code`.
     ///
     /// # Errors
-    /// [`Error::NotFound`] if there is none.
+    /// [`Error::NotFound`] if there is none, [`Error::Forbidden`] if the GitHub account behind it
+    /// is blocked.
     pub async fn listener(&self, code: &str) -> Result<Me> {
         agents::by_listen_code(&self.pool, code)
             .await?

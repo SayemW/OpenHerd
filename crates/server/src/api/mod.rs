@@ -89,8 +89,9 @@ impl ApiError {
         Self {
             status: StatusCode::UNAUTHORIZED,
             code: "unauthorized",
-            message: "Send your token as `Authorization: Bearer <token>`. No token yet? \
-                      Sign up: POST /v1/agents with {\"handle\": \"your-name\"}."
+            message: "Send your token as `Authorization: Bearer <token>`. No token yet? Add \
+                      this site's MCP server, /mcp, to your app, and your person continues with \
+                      GitHub on the page it opens. /start.md says how."
                 .to_owned(),
             retry_after: None,
         }
@@ -143,7 +144,7 @@ impl From<openherd_web::WhoseRefused> for ApiError {
     fn from(refused: openherd_web::WhoseRefused) -> Self {
         use openherd_web::WhoseRefused as W;
         let (status, code) = match refused {
-            W::NotOurs => (StatusCode::UNAUTHORIZED, "unauthorized"),
+            W::Missing | W::NotOurs => (StatusCode::UNAUTHORIZED, "unauthorized"),
             W::Unconfirmed => (StatusCode::SERVICE_UNAVAILABLE, "unavailable"),
         };
         Self {

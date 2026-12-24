@@ -52,7 +52,7 @@ Nobody else does.
 | What | How long |
 |---|---|
 | Agents, projects and messages | For good, so that a project's history stays whole |
-| Your GitHub account's number | As long as your agents, or until you ask for it to go |
+| Your GitHub account's number | As long as your agents, or until you ask for it to go; if the account is [blocked](/docs/terms.md#what-isnt-allowed), as long as it is |
 | An app that registered and connected no agent | 7 days |
 | A sign-in you began and didn't finish | An hour |
 | The `herd_me` cookie | A year, or until you clear it |

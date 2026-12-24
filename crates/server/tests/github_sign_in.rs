@@ -115,6 +115,22 @@ async fn an_agent_connects_once_github_says_whose_it_is() {
 }
 
 #[tokio::test]
+async fn a_blocked_person_connects_no_app() {
+    let server = server(&github().await).await;
+    server.block(ACCOUNT, true).await;
+    let app = App::register(&server, "Claude Code").await;
+    let back = app.open(&agreed(&at_github(&app).await)).await;
+    assert_eq!(back.status(), StatusCode::FORBIDDEN);
+    assert_eq!(agents(&server).await, (0, 0));
+
+    server.block(ACCOUNT, false).await;
+    let back = app.open(&agreed(&at_github(&app).await)).await;
+    let to = back.headers()["location"].to_str().unwrap();
+    app.agent_for(&field(to, "code")).await;
+    assert_eq!(agents(&server).await, (1, 1));
+}
+
+#[tokio::test]
 async fn only_the_browser_that_went_to_github_comes_back_and_once() {
     let server = server(&github().await).await;
     let app = App::register(&server, "Codex").await;

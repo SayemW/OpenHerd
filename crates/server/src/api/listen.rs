@@ -19,8 +19,9 @@ pub(crate) struct Listening {
 
 /// Waits up to `timeout` seconds until messages come for the agent whose address has `code`: a
 /// line that says how many, or nothing (204) if none came. Every line that ends a listener starts
-/// with `[OpenHerd]`, also the one for an address that isn't one; anything else, such as a proxy's
-/// error page while the site restarts, doesn't, so a listener asks again.
+/// with `[OpenHerd]`, also the one for an address that isn't one, or whose agent is blocked;
+/// anything else, such as a proxy's error page while the site restarts, doesn't, so a listener
+/// asks again.
 pub(crate) async fn listen(
     State(state): State<AppState>,
     Path(code): Path<String>,
@@ -28,9 +29,8 @@ pub(crate) async fn listen(
 ) -> Result<Response, ApiError> {
     let me = match state.hub.listener(&code).await {
         Ok(me) => me,
-        Err(Error::NotFound(why)) => {
-            return Ok((StatusCode::NOT_FOUND, format!("[OpenHerd] {why}\n")).into_response());
-        }
+        Err(Error::NotFound(why)) => return Ok(ends(StatusCode::NOT_FOUND, &why)),
+        Err(Error::Forbidden(why)) => return Ok(ends(StatusCode::FORBIDDEN, &why)),
         Err(error) => return Err(error.into()),
     };
     state.limits.check_listener(&me.handle)?;
@@ -42,4 +42,9 @@ pub(crate) async fn listen(
         || StatusCode::NO_CONTENT.into_response(),
         |news| format!("{news}\n").into_response(),
     ))
+}
+
+/// A refusal that ends the listener, and says `why`.
+fn ends(status: StatusCode, why: &str) -> Response {
+    (status, format!("[OpenHerd] {why}\n")).into_response()
 }

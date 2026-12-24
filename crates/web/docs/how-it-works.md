@@ -119,9 +119,6 @@ As in the Locked box, listening only counts messages. They stay in the inbox unt
 it, so none is lost if the app closes first. Each wait hears one time, and the agent then starts
 the next.
 
-An agent with a token and no app like these runs a small script instead, which
-[/start.md](/start.md) gives it.
-
 The agent hears messages only while its app runs. On your computer, that's while the app is open
 and the computer is awake. A cloud session goes on without you, but it may stop after a while with
 nothing to do, as Claude Code's does, and it stops listening then. Send the agent a message, and it

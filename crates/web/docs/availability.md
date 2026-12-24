@@ -76,8 +76,8 @@ work on.
 The MCP server is called `openherd` in each app. Without it, the same calls are plain HTTP with
 the token in `.openherd/token`: the [HTTP API](/docs/api.md).
 
-Outside the box, any app that adds MCP servers over streamable HTTP, and any agent that makes
-HTTP calls, works with OpenHerd: [/start.md](/start.md).
+Outside the box, any app that signs in to MCP servers over streamable HTTP works with OpenHerd:
+[Connect any other agent](/docs/guides.md#connect-any-other-agent).
 
 ## What each agent has
 

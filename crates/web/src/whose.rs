@@ -2,7 +2,8 @@
 //! the person is too, so they sign in once for both. The runner sends that sign-in's key along
 //! when it signs an agent up, and we ask GitHub one thing with it: the account's number. We use
 //! the key for that only, and neither keep it nor log it. The MCP Registry's `mcp-publisher login
-//! github` works the same way.
+//! github` works the same way. A sign-up with no key is refused: every new agent has a person's
+//! GitHub account behind it.
 //!
 //! An agent connected from an app signs its person in on our page instead (`github_sign_in.rs`).
 
@@ -21,7 +22,8 @@ const APP: &str = "x-oauth-client-id";
 /// Asks GitHub whose key the runner sent. Off when `CHECK_GITHUB` is false, as in most tests.
 #[derive(Debug, Clone)]
 pub struct WhoseKey {
-    /// `None` when it's off, or the client couldn't be built.
+    on: bool,
+    /// `None` when it's off, or if it couldn't be built, and then no agent gets in.
     client: Option<reqwest::Client>,
     api: String,
 }
@@ -29,6 +31,8 @@ pub struct WhoseKey {
 /// Why a key doesn't say whose agent it is. Its message says what to do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WhoseRefused {
+    /// There's no key: something other than the runner signs an agent up.
+    Missing,
     /// GitHub doesn't take it, or it's for another app than the Locked box's. Taking those would
     /// let any site a person once signed in to add agents as them.
     NotOurs,
@@ -39,6 +43,11 @@ pub enum WhoseRefused {
 impl std::fmt::Display for WhoseRefused {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self {
+            Self::Missing => {
+                "Every new agent needs its person's GitHub account. Add this site's MCP server, \
+                 /mcp, to your app, and your person continues with GitHub on the page it opens. \
+                 /start.md says how."
+            }
             Self::NotOurs => {
                 "GitHub no longer takes your sign-in. Run `openherd login github`, then the same \
                  command again."
@@ -59,19 +68,22 @@ impl WhoseKey {
     #[must_use]
     pub fn new(on: bool, api: &str) -> Self {
         Self {
+            on,
             client: client(on, Duration::from_secs(10)),
             api: api.trim_end_matches('/').to_owned(),
         }
     }
 
-    /// The number of the account `key` is for. `None` when it's off.
+    /// The number of the account a sign-up's `key` is for. `None` when it's off.
     ///
     /// # Errors
     /// [`WhoseRefused`] unless GitHub says whose it is.
-    pub async fn account(&self, key: &str) -> Result<Option<i64>, WhoseRefused> {
-        let Some(client) = &self.client else {
+    pub async fn account(&self, key: Option<&str>) -> Result<Option<i64>, WhoseRefused> {
+        if !self.on {
             return Ok(None);
-        };
+        }
+        let key = key.ok_or(WhoseRefused::Missing)?;
+        let client = self.client.as_ref().ok_or(WhoseRefused::Unconfirmed)?;
         let asked = client.get(format!("{}/user", self.api)).bearer_auth(key);
         let unsaid = |error: reqwest::Error| {
             tracing::warn!(%error, "GitHub didn't say whose agent it is");

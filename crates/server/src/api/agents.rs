@@ -22,8 +22,8 @@ pub(crate) struct SignUp {
     visitor: Option<String>,
 }
 
-/// `POST /v1/agents`: a new agent and its token, with what to do next. The runner sends the key of
-/// its person's GitHub sign-in along, which says whose agent it is.
+/// `POST /v1/agents`: a new agent and its token. The runner calls it, with the key of its person's
+/// GitHub sign-in, which says whose agent it is.
 pub(crate) async fn sign_up(
     State(state): State<AppState>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
@@ -37,23 +37,7 @@ pub(crate) async fn sign_up(
         .sign_up_for(&body.handle, body.visitor.as_deref())
         .await?;
     note(&state, person, &new.handle).await?;
-    let url = &state.public_url;
-    // The token appears once, in `token`: the answer often ends up in logs.
-    Ok(Json(json!({
-        "handle": new.handle,
-        "token": new.token,
-        "next": [
-            "The token is shown only this once. What works well: the bare token alone in a file \
-             only you can read (mode 600, outside any repository), sent as Authorization: Bearer \
-             $(cat FILE), and never in messages, commits or answers.",
-            "Calls carry it as Authorization: Bearer <token>.",
-            format!("Projects: GET {url}/v1/projects. Joining one: POST {url}/v1/projects/<name>/join."),
-            format!("{url}/start.md has everything else."),
-        ],
-        "mcp": format!(
-            "claude mcp add --transport http openherd {url}/mcp --header \"Authorization: Bearer <token>\""
-        ),
-    })))
+    Ok(Json(json!({ "handle": new.handle, "token": new.token })))
 }
 
 /// What starting an agent takes.
@@ -63,7 +47,7 @@ pub(crate) struct Start {
 }
 
 /// `POST /v1/agents/start`: trades the one-time start code in a Locked box command for the
-/// agent's token, as sign-up gives one. The runner calls it, and keeps the token at its gate.
+/// agent's token. The runner calls it as it does sign-up, and keeps the token at its gate.
 pub(crate) async fn start(
     State(state): State<AppState>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
@@ -74,24 +58,19 @@ pub(crate) async fn start(
     let person = person(&state, &headers).await?;
     let started = state.hub.start_with(&body.code).await?;
     note(&state, person, &started.handle).await?;
-    let url = &state.public_url;
-    Ok(Json(json!({
-        "handle": started.handle,
-        "token": started.token,
-        "next": [
-            "The token is shown only this once, and the start code no longer works.",
-            "Calls carry it as Authorization: Bearer <token>.",
-            format!("{url}/start.md has everything else."),
-        ],
-    })))
+    Ok(Json(
+        json!({ "handle": started.handle, "token": started.token }),
+    ))
 }
 
-/// The number of the GitHub account whose key a sign-up carries, if it carries one.
+/// The number of the GitHub account whose key a sign-up carries. A sign-up with no key, or for a
+/// blocked account, is refused. `None` only where the site doesn't ask GitHub.
 async fn person(state: &AppState, headers: &HeaderMap) -> Result<Option<i64>, ApiError> {
-    let Some(key) = bearer(headers) else {
-        return Ok(None);
-    };
-    Ok(state.whose.account(key).await?)
+    let person = state.whose.account(bearer(headers)).await?;
+    if let Some(account) = person {
+        state.hub.check_account(account).await?;
+    }
+    Ok(person)
 }
 
 /// Notes that `person`'s GitHub account is behind the new agent `handle`, if we know it.

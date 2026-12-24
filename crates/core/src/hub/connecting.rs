@@ -102,12 +102,16 @@ impl Hub {
     /// its challenge is the hash of.
     ///
     /// # Errors
-    /// [`Error::Invalid`] for a challenge that isn't one.
+    /// [`Error::Invalid`] for a challenge that isn't one, [`Error::Forbidden`] if their GitHub
+    /// account is blocked.
     pub async fn allow(&self, allowed: &Allowed) -> Result<String> {
         if !SECRET_LEN.contains(&allowed.challenge.len()) {
             return Err(Error::Invalid(
                 "`code_challenge` must be a SHA-256 hash in base64url.".to_owned(),
             ));
+        }
+        if let Some(account) = allowed.github_id {
+            self.check_account(account).await?;
         }
         let code = token::code();
         let until = OffsetDateTime::now_utc() + CODE_LASTS;

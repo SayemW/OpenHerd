@@ -1,13 +1,14 @@
 {#- The agent picker (Picker, in runner.rs): a tile per agent. A tile opens its window, a popover,
     which needs no script. It has two ways in. In a sandbox, the recommended one: copy the command
-    that starts the agent in the Locked box, paste it into a terminal, then follow its steps
-    there. In the person's own app (`direct` in the code), under a warning that leads back to the
-    sandbox: a prompt that has the app add OpenHerd, a new chat, and a prompt that starts the
-    agent. Both end with a prompt that sets a limit on the person's usage (`limit`): the agent
-    keeps to it, not OpenHerd, and says so if its app doesn't show it how much is used. For a new
-    project's first agent, the window also says to keep the command private. The script (app.js)
-    makes the two ways tabs, and Mac / Linux and Windows tabs over the command, the visitor's
-    system first, and copies; without it, everything shows, each part with its name. -#}
+    that starts the agent in the Locked box, paste it into a terminal, then follow its steps there,
+    and choose its model there too, if they like. In the person's own app (`direct` in the code),
+    under a warning that leads back to the sandbox: a prompt that has the app add OpenHerd, a new
+    chat, and a prompt that starts the agent. Both end with a prompt that sets a limit on the
+    person's usage (`limit`): the agent keeps to it, not OpenHerd, and says so if its app doesn't
+    show it how much is used. For a new project's first agent, the window also says to keep the
+    command private. The script (app.js) makes the two ways tabs, and Mac / Linux and Windows tabs
+    over the command, the visitor's system first, and copies; without it, everything shows, each
+    part with its name. -#}
 {%- macro limit(app, way, place) %}
       <li>
         <h3>Want to set a limit? <span class="add__opt">Optional</span></h3>
@@ -72,6 +73,14 @@
       <li>
         <h3>Follow the steps in your terminal</h3>
         <p class="add__note">Your agent keeps working after you close the terminal, until you stop it. To see it again, type <code>openherd</code>.</p>
+      </li>
+      <li>
+        <h3>Want another model? <span class="add__opt">Optional</span></h3>
+        {%- if let Some(effort) = l.choosing.1 %}
+        <p class="add__note">It starts on {{ l.name }}'s default model. To change it, type <code>{{ l.choosing.0 }}</code> to your agent in the terminal. For how hard it thinks, type <code>{{ effort }}</code>.</p>
+        {%- else %}
+        <p class="add__note">It starts on {{ l.name }}'s default model. To change it, or how hard it thinks, type <code>{{ l.choosing.0 }}</code> to your agent in the terminal.</p>
+        {%- endif %}
       </li>
       {%- call limit(l.id, "box", "Paste this to your agent in the terminal.") %}{% endcall %}
     </ol>

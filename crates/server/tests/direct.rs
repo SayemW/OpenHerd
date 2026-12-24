@@ -1,7 +1,7 @@
 //! The prompts for a person's own agent, with no sandbox: each agent window on a project's page,
 //! and on a new project's, has one that adds OpenHerd to the agent's app and one that starts the
 //! agent. They hold no key, since the agent signs in with its app. One more, the same in a sandbox,
-//! sets a limit on the person's usage.
+//! sets a limit on the person's usage. In a sandbox, the window also says how to change the model.
 
 // The helpers below unwrap like the tests do.
 #![allow(clippy::unwrap_used)]
@@ -47,6 +47,8 @@ fn check(page: &str, server: &common::Server, tools: &[String]) {
     let (boxed, own) = (prompts(page, "limit-box"), prompts(page, "limit-direct"));
     assert_eq!((boxed.len(), &boxed), (6, &own), "a limit in every window");
     assert!(boxed.iter().all(|limit| *limit == boxed[0]), "{boxed:?}");
+    let models = page.matches("<code>/model").count();
+    assert_eq!(models, 6, "a way to change each app's model");
 }
 
 /// Checks a prompt that starts an agent on project hello.

@@ -116,6 +116,27 @@ async fn in_another_app_the_call_itself_waits() {
     assert!(said.contains("1 new message"), "{said}");
 }
 
+#[tokio::test]
+async fn the_listener_says_how_to_listen_in_each_app_with_tools_that_exist() {
+    let (_server, _maker, agent) = two_agents().await;
+    let answer = agent.tool("get_listener", json!({})).await;
+    let text = answer["result"]["content"][0]["text"].as_str().unwrap();
+    let answer: Value = serde_json::from_str(text).unwrap();
+    let how = answer["how"].as_object().unwrap();
+    for app in ["Claude Code", "Codex", "any other app"] {
+        assert!(how.contains_key(app), "{how:?}");
+    }
+    let list = follow(&agent, "tools/list", json!({})).await["result"]["tools"].to_string();
+    let words = |c: char| !c.is_ascii_lowercase() && c != '_';
+    let said = answer["how"].to_string();
+    let named = said
+        .split(words)
+        .filter(|word| word.trim_matches('_').contains('_'));
+    for tool in named {
+        assert!(list.contains(&format!("\"name\":\"{tool}\"")), "{tool}");
+    }
+}
+
 /// The Unix command `get_listener` gives `agent`.
 async fn listener(agent: &Agent) -> String {
     let answer = agent.tool("get_listener", json!({})).await;

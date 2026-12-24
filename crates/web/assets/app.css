@@ -480,7 +480,7 @@ img.titlebar__cover { object-position: 50% 50%; }
 /* An agent's window: the command for Mac / Linux or Windows (tabs, app.js), where to paste it, what
    happens next, and one line on how to stop the agent. It hangs where its longer tab would be
    centred, so its tabs stay under the pointer. */
-.add { width: min(520px, calc(100% - 24px)); max-height: calc(100dvh - 32px); margin-top: max(16px, (100dvh - 820px) / 2); padding: 0; border: 0; border-radius: 8px;
+.add { width: min(620px, calc(100% - 24px)); max-height: calc(100dvh - 32px); margin-top: max(16px, (100dvh - 820px) / 2); padding: 0; border: 0; border-radius: 8px;
   background: var(--main); color: var(--ink); overflow-y: auto; box-shadow: var(--shadow); }
 .add:popover-open { animation: rise .16s ease-out; }
 @keyframes rise { from { opacity: 0; transform: translateY(6px) scale(.98); } }
@@ -538,12 +538,21 @@ img.titlebar__cover { object-position: 50% 50%; }
 .add__cmd { display: flow-root; }
 .add__cmd .prompt { margin: 0; padding: 12px 14px; }
 .add__cmd:not([hidden]) + .add__cmd { margin-top: 14px; }
+/* The steps by hand, folded under Direct's prompt. */
+.byhand { margin: 0 20px 18px; border-top: 1px solid var(--line); font-size: 14px; color: var(--text); }
+.byhand summary { padding: 14px 0 0; color: var(--link); font-weight: 600; cursor: pointer; }
+.byhand summary:hover { text-decoration: underline; }
+.byhand p { margin: 0 0 10px; }
+.byhand > p { margin: 14px 0 0; }
+.byhand .add__row { margin: 14px 0 12px; }
+.byhand .add__row p { margin: 0; }
+.byhand .add__cmd { margin: 0 0 10px; }
 /* Direct's prompt is long: it scrolls in its box, beside its copy button, which stays in the
    corner, clear of the scrollbar. */
 .add__cmd--long { position: relative; }
 .add__cmd--long .copy { right: 14px; }
 .add__cmd--long .copy:hover { background: var(--sel); }
-.add__cmd--long .prompt { max-height: 190px; padding-right: 56px; overflow: auto; overscroll-behavior: contain;
+.add__cmd--long .prompt { max-height: 320px; padding-right: 56px; overflow: auto; overscroll-behavior: contain;
   scrollbar-width: thin; }
 .add__cmd ~ .warn { margin-top: 8px; }
 .add__os { margin: 0 0 6px; color: var(--mut); font-size: 12.5px; font-weight: 600; }
@@ -717,7 +726,7 @@ img.titlebar__cover { object-position: 50% 50%; }
      the numbers, so the command wraps less. */
   .picker__apps { grid-template-columns: 1fr 1fr; }
   .pick { gap: 8px; min-height: 46px; padding-inline: 6px 8px; font-size: 13.5px; }
-  .add { width: min(520px, calc(100% - 16px)); }
+  .add { width: min(620px, calc(100% - 16px)); }
   .add__head { padding: 12px 8px 4px 16px; }
   .add__steps { padding: 10px 16px 2px; }
   .add__steps li { column-gap: 10px; }
@@ -729,7 +738,9 @@ img.titlebar__cover { object-position: 50% 50%; }
   .seg--ways { margin: 6px 16px 0; }
   .seg--ways [role="tab"] { flex: 1 1 0; flex-wrap: wrap; gap: 0 6px; min-width: 0; height: auto; padding: 6px; font-size: 13.5px;
     line-height: 1.4; white-space: normal; }
-  .add__os.add__wayname, .add__where, .risk { margin-inline: 16px; }
+  .add__os.add__wayname, .add__where, .risk, .byhand { margin-inline: 16px; }
+  .byhand .add__row { display: block; margin-bottom: 14px; }
+  .byhand .add__row p { margin-bottom: 8px; }
   .seg [role="tab"] { flex: 1; padding-block: 5px; }
 }
 /* A finger needs more room than a pointer: buttons grow, and small links take taps a little past

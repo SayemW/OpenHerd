@@ -50,7 +50,7 @@ fn check(prompt: &str, server: &common::Server, tools: &[String]) {
         assert!(tools.contains(&(*name).to_owned()), "no tool `{name}`");
         count += 1;
     }
-    assert!(count >= 3, "{prompt}");
+    assert!(count >= 2, "{prompt}");
 }
 
 /// The tools an agent that connected with its app has.

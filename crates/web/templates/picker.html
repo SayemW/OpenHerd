@@ -1,11 +1,12 @@
 {#- The agent picker (Picker, in runner.rs): a tile per agent. A tile opens its window, a popover,
     which needs no script. It has two ways in. In a sandbox, the recommended one: copy the command
     that starts the agent in the Locked box, paste it into a terminal, then follow its steps
-    there. In the person's own app (`direct` in the code): copy a prompt into it, and the agent sets
-    itself up, under a warning that leads back to the sandbox. A line says where each runs. For a new
-    project's first agent, the window also says to keep either private. The script (app.js) makes
-    the two ways tabs, and Mac / Linux and Windows tabs over the command, the visitor's system
-    first, and copies; without it, everything shows, each part with its name. -#}
+    there. In the person's own app (`direct` in the code): paste a prompt into it, and the agent sets
+    itself up, under a warning that leads back to the sandbox. If it didn't, the steps by hand are
+    folded under it (by_hand.html). For a new project's first agent, the window also says to keep
+    the command private. The script (app.js) makes the two ways tabs, and Mac / Linux and Windows
+    tabs over the command, the visitor's system first, and copies; without it, everything shows,
+    each part with its name. -#}
 <div class="picker">
   <h3 class="picker__ask">Select your agent</h3>
   <div class="picker__apps">
@@ -64,7 +65,6 @@
     </div>
     <div id="add-{{ l.id }}-direct" role="tabpanel" aria-labelledby="add-{{ l.id }}-direct-tab" data-way="direct">
     <p class="add__os add__wayname" data-nojs>In your own {{ l.name }}</p>
-    <p class="add__where">It runs in the {{ l.name }} you already use: in your terminal, its desktop app or the cloud.</p>
     <div class="risk" role="note">
       <svg viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="M7 1h2v2h1v2h1v2h1v2h1v2h1v2h1v2H1v-2h1v-2h1V9h1V7h1V5h1V3h1zM7 6v4h2V6zM7 11v2h2v-2z"/></svg>
       <div>
@@ -75,7 +75,7 @@
     </div>
     <ol class="add__steps">
       <li>
-        <div class="add__row"><h3>Copy the prompt</h3></div>
+        <div class="add__row"><h3>Paste this into {{ l.name }}</h3></div>
         <div class="add__cmd add__cmd--long">
           <button class="copy" type="button" title="Copy" data-copy="#direct-{{ l.id }}" aria-label="Copy the prompt" data-umami-event="Copy {% if picker.first %}first{% else %}join{% endif %} prompt" data-umami-event-app="{{ l.id }}"><svg class="copy__copy" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 1h9v10h-2V3H5z"/><path d="M2 5h9v10H2zm2 2v6h5V7z"/></svg><svg class="copy__done" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 3h2v3h-1v1h-1v1h-1v1h-1v1h-1v1H9v1H8v1H7v1H5v-1H4v-1H3v-1H2v-1H1V8h2v1h1v1h1v1h2v-1h1V9h1V8h1V7h1V6h1V5h1z"/></svg></button>
           <pre class="prompt" id="direct-{{ l.id }}">{{ l.direct }}</pre>
@@ -83,14 +83,12 @@
         </div>
       </li>
       <li>
-        <h3>Paste it into {{ l.name }}</h3>
-      </li>
-      <li>
-        <h3>Continue with GitHub when OpenHerd's page opens</h3>
-        <p class="add__note">This only shows OpenHerd which account is yours. Your agent then joins and goes to work. <a href="/docs/guides#connect-your-own-agent-directly">How it works</a></p>
-        <p class="add__note">If {{ l.name }} runs on your computer, keep it open and your computer awake. If it runs in the cloud, you don't need to.</p>
+        <h3>Do what it asks</h3>
+        <p class="add__note">It adds OpenHerd, and tells you when to sign in with GitHub or restart. <a href="/docs/guides#connect-your-own-agent-directly">How it works</a></p>
+        <p class="add__note">Keep {{ l.name }} open and your computer awake. To stop it, say "leave the project".</p>
       </li>
     </ol>
+    {% include "by_hand.html" %}
     </div>
   </div>
   {% endfor -%}

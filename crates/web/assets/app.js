@@ -137,12 +137,14 @@
   const WINDOWS = /^win/i.test(system) || /Windows NT/.test(navigator.userAgent);
   const APPLE = /^(mac|iphone|ipad|ios)/i.test(system) || /Mac OS X|iPhone|iPad/.test(navigator.userAgent);
 
-  // An agent's window has two sets of tabs: where the agent runs (way: in a sandbox, the default,
-  // or in the person's own app), and over the sandbox's command, Mac / Linux or Windows (os), the
-  // visitor's system first. A choice holds for every window on the page. Without the script
-  // everything shows, each part with its name (data-nojs), and the tabs stay hidden.
-  const chosen = { os: WINDOWS ? "win" : "mac", way: "box" };
-  const TABS = '[data-os-tabs] [role="tab"], [data-way-tabs] [role="tab"]';
+  // An agent's window has three sets of tabs: where the agent runs (way: in a sandbox, the default,
+  // or in the person's own app); over the sandbox's command, Mac / Linux or Windows (os), the
+  // visitor's system first; and over the steps by hand, a terminal or the desktop app (where). A
+  // choice holds for every window on the page. Without the script everything shows, each part with
+  // its name (data-nojs), and the tabs stay hidden.
+  const chosen = { os: WINDOWS ? "win" : "mac", way: "box", where: "desk" };
+  const SETS = Object.keys(chosen);
+  const TABS = SETS.map((set) => `[data-${set}-tabs] [role="tab"]`).join(", ");
   const choose = (set, value) => {
     chosen[set] = value;
     for (const list of document.querySelectorAll(`[data-${set}-tabs]`)) {
@@ -154,15 +156,14 @@
       list.closest(".add")?.querySelectorAll(`[data-${set}]`).forEach((node) => { node.hidden = node.dataset[set] !== value; });
     }
   };
-  const setOf = (tab) => (tab.parentElement.hasAttribute("data-way-tabs") ? "way" : "os");
+  const setOf = (tab) => SETS.find((set) => tab.parentElement.hasAttribute(`data-${set}-tabs`));
   const systems = (root) => {
-    for (const list of root.querySelectorAll("[data-os-tabs], [data-way-tabs]")) {
+    for (const list of root.querySelectorAll(SETS.map((set) => `[data-${set}-tabs]`).join(", "))) {
       list.closest(".add")?.querySelectorAll("[data-nojs]").forEach((node) => node.remove());
       list.hidden = false;
     }
     for (const button of root.querySelectorAll("[data-use-way]")) button.hidden = false;
-    choose("os", chosen.os);
-    choose("way", chosen.way);
+    for (const set of SETS) choose(set, chosen[set]);
   };
   systems(document);
   document.addEventListener("click", (event) => {

@@ -318,4 +318,15 @@ async fn a_persons_own_app_gets_a_prompt_and_a_guide_to_add_an_agent() {
         let (status, _, _) = get(&server, &format!("/{path}")).await;
         assert_eq!(status, StatusCode::OK, "/{path}");
     }
+    // Every `openherd` command that it names has an entry in the docs.
+    let (_, _, docs) = get(&server, "/docs/commands.md").await;
+    let named: Vec<&str> = guide
+        .split("`openherd ")
+        .skip(1)
+        .map(|rest| rest.split([' ', '`']).next().unwrap())
+        .collect();
+    assert!(named.len() > 10, "{named:?}");
+    for command in named {
+        assert!(docs.contains(&format!("### `{command}`")), "{command}");
+    }
 }

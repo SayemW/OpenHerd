@@ -32,21 +32,13 @@ pub(super) struct CliSignIn {
     pub(super) title: &'static str,
     /// What runs in the container (with `sh -c`), with the person's terminal.
     pub(super) script: &'static str,
-    /// The sign-in in the person's browser, for a CLI that has one and a browser on this computer.
-    pub(super) browser: Option<Browser>,
+    /// What runs there instead for a browser on this computer, if the CLI's sign-in comes back to
+    /// it by itself ([`super::browser::sign_in`]): it writes the link to open.
+    pub(super) browser: Option<&'static str>,
     /// What it saves in `~/out`.
     pub(super) got: &'static str,
     /// Where the gate keeps it, in `state/secrets/`.
     pub(super) keep: &'static str,
-}
-
-/// A CLI's sign-in in the person's browser, which comes back to a port on their computer.
-pub(super) struct Browser {
-    /// What runs in the container (with `sh -c`), in place of `CliSignIn::script`. It writes the
-    /// link to open.
-    pub(super) script: &'static str,
-    /// The port the browser comes back to.
-    pub(super) back: u16,
 }
 
 /// The sign-ins that run in a container: what each runs, what it saves in `~/out`, and where the
@@ -59,10 +51,9 @@ pub(super) const SIGN_INS: [CliSignIn; 4] = [
         script: "codex login --device-auth && cp ~/.codex/auth.json ~/out/",
         // Codex's usual sign-in: the one by code needs a ChatGPT setting that's off at first. The
         // container has no browser to open, and stays a moment for the last page to get through.
-        browser: Some(Browser {
-            script: "BROWSER=true timeout 900 codex login && cp ~/.codex/auth.json ~/out/ && sleep 1",
-            back: 1455,
-        }),
+        browser: Some(
+            "BROWSER=true timeout 900 codex login && cp ~/.codex/auth.json ~/out/ && sleep 1",
+        ),
         got: "auth.json",
         keep: "codex_login.json",
     },
@@ -132,7 +123,7 @@ fn sign_in(which: &str) -> anyhow::Result<()> {
         // A code to enter on github.com: nothing to type here.
         return login_github();
     }
-    if !tty() {
+    if !tty() && !in_browser(which) {
         return Err(stop!("Sign in from a terminal: openherd login {which}"));
     }
     if which != "opencode"
@@ -148,6 +139,12 @@ fn sign_in(which: &str) -> anyhow::Result<()> {
             .find(|s| s.which == which)
             .map_or_else(|| paste_key(which), cli_sign_in),
     }
+}
+
+/// Whether the whole sign-in is in the person's browser, here: it needs no terminal.
+fn in_browser(which: &str) -> bool {
+    let by_browser = |s: &CliSignIn| s.which == which && s.browser.is_some();
+    (which == "claude" || SIGN_INS.iter().any(by_browser)) && !super::browser::elsewhere()
 }
 
 /// Runs a CLI's own sign-in in its container, and keeps what it saved, for the gate.
@@ -168,9 +165,9 @@ pub(super) fn cli_sign_in(how: &CliSignIn) -> anyhow::Result<()> {
 
 /// Runs the sign-in with `out` as its `~/out`, and keeps what it saved there.
 fn keep_what_it_saved(how: &CliSignIn, out: &Path) -> anyhow::Result<()> {
-    match &how.browser {
-        Some(browser) if !super::browser::elsewhere() => {
-            super::browser::sign_in(how, browser, out)?;
+    match how.browser {
+        Some(script) if !super::browser::elsewhere() => {
+            super::browser::sign_in(how.which, how.title, script, out)?;
         }
         _ => {
             signin_box(how.which, &["sh", "-c", how.script], Some(out))?;

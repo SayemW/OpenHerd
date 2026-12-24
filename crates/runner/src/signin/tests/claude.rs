@@ -51,16 +51,23 @@ fn screen() -> String {
     )
 }
 
-/// Docker, where the sign-in container records `screen` (or nothing).
+/// The link `claude setup-token` opens, which comes back to a port in its container.
+const LINK: &str =
+    "https://claude.com/oauth?redirect_uri=http%3A%2F%2Flocalhost%3A37077%2Fcallback";
+
+/// Docker, where the sign-in container writes [`LINK`], and records `screen` (or nothing).
 fn records(screen: Option<String>) -> Fake {
     Box::new(move |args, _| {
         if args.starts_with(&["docker", "run"])
             && let (Some(text), Some(out)) = (&screen, out_dir(args))
         {
-            assert!(args.ends_with(&["claude setup-token", "/home/agent/out/screen"]));
+            assert!(args.last().unwrap().contains("claude setup-token"));
             std::fs::write(out.join("screen"), text).unwrap();
         }
-        Out::default()
+        Out {
+            stdout: LINK.into(),
+            ..Out::default()
+        }
     })
 }
 

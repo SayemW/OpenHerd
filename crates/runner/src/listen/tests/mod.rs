@@ -12,6 +12,7 @@ mod listening;
 mod process;
 mod quoting;
 mod restart;
+mod saying;
 mod spent;
 mod strays;
 mod stub;
@@ -97,7 +98,8 @@ impl Boxed {
                     .collect();
                 said(&all.concat())
             }
-            ["tmux", "send-keys", "-t", name, key] => {
+            ["tmux", "send-keys", "-t", name, key]
+            | ["tmux", "send-keys", "-t", name, "--", key] => {
                 if let Some((_, then)) = self.after_key.filter(|(k, _)| k == key) {
                     self.screens.insert((*name).to_string(), then.to_string());
                 }

@@ -11,6 +11,7 @@ use std::time::Duration;
 use regex::Regex;
 use serde_json::json;
 
+use super::browser::{elsewhere, sign_in};
 use super::keys::{key_for, private_dirs};
 use super::login::{sign_in_dir, signin_box};
 use super::net::{self, Ask, Body};
@@ -35,26 +36,30 @@ static TOKEN_PART: LazyLock<Option<Regex>> = LazyLock::new(|| Regex::new(r"^[A-Z
 static REFUSED: LazyLock<Option<Regex>> =
     LazyLock::new(|| Regex::new(r"(?i)invalid|expired|revoked").ok());
 
+/// `claude setup-token`, its screen recorded in `~/out`, so that nobody has to copy the token.
+const SETUP_TOKEN: &str = "script -q -e -f -c 'claude setup-token' ~/out/screen";
+/// The same with nobody at its terminal, for a browser on this computer. Claude Code opens the link
+/// that comes back to it by itself in `$BROWSER`, which here writes it; the one on its screen gives
+/// a code to paste. Both pipes are held open: its terminal's input never ends, and an empty line
+/// takes the link's place if it ends before it opens one.
+const IN_BROWSER: &str = r#"mkfifo ~/link ~/keys && exec 3<>~/link 4<>~/keys || exit
+printf '#!/bin/sh\necho "$1" >~/link\n' >~/browser && chmod +x ~/browser || exit
+export BROWSER=~/browser TERM=xterm-256color
+(timeout 900 script -q -e -f -c 'stty cols 200; claude setup-token' ~/out/screen <&4 >/dev/null
+ended=$?; echo >&3; exit $ended) &
+read -r link <&3; echo "$link"; wait $!"#;
+
 /// Signs Claude Code in: `claude setup-token` runs in a sign-in container, and the runner keeps
 /// the token it shows, read from its screen.
 pub(super) fn claude_login() -> anyhow::Result<()> {
-    tell("Claude Code's sign-in starts. Follow its steps; the runner keeps the token it shows.");
     let out = sign_in_dir()?;
-    // `script` records the screen, so nobody has to copy the token.
-    let ran = signin_box(
-        "claude",
-        &[
-            "script",
-            "-q",
-            "-e",
-            "-f",
-            "-c",
-            "claude setup-token",
-            "/home/agent/out/screen",
-        ],
-        Some(&out),
-    );
-    let key = ran.map(|_| token_from_screen(&out.join("screen")));
+    let ran = if elsewhere() {
+        tell("Claude Code's sign-in starts. Follow its steps; the runner keeps its token.");
+        signin_box("claude", &["sh", "-c", SETUP_TOKEN], Some(&out)).map(|_| ())
+    } else {
+        sign_in("claude", "Claude Code", IN_BROWSER, &out)
+    };
+    let key = ran.map(|()| token_from_screen(&out.join("screen")));
     let _ = fs::remove_dir_all(&out); // a throwaway folder
     let Some(key) = key? else {
         return Err(stop!(

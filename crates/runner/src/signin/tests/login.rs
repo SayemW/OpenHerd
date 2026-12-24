@@ -46,13 +46,13 @@ fn login_names_what_it_signs_in_to() {
 }
 
 #[test]
-fn a_clis_sign_in_needs_a_terminal() {
+fn a_sign_in_that_isnt_all_in_the_browser_needs_a_terminal() {
     if tty() {
         return; // run by hand in a terminal: the check below is for CI and scripts
     }
     offline(no_programs(), no_services(), |_| {
-        let e = login("codex").unwrap_err();
-        assert_eq!(shown(&e), "Sign in from a terminal: openherd login codex");
+        let e = login("copilot").unwrap_err();
+        assert_eq!(shown(&e), "Sign in from a terminal: openherd login copilot");
     });
 }
 
@@ -172,10 +172,10 @@ fn codex_writes(link: &'static str, code: i32) -> Fake {
 
 #[test]
 fn codex_signs_in_in_the_persons_browser() {
-    let link = "https://auth.openai.com/oauth/authorize?state=x";
+    let link = "https://auth.openai.com/oauth/authorize?back=http%3A%2F%2Flocalhost%3A1455%2Fa";
     let codex = how("codex");
     let sign_in = |out: &std::path::Path| {
-        super::super::browser::sign_in(codex, codex.browser.as_ref().unwrap(), out)
+        super::super::browser::sign_in(codex.which, codex.title, codex.browser.unwrap(), out)
     };
     offline(codex_writes(link, 0), no_services(), |dir| {
         sign_in(dir).unwrap();
@@ -189,21 +189,56 @@ fn codex_signs_in_in_the_persons_browser() {
     });
 }
 
+#[test]
+fn a_link_that_cant_come_back_here_isnt_opened() {
+    let codex = how("codex");
+    offline(
+        codex_writes("https://example.org/", 0),
+        no_services(),
+        |dir| {
+            let e = super::super::browser::sign_in("codex", "Codex", codex.browser.unwrap(), dir);
+            assert!(shown(&e.unwrap_err()).contains("openherd login codex"));
+            assert!(opened().is_empty());
+        },
+    );
+}
+
+#[test]
+fn a_sign_ins_link_names_the_port_it_comes_back_to() {
+    for (link, port) in [
+        (
+            "https://a.example/?uri=http%3A%2F%2Flocalhost%3A37077%2Fcallback&b=1",
+            Some(37077),
+        ),
+        (
+            "https://a.example/?uri=http://localhost:1455/auth/callback",
+            Some(1455),
+        ),
+        (
+            "https://a.example/?uri=https%3A%2F%2Fa.example%2Fcode",
+            None,
+        ),
+        ("https://a.example/?uri=http://localhost:99999/", None),
+    ] {
+        assert_eq!(super::super::browser::port_in(link), port, "{link}");
+    }
+}
+
 /// With real Docker and the box's image: Codex's own sign-in in its container, and the browser's
 /// way back to it, which here brings no sign-in.
 #[test]
 #[ignore = "needs Docker, and an image like the box's with Codex in it: OPENHERD_TEST_IMAGE"]
 fn codexs_own_sign_in_hears_the_browser_come_back() {
     let codex = how("codex");
-    let browser = codex.browser.as_ref().unwrap();
     let name = super::super::login::container_name();
-    let args = super::super::login::container(&name, &[], None, &["sh", "-c", browser.script]);
+    let args =
+        super::super::login::container(&name, &[], None, &["sh", "-c", codex.browser.unwrap()]);
     let image = std::env::var("OPENHERD_TEST_IMAGE").unwrap_or_else(|_| IMAGE.into());
     let args: Vec<&str> = args
         .iter()
         .map(|a| if a == IMAGE { &image } else { a.as_str() })
         .collect();
-    let carried = crate::port::carry(14550, &name, browser.back).unwrap();
+    let carried = crate::port::carry(14550, &name, 1455).unwrap();
     let mut answer = String::new();
     let ran = crate::run::sh_lines(&args, |line| {
         let Some((_, query)) = line

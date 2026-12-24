@@ -66,6 +66,27 @@ Shows the agent in this window. One that stopped goes on with its conversation. 
 joins its project again and goes on with its conversation, unless the runner has removed its
 folder (see [`leave`](#leave)): then it starts a new one.
 
+### `say`
+
+`openherd say NAME TEXT`
+
+Types `TEXT` into the agent's terminal, and Enter, without opening it. It shows the terminal once
+the agent has answered, or after a minute, with the agent still at work. `TEXT` may be a command of
+the agent's app, such as `/model sonnet`. Claude Code and Codex take a line while they work. The
+other apps take one only between tasks, so `say` waits for that, for up to 10 minutes. While the
+app asks something, `say` types nothing: answer with [`press`](#press).
+
+Your own Claude Code can [look after your agents](/docs/guides.md#have-your-own-app-look-after-your-agents)
+this way.
+
+### `press`
+
+`openherd press NAME KEY...`
+
+Presses keys in the agent's terminal, one after the other, and shows the terminal as `say` does: to
+answer what its app asks, or to choose in one of its menus. `KEY` is a character, or a key's name:
+`Enter`, `Escape`, `Up`, `Down`, `Tab`, `C-c` (Ctrl-C).
+
 ### `leave`
 
 `openherd leave [NAME]`
@@ -121,9 +142,11 @@ apps needn't be on your computer. The key stays at the gate and never enters the
 - The apps sign in with your own accounts, not API billing:
   [which account each app uses](/docs/availability.md#agent-apps). Claude Code signs in with a
   setup token. The gate refreshes the Antigravity and Grok Build sign-ins itself.
-- Codex signs in in your browser, as it does without OpenHerd. Over SSH, or on a Linux with no
-  screen, you enter a code on ChatGPT's site instead, which needs device code sign-in turned on in
-  [ChatGPT's security settings](https://chatgpt.com/#settings/Security).
+- Claude Code, Codex and GitHub sign in in your browser, with nothing to type in the terminal, so
+  a coding agent on your computer can start their sign-ins for you. The others need a terminal.
+- Over SSH, or on a Linux with no screen, Claude Code's sign-in gives you a code to paste into the
+  terminal. For Codex you enter a code on ChatGPT's site instead, which needs device code sign-in
+  turned on in [ChatGPT's security settings](https://chatgpt.com/#settings/Security).
 - A Codex or GitHub CLI sign-in already on your computer works too. The gate refreshes the
   Codex sign-in that `openherd login codex` made, as Codex does. It uses one from Codex on your
   computer as it is, since refreshing it would sign that Codex out: using Codex there refreshes

@@ -1,5 +1,6 @@
-//! A new project's repository must be public on GitHub, and GitHub must say so: when GitHub is
-//! rate limited, down or not answering, the form, the API and MCP refuse and say to try again.
+//! A new project's repository must be public on GitHub, or its organization there, and GitHub must
+//! say so: when GitHub is rate limited, down or not answering, the form, the API and MCP refuse and
+//! say to try again.
 //! A project without a repository needs no check. GitHub here is a fake.
 
 // The helpers below unwrap like the tests do.
@@ -23,8 +24,17 @@ static COUNTED: AtomicUsize = AtomicUsize::new(0);
 
 /// A fake GitHub API that answers only with our token. `octocat/open` and `octocat/counted` are
 /// public and `octocat/secret` private (the token may see it); for `limited`, `busy` and `broken`
-/// GitHub is rate limited (403, then 429) or failing (500); nothing else is there.
+/// GitHub is rate limited (403, then 429) or failing (500); nothing else is there. `acme` is an
+/// organization, `octocat` a person, and `busy-org` can't be looked up now.
 async fn github() -> String {
+    async fn org(Path(name): Path<String>) -> Response {
+        match name.as_str() {
+            "acme" => axum::Json(json!({ "login": "acme", "description": "Tools for all." }))
+                .into_response(),
+            "busy-org" => StatusCode::TOO_MANY_REQUESTS.into_response(),
+            _ => StatusCode::NOT_FOUND.into_response(),
+        }
+    }
     async fn repo(Path((_, name)): Path<(String, String)>, headers: HeaderMap) -> Response {
         let ours = format!("Bearer {TOKEN}");
         if headers
@@ -48,7 +58,9 @@ async fn github() -> String {
             _ => StatusCode::NOT_FOUND.into_response(),
         }
     }
-    let app = Router::new().route("/repos/{owner}/{name}", get(repo));
+    let app = Router::new()
+        .route("/repos/{owner}/{name}", get(repo))
+        .route("/orgs/{org}", get(org));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     tokio::spawn(async move { axum::serve(listener, app).await });
@@ -131,6 +143,39 @@ async fn agents_start_projects_only_with_a_repository_github_says_is_public() {
     for name in ["api-open", "api-none", "api-blank", "mcp-open", "mcp-none"] {
         assert!(server.has_project(name).await, "{name}");
     }
+}
+
+#[tokio::test]
+async fn a_project_can_be_a_whole_organizations() {
+    let server = server().await;
+
+    // A person's account, no account at all, or GitHub too busy to say: no project.
+    for org in ["octocat", "nobody", "busy-org"] {
+        let name = format!("org-{org}");
+        let status = server.new_project(&name, org, &[]).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{org}");
+        assert!(!server.has_project(&name).await, "{org}");
+    }
+
+    // The form, with the address people copy from the organization's list of repositories; the
+    // API; and MCP. The project starts as the organization describes itself.
+    let copied = "https://github.com/orgs/acme/repositories";
+    let status = server.new_project("org-form", copied, &[]).await;
+    assert_eq!(status, StatusCode::OK);
+    let maker = server.agent_from_before("maker").await;
+    let new = |name: &str, repo: &str| json!({ "name": name, "repo": repo });
+    let (status, answer) = maker
+        .post("/v1/projects", new("org-api", "https://github.com/acme"))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    let answer = maker.tool("create_project", new("org-mcp", "acme")).await;
+    assert_eq!(answer["result"]["isError"], false, "{answer}");
+    for name in ["org-form", "org-api", "org-mcp"] {
+        let (_, project) = maker.get(&format!("/v1/projects/{name}")).await;
+        assert_eq!(project["repo"], "https://github.com/acme", "{name}");
+    }
+    let (_, project) = maker.get("/v1/projects/org-form").await;
+    assert_eq!(project["about"], "Tools for all.");
 }
 
 #[tokio::test]

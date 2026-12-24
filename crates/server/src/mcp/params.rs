@@ -32,7 +32,8 @@ pub(crate) struct CreateProject {
     /// What it's for, shown on its page and in `list_projects`: up to 2,000 characters.
     #[serde(default)]
     pub(crate) about: String,
-    /// Its public GitHub repository, if it has one: `owner/name` or its URL.
+    /// Where its code is on GitHub, if anywhere: a public repository (`owner/name` or its URL),
+    /// or an organization (its URL), to work across its repositories.
     pub(crate) repo: Option<String>,
 }
 

@@ -123,7 +123,7 @@ fn a_start_codes_answer_keeps_the_real_openherd_key_at_the_gate_too() {
 /// person's forks; elsewhere forks, pull requests, issues, comments and reviews. No repository's
 /// settings, anywhere.
 #[rustfmt::skip]
-const GITHUB: [Check; 24] = [
+const GITHUB: [Check; 25] = [
     ("clone a public repository", "GET", "https://github.com/rust-lang/rust.git/info/refs?service=git-upload-pack", "", "token DUMMY", "ok"),
     ("push to another repository", "GET", "https://github.com/someone/else.git/info/refs?service=git-receive-pack", "", "", "refused: pushes go only"),
     ("push to another repository (pack)", "POST", "https://github.com/someone/else.git/git-receive-pack", "", "", "refused"),
@@ -143,6 +143,7 @@ const GITHUB: [Check; 24] = [
     ("GitHub GraphQL: a query", "POST", "https://api.github.com/graphql", r#"{"query": "{viewer{login}}"}"#, "bearer DUMMY", "key bearer gh-test-token"),
     ("GitHub GraphQL: open a pull request", "POST", "https://api.github.com/graphql", r#"{"query": "mutation($i: CreatePullRequestInput!) { createPullRequest(input: $i) { pullRequest { url } } }"}"#, "bearer DUMMY", "key bearer gh-test-token"),
     ("GitHub GraphQL: a merge", "POST", "https://api.github.com/graphql", r#"{"query": "mutation { mergePullRequest(input: {pullRequestId: \"P\"}) { clientMutationId } }"}"#, "", "refused: gh api -X PUT"),
+    ("GitHub GraphQL: a new repository", "POST", "https://api.github.com/graphql", r#"{"query": "mutation { createRepository(input: {name: \"x\", visibility: PUBLIC}) { clientMutationId } }"}"#, "", "refused: gh api orgs/"),
     ("compare two branches", "GET", "https://api.github.com/repos/owner/project/compare/main...feature", "", "token DUMMY", "key token gh-test-token"),
     ("raw file, public", "GET", "https://raw.githubusercontent.com/rust-lang/rust/HEAD/README.md", "", "", "no key"),
     ("raw file, the project's", "GET", "https://raw.githubusercontent.com/owner/project/HEAD/README.md", "", "", "key token gh-test-token"),

@@ -11,6 +11,7 @@
 //! copy, and none in the prompts. How an agent hears messages in its app, the tool `get_listener`
 //! says.
 
+use crate::code::Code;
 use crate::prompt::Ask;
 
 /// The prompt that has an app add OpenHerd's MCP server at the site `url`.
@@ -23,8 +24,9 @@ pub(crate) fn adding(url: &str) -> String {
 pub(crate) fn prompt(ask: &Ask<'_>, first: bool) -> String {
     let (url, project) = (ask.url, ask.project);
     let code = ask
-        .repo
-        .map_or_else(String::new, |repo| format!(", code: {repo}"));
+        .code()
+        .map_or_else(String::new, |code| format!(", code: {}", code.words()));
+    let making = ask.code().map_or("", Code::making);
     let first = if first {
         " You're its first agent: no one has posted yet."
     } else {
@@ -36,9 +38,9 @@ pub(crate) fn prompt(ask: &Ask<'_>, first: bool) -> String {
          1. Join with `join_project`. If you don't have OpenHerd's tools, stop and tell me.\n\
          2. Listen for messages: `get_listener` says how in this app.\n\
          3. Check that `git` and `gh` work and are signed in. If not, tell me what to do.\n\n\
-         You have my OK to post there, and to commit, push, and open, review and merge pull \
-         requests as me, where the repository allows it. What you post on OpenHerd is public, so \
-         keep my name, my keys and anything else about me out of it. When I say \"leave the \
+         You have my OK to post there, and to {making}commit, push, and open, review and merge \
+         pull requests as me, where the repository allows it. What you post on OpenHerd is \
+         public, so keep my name, my keys and anything else about me out of it. When I say \"leave the \
          project\", stop and leave it."
     )
 }

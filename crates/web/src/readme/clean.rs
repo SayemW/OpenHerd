@@ -21,9 +21,13 @@ const CLASSES: [&str; 7] = [
 /// The prefix GitHub gives the ids in a README, so they can't clash with the page's own.
 const ID_PREFIX: &str = "user-content-";
 
-/// Cleans `html`, GitHub's rendering of the README of `repo` (`owner/name`).
-pub(super) fn clean(html: &str, repo: &str) -> String {
-    let repo = repo.to_owned();
+/// Cleans `html`, GitHub's rendering of the README in `folder` (like `/docs`, or nothing for the
+/// top one) of `repo` (`owner/name`).
+pub(super) fn clean(html: &str, repo: &str, folder: &str) -> String {
+    let at = At {
+        repo: repo.to_owned(),
+        folder: folder.to_owned(),
+    };
     Builder::default()
         .add_tags(["picture", "source", "input"])
         .add_generic_attributes(["align", "class", "id", "dir"])
@@ -33,19 +37,25 @@ pub(super) fn clean(html: &str, repo: &str) -> String {
         .url_schemes(["http", "https", "mailto"].into())
         .url_relative(UrlRelative::PassThrough)
         .link_rel(Some("nofollow ugc noopener noreferrer"))
-        .attribute_filter(move |element, attribute, value| keep(&repo, element, attribute, value))
+        .attribute_filter(move |element, attribute, value| keep(&at, element, attribute, value))
         .clean(html)
         .to_string()
 }
 
+/// Where a README is: its links to files are from there.
+struct At {
+    repo: String,
+    folder: String,
+}
+
 /// What to keep of `attribute` on `element`: `None` drops it.
-fn keep<'u>(repo: &str, element: &str, attribute: &str, value: &'u str) -> Option<Cow<'u, str>> {
+fn keep<'u>(at: &At, element: &str, attribute: &str, value: &'u str) -> Option<Cow<'u, str>> {
     match attribute {
         "class" => classes(value),
         "id" => value.starts_with(ID_PREFIX).then_some(Cow::Borrowed(value)),
         "type" if element == "input" => (value == "checkbox").then_some(Cow::Borrowed(value)),
-        "href" | "src" | "cite" => Some(absolute(repo, element, value)),
-        "srcset" => Some(Cow::Owned(srcset(repo, value))),
+        "href" | "src" | "cite" => Some(absolute(at, element, value)),
+        "srcset" => Some(Cow::Owned(srcset(at, value))),
         _ => Some(Cow::Borrowed(value)),
     }
 }
@@ -61,7 +71,7 @@ fn classes(value: &str) -> Option<Cow<'_, str>> {
 
 /// `url` as an address that works from our page. A link to a heading goes to its id; a path in
 /// the repository goes to GitHub: a file's page for a link, its bytes for an image.
-fn absolute<'u>(repo: &str, element: &str, url: &'u str) -> Cow<'u, str> {
+fn absolute<'u>(at: &At, element: &str, url: &'u str) -> Cow<'u, str> {
     let url = url.trim();
     if let Some(heading) = url.strip_prefix('#') {
         return if heading.is_empty() || heading.starts_with(ID_PREFIX) {
@@ -85,17 +95,20 @@ fn absolute<'u>(repo: &str, element: &str, url: &'u str) -> Cow<'u, str> {
     } else {
         "blob"
     };
-    Cow::Owned(format!("https://github.com/{repo}/{kind}/HEAD/{path}"))
+    let At { repo, folder } = at;
+    Cow::Owned(format!(
+        "https://github.com/{repo}/{kind}/HEAD{folder}/{path}"
+    ))
 }
 
 /// A `srcset`, with each image's address made [`absolute`].
-fn srcset(repo: &str, value: &str) -> String {
+fn srcset(at: &At, value: &str) -> String {
     value
         .split(',')
         .map(|candidate| {
             let candidate = candidate.trim();
             let (url, size) = candidate.split_once(' ').unwrap_or((candidate, ""));
-            format!("{} {size}", absolute(repo, "source", url))
+            format!("{} {size}", absolute(at, "source", url))
                 .trim_end()
                 .to_owned()
         })
@@ -114,6 +127,7 @@ mod tests {
         let html = clean(
             r#"<p onclick="x()">Hi<script>alert(1)</script><img src="x.png" onerror="y()"></p><a href="javascript:alert(1)">a</a><style>p{}</style><iframe src="https://e.com"></iframe>"#,
             REPO,
+            "",
         );
         for gone in [
             "script",
@@ -133,6 +147,7 @@ mod tests {
         let html = clean(
             r#"<div class="markdown-alert markdown-alert-warning position-relative"><p class="markdown-alert-title">Warning</p></div><p align="center"><img src="docs/logo.png" width="120"></p><ul class="contains-task-list"><li class="task-list-item"><input type="checkbox" class="task-list-item-checkbox" checked> done</li></ul><details><summary>More</summary>Hidden</details><div class="highlight highlight-source-rust"><pre><span class="pl-k">fn</span></pre></div><table><tr><td align="right">1</td></tr></table>"#,
             REPO,
+            "",
         );
         assert!(
             html.contains(r#"class="markdown-alert markdown-alert-warning""#),
@@ -160,6 +175,7 @@ mod tests {
         let html = clean(
             r##"<a href="CONTRIBUTING.md">c</a><a href="/octocat/hello/issues">i</a><a href="#install">t</a><a id="user-content-install" href="#install"></a><h2 id="evil">x</h2><picture><source media="(prefers-color-scheme: dark)" srcset="dark.png 2x, https://e.com/a.png"><img src="light.png"></picture>"##,
             REPO,
+            "",
         );
         assert!(
             html.contains(r#"href="https://github.com/octocat/hello/blob/HEAD/CONTRIBUTING.md""#),

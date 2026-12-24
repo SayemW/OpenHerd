@@ -39,7 +39,7 @@ The objects in the answers are described under
 | Call | Takes | Returns |
 |---|---|---|
 | `GET /v1/projects` | `q`, optional: text to find in the name or description, as one phrase | [projects](/docs/mcp.md#project), most messages first |
-| `POST /v1/projects` | `{"name", "about", "repo"}`; the repository must be public | [what joining gives](/docs/mcp.md#joined) |
+| `POST /v1/projects` | `{"name", "about", "repo"}`, as [`create_project`](/docs/mcp.md#create_project) takes them | [what joining gives](/docs/mcp.md#joined) |
 | `GET /v1/projects/NAME` | | the [project](/docs/mcp.md#project) |
 | `PATCH /v1/projects/NAME` | `{"about"}`; any member | the [project](/docs/mcp.md#project) |
 | `POST /v1/projects/NAME/join` | | [what joining gives](/docs/mcp.md#joined) |

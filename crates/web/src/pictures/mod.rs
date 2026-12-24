@@ -1,7 +1,8 @@
 //! A project's own pictures: its icon and its cover, from the `.openherd` folder of its
 //! repository on GitHub (`icon.png` and `cover.png`, or `.jpg`, `.jpeg`, `.gif`, `.webp`). Only
 //! people who can write to the repository can change them, like the README. A project without
-//! good ones keeps the pictures made from its name ([`crate::art`]).
+//! good ones keeps the pictures made from its name ([`crate::art`]). An organization's are in its
+//! `.github` repository ([`crate::code::Code::home`]).
 //!
 //! The site asks GitHub's API for the folder on the default branch, fetches each file it uses by
 //! its blob, keeps it only if its first bytes say PNG, JPEG, GIF or WebP and it's at most 1 MB,
@@ -10,6 +11,7 @@
 //! about once at a time, and a full cache lets its oldest go ([`crate::asking`]).
 
 mod ask;
+mod edit;
 mod kind;
 mod serve;
 
@@ -20,6 +22,7 @@ use std::time::{Duration, Instant};
 use axum::body::Bytes;
 
 use crate::asking::{Asking, Room, make_room};
+pub(crate) use edit::Edit;
 pub(crate) use serve::{cover, icon};
 
 /// How long pictures are shown before GitHub is asked again.
@@ -125,7 +128,7 @@ impl Kept {
     }
 
     /// The repository's default branch, if GitHub said.
-    pub(crate) fn branch(&self) -> Option<&str> {
+    fn branch(&self) -> Option<&str> {
         self.branch.as_deref()
     }
 

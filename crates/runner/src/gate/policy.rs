@@ -12,16 +12,38 @@ use serde_json::Value;
 /// The rules as last read.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct Policy {
-    /// The projects' repositories, `owner/name`, lowercased.
+    /// The projects' repositories (`owner/name`), and organizations whose every repository is a
+    /// project's (`owner`), lowercased.
     pub(crate) repos: BTreeSet<String>,
     /// The projects' sites (OpenHerd), by host, lowercased.
     pub(crate) sites: BTreeSet<String>,
 }
 
+/// `place` in words: a repository, or all of an organization's.
+pub(crate) fn named(place: &str) -> String {
+    if place.contains('/') {
+        place.to_string()
+    } else {
+        format!("all of {place}'s repositories")
+    }
+}
+
 impl Policy {
+    /// Whether `repo` (`owner/name`, lowercased) is a project's, or in a project's organization.
+    pub(crate) fn has(&self, repo: &str) -> bool {
+        let owner = repo.split('/').next().unwrap_or_default();
+        self.repos.contains(repo) || self.repos.contains(owner)
+    }
+
+    /// Whether `org` is a project's organization.
+    pub(crate) fn has_org(&self, org: &str) -> bool {
+        self.repos.contains(&org.to_lowercase())
+    }
+
     /// What the rules let the person's GitHub key change, in words.
     pub(crate) fn shown(&self) -> String {
-        let names = self.repos.iter().cloned().collect::<Vec<_>>().join(", ");
+        let names: Vec<String> = self.repos.iter().map(|place| named(place)).collect();
+        let names = names.join(", ");
         let names = if names.is_empty() {
             "none here".to_string()
         } else {
@@ -143,12 +165,15 @@ mod tests {
         assert_eq!(policy.get(), read, "half written: the last good copy");
         std::fs::write(&file, r#"["not", "an", "object", "at", "all"]"#).unwrap();
         assert_eq!(policy.get(), read);
-        std::fs::write(&file, r#"{"repos": ["b/b", "a/a"]}"#).unwrap();
+        assert!(read.has("owner/project") && !read.has("owner/other"));
+        std::fs::write(&file, r#"{"repos": ["b/b", "a/a", "Org"]}"#).unwrap();
         let read = policy.get();
         assert_eq!(
             read.shown(),
-            "the projects' repositories (a/a, b/b) and your forks"
+            "the projects' repositories (a/a, b/b, all of org's repositories) and your forks"
         );
+        assert!(read.has("org/any") && read.has("a/a") && !read.has("a/other"));
+        assert!(read.has_org("Org") && !read.has_org("a"));
         assert!(read.sites.is_empty());
         let _ = std::fs::remove_dir_all(&dir);
     }

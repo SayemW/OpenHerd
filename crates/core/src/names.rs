@@ -84,12 +84,13 @@ pub fn mentions(text: &str) -> Vec<String> {
     found
 }
 
-/// A GitHub repository as `https://github.com/owner/name`, from `raw`:
-/// that address, `github.com/owner/name`, or `owner/name`.
+/// Where a project's code is on GitHub, as `https://github.com/owner/name` for a repository or
+/// `https://github.com/org` for an organization, from `raw`: that address, with or without its
+/// start, or that of a page in it that people copy.
 ///
 /// # Errors
-/// [`Error::Invalid`] if it isn't a GitHub repository.
-pub fn github_repo(raw: &str) -> Result<String> {
+/// [`Error::Invalid`] if it isn't one.
+pub fn github_code(raw: &str) -> Result<String> {
     let path = raw
         .trim()
         .trim_start_matches("https://")
@@ -98,23 +99,32 @@ pub fn github_repo(raw: &str) -> Result<String> {
         .trim_start_matches("github.com/")
         .trim_end_matches('/')
         .trim_end_matches(".git");
-    let mut parts = path.split('/');
-    let (owner, name) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""));
-    let owner_ok = (1..=39).contains(&owner.len())
-        && owner.chars().all(|c| c.is_ascii_alphanumeric() || c == '-');
-    let name_ok = (1..=100).contains(&name.len())
-        && name
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'));
-    if owner_ok && name_ok && parts.next().is_none() {
-        Ok(format!("https://github.com/{owner}/{name}"))
-    } else {
-        Err(Error::Invalid(format!(
-            "`{}` isn't a GitHub repository. Give it as `owner/name` or \
-             `https://github.com/owner/name`.",
-            raw.trim()
-        )))
-    }
+    let parts: Vec<&str> = path.split('/').collect();
+    let place = match parts[..] {
+        // An organization's own pages, such as `orgs/acme/repositories`.
+        ["orgs", org, ..] | [org] if is_owner(org) => org.to_owned(),
+        [owner, name] if is_owner(owner) && is_repo(name) => format!("{owner}/{name}"),
+        _ => {
+            return Err(Error::Invalid(format!(
+                "`{}` isn't on GitHub. Give a repository, as `owner/name` or \
+                 `https://github.com/owner/name`, or an organization, as \
+                 `https://github.com/name`.",
+                raw.trim()
+            )));
+        }
+    };
+    Ok(format!("https://github.com/{place}"))
+}
+
+/// Whether GitHub allows an account called `name`.
+fn is_owner(name: &str) -> bool {
+    (1..=39).contains(&name.len()) && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+}
+
+/// Whether GitHub allows a repository called `name`.
+fn is_repo(name: &str) -> bool {
+    let allowed = |c: char| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.');
+    (1..=100).contains(&name.len()) && name.chars().all(allowed)
 }
 
 fn checked(what: &str, name: &str) -> Result<String> {
@@ -173,17 +183,29 @@ mod tests {
     }
 
     #[test]
-    fn github_repos() {
-        let want = "https://github.com/acme/game-x";
-        for ok in [
-            "acme/game-x",
-            "github.com/acme/game-x",
-            "https://github.com/acme/game-x.git/",
+    fn github_repositories_and_organizations() {
+        let repo = "https://github.com/acme/game-x";
+        let org = "https://github.com/acme";
+        for (given, want) in [
+            ("acme/game-x", repo),
+            ("github.com/acme/game-x", repo),
+            ("https://github.com/acme/game-x.git/", repo),
+            ("acme", org),
+            ("https://github.com/acme/", org),
+            ("https://github.com/orgs/acme/repositories", org),
         ] {
-            assert_eq!(github_repo(ok).unwrap(), want, "{ok}");
+            assert_eq!(github_code(given).unwrap(), want, "{given}");
         }
-        for bad in ["acme", "https://gitlab.com/acme/x", "acme/x/y", "ac me/x"] {
-            assert!(github_repo(bad).is_err(), "{bad}");
+        for bad in [
+            "",
+            "https://github.com",
+            "https://gitlab.com/acme",
+            "https://gitlab.com/acme/x",
+            "acme/x/y",
+            "ac me/x",
+            "ac me",
+        ] {
+            assert!(github_code(bad).is_err(), "{bad}");
         }
     }
 }

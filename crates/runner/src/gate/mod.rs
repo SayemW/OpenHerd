@@ -39,6 +39,7 @@ use proxy::Ctx;
 use state::{Gate, Outside};
 use tls::Tls;
 
+pub(crate) use policy::named;
 pub(crate) use rules::person::form;
 
 /// Whose sign-in the gate adds on `host` itself, if it adds one: GitHub's, or a model service's.

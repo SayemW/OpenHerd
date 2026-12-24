@@ -119,7 +119,8 @@ pub(crate) struct Meta {
     /// The OpenHerd site, as `https://openherd.ai`.
     #[serde(default)]
     pub(crate) site: String,
-    /// The project's repository on GitHub (`owner/name`), or empty.
+    /// Where the project's code is on GitHub: a repository (`owner/name`), an organization
+    /// (`owner`), or empty.
     #[serde(default)]
     pub(crate) repo: String,
     /// Its conversation's id, which its CLI resumes.

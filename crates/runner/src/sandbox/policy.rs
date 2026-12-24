@@ -1,4 +1,4 @@
-//! The gate's rules, `state/policy.json`: every project's repository and site; and the sign-ins it
+//! The gate's rules, `state/policy.json`: every project's repository or organization, and site; and the sign-ins it
 //! adds. The gate reads them again on its next request.
 
 use std::collections::BTreeSet;
@@ -28,7 +28,8 @@ pub(crate) fn tell_gate(new: Option<&Meta>) -> anyhow::Result<Value> {
     Ok(rules)
 }
 
-/// Writes the gate's rules: every project's repository and site (the agents here, and `new`).
+/// Writes the gate's rules: every project's repository or organization, and site (the agents
+/// here, and `new`).
 pub(super) fn write_policy(new: Option<&Meta>) -> anyhow::Result<Value> {
     let mut metas = agents();
     metas.extend(new.cloned());

@@ -13,6 +13,7 @@ use super::strays::last_out;
 use super::terminal::{asking, look, tail, type_in, working};
 use crate::agents::{Meta, agent_key, agents, cli_name, lately_left, pick};
 use crate::fail::stop;
+use crate::gate::named;
 use crate::leaving::{forget, leave_project};
 use crate::paths::{ago, host_of, path};
 use crate::run::{BOX, GATE, in_box};
@@ -90,10 +91,12 @@ fn box_status(is_up: bool) -> String {
         return "Box and gate: stopped".into();
     }
     let rules = policy();
-    let repos: Vec<&str> = rules
+    let repos: Vec<String> = rules
         .get("repos")
         .and_then(Value::as_array)
-        .map_or_else(Vec::new, |r| r.iter().filter_map(Value::as_str).collect());
+        .map_or_else(Vec::new, |r| {
+            r.iter().filter_map(Value::as_str).map(named).collect()
+        });
     let repos = if repos.is_empty() {
         "no project repository".to_string()
     } else {

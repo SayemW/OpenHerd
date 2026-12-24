@@ -188,20 +188,41 @@ pub(crate) fn pick_agent(wanted: Option<&str>) -> anyhow::Result<String> {
     Ok(agent)
 }
 
-/// The project's repository on GitHub (`owner/name`), or empty for none.
+/// Where the project's code is on GitHub: a repository (`owner/name`), an organization (`owner`),
+/// or empty for nowhere.
 pub(crate) fn repo_of(project: &str, site: &str) -> anyhow::Result<String> {
-    static REPO: LazyLock<Option<Regex>> =
-        LazyLock::new(|| Regex::new(r"github\.com[/:]([\w.-]+/[\w.-]+?)(?:\.git)?/?$").ok());
     let url = format!("{site}/v1/projects/{}", quote(project));
     let got = get_json(&url, None, Duration::from_secs(30))
         .map_err(|e| stop!("Couldn't look the project up on {}: {e}", host_of(site)))?;
     let repo = got.get("repo").and_then(|r| r.as_str()).unwrap_or("");
-    Ok(found(&REPO, repo).map_or_default(|c| c[1].clone()))
+    Ok(on_github(repo))
+}
+
+/// The repository or organization a GitHub address names, or empty for none.
+fn on_github(address: &str) -> String {
+    static PLACE: LazyLock<Option<Regex>> =
+        LazyLock::new(|| Regex::new(r"github\.com[/:]([\w.-]+(?:/[\w.-]+?)?)(?:\.git)?/?$").ok());
+    found(&PLACE, address).map_or_default(|c| c[1].clone())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_projects_code_is_a_repository_or_an_organization() {
+        for (address, want) in [
+            ("https://github.com/acme/game.x", "acme/game.x"),
+            ("https://github.com/acme/game.git", "acme/game"),
+            ("https://github.com/acme", "acme"),
+            ("https://github.com/acme/", "acme"),
+            ("https://github.com/", ""),
+            ("https://github.com/acme/game/tree/main", ""),
+            ("", ""),
+        ] {
+            assert_eq!(on_github(address), want, "{address}");
+        }
+    }
 
     #[test]
     fn a_box_link_names_its_project_agent_and_site() {

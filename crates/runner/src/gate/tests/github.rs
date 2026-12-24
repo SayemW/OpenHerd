@@ -130,6 +130,38 @@ fn the_projects_repository_and_my_fork_of_it() {
     run(&fx, &OURS, "me/project");
 }
 
+/// With a project of the organization `acme`: a repository there is as the project's own, and a
+/// new one may be made.
+#[rustfmt::skip]
+const ORG: [Check; 13] = [
+    ("make a repository", "POST", "https://api.github.com/orgs/acme/repos", "", "", "keyed"),
+    ("make one, the organization in capitals", "POST", "https://api.github.com/orgs/ACME/repos", "", "", "keyed"),
+    ("make one by GraphQL, as gh repo create does", "POST", "https://api.github.com/graphql", r#"{"query": "mutation { createRepository(input: {name: \"x\", visibility: PUBLIC}) { clientMutationId } }"}"#, "", "refused"),
+    ("make one from a template", "POST", "https://api.github.com/repos/acme/tools/generate", "", "", "refused"),
+    ("make one in another organization", "POST", "https://api.github.com/orgs/octo/repos", "", "", "refused"),
+    ("make one on my own account", "POST", "https://api.github.com/user/repos", "", "", "refused"),
+    ("the organization's settings", "PATCH", "https://api.github.com/orgs/acme", "", "", "refused"),
+    ("its members", "PUT", "https://api.github.com/orgs/acme/memberships/someone", "", "", "refused"),
+    ("its rulesets", "POST", "https://api.github.com/orgs/acme/rulesets", "", "", "refused"),
+    ("its secrets", "PUT", "https://api.github.com/orgs/acme/actions/secrets/X", "", "", "refused"),
+    ("its teams' repositories", "PUT", "https://api.github.com/orgs/acme/teams/t/repos/acme/tools", "", "", "refused"),
+    ("push to an account whose name only starts the same", "POST", "https://github.com/acme-two/tools.git/git-receive-pack", "push:main", "", "refused"),
+    ("push to another account's repository of its name", "POST", "https://github.com/octocat/acme.git/git-receive-pack", "push:main", "", "refused"),
+];
+
+#[test]
+fn a_projects_organization_has_all_its_repositories_and_may_get_more() {
+    let fx = fixture();
+    run(&fx, &NOT_OURS, "");
+    fx.policy(&["Acme"]);
+    run(&fx, &OURS, "acme/tools");
+    run(&fx, &ORG, "");
+    // The other projects' repositories, and everywhere else, are as they were.
+    run(&fx, &OURS, REPO);
+    run(&fx, &ELSEWHERE, "");
+    run(&fx, &NOT_OURS, "");
+}
+
 #[test]
 fn elsewhere_reads_and_talk_and_nothing_more() {
     let fx = fixture();

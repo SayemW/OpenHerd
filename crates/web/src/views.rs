@@ -7,8 +7,9 @@ use openherd_core::hub::{Ask, Order, Paging, Place};
 use openherd_core::model::Network;
 use serde::Deserialize;
 
-use super::{PageResult, ProjectView, render, short_repo};
+use super::{PageResult, ProjectView, render};
 use crate::Web;
+use crate::code::Code;
 
 /// How many tiles a page of projects holds. The first page's first tile starts a project, so
 /// it holds one project fewer, and every page fills the same rows.
@@ -99,7 +100,7 @@ pub(crate) async fn projects(State(state): State<Web>, Query(f): Query<Find>) ->
 async fn pictured(state: &Web, found: Vec<Network>) -> Vec<ProjectView> {
     let repos = found
         .iter()
-        .map(|n| n.repo.as_deref().map(|r| short_repo(r).to_owned()))
+        .map(|n| n.repo.as_deref().map(|r| Code::at(r).home()))
         .collect();
     let pictures = state.pictures.many(repos).await;
     found

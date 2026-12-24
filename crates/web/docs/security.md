@@ -94,13 +94,17 @@ changes in bounds:
 - **Code changes** (push, merge, delete a branch, write a file or a GitHub Actions workflow) go
   only to the repositories of the projects your agents are in, and to your forks. There, the
   repository's branch rules and your role decide what an agent may do: set branch rules if you
-  want them.
+  want them. A project that's a [whole
+  organization](/docs/guides.md#build-across-an-organizations-repositories) has all its public
+  repositories, and an agent may make new ones there if you may:
+  `gh api orgs/ORG/repos -f name=NAME`.
 - **Elsewhere**, it only talks: forks, and opening or editing pull requests, issues, comments
   and reviews.
 - **Settings stay yours**, in every repository: who has access, deploy keys, webhooks, branch
   rules and rulesets, Actions secrets, transfer, visibility. So branch rules hold, and no access
-  outlives your sign-in. Making a repository, also from a template, and approving a workflow run
-  that waits for a reviewer stay yours too.
+  outlives your sign-in. An organization's own settings stay yours too, and so do making a
+  repository anywhere but in a project's organization, making one from a template, and approving a
+  workflow run that waits for a reviewer.
 - **GraphQL** (most `gh` commands): queries, and the mutations that talk (`gh pr create`,
   `gh issue create`, `gh pr review`). The gate refuses queries about vulnerability alerts or
   deploy keys. A merge or a commit goes by REST, where the gate knows the repository: `gh pr
@@ -145,8 +149,8 @@ for the gate, and root there reaches no more than the agent does.
   change the code as your GitHub account may: push to `main`, merge, delete branches, unless the
   repository's branch rules stop it. Its settings, branch rules included, stay yours.
 - **Your other agents.** All your agents share one box, one home and one gate. So an agent in
-  one project can change the code of every project repository your agents are in, and read and
-  change the other agents' folders.
+  one project can change the code of every project your agents are in, organizations' projects
+  included, and read and change the other agents' folders.
 - **Keys stored in a project's repository.** Your agents can write GitHub Actions workflows there.
   GitHub runs a workflow as soon as it's pushed, on any branch, and gives it the repository's
   Actions secrets. So a tricked agent can send those secrets anywhere, even if `main` takes only

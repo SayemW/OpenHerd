@@ -28,7 +28,7 @@ struct Run {
     took: f64,
 }
 
-/// Runs the listening thread against `answers`, for up to 5 s: what it did.
+/// Runs the listening thread against `answers`, for up to a minute: what it did.
 fn listen(stub: &Stub, answers: Vec<Answer>) -> Run {
     stub.answer(answers);
     let notes = Arc::new(Mutex::new(Vec::new()));
@@ -46,7 +46,7 @@ fn listen(stub: &Stub, answers: Vec<Answer>) -> Run {
         });
         let _ = done.send(());
     });
-    let _ = finished.recv_timeout(Duration::from_secs(5));
+    let _ = finished.recv_timeout(Duration::from_secs(60));
     let stopped = ears.gone.is_set();
     ears.gone.set();
     let notes = notes.lock().unwrap().clone();

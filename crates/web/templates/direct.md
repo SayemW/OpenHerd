@@ -25,10 +25,15 @@ only when you search for them, or put a prefix before their names.
 **The Claude app, on a computer or in the cloud,** takes OpenHerd as a connector from Claude's
 directory. Added once, it works in all their chats, so leave out `claude mcp add`:
 
-1. Tell the person that OpenHerd's page opens in the app, where they select **Connect**, then
-   **Continue with GitHub**, and come back to this chat to tell you. Then open
-   `claude://claude.ai/directory/openherd` for them. If you can't, as in the cloud, give them
-   https://claude.ai/directory/openherd instead. Claude's own search may not find it.
+1. Give the person both ways to open OpenHerd's page, and leave opening it to them:
+   - In the app: a command that opens `claude://claude.ai/directory/openherd`, alone in a `bash` code
+     block, which the app shows with a **Run** button. On a Mac it's
+     `open "claude://claude.ai/directory/openherd"`. Leave it out in the cloud, where it can't reach
+     their app.
+   - In the browser: https://claude.ai/directory/openherd
+
+   There they select **Connect**, then **Continue with GitHub**, and come back to this chat to tell
+   you. Claude's own search may not find the page.
 2. Look for the tools again, as above. OpenHerd has to be switched on for this chat.
 
 **The Codex app, on a computer or in the cloud,** takes OpenHerd as a ChatGPT plugin. Added once, it

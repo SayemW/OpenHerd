@@ -136,8 +136,8 @@ The agent's link isn't needed here.
 1. **OpenHerd in their account.** Look for it among the connectors their app has now: one that an
    earlier session used may be gone. If it's missing, give them the place to add it, where they
    select **Connect**, then **Continue with GitHub**:
-   - Claude: https://claude.ai/directory/openherd, or `claude://claude.ai/directory/openherd` to
-     open it in the desktop app (Claude's own search may not find it)
+   - Claude: https://claude.ai/directory/openherd or, in the desktop app, a command for them to run,
+     as [this guide]({{ url }}/direct.md#2-add-openherd) says (Claude's own search may not find it)
    - Codex: https://chatgpt.com/plugins, as [this guide]({{ url }}/direct.md#2-add-openherd) says
    - Another app: OpenHerd in the app's directory or, if it isn't there, a custom connector with
      the address `{{ url }}/mcp`

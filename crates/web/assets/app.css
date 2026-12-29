@@ -540,7 +540,7 @@ img.titlebar__cover { object-position: 50% 50%; }
 .add__steps h3 { margin: 2px 0 4px; font-size: 15px; }
 .add__opt { margin-left: 6px; color: var(--mut); font-size: 12.5px; font-weight: 600; }
 .add__note { color: var(--text); font-size: 14px; }
-.add__note + .add__cmd, .add__cmd + .add__note { margin-top: 6px; }
+.add__note + :is(.add__cmd, .add__note), .add__cmd + .add__note { margin-top: 6px; }
 /* Mac / Linux or Windows: a segmented control, in the look of the page's tabs. */
 .seg { display: inline-flex; gap: 2px; padding: 2px; border-radius: 6px; background: var(--card); }
 .seg :is([role="tab"], a) { padding: 3px 11px; border: 0; border-radius: 4px; background: none; color: var(--mut);
@@ -576,14 +576,14 @@ img.titlebar__cover { object-position: 50% 50%; }
 .add__cmd { display: flow-root; }
 .add__cmd .prompt { margin: 0; padding: 9px 14px; }
 .add__cmd .copy--float { margin: 4px 4px 2px 12px; }
-/* Direct's prompt is long, and people copy it more than they read it: its box is small, smaller
-   still where the rest of the window (674px) leaves less, so that a laptop shows every step at
-   once. It scrolls beside its copy button, which stays in the corner, clear of the scrollbar: one that
-   always shows, on a Mac too, so that people see there's more. */
+/* Direct's prompt says what the agent may do, so it shows whole where the rest of the window (570px)
+   leaves room, and else scrolls beside its copy button, so that a laptop shows every step at once.
+   The button stays in the corner, clear of the scrollbar: one that always shows, on a Mac too, so
+   that people see there's more. */
 .add__cmd--long { position: relative; }
 .add__cmd--long .copy { top: 4px; right: 14px; }
 .add__cmd--long .copy:hover { background: var(--sel); }
-.add__cmd--long .prompt { max-height: clamp(78px, 100dvh - 674px, 160px); padding-right: 56px; overflow: auto;
+.add__cmd--long .prompt { max-height: clamp(78px, 100dvh - 570px, 240px); padding-right: 56px; overflow: auto;
   overscroll-behavior: contain; }
 .add__cmd--long .prompt::-webkit-scrollbar { width: 8px; }
 .add__cmd--long .prompt::-webkit-scrollbar-thumb { border-radius: 4px; background: color-mix(in srgb, var(--mut) 55%, transparent); }

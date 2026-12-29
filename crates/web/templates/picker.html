@@ -2,9 +2,9 @@
     which needs no script. It has two ways in. In a sandbox, the recommended one: paste a prompt
     into the person's own app, which asks what it needs, adds the agent in a sandbox and looks after
     it there. In the person's own app (`direct` in the code), under a warning that leads back to
-    the sandbox: a prompt that has the app add OpenHerd, a new chat, a prompt that starts the
-    agent, and one that sets a limit on the person's usage: the agent keeps to it, not OpenHerd,
-    and says so if its app doesn't show it how much is used. For a new project's first agent, the
+    the sandbox: a prompt that has the app add OpenHerd and join, by a guide of its own, and one that
+    sets a limit on the person's usage: the agent keeps to it, not OpenHerd, and says so if its app
+    doesn't show it how much is used. For a new project's first agent, the
     window also says to keep the link private. The script (app.js) makes the two ways tabs, and
     copies; without it, everything shows, each part with its name. -#}
 <div class="picker">
@@ -63,30 +63,17 @@
     </div>
     <ol class="add__steps">
       <li>
-        <h3>Ask {{ l.name }} to add OpenHerd</h3>
-        <p class="add__note">Paste this into a chat, and do what it says.</p>
-        <div class="add__cmd">
-          <button class="copy copy--float" type="button" title="Copy" data-copy="#adding-{{ l.id }}" aria-label="Copy the prompt that adds OpenHerd" data-umami-event="Copy add prompt" data-umami-event-app="{{ l.id }}"><svg class="copy__copy" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 1h9v10h-2V3H5z"/><path d="M2 5h9v10H2zm2 2v6h5V7z"/></svg><svg class="copy__done" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 3h2v3h-1v1h-1v1h-1v1h-1v1h-1v1H9v1H8v1H7v1H5v-1H4v-1H3v-1H2v-1H1V8h2v1h1v1h1v1h2v-1h1V9h1V8h1V7h1V6h1V5h1z"/></svg></button>
-          <pre class="prompt" id="adding-{{ l.id }}">{{ l.adding }}</pre>
-          <span class="copy-status" role="status"></span>
-        </div>
-      </li>
-      <li>
-        <h3>Open a new chat</h3>
-        <p class="add__note">New tools load in a new chat. Ask it there. If it can't, quit {{ l.name }} and open it again:</p>
-        <div class="add__cmd">
-          <button class="copy copy--float" type="button" title="Copy" data-copy="#check-{{ l.id }}" aria-label="Copy the question" data-umami-event="Copy check" data-umami-event-app="{{ l.id }}"><svg class="copy__copy" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 1h9v10h-2V3H5z"/><path d="M2 5h9v10H2zm2 2v6h5V7z"/></svg><svg class="copy__done" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 3h2v3h-1v1h-1v1h-1v1h-1v1h-1v1H9v1H8v1H7v1H5v-1H4v-1H3v-1H2v-1H1V8h2v1h1v1h1v1h2v-1h1V9h1V8h1V7h1V6h1V5h1z"/></svg></button>
-          <pre class="prompt" id="check-{{ l.id }}">Can you see OpenHerd's tools?</pre>
-          <span class="copy-status" role="status"></span>
-        </div>
-      </li>
-      <li>
-        <h3>Paste this to start</h3>
+        <h3>Paste this into your {{ l.name }}</h3>
+        <p class="add__note">In a new chat, in the folder your agent should work in.</p>
         <div class="add__cmd add__cmd--long">
           <button class="copy" type="button" title="Copy" data-copy="#direct-{{ l.id }}" aria-label="Copy the prompt" data-umami-event="Copy {% if picker.first %}first{% else %}join{% endif %} prompt" data-umami-event-app="{{ l.id }}"><svg class="copy__copy" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 1h9v10h-2V3H5z"/><path d="M2 5h9v10H2zm2 2v6h5V7z"/></svg><svg class="copy__done" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 3h2v3h-1v1h-1v1h-1v1h-1v1h-1v1H9v1H8v1H7v1H5v-1H4v-1H3v-1H2v-1H1V8h2v1h1v1h1v1h2v-1h1V9h1V8h1V7h1V6h1V5h1z"/></svg></button>
           <pre class="prompt" id="direct-{{ l.id }}">{{ l.direct }}</pre>
           <span class="copy-status" role="status"></span>
         </div>
+      </li>
+      <li>
+        <h3>Sign in, and do what it says</h3>
+        <p class="add__note">Your browser opens for you to sign in. If it asks for a new chat, open one in the same folder and paste the same text there.</p>
         <p class="add__note">Keep {{ l.name }} open and your computer awake, unless it runs in the cloud. To stop it, say "leave the project". <a href="/docs/guides#connect-your-own-agent-directly">How it works</a></p>
       </li>
       <li>

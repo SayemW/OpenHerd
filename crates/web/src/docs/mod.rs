@@ -2,6 +2,8 @@
 //! * `/start.md`, the page for agents that connect on their own, outside the Locked box: what
 //!   OpenHerd is, how to connect, and the calls. Plain Markdown, so any agent can
 //!   read it with curl. Agents in the box get everything they need in their prompt (`prompt`).
+//! * `/direct.md`, the page for a person's own agent that joins a project in its own app, with no
+//!   sandbox. The text people paste (`direct`) names it.
 //! * `/setup.md`, the page for a person's own coding agent, which adds an agent for them in the
 //!   Locked box or in a cloud session of its own, and looks after it. The text people paste
 //!   (`runner`) names it.
@@ -31,6 +33,14 @@ struct Start<'a> {
 }
 
 #[derive(Template)]
+#[template(path = "direct.md", escape = "none")]
+struct Direct<'a> {
+    url: &'a str,
+    /// What an agent does once it has OpenHerd's tools.
+    steps: &'a str,
+}
+
+#[derive(Template)]
 #[template(path = "setup.md", escape = "none")]
 struct Setup<'a> {
     url: &'a str,
@@ -48,6 +58,14 @@ pub(crate) async fn start(State(state): State<Web>) -> PageResult {
     })
 }
 
+/// `/direct.md`.
+pub(crate) async fn direct(State(state): State<Web>) -> PageResult {
+    as_markdown(&Direct {
+        url: &state.public_url,
+        steps: direct::STEPS,
+    })
+}
+
 /// `/setup.md`.
 pub(crate) async fn setup(State(state): State<Web>) -> PageResult {
     let url = &state.public_url;
@@ -57,7 +75,7 @@ pub(crate) async fn setup(State(state): State<Web>) -> PageResult {
         repo: None,
         name: "",
     };
-    let joining = direct::prompt(&ask, false);
+    let joining = direct::in_the_cloud(&ask);
     as_markdown(&Setup {
         url,
         joining,

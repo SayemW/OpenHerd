@@ -15,12 +15,15 @@ use super::net::Net;
 use super::policy::{PolicyFile, Watched};
 use crate::paths::{LOG_MOST, rotate};
 
-/// The gate's own requests to the internet: sign-ins refreshed, and GitHub asked about forks.
+/// The gate's own requests to the internet: sign-ins refreshed, and GitHub asked about forks
+/// and pull requests.
 pub(crate) trait Outside: Send + Sync {
     /// POSTs a form to `url` and reads the JSON answer. Blocks.
     fn post_form(&self, url: &str, fields: &[(&str, &str)]) -> Result<Value, String>;
-    /// POSTs JSON to `url` and reads the JSON answer (`ChatGPT` refreshes its sign-ins so). Blocks.
-    fn post_json(&self, url: &str, body: &Value) -> Result<Value, String>;
+    /// POSTs JSON to `url` with these headers and reads the JSON answer (`ChatGPT` refreshes its
+    /// sign-ins so, and GitHub says whose a pull request is). Blocks.
+    fn post_json(&self, url: &str, headers: &[(&str, &str)], body: &Value)
+    -> Result<Value, String>;
     /// GETs JSON from `url` with these headers. Blocks.
     fn get_json(&self, url: &str, headers: &[(&str, &str)]) -> Result<Value, String>;
 }

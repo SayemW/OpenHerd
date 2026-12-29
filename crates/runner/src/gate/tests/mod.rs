@@ -13,6 +13,7 @@ mod graphql;
 mod leaving;
 mod models;
 mod proxy;
+mod pulls;
 mod refreshes;
 mod upstreams;
 
@@ -96,11 +97,19 @@ impl Outside for Made {
         Err("no network in the gate's checks".into())
     }
 
-    fn post_json(&self, url: &str, body: &Value) -> Result<Value, String> {
+    fn post_json(
+        &self,
+        url: &str,
+        _headers: &[(&str, &str)],
+        body: &Value,
+    ) -> Result<Value, String> {
         let sent = Some(body.to_string());
         self.asked.lock().unwrap().push((url.to_string(), sent));
         if url == codex::TOKEN_URL {
             return codex::refreshed(body);
+        }
+        if url == "https://api.github.com/graphql" {
+            return pulls::whose(body);
         }
         Err("no network in the gate's checks".into())
     }
@@ -116,7 +125,7 @@ impl Outside for Made {
                 Ok(json!({"fork": true}))
             }
             Some("me/mine") => Ok(json!({"fork": false})),
-            _ => Err("no network in the gate's checks".into()),
+            _ => pulls::branch(url).ok_or_else(|| "no network in the gate's checks".into()),
         }
     }
 }

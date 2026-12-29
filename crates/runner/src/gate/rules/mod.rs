@@ -17,6 +17,7 @@ pub(crate) mod graphql;
 pub(crate) mod models;
 pub(crate) mod patterns;
 pub(crate) mod person;
+mod pulls;
 
 use http::{HeaderMap, HeaderName, HeaderValue};
 
@@ -30,9 +31,10 @@ pub(crate) const DUMMY: &str = "openherd-gate-adds-the-real-key";
 
 /// The hosts where the gate adds a key of the person's: over HTTPS only, and with paths that say
 /// what they mean. The model services' hosts are keyed too ([`models::MODELS`]).
-pub(crate) const GITHUB_HOSTS: [&str; 4] = [
+pub(crate) const GITHUB_HOSTS: [&str; 5] = [
     "github.com",
     "api.github.com",
+    "uploads.github.com",
     "codeload.github.com",
     "raw.githubusercontent.com",
 ];
@@ -242,6 +244,11 @@ fn route(gate: &Gate, p: &Patterns, req: &mut Req) -> Verdict {
     if gate.net.local(&host) {
         return refuse(LOCAL);
     }
+    if host == "api.github.com"
+        && let Some(plain) = github::plain_ref(p, &req.path)
+    {
+        req.path = plain;
+    }
     let path = req.path_only().to_string();
     let site = gate.policy.get().sites.contains(&host);
     if (key_host(&host) || site || gate.bound(&host)) && req.scheme != "https" {
@@ -258,6 +265,7 @@ fn route(gate: &Gate, p: &Patterns, req: &mut Req) -> Verdict {
     match host.as_str() {
         "github.com" => github::git(gate, p, req, &path),
         "api.github.com" => github::api(gate, p, req, &path),
+        "uploads.github.com" => github::upload(gate, p, req, &path),
         "codeload.github.com" | "raw.githubusercontent.com" => github::content(gate, p, req, &path),
         "oauth2.googleapis.com" | "www.googleapis.com" | "openidconnect.googleapis.com" => {
             person::google_placeholder(req, &path).unwrap_or_else(|| allow("internet"))

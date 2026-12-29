@@ -118,6 +118,12 @@ pub(crate) struct Patterns {
     /// A workflow's run that waits for its environment's reviewer, which the person may be: GitHub
     /// gives it the environment's secrets once they approve.
     pub(crate) approval: Regex,
+    /// What comes before a branch's or tag's name where it's changed or deleted.
+    pub(crate) git_ref: Regex,
+    /// A pull request's branch brought up to date, by the pull request's number.
+    pub(crate) update_branch: Regex,
+    /// A release's files, where one is added.
+    pub(crate) release_file: Regex,
     /// Talk on GitHub: forks, pull requests, issues, comments, reviews and reactions.
     pub(crate) talk: Regex,
     /// What the Copilot CLI reads about the person's Copilot plan. Not `/copilot_internal/v2/token`,
@@ -170,11 +176,16 @@ impl Patterns {
             approval: whole(
                 r"(?is)/repos/[^/]+/[^/]+/actions/runs/[^/]+/(pending_deployments|deployment_protection_rule)(/.*)?",
             )?,
+            git_ref: Regex::new(r"^/repos/[\w.-]+/[\w.-]+/git/refs/")?,
+            update_branch: whole(r"(?is)/repos/[^/]+/[^/]+/pulls/([^/]+)/update-branch/?")?,
+            release_file: whole(r"/repos/[^/]+/[^/]+/releases/\d+/assets")?,
             talk: whole(talk)?,
             copilot_settings: whole(
                 r"/copilot_internal/(user|managed_settings|team_customizations)",
             )?,
-            account_tools: Regex::new(r"(?i)mcp|connector|retrieval|file_search")?,
+            account_tools: Regex::new(
+                r"(?i)mcp|connector|retrieval|file_?search|collections_search",
+            )?,
             email: Regex::new(r"[\w.+-]+@[\w-]+(\.[\w-]+)+")?,
             herd_real: Regex::new(r"herd_[A-Za-z0-9_-]{16,}")?,
             calls,

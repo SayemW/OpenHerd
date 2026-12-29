@@ -42,18 +42,26 @@ fn model_calls_get_the_sign_in_and_never_the_accounts() {
         &search,
         Some("Bearer google-test-token"),
     );
-    let files = json!({"request": {"tools": [{"retrieval": {"vertexAiSearch": {}}}]}});
-    let files = call("POST", &format!("{ag}:generateContent")).json(&files);
-    fx.refuses("Antigravity: search over the person's files", &files, None);
+    for tool in [
+        json!({"retrieval": {"vertexAiSearch": {}}}),
+        json!({"fileSearch": {"fileSearchStoreNames": ["fileSearchStores/notes"]}}),
+    ] {
+        let files = json!({"request": {"tools": [tool]}});
+        let files = call("POST", &format!("{ag}:generateContent")).json(&files);
+        fx.refuses("Antigravity: search over the person's files", &files, None);
+    }
     let share = call("POST", &format!("{ag}:writeTrajectoryAcls")).json(&json!({}));
     fx.refuses("Antigravity: share a conversation", &share, None);
     let grok = json!({"tools": [{"type": "web_search"}, {"type": "x_search"}]});
-    let grok = call("POST", "https://cli-chat-proxy.grok.com/v1/responses").json(&grok);
+    let responses = || call("POST", "https://cli-chat-proxy.grok.com/v1/responses");
     fx.keyed(
         "Grok with web and X search",
-        &grok,
+        &responses().json(&grok),
         Some("Bearer grok-test-key"),
     );
+    let files = json!({"tools": [{"type": "collections_search", "collection_ids": ["c"]}]});
+    let files = responses().json(&files);
+    fx.refuses("Grok: search over the person's files", &files, None);
 }
 
 /// Claude Code reads its organization's settings and limits as it starts, and nothing else of

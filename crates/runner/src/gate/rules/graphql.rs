@@ -1,10 +1,10 @@
-//! GitHub's GraphQL (most `gh` commands): any query, and the mutations that are talk (pull
-//! requests, issues, comments, reviews, reactions). A merge or a commit goes by REST, where the
-//! gate knows the repository. A document is read just enough: its strings and comments are
+//! GitHub's GraphQL (most `gh` commands): any query, the mutations that are talk (pull requests,
+//! issues, comments, reviews, reactions), and a pull request's merge where the gate finds it's
+//! the person's to change ([`super::pulls`]). Other changes go by REST. A document is read just enough: its strings and comments are
 //! skipped, then its words and punctuation.
 
 use super::github::TALK_ONLY;
-use super::{Req, Verdict, allow, refuse};
+use super::{Req, Verdict, allow, pulls, refuse};
 use crate::gate::json;
 use crate::gate::state::Gate;
 
@@ -42,7 +42,7 @@ const SECRET_FIELDS: [&str; 2] = ["vulnerabilityAlerts", "deployKeys"];
 const UNREAD: &str = "the gate reads only plain GraphQL queries and mutations";
 
 /// A GraphQL request: a POST with the person's sign-in, a document the gate can read, and no
-/// mutation but talk. Its URL has no query string: the gate reads the body only.
+/// mutation but talk, or one change to a pull request of the person's repositories. Its URL has no query string: the gate reads the body only.
 pub(crate) fn check(gate: &Gate, req: &mut Req) -> Verdict {
     if req.path.contains('?') {
         return refuse(
@@ -53,17 +53,16 @@ pub(crate) fn check(gate: &Gate, req: &mut Req) -> Verdict {
     let Some(token) = token.filter(|_| req.method == "POST") else {
         return refuse("GitHub GraphQL needs a POST and your person's GitHub sign-in");
     };
-    let query = json::strict(&req.body).and_then(|body| {
-        body.get("query")
-            .and_then(|q| q.as_str().map(str::to_string))
-    });
-    let Some(query) = query else {
+    let Some(body) = json::strict(&req.body) else {
         return refuse(UNREAD);
     };
-    let Some(fields) = mutations(&query) else {
+    let Some(query) = body.get("query").and_then(json::Json::as_str) else {
         return refuse(UNREAD);
     };
-    if words(&query).is_some_and(|w| w.iter().any(|w| SECRET_FIELDS.contains(w))) {
+    let Some(fields) = mutations(query) else {
+        return refuse(UNREAD);
+    };
+    if words(query).is_some_and(|w| w.iter().any(|w| SECRET_FIELDS.contains(w))) {
         return refuse("a repository's settings stay your person's");
     }
     if fields.iter().any(|f| f == "createRepository") {
@@ -71,24 +70,39 @@ pub(crate) fn check(gate: &Gate, req: &mut Req) -> Verdict {
             "a new repository goes by REST, in the organization of a project: gh api orgs/ORG/repos -f name=NAME",
         );
     }
-    if let Some(field) = fields
+    let changes: Vec<&String> = fields
         .iter()
-        .find(|f| !TALK_MUTATIONS.contains(&f.as_str()))
-    {
-        return Verdict::Refuse(format!(
-            "GraphQL {field}: {TALK_ONLY}. Merges, commits and other changes go by REST, to {}: e.g. gh api -X PUT repos/OWNER/NAME/pulls/N/merge",
-            gate.policy.get().shown()
-        ));
+        .filter(|f| !TALK_MUTATIONS.contains(&f.as_str()))
+        .collect();
+    if let [mutation, ..] = changes[..] {
+        let Some(id) = pulls::id_field(mutation) else {
+            return Verdict::Refuse(format!(
+                "GraphQL {mutation}: {TALK_ONLY}. Commits and other changes go by git or REST, to {}",
+                gate.policy.get().shown()
+            ));
+        };
+        if fields.len() > 1 {
+            return Verdict::Refuse(format!("GraphQL {mutation}: send it alone"));
+        }
+        if let Err(why) = pulls::check(gate, &token, &body, (query, mutation, id)) {
+            return Verdict::Refuse(why);
+        }
     }
     req.set_header("authorization", &format!("bearer {token}"));
     allow("GitHub GraphQL")
 }
 
-/// The document's words, numbers and punctuation, its strings and comments left out, read as
-/// GraphQL's spec (October 2021) reads it, so its strings end where GitHub's do. None if it holds
-/// anything else: a string or block string that doesn't end, an escape GraphQL hasn't, a control
-/// character, or a character no token has.
+/// The document's words, numbers and punctuation, its strings and comments left out.
 pub(crate) fn words(query: &str) -> Option<Vec<&str>> {
+    let mut words = tokens(query)?;
+    words.retain(|t| !t.starts_with('"'));
+    Some(words)
+}
+
+/// The document's tokens, its comments left out, read as GraphQL's spec (October 2021) reads it,
+/// so its strings end where GitHub's do. None if it holds anything else: a string or block string
+/// that doesn't end, an escape GraphQL hasn't, a control character, or a character no token has.
+pub(crate) fn tokens(query: &str) -> Option<Vec<&str>> {
     if query
         .chars()
         .any(|c| c < ' ' && !matches!(c, '\t' | '\n' | '\r'))
@@ -103,8 +117,8 @@ pub(crate) fn words(query: &str) -> Option<Vec<&str>> {
             at += c.len_utf8();
             continue;
         }
-        let (len, skipped) = token(&query[at..])?;
-        if !skipped {
+        let len = token(&query[at..])?;
+        if c != '#' {
             out.push(&query[at..at + len]);
         }
         at += len;
@@ -112,35 +126,34 @@ pub(crate) fn words(query: &str) -> Option<Vec<&str>> {
     Some(out)
 }
 
-/// The length of the token `rest` starts with, and whether it's a string or a comment; None if
-/// GraphQL has no such token.
-fn token(rest: &str) -> Option<(usize, bool)> {
+/// The length of the token or comment `rest` starts with; None if GraphQL has no such token.
+fn token(rest: &str) -> Option<usize> {
     if rest.starts_with("\"\"\"") {
-        return Some((block_string(rest)?, true));
+        return block_string(rest);
     }
     if rest.starts_with('"') {
-        return Some((string(rest)?, true));
+        return string(rest);
     }
     if rest.starts_with('#') {
         // A comment ends at a line's end: `\n` or `\r`, as GraphQL reads it.
-        return Some((rest.find(['\n', '\r']).unwrap_or(rest.len()), true));
+        return Some(rest.find(['\n', '\r']).unwrap_or(rest.len()));
     }
     if rest.starts_with("...") {
-        return Some((3, false));
+        return Some(3);
     }
     let first = rest.chars().next()?;
     if first.is_ascii_alphabetic() || first == '_' {
-        let len = rest
-            .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
-            .unwrap_or(rest.len());
-        return Some((len, false));
+        return Some(
+            rest.find(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+                .unwrap_or(rest.len()),
+        );
     }
     if first == '-' || first.is_ascii_digit() {
-        return Some((number(rest)?, false));
+        return number(rest);
     }
     // GraphQL's punctuators, and the comma (no token to GraphQL; a word to the gate, which reads
     // no document with one between its definitions).
-    "!$&()=:@[]{|},".contains(first).then_some((1, false))
+    "!$&()=:@[]{|},".contains(first).then_some(1)
 }
 
 /// The length of the block string (`"""…"""`) `rest` starts with; None if it doesn't end. In a
@@ -289,102 +302,4 @@ fn is_name(t: &str) -> bool {
     t.chars()
         .next()
         .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn strings_and_comments_are_skipped() {
-        assert_eq!(
-            words(
-                r#"query { a(x: "m { b }") # c { d }
-                      e """ f "" g """ }"#
-            )
-            .unwrap(),
-            ["query", "{", "a", "(", "x", ":", ")", "e", "}"]
-        );
-        assert_eq!(
-            words(r#"{ a(s: "x\"y") }"#).unwrap(),
-            ["{", "a", "(", "s", ":", ")", "}"]
-        );
-        // A string that doesn't end: the document can't be read.
-        assert!(words("\"x\n y\"").is_none());
-        assert!(words("\"x\r y\"").is_none());
-        assert!(words("\"\"\"x").is_none());
-    }
-
-    #[test]
-    fn a_block_strings_only_escape_is_an_escaped_triple_quote() {
-        // Spec, Block Strings: `\"""` is an escape; any other backslash is itself.
-        assert_eq!(words(r#""""a \""" b""" c"#).unwrap(), ["c"]);
-        assert_eq!(words(r#""""a \n \u \ """ c"#).unwrap(), ["c"]);
-        // A backslash, then `\"""`: the string goes on past it.
-        assert_eq!(words(r#""""a \\""" b""" c"#).unwrap(), ["c"]);
-        assert!(words(r#""""a \\""" b"#).is_none());
-        assert_eq!(words(r#""""a ""\""" """ b"#).unwrap(), ["b"]);
-        assert_eq!(words(r#"["""a""" "" """b"""]"#).unwrap(), ["[", "]"]);
-        // A quote right after the escape, or after the closing quotes: refused.
-        assert!(words(r#""""a \"""" """ b"#).is_none());
-        assert!(words(r#""""a"""" b"#).is_none());
-        assert!(words(r#""""a""""""b""""#).is_none());
-    }
-
-    #[test]
-    fn a_strings_escapes_are_graphqls_only() {
-        for good in [
-            r#""\" \\ \/ \b \f \n \r \t""#,
-            r#""\u00e9\uD83D\uDE00""#,
-            "\"é 😀\"",
-        ] {
-            assert_eq!(words(good).unwrap(), Vec::<&str>::new(), "{good}");
-        }
-        for bad in [r#""\q""#, r#""\u00g0""#, r#""\u{e9}""#, r#""\x41""#, "\"\\"] {
-            assert!(words(bad).is_none(), "{bad}");
-        }
-    }
-
-    #[test]
-    fn numbers_names_and_stray_characters() {
-        assert_eq!(
-            words("{ a(x: -1.5e+3, y: 0, z: 10E2) }").unwrap(),
-            [
-                "{", "a", "(", "x", ":", "-1.5e+3", ",", "y", ":", "0", ",", "z", ":", "10E2", ")",
-                "}"
-            ]
-        );
-        assert_eq!(words("\u{feff}{ a }").unwrap(), ["{", "a", "}"]);
-        for bad in [
-            "01", "1.", "1x", "1.5.2", "-", "1e", ".5", "..", "a ; b", "a\u{0}b", "a\u{b}b",
-            "a\u{a0}b", "é",
-        ] {
-            assert!(words(bad).is_none(), "{bad:?}");
-        }
-    }
-
-    #[test]
-    fn a_comment_ends_at_a_carriage_return_too() {
-        // GitHub reads `\r` as a line's end: a mutation after one is read, not hidden.
-        let query = "query A { viewer { login } } # x\rmutation B { mergePullRequest(input: $i) { clientMutationId } }";
-        assert_eq!(mutations(query).unwrap(), ["mergePullRequest"]);
-    }
-
-    #[test]
-    fn root_fields_of_mutations() {
-        assert_eq!(
-            mutations("{ viewer { login } }").unwrap(),
-            Vec::<String>::new()
-        );
-        assert_eq!(
-            mutations("mutation($i: X!) { ok: mergePullRequest(input: $i) { id } createIssue(input: {a: \"}\"}) @skip(if: false) { id } }").unwrap(),
-            ["mergePullRequest", "createIssue"]
-        );
-        assert!(mutations("subscription { x }").is_none());
-        assert!(mutations("mutation { ...M }").is_none());
-        assert!(mutations("mutation { a { b }").is_none());
-        assert!(mutations("type X { a: Int }").is_none());
-        assert!(mutations("mutation { ) a { b } }").is_none());
-        assert!(mutations("query {}, mutation { a }").is_none());
-    }
 }

@@ -120,11 +120,17 @@ impl Outside for Fetch {
         self.wait(Duration::from_secs(20), call)
     }
 
-    fn post_json(&self, url: &str, body: &Value) -> Result<Value, String> {
-        let headers = [
+    fn post_json(
+        &self,
+        url: &str,
+        headers: &[(&str, &str)],
+        body: &Value,
+    ) -> Result<Value, String> {
+        let json = [
             ("Accept", "application/json"),
             ("Content-Type", "application/json"),
         ];
+        let headers = [&json, headers].concat();
         let call = self.call("POST", url, &headers, body.to_string().into_bytes());
         self.wait(Duration::from_secs(20), call)
     }

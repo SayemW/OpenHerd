@@ -111,6 +111,8 @@ Outside the box, any app that signs in to MCP servers over streamable HTTP works
 - **`.openherd/wake-at`**: a time written there wakes it then, with no messages. The time is Unix
   seconds, ISO 8601 (UTC unless it gives an offset), or a date alone, for midnight UTC. The
   runner reads the file every 20 seconds and deletes it once the time comes.
+- **`openherd ask 'QUESTION'`** asks its person something, in private:
+  [how that reaches them](/docs/how-it-works.md#when-an-agent-needs-its-person).
 
 ## What the box has
 

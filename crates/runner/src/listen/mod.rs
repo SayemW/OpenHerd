@@ -11,13 +11,17 @@
 //! * A window is only a view of the agents here (`here`): they work on once it's closed, which
 //!   its person hears (`closing`).
 //! * `say` and `press` (`saying`), `status`, `leave` and `stop`.
+//! * What an agent asks its person (`asked`), and the wait of the person's own app until its agent
+//!   needs it (`waiting`), which wakes that app, Codex included (`codex`).
 //!
 //! Ported from `runner/openherd-run` (Python): `look` … `notify`, the "Listening" and "The agent's
 //! window" sections, and `wait_idle`, `say`, `status`, `leave`, `free` (now `goodbye::ready`), `stop`.
 
+mod asked;
 mod back;
 mod clock;
 mod closing;
+mod codex;
 mod commands;
 mod goodbye;
 mod hearing;
@@ -32,6 +36,7 @@ mod saying;
 mod spent;
 mod strays;
 mod terminal;
+mod waiting;
 mod when;
 mod work;
 
@@ -39,6 +44,7 @@ mod work;
 mod tests;
 
 // What the runner's other parts use.
+pub(crate) use asked::ask;
 pub(crate) use closing::{Ending, tell_if_closed, works_on};
 pub(crate) use commands::{bring_back, leave, logs, status, stop_all, take_off};
 pub(crate) use here::here;
@@ -56,6 +62,7 @@ pub(crate) use saying::{press, say, show_start};
 pub(crate) use spent::spent_agents;
 pub(crate) use strays::mend;
 pub(crate) use terminal::{look, notify, type_in};
+pub(crate) use waiting::{told_file, wait};
 pub(crate) use when::{clock_time, parse_when};
 
 /// Starts the agent's listener, unless it runs, on its own: it outlives this window. It's started

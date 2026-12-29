@@ -30,6 +30,8 @@ pub(crate) const DUMMY: &str = "openherd-gate-adds-the-real-key";
 pub(crate) const COPILOT_DUMMY: &str = "gho_OpenHerdGateAddsTheRealKey0000000000";
 /// Where an agent writes the time it wants to be woken at, in its folder.
 pub(crate) const WAKE_AT: &str = ".openherd/wake-at";
+/// Where `openherd ask` leaves what an agent asks its person, in its folder.
+pub(crate) const QUESTION: &str = ".openherd/question";
 /// OpenHerd's MCP server's name in each agent's CLI.
 pub(crate) const MCP: &str = "openherd";
 

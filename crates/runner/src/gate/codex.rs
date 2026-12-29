@@ -163,7 +163,7 @@ impl Gate {
             "grant_type": "refresh_token",
             "refresh_token": text(&tokens, "refresh_token")?,
         });
-        let got = self.outside.post_json(TOKEN_URL, &body).ok()?;
+        let got = self.outside.post_json(TOKEN_URL, &[], &body).ok()?;
         let fresh = got.get("access_token")?.as_str()?.to_string();
         if fresh.is_empty() {
             return None;

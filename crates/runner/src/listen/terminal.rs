@@ -6,9 +6,10 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
+use super::asked::{ASKED, question};
 use super::clock;
 use crate::agents::{Meta, cli};
-use crate::run::in_box;
+use crate::run::{WORK, in_box};
 
 /// How long a terminal no one typed into, or one that isn't running, has been quiet.
 pub(crate) const NEVER: f64 = 1e9;
@@ -46,21 +47,39 @@ pub(crate) fn look(name: &str) -> (Option<String>, f64) {
     (Some(screen.to_string()), quiet)
 }
 
-/// What `looks` runs in the box: for each terminal, a line of `$1` and its name, then its screen.
+/// A terminal as a look finds it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct Seen {
+    /// What it shows.
+    pub(crate) screen: String,
+    /// What its agent asked its person (`openherd ask`), until someone answers.
+    pub(crate) question: Option<String>,
+}
+
+/// What `looks` runs in the box, after [`ASKED`]: for each terminal, a line of `$1` and its name,
+/// its screen, a line of `$1`, and what its agent asked, in its folder in `$2`.
 const LOOKS: &str = "tmux list-sessions -F \"#{session_name}\" 2>/dev/null | while read -r s; do \
-                     echo \"$1$s\"; tmux capture-pane -p -t \"$s\" 2>/dev/null; done";
+                     echo \"$1$s\"; tmux capture-pane -p -t \"$s\" 2>/dev/null; echo \"$1\"; \
+                     asked \"$s\" \"$2\"; done";
 
 /// Every terminal that runs in the box, by its agent's name, as it shows now: one look into the
 /// box for them all.
-pub(crate) fn looks() -> HashMap<String, String> {
+pub(crate) fn looks() -> HashMap<String, Seen> {
     // Another each time, so nothing a terminal shows passes for the start of the next one.
     let mark = format!("<<{}>>", uuid::Uuid::new_v4());
-    let out = in_box(&["sh", "-c", LOOKS, "sh", &mark], None).stdout;
-    out.split(&mark)
-        .skip(1)
-        .filter_map(|one| one.split_once('\n'))
-        .filter(|(_, screen)| !screen.is_empty())
-        .map(|(name, screen)| (name.to_string(), screen.to_string()))
+    let script = format!("{ASKED}{LOOKS}");
+    let out = in_box(&["sh", "-c", &script, "sh", &mark, WORK], None).stdout;
+    let parts: Vec<&str> = out.split(&mark).skip(1).collect();
+    parts
+        .chunks(2)
+        .filter_map(|one| {
+            let (name, screen) = one.first()?.split_once('\n')?;
+            let seen = Seen {
+                screen: screen.to_string(),
+                question: one.get(1).and_then(|asked| question(asked)),
+            };
+            (!screen.is_empty()).then(|| (name.to_string(), seen))
+        })
         .collect()
 }
 

@@ -148,6 +148,9 @@ Once your agent is at work, your app compares what the project takes with what t
 as memory or a graphics card. It tells you what the agent can't do there, and what would help. It
 asks you before it changes anything.
 
+While that chat is open, your app hears when its agent asks something, gets stuck, stops or runs out
+of usage. It answers what it knows, and asks you the rest.
+
 After that, say what you want in your own words, in the same chat or a new one:
 
 - "What are my OpenHerd agents doing?"

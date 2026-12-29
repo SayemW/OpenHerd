@@ -69,26 +69,38 @@ pub(crate) fn ours(gate: &Gate, repo: Option<&str>) -> bool {
             return yes;
         }
     }
-    let yes = gate.github_key().is_some_and(|token| {
-        let url = format!("https://api.github.com/repos/{repo}");
-        let auth = format!("token {token}");
-        let headers = [
-            ("Authorization", auth.as_str()),
-            ("Accept", "application/vnd.github+json"),
-            ("User-Agent", "openherd-gate"),
-        ];
-        gate.outside
-            .get_json(&url, &headers)
-            .ok()
-            .and_then(|answer| answer.get("fork").map(truthy))
-            .unwrap_or(false)
-    });
+    let yes = ask(gate, &format!("https://api.github.com/repos/{repo}"))
+        .is_some_and(|answer| answer.get("fork").is_some_and(truthy));
     let mut forks = gate.forks.lock().unwrap_or_else(PoisonError::into_inner);
     if forks.len() > 10_000 {
         forks.clear();
     }
     forks.insert(repo.to_string(), (now(), yes));
     yes
+}
+
+/// The repository a pull request's branch is in, which may be another than the pull request's;
+/// None if GitHub doesn't say. Blocks: GitHub asked.
+fn branch_repo(gate: &Gate, repo: Option<&str>, pull: &str) -> Option<String> {
+    let repo = repo?;
+    let number: u64 = pull.parse().ok()?;
+    let answer = ask(
+        gate,
+        &format!("https://api.github.com/repos/{repo}/pulls/{number}"),
+    )?;
+    let name = answer.pointer("/head/repo/full_name")?.as_str()?;
+    Some(name.to_lowercase())
+}
+
+/// GitHub's answer to a read with the person's key. Blocks.
+fn ask(gate: &Gate, url: &str) -> Option<serde_json::Value> {
+    let auth = format!("token {}", gate.github_key()?);
+    let headers = [
+        ("Authorization", auth.as_str()),
+        ("Accept", "application/vnd.github+json"),
+        ("User-Agent", "openherd-gate"),
+    ];
+    gate.outside.get_json(url, &headers).ok()
 }
 
 /// Whether Python reads a JSON value as true.
@@ -108,6 +120,16 @@ pub(crate) fn unquote(path: &str) -> String {
     percent_encoding::percent_decode_str(path)
         .decode_utf8_lossy()
         .into_owned()
+}
+
+/// The path to a branch or tag with the slashes of its name written out: `gh` escapes them when it
+/// deletes one (`git/refs/heads%2Ffeature`), and the rules read no path with an escaped slash. It
+/// goes on to GitHub as the rules read it. None for any other path.
+pub(crate) fn plain_ref(p: &Patterns, path: &str) -> Option<String> {
+    let (start, rest) = path.split_at(p.git_ref.find(path)?.end());
+    let (name, query) = rest.split_at(rest.find('?').unwrap_or(rest.len()));
+    let name = name.replace("%2F", "/").replace("%2f", "/");
+    Some(format!("{start}{name}{query}"))
 }
 
 /// github.com (git over HTTP): the person's key in the projects' repositories and their forks;
@@ -167,7 +189,8 @@ pub(crate) fn api(gate: &Gate, p: &Patterns, req: &mut Req, path: &str) -> Verdi
 
 /// A change by REST, to the decoded `path`: in the person's repositories, a new one in a
 /// project's organization, or talk; never a repository's settings, a new repository from a
-/// template, or the approval a run waits for.
+/// template, the approval a run waits for, or another repository's branch that a pull request
+/// is from.
 fn change(gate: &Gate, p: &Patterns, method: &str, path: &str, repo: Option<&str>) -> Verdict {
     if p.settings.is_match(path) || p.repo.is_match(path) {
         return refuse(
@@ -179,6 +202,14 @@ fn change(gate: &Gate, p: &Patterns, method: &str, path: &str, repo: Option<&str
     }
     if p.approval.is_match(path) {
         return refuse("approving a run that waits for a reviewer stays your person's");
+    }
+    if let Some(pull) = p.update_branch.captures(path)
+        && !ours(gate, branch_repo(gate, repo, &pull[1]).as_deref())
+    {
+        return Verdict::Refuse(format!(
+            "this pull request's branch isn't in {}",
+            gate.policy.get().shown()
+        ));
     }
     if ours(gate, repo) {
         return allow("GitHub REST, your repository");
@@ -207,6 +238,22 @@ fn copilot(gate: &Gate, p: &Patterns, req: &mut Req, path: &str) -> Verdict {
     };
     req.set_header("authorization", &format!("token {token}"));
     allow("Copilot settings")
+}
+
+/// uploads.github.com, where a release's files go: with the person's key to the releases of their
+/// repositories, and nothing else.
+pub(crate) fn upload(gate: &Gate, p: &Patterns, req: &mut Req, path: &str) -> Verdict {
+    let plain = unquote(path);
+    let file = req.method == "POST" && p.release_file.is_match(&plain);
+    let mine = file && ours(gate, p.repo_in(&plain, true).as_deref());
+    let Some(token) = mine.then(|| gate.github_key()).flatten() else {
+        return Verdict::Refuse(format!(
+            "uploads go only to the releases of {}",
+            gate.policy.get().shown()
+        ));
+    };
+    req.set_header("authorization", &format!("token {token}"));
+    allow("GitHub, a release's file, your repository")
 }
 
 /// Downloads (codeload, raw files): with the person's key in their repositories only.

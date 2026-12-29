@@ -4,6 +4,7 @@
 
 use std::sync::Arc;
 
+use super::asked::asked;
 use super::clock::{self, Flag};
 use super::hearing::{
     CALM, Heard, Note, QUIET, REMIND, TAKES_LINES, direct_allowed, look_gap, start_hearing,
@@ -14,9 +15,13 @@ use super::process::{beat, hold};
 use super::restart::reopen_seen;
 use super::spent::{Out, spent};
 use super::terminal::{asking, look, tell_asking, type_in, working};
+use super::waiting::told_at;
 use super::when::{clock_time, utc_hour_minute, wake_at};
 use crate::agents::{Meta, agent_key, load_meta, meta_file};
 use crate::run::{WAKE_AT, WORK, in_box};
+
+/// Seconds the person's app has to answer a question it heard of, before the person hears too.
+const ANSWERS: f64 = 600.0;
 
 /// What the listener hears with: what the listening thread found, whether it stopped, and where
 /// both write what they do.
@@ -87,6 +92,8 @@ pub(crate) struct Listener {
     seen: (Option<String>, f64),
     /// The question its CLI asked its person, already told of.
     pub(crate) asked: Option<String>,
+    /// What it asked its person itself (`openherd ask`), and whether they were told.
+    question: (Option<String>, bool),
     /// Its app, once it says its usage has run out.
     pub(super) out: Option<Out>,
     /// What of that is kept for the next listener.
@@ -109,6 +116,7 @@ impl Listener {
             told_direct: Vec::new(),
             seen: (None, clock::now()),
             asked: None,
+            question: (None, false),
             out: None,
             kept: None,
         }
@@ -131,6 +139,7 @@ impl Listener {
     fn step(&mut self) {
         if clock::now() > self.timer.1 {
             self.timer = (wake_at(&self.meta), clock::now() + 20.0);
+            self.tell_question();
         }
         let sight = self.look();
         let due = self.timer.0.is_some_and(|t| t <= clock::now());
@@ -143,6 +152,27 @@ impl Listener {
             clock::sleep(gap);
         } else {
             clock::wait(&heard.new, gap);
+        }
+    }
+
+    /// Tells the person that the agent asked them something, once. An app of theirs that looks
+    /// after it (`openherd wait`) has had this long to hear of it first, and then has
+    /// [`ANSWERS`] seconds to answer: it may ask the person itself, or have been closed since.
+    fn tell_question(&mut self) {
+        let name = &self.meta.name;
+        let asks = asked(name);
+        let new = asks != self.question.0;
+        if let Some(asks) = &asks
+            && !new
+            && !self.question.1
+            && told_at(name, asks).is_none_or(|at| clock::now() - at >= ANSWERS)
+        {
+            self.ears.note(&format!("{name} asks its person something"));
+            tell_asking(name);
+            self.question.1 = true;
+        }
+        if new {
+            self.question = (asks, false);
         }
     }
 
@@ -194,13 +224,16 @@ impl Listener {
 
     /// The line about the messages that wait, if it's time for one and the terminal may be typed
     /// into: no one types in it, its CLI asks its person nothing, and it's idle, or it's a CLI
-    /// that keeps a line typed while it works. One out of usage hears seldom (`try_again`).
+    /// that keeps a line typed while it works. One out of usage hears seldom (`try_again`), and never
+    /// while it retries: the lines would pile up.
     fn messages_line(&mut self, sight: &Sight, now: f64) -> Option<String> {
         if sight.spent && !self.try_again(now) {
             return None;
         }
         let heard = Arc::clone(&self.ears.heard);
-        let takes = sight.screen.is_some() && TAKES_LINES.contains(&self.meta.agent.as_str());
+        let takes = sight.screen.is_some()
+            && !sight.spent
+            && TAKES_LINES.contains(&self.meta.agent.as_str());
         let typable = sight.quiet >= QUIET && sight.question.is_none() && (!sight.busy || takes);
         let direct = heard.direct.is_set() && direct_allowed(&self.told_direct, now);
         let at = wakes_at(direct, self.streak, self.last_wake);

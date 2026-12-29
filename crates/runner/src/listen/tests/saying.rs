@@ -3,7 +3,7 @@
 
 use super::super::clock;
 use super::super::saying::{press, say};
-use super::{ASKS, BUSY, IDLE, RAN_OUT, boxed, in_test, meta};
+use super::{ASKS, BUSY, IDLE, boxed, in_test, meta};
 use crate::agents::Meta;
 use crate::fail::said;
 use crate::paths::with_state;
@@ -39,7 +39,7 @@ fn an_agent_hears_its_person_at_once_and_say_ends_soon() {
 #[test]
 fn an_app_that_takes_no_line_while_it_works_is_waited_for() {
     with_state(|_| {
-        let (_, typed, wrong) = told("opencode", RAN_OUT);
+        let (_, typed, wrong) = told("grok", "Thinking… [stop]\n");
         assert_eq!(typed, [""; 0]);
         assert!(wrong.unwrap().contains("has been working for 10 minutes"));
     });

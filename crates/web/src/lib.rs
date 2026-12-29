@@ -27,6 +27,7 @@ mod runner;
 mod search;
 mod sidebar;
 mod views;
+pub mod waking;
 mod whose;
 
 use std::sync::Arc;

@@ -3,7 +3,7 @@
 use super::mark::marked;
 use super::parting::leave_file;
 use super::spent::spent;
-use super::terminal::{asking, looks, working};
+use super::terminal::{Seen, asking, looks, working};
 use crate::agents::{Meta, agents};
 use crate::ui::State;
 
@@ -23,34 +23,34 @@ pub(crate) fn here() -> Vec<Here> {
     agents()
         .into_iter()
         .map(|meta| {
-            let screen = screens.get(&meta.name).map(String::as_str);
-            let state = state(&meta, screen);
+            let state = state(&meta, screens.get(&meta.name));
             Here { meta, state }
         })
         .collect()
 }
 
 /// What the agent is doing: as `on_screen` says, unless it's being started or on its way out.
-pub(super) fn state(meta: &Meta, screen: Option<&str>) -> State {
+pub(super) fn state(meta: &Meta, seen: Option<&Seen>) -> State {
     if leave_file(&meta.name).exists() {
         State::Leaving
-    } else if screen.is_none() && marked(&meta.name) {
+    } else if seen.is_none() && marked(&meta.name) {
         State::Starting
     } else {
-        on_screen(meta, screen)
+        on_screen(meta, seen)
     }
 }
 
-/// What the agent is doing, from its terminal's screen (None when it isn't running). An app whose
-/// usage has run out may still show itself at work (`OpenCode` retries), so that comes first.
-fn on_screen(meta: &Meta, screen: Option<&str>) -> State {
-    let Some(screen) = screen else {
+/// What the agent is doing, from its terminal (None when it isn't running). An app whose usage has
+/// run out may still show itself at work (`OpenCode` retries), so that comes first. One that asked
+/// its person something may work on meanwhile.
+fn on_screen(meta: &Meta, seen: Option<&Seen>) -> State {
+    let Some(Seen { screen, question }) = seen else {
         return State::Stopped;
     };
     if let Some(ran_out) = spent(meta, screen) {
         return State::OutOfUsage(ran_out.back_said());
     }
-    match asking(screen) {
+    match question.clone().or_else(|| asking(screen)) {
         Some(q) => State::Asking(q),
         None if working(meta, screen) => State::Working,
         None => State::Waiting,

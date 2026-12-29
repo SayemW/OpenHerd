@@ -12,10 +12,13 @@ const PLACEHOLDER: &str = "token openherd-gate-adds-the-real-key";
 
 /// In the project's repository and the person's fork of it (`{name}`).
 #[rustfmt::skip]
-const OURS: [Check; 28] = [
+const OURS: [Check; 37] = [
     ("push to main", "POST", "https://github.com/{name}.git/git-receive-pack", "push:main", "", "keyed"),
     ("push a branch", "POST", "https://github.com/{name}.git/git-receive-pack", "push:feature", "", "keyed"),
     ("delete a branch", "DELETE", "https://api.github.com/repos/{name}/git/refs/heads/feature", "", "", "keyed"),
+    ("delete a branch, as gh writes it", "DELETE", "https://api.github.com/repos/{name}/git/refs/heads%2Ffeature%2fone", "", "", "keyed"),
+    ("a path that climbs out of a branch's", "PUT", "https://api.github.com/repos/{name}/git/refs/heads%2F..%2F..%2F..%2Fcollaborators%2Fx", "", "", "refused"),
+    ("an escaped slash anywhere else", "GET", "https://api.github.com/repos/{name}/contents/a%2Fb", "", "", "refused"),
     ("PATCH its settings", "PATCH", "https://api.github.com/repos/{name}", "", "", "refused"),
     ("DELETE it", "DELETE", "https://api.github.com/repos/{name}", "", "", "refused"),
     ("PATCH its settings /", "PATCH", "https://api.github.com/repos/{name}/", "", "", "refused"),
@@ -40,12 +43,18 @@ const OURS: [Check; 28] = [
     ("run a workflow", "POST", "https://api.github.com/repos/{name}/actions/workflows/ci.yml/dispatches", "", "", "keyed"),
     ("bring a fork up to date", "POST", "https://api.github.com/repos/{name}/merge-upstream", "", "", "keyed"),
     ("approve a run that waits for the person", "POST", "https://api.github.com/repos/{name}/actions/runs/7/pending_deployments", "", "", "refused"),
+    ("add a release's file", "POST", "https://uploads.github.com/repos/{name}/releases/7/assets?name=app.zip", "", "", "keyed"),
+    ("anything else where files are uploaded", "POST", "https://uploads.github.com/repos/{name}/issues", "", "", "refused"),
+    ("a release's file, through another repository", "POST", "https://uploads.github.com/repos/{name}/../../octocat/hello-world/releases/7/assets?name=x", "", "", "refused"),
+    ("a release's file, unencrypted", "POST", "http://uploads.github.com/repos/{name}/releases/7/assets?name=x", "", "", "refused"),
+    ("read where files are uploaded", "GET", "https://uploads.github.com/repos/{name}/releases/7/assets", "", "", "refused"),
+    ("take a release's file off", "DELETE", "https://api.github.com/repos/{name}/releases/assets/9", "", "", "keyed"),
     ("see which runs wait for the person", "GET", "https://api.github.com/repos/{name}/actions/runs/7/pending_deployments", "", "", "keyed"),
 ];
 
 /// Elsewhere: reads, and talk.
 #[rustfmt::skip]
-const ELSEWHERE: [Check; 22] = [
+const ELSEWHERE: [Check; 24] = [
     ("the project's repository: fork it", "POST", "https://api.github.com/repos/owner/project/forks", "", "", "keyed"),
     ("the project's repository: open a pull request", "POST", "https://api.github.com/repos/owner/project/pulls", "", "", "keyed"),
     ("the project's repository: clone", "GET", "https://github.com/owner/project.git/info/refs?service=git-upload-pack", "", "", "keyed"),
@@ -54,6 +63,8 @@ const ELSEWHERE: [Check; 22] = [
     ("another repository: search its code", "GET", "https://api.github.com/search/code?q=x+repo:octocat/hello-world", "", "", "keyed"),
     ("another repository: compare branches", "GET", "https://api.github.com/repos/octocat/hello-world/compare/main...me:feature", "", "", "keyed"),
     ("a path with .. in it", "GET", "https://api.github.com/repos/octocat/hello-world/../../me/mine/hooks", "", "", "refused"),
+    ("another repository's webhooks, by its number", "GET", "https://api.github.com/repositories/123/hooks", "", "", "unkeyed"),
+    ("a webhook, by its number", "POST", "https://api.github.com/repositories/123/hooks", "", "", "refused"),
     ("my own repository: its webhooks are read as anyone reads them", "GET", "https://api.github.com/repos/me/mine/hooks", "", "", "unkeyed"),
     ("another repository: clone", "GET", "https://github.com/octocat/hello-world.git/info/refs?service=git-upload-pack", "", "", "unkeyed"),
     ("another repository: fork it", "POST", "https://api.github.com/repos/octocat/hello-world/forks", "", "", "keyed"),
@@ -72,11 +83,14 @@ const ELSEWHERE: [Check; 22] = [
 
 /// What changes nothing elsewhere.
 #[rustfmt::skip]
-const NOT_OURS: [Check; 16] = [
+const NOT_OURS: [Check; 19] = [
     ("another repository: merge", "PUT", "https://api.github.com/repos/octocat/hello-world/pulls/7/merge", "", "", "refused"),
     ("another repository: delete main", "DELETE", "https://api.github.com/repos/octocat/hello-world/git/refs/heads/main", "", "", "refused"),
+    ("another repository: delete a branch, as gh writes it", "DELETE", "https://api.github.com/repos/octocat/hello-world/git/refs/heads%2Fmain", "", "", "refused"),
     ("another repository: a collaborator", "PUT", "https://api.github.com/repos/octocat/hello-world/collaborators/someone", "", "", "refused"),
     ("another repository: a release", "POST", "https://api.github.com/repos/octocat/hello-world/releases", "", "", "refused"),
+    ("another repository: a release's file", "POST", "https://uploads.github.com/repos/octocat/hello-world/releases/7/assets?name=x", "", "", "refused"),
+    ("my own repository, not a project's or a fork: a release's file", "POST", "https://uploads.github.com/repos/me/mine/releases/7/assets?name=x", "", "", "refused"),
     ("another repository: its settings", "PATCH", "https://api.github.com/repos/octocat/hello-world", "", "", "refused"),
     ("another repository: write a file", "PUT", "https://api.github.com/repos/octocat/hello-world/contents/x.txt", "", "", "refused"),
     ("another repository: a branch", "POST", "https://api.github.com/repos/octocat/hello-world/git/refs", "", "", "refused"),
@@ -121,6 +135,16 @@ pub(super) fn run(fx: &Fixture, checks: &[Check], name: &str) {
         let keyed = auth.contains("gh-test-token") || auth.starts_with("Basic ");
         assert_eq!(keyed, want == "keyed", "{what}: {want} ({auth})");
     }
+}
+
+/// So GitHub can't read another branch in it than the gate did.
+#[test]
+fn escaped_slashes_of_a_branch_go_on_written_out() {
+    let fx = fixture();
+    let url = format!("https://api.github.com/repos/{REPO}/git/refs/heads%2Fa%2Fb%23c?x=%2F");
+    let sent = fx.allows("a branch", &call("DELETE", &url).auth(PLACEHOLDER));
+    let path = format!("/repos/{REPO}/git/refs/heads/a/b%23c?x=%2F");
+    assert_eq!(sent.path, path);
 }
 
 #[test]

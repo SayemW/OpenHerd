@@ -14,6 +14,9 @@ const DOCKER_START: Duration = Duration::from_secs(180);
 /// How often to ask whether it runs yet.
 const DOCKER_LOOK: Duration = Duration::from_secs(3);
 
+/// How it says that this command may not use Docker.
+const NOT_ALLOWED: &str = "openherd isn't allowed to use Docker here";
+
 /// Whether Docker is on this computer: OpenHerd's own in WSL, or a `docker` command.
 pub(crate) fn installed() -> bool {
     crate::engine::ours() || on_path("docker")
@@ -26,6 +29,15 @@ pub(crate) fn docker_problem() -> Option<String> {
         return None;
     }
     problem(installed(), &info, Host::here())
+}
+
+/// Stops a command that may not use Docker here, with what to do: from there, everything would
+/// look stopped.
+pub(crate) fn may_use_docker() -> anyhow::Result<()> {
+    match docker_problem() {
+        Some(problem) if problem.starts_with(NOT_ALLOWED) => Err(stop!("{problem}")),
+        _ => Ok(()),
+    }
 }
 
 /// Where Docker runs, for what to say about it.
@@ -83,12 +95,17 @@ pub(super) fn problem(installed: bool, info: &Out, host: Host) -> Option<String>
                 .into(),
         );
     }
-    if said.contains("permission denied") {
-        return Some(
-            "Docker is installed, but your user may not use it. Run: sudo usermod -aG docker \
-             $USER, then log out and back in, and try again."
-                .into(),
+    if said.contains("permission denied") || said.contains("operation not permitted") {
+        let sandboxed = format!(
+            "{NOT_ALLOWED}. If an app runs this command in a sandbox, run it outside that sandbox."
         );
+        return Some(match host {
+            Host::Linux => format!(
+                "{sandboxed} If not, run: sudo usermod -aG docker $USER, then log out and back in, \
+                 and try again."
+            ),
+            _ => sandboxed,
+        });
     }
     Some(match host {
         Host::Linux => {

@@ -33,6 +33,7 @@ gate run `openherd-box`, its Linux build; on Linux, it's the same file. The box'
 | Root's capabilities | `sandbox/limits.rs`, `CAPS` |
 | The computer's graphics cards, in the box | `sandbox/gpu.rs`, and `runner/agent/entrypoint.sh` for Windows' drivers |
 | The listener and the window | `listen/`: the pace in `hearing.rs`, the window in `window.rs` |
+| What an agent asks its person, and the wait of the person's own app until its agent needs it | `listen/asked.rs`, `listen/waiting.rs` |
 | Which Docker the runner talks to: OpenHerd's own in WSL, on Windows | `engine.rs`; Docker's messages and starting it in `sandbox/docker.rs` |
 | Removing OpenHerd | `uninstall/`: a file for each place it's in |
 

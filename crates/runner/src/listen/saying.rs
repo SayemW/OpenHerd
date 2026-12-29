@@ -2,6 +2,7 @@
 //! terminal shows then. The person's own agent looks after the agents here with them
 //! (`/setup.md`), so neither waits for long.
 
+use super::asked::answered;
 use super::clock;
 use super::commands::{bring_back, wait_idle};
 use super::hearing::TAKES_LINES;
@@ -44,6 +45,7 @@ pub(crate) fn say(meta: &Meta, text: &str) -> anyhow::Result<()> {
         ));
     }
     type_in(meta, text);
+    answered(name);
     show_answer(meta);
     Ok(())
 }

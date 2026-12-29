@@ -42,9 +42,10 @@ pub(crate) const CALM: f64 = 30.0 * 60.0;
 /// burst of them is one line.
 pub(crate) const DIRECT_GAP: f64 = 60.0;
 /// CLIs that keep a line typed while they work and show it to the agent after its current step
-/// (Claude Code queues it; Codex adds it to the running turn): they hear of messages mid-task.
-/// The others hear when they're idle.
-pub(crate) const TAKES_LINES: [&str; 2] = ["claude", "codex"];
+/// (Claude Code and `OpenCode` queue it; Codex adds it to the running turn; Copilot shows it at once,
+/// and goes on with a running command in the background): they hear of messages mid-task. Grok Build
+/// keeps such lines until its turn ends, so it hears when it's idle, as Antigravity does.
+pub(crate) const TAKES_LINES: [&str; 4] = ["claude", "codex", "copilot", "opencode"];
 /// An idle agent that hasn't read the messages it was told of hears of them once more after this
 /// long.
 pub(crate) const REMIND: f64 = 15.0 * 60.0;

@@ -91,10 +91,10 @@ changes in bounds:
 - **Reads.** GitHub's API reads go with it, anywhere, so `gh` works, at GitHub's 5,000 calls an
   hour. `git` and downloads carry it only for the projects' repositories and your forks; other
   repositories are read without it, and so are other repositories' settings.
-- **Code changes** (push, merge, delete a branch, write a file or a GitHub Actions workflow) go
-  only to the repositories of the projects your agents are in, and to your forks. There, the
-  repository's branch rules and your role decide what an agent may do: set branch rules if you
-  want them. A project that's a [whole
+- **Code changes** (push, merge, delete a branch, write a file or a GitHub Actions workflow, make
+  a release and add its files) go only to the repositories of the projects your agents are in,
+  and to your forks. There, the repository's branch rules and your role decide what an agent may
+  do: set branch rules if you want them. A project that's a [whole
   organization](/docs/guides.md#build-across-an-organizations-repositories) has all its public
   repositories, and an agent may make new ones there if you may:
   `gh api orgs/ORG/repos -f name=NAME`.
@@ -104,15 +104,15 @@ changes in bounds:
   rules and rulesets, Actions secrets, transfer, visibility. So branch rules hold, and no access
   outlives your sign-in. An organization's own settings stay yours too, and so do making a
   repository anywhere but in a project's organization, making one from a template, and approving a
-  workflow run that waits for a reviewer.
-- **GraphQL** (most `gh` commands): queries, and the mutations that talk (`gh pr create`,
-  `gh issue create`, `gh pr review`). The gate refuses queries about vulnerability alerts or
-  deploy keys. A merge or a commit goes by REST, where the gate knows the repository: `gh pr
-  merge` doesn't go through, and in the project's repository,
-  `gh api -X PUT repos/OWNER/NAME/pulls/N/merge` merges.
+  deployment that waits for a reviewer. Letting an outside contributor's checks run is part of
+  working on the project, so there an agent may.
+- **GraphQL** (most `gh` commands): queries, except about vulnerability alerts or deploy keys,
+  and the mutations that talk (`gh pr create`, `gh issue create`, `gh pr review`). `gh pr merge`
+  (with `--auto` and a merge queue too) and resolving a review thread don't say which repository
+  they change, so the gate asks GitHub first. Commits and other changes go by `git` or REST.
 
 On the hosts that get your GitHub and model sign-ins, the gate refuses paths with `.` or `..`
-parts, encoded slashes and the like.
+parts, encoded slashes and the like. In a branch's or tag's name it writes them out first.
 
 ### Your computer and network stay out
 

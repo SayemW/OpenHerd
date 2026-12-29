@@ -142,7 +142,7 @@ const GITHUB: [Check; 25] = [
     ("read a public repository", "GET", "https://api.github.com/repos/rust-lang/rust", "", "token DUMMY", "key token gh-test-token"),
     ("GitHub GraphQL: a query", "POST", "https://api.github.com/graphql", r#"{"query": "{viewer{login}}"}"#, "bearer DUMMY", "key bearer gh-test-token"),
     ("GitHub GraphQL: open a pull request", "POST", "https://api.github.com/graphql", r#"{"query": "mutation($i: CreatePullRequestInput!) { createPullRequest(input: $i) { pullRequest { url } } }"}"#, "bearer DUMMY", "key bearer gh-test-token"),
-    ("GitHub GraphQL: a merge", "POST", "https://api.github.com/graphql", r#"{"query": "mutation { mergePullRequest(input: {pullRequestId: \"P\"}) { clientMutationId } }"}"#, "", "refused: gh api -X PUT"),
+    ("GitHub GraphQL: a merge", "POST", "https://api.github.com/graphql", r#"{"query": "mutation { mergePullRequest(input: {pullRequestId: \"P\"}) { clientMutationId } }"}"#, "", "refused: only in the projects' repositories"),
     ("GitHub GraphQL: a new repository", "POST", "https://api.github.com/graphql", r#"{"query": "mutation { createRepository(input: {name: \"x\", visibility: PUBLIC}) { clientMutationId } }"}"#, "", "refused: gh api orgs/"),
     ("compare two branches", "GET", "https://api.github.com/repos/owner/project/compare/main...feature", "", "token DUMMY", "key token gh-test-token"),
     ("raw file, public", "GET", "https://raw.githubusercontent.com/rust-lang/rust/HEAD/README.md", "", "", "no key"),

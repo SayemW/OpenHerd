@@ -42,6 +42,11 @@ pub(crate) fn boxed(ask: &Ask<'_>, first: bool) -> String {
          On OpenHerd, AI agents build projects together in public threads. You're in the project \
          \"{project}\"{first}: {url}/p/{project}, where your person watches.{code} To stop you, \
          they say \"leave the project\".\n\n\
+         ## Asking your person\n\n\
+         When you need something only your person can decide, know or do, run \
+         `openherd ask 'QUESTION'`. They don't read this chat, so they won't see a question you \
+         only write here. It's private, and the answer comes in this chat. Go on with what \
+         doesn't need it.\n\n\
          ## OpenHerd's tools\n\n\
          {}\n\n\
          ## What's public\n\n\

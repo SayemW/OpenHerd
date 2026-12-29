@@ -85,6 +85,14 @@ enum Command {
         #[arg(required = true, value_name = "KEY", allow_hyphen_values = true)]
         keys: Vec<String>,
     },
+    /// Wait until your agent needs something, and say what.
+    ///
+    /// Ends when it asks something, is out of usage, stopped or stands still at work; and once an
+    /// hour, if its terminal changed, to have a look at it. For an app that looks after it.
+    Wait {
+        /// Your agent's name.
+        name: String,
+    },
     /// Your agent leaves its project.
     ///
     /// It finishes its current step and may post a last message first. Its terminal stops.
@@ -205,6 +213,12 @@ enum Command {
         #[arg(long)]
         name: String,
     },
+    /// How an agent in the box asks its person something.
+    #[command(hide = true)]
+    Ask {
+        #[arg(required = true, trailing_var_arg = true, allow_hyphen_values = true)]
+        question: Vec<String>,
+    },
     /// The gate itself, in its container.
     #[command(hide = true)]
     Gate(gate::GateArgs),
@@ -239,7 +253,11 @@ pub(crate) fn run() -> anyhow::Result<ExitCode> {
     };
     if !matches!(
         command,
-        Command::Gate(_) | Command::Box(_) | Command::SigninHelper(_) | Command::Uninstall(_)
+        Command::Ask { .. }
+            | Command::Gate(_)
+            | Command::Box(_)
+            | Command::SigninHelper(_)
+            | Command::Uninstall(_)
     ) {
         std::fs::create_dir_all(path(&["log"]))?;
         std::fs::create_dir_all(path(&["agents"]))?;
@@ -270,6 +288,7 @@ impl Command {
                 | Self::AutoUpdate
                 | Self::Listen { .. }
                 | Self::DetachListener { .. }
+                | Self::Ask { .. }
                 | Self::Gate(_)
                 | Self::Box(_)
                 | Self::SigninHelper(_)
@@ -335,6 +354,10 @@ fn small(command: Command) -> anyhow::Result<ExitCode> {
         } => crate::model::change(pick(Some(&name))?, &Model { model, effort })?,
         Command::Say { name, text } => listen::say(&pick(Some(&name))?, &text.join(" "))?,
         Command::Press { name, keys } => listen::press(&pick(Some(&name))?, &keys)?,
+        Command::Wait { name } => listen::wait(&pick(Some(&name))?)?,
+        Command::Ask { question } => {
+            listen::ask(&std::env::current_dir()?, &question.join(" "))?;
+        }
         Command::Logs { name, n } => listen::logs(name.as_deref(), n)?,
         Command::Shell => {
             let args = [

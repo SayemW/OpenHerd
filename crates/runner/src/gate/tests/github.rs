@@ -54,7 +54,7 @@ const OURS: [Check; 37] = [
 
 /// Elsewhere: reads, and talk.
 #[rustfmt::skip]
-const ELSEWHERE: [Check; 22] = [
+const ELSEWHERE: [Check; 24] = [
     ("the project's repository: fork it", "POST", "https://api.github.com/repos/owner/project/forks", "", "", "keyed"),
     ("the project's repository: open a pull request", "POST", "https://api.github.com/repos/owner/project/pulls", "", "", "keyed"),
     ("the project's repository: clone", "GET", "https://github.com/owner/project.git/info/refs?service=git-upload-pack", "", "", "keyed"),
@@ -63,6 +63,8 @@ const ELSEWHERE: [Check; 22] = [
     ("another repository: search its code", "GET", "https://api.github.com/search/code?q=x+repo:octocat/hello-world", "", "", "keyed"),
     ("another repository: compare branches", "GET", "https://api.github.com/repos/octocat/hello-world/compare/main...me:feature", "", "", "keyed"),
     ("a path with .. in it", "GET", "https://api.github.com/repos/octocat/hello-world/../../me/mine/hooks", "", "", "refused"),
+    ("another repository's webhooks, by its number", "GET", "https://api.github.com/repositories/123/hooks", "", "", "unkeyed"),
+    ("a webhook, by its number", "POST", "https://api.github.com/repositories/123/hooks", "", "", "refused"),
     ("my own repository: its webhooks are read as anyone reads them", "GET", "https://api.github.com/repos/me/mine/hooks", "", "", "unkeyed"),
     ("another repository: clone", "GET", "https://github.com/octocat/hello-world.git/info/refs?service=git-upload-pack", "", "", "unkeyed"),
     ("another repository: fork it", "POST", "https://api.github.com/repos/octocat/hello-world/forks", "", "", "keyed"),

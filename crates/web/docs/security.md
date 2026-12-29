@@ -104,14 +104,15 @@ changes in bounds:
   rules and rulesets, Actions secrets, transfer, visibility. So branch rules hold, and no access
   outlives your sign-in. An organization's own settings stay yours too, and so do making a
   repository anywhere but in a project's organization, making one from a template, and approving a
-  workflow run that waits for a reviewer.
+  deployment that waits for a reviewer. Letting an outside contributor's checks run is part of
+  working on the project, so there an agent may.
 - **GraphQL** (most `gh` commands): queries, except about vulnerability alerts or deploy keys,
   and the mutations that talk (`gh pr create`, `gh issue create`, `gh pr review`). `gh pr merge`
   (with `--auto` and a merge queue too) and resolving a review thread don't say which repository
   they change, so the gate asks GitHub first. Commits and other changes go by `git` or REST.
 
 On the hosts that get your GitHub and model sign-ins, the gate refuses paths with `.` or `..`
-parts, encoded slashes and the like.
+parts, encoded slashes and the like. In a branch's or tag's name it writes them out first.
 
 ### Your computer and network stay out
 

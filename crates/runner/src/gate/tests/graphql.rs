@@ -23,7 +23,7 @@ const ALLOWED: [(&str, &str); 9] = [
 ];
 
 #[rustfmt::skip]
-const REFUSED: [(&str, &str); 22] = [
+const REFUSED: [(&str, &str); 23] = [
     ("merge a pull request (gh pr merge)", r#"mutation { mergePullRequest(input: {pullRequestId: "P"}) { clientMutationId } }"#),
     ("a merge under another name", "mutation { ok: mergePullRequest(input: $i) { clientMutationId } }"),
     ("a merge next to an issue", "mutation { createIssue(input: $a) { issue { id } } mergePullRequest(input: $b) { clientMutationId } }"),
@@ -36,8 +36,10 @@ const REFUSED: [(&str, &str); 22] = [
     ("a subscription", "subscription { x }"),
     ("a repository's security alerts", r#"query { repository(owner: "me", name: "mine") { vulnerabilityAlerts(first: 9) { nodes { id } } } }"#),
     ("a document it can't read", "mutation { createIssue(input: $i) { issue { id } }"),
-    // GraphQL's comments end at \r as well as \n: a reader that ends them only at \n misses this.
+    // GraphQL's comments end at \r as well as \n, but GitHub's only at \n: what stands between is a
+    // word to one reader and not to the other.
     ("a merge after a comment ended by a carriage return", "query A { viewer { login } } # x\rmutation B { mergePullRequest(input: $b) { clientMutationId } }"),
+    ("a merge hidden by a brace GitHub takes for a comment", "mutation { addComment(input: $a) { clientMutationId #\r y {\n } deleteRef(input: $b) { clientMutationId #\r }\n } }"),
     ("a merge in a block string's shadow", r#"query { search(query: """x""", type: ISSUE, first: 1) { issueCount } } mutation { mergePullRequest(input: $i) { clientMutationId } }"#),
     ("a merge with a unicode escape before it", r#"query { search(query: """, type: ISSUE, first: 1) { issueCount } } mutation { mergePullRequest(input: $i) { clientMutationId } }"#),
     // In a block string only \""" is an escape: `\\"""` is a backslash, then an escaped quote.
@@ -161,10 +163,26 @@ fn numbers_names_and_stray_characters() {
 }
 
 #[test]
-fn a_comment_ends_at_a_carriage_return_too() {
-    // GitHub reads `\r` as a line's end: a mutation after one is read, not hidden.
-    let query = "query A { viewer { login } } # x\rmutation B { mergePullRequest(input: $i) { clientMutationId } }";
-    assert_eq!(mutations(query).unwrap(), ["mergePullRequest"]);
+fn a_carriage_return_ends_a_line_only_with_its_newline() {
+    assert_eq!(words("{ a # b\r\n c }\r\n").unwrap(), ["{", "a", "c", "}"]);
+    for alone in [
+        "{ a # b\r c\n }",
+        "{ a }\r",
+        "{\r a }",
+        "{ a }\n\r",
+        "{ a }\r\r\n",
+    ] {
+        assert!(words(alone).is_none(), "{alone:?}");
+    }
+}
+
+/// Named as a form, the JSON the gate read may be a form with another query.
+#[test]
+fn a_graphql_body_goes_on_as_the_json_the_gate_read() {
+    let query = json!({"query": "{ viewer { login } }", "x": "&query=mutation { x }"});
+    let sent = fixture().allows("a query", &call("POST", GRAPHQL).json(&query));
+    let kind = sent.header("content-type");
+    assert_eq!(kind.as_deref(), Some("application/json"));
 }
 
 #[test]

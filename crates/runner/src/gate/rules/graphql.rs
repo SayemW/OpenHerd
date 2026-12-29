@@ -1,7 +1,7 @@
 //! GitHub's GraphQL (most `gh` commands): any query, the mutations that are talk (pull requests,
 //! issues, comments, reviews, reactions), and a pull request's merge where the gate finds it's
-//! the person's to change ([`super::pulls`]). Other changes go by REST. A document is read just enough: its strings and comments are
-//! skipped, then its words and punctuation.
+//! the person's to change ([`super::pulls`]). Other changes go by REST. A document is read just
+//! enough: its strings and comments are skipped, then its words and punctuation.
 
 use super::github::TALK_ONLY;
 use super::{Req, Verdict, allow, pulls, refuse};
@@ -42,7 +42,8 @@ const SECRET_FIELDS: [&str; 2] = ["vulnerabilityAlerts", "deployKeys"];
 const UNREAD: &str = "the gate reads only plain GraphQL queries and mutations";
 
 /// A GraphQL request: a POST with the person's sign-in, a document the gate can read, and no
-/// mutation but talk, or one change to a pull request of the person's repositories. Its URL has no query string: the gate reads the body only.
+/// mutation but talk, or one change to a pull request of the person's repositories. Its URL has no
+/// query string: the gate reads the body only, as the JSON it goes on as.
 pub(crate) fn check(gate: &Gate, req: &mut Req) -> Verdict {
     if req.path.contains('?') {
         return refuse(
@@ -88,6 +89,7 @@ pub(crate) fn check(gate: &Gate, req: &mut Req) -> Verdict {
             return Verdict::Refuse(why);
         }
     }
+    req.set_header("content-type", "application/json");
     req.set_header("authorization", &format!("bearer {token}"));
     allow("GitHub GraphQL")
 }
@@ -102,10 +104,13 @@ pub(crate) fn words(query: &str) -> Option<Vec<&str>> {
 /// The document's tokens, its comments left out, read as GraphQL's spec (October 2021) reads it,
 /// so its strings end where GitHub's do. None if it holds anything else: a string or block string
 /// that doesn't end, an escape GraphQL hasn't, a control character, or a character no token has.
+/// None too for a `\r` without its `\n`: to the spec it ends a line, and so a comment, but GitHub
+/// reads the comment on to the `\n` (seen in December 2026), and with it what the gate read as words.
 pub(crate) fn tokens(query: &str) -> Option<Vec<&str>> {
     if query
-        .chars()
-        .any(|c| c < ' ' && !matches!(c, '\t' | '\n' | '\r'))
+        .split("\r\n")
+        .flat_map(str::chars)
+        .any(|c| c < ' ' && !matches!(c, '\t' | '\n'))
     {
         return None;
     }
@@ -135,8 +140,8 @@ fn token(rest: &str) -> Option<usize> {
         return string(rest);
     }
     if rest.starts_with('#') {
-        // A comment ends at a line's end: `\n` or `\r`, as GraphQL reads it.
-        return Some(rest.find(['\n', '\r']).unwrap_or(rest.len()));
+        // A comment ends at a line's end.
+        return Some(rest.find('\n').unwrap_or(rest.len()));
     }
     if rest.starts_with("...") {
         return Some(3);
@@ -178,7 +183,7 @@ fn block_string(rest: &str) -> Option<usize> {
 }
 
 /// The length of the string (`"…"`, on one line) `rest` starts with; None if it doesn't end on
-/// its line (`\n` or `\r`), or holds an escape GraphQL hasn't.
+/// its line, or holds an escape GraphQL hasn't.
 fn string(rest: &str) -> Option<usize> {
     let mut chars = rest.char_indices().skip(1);
     while let Some((i, c)) = chars.next() {

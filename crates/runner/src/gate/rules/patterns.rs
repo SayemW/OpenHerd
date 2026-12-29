@@ -149,7 +149,7 @@ fn whole(pattern: &str) -> Result<Regex, regex::Error> {
 
 impl Patterns {
     fn compile() -> Result<Self, regex::Error> {
-        let settings = r"(?is)/repos/[^/]+/[^/]+(/(collaborators|invitations|keys|hooks|branches/.+/protection|rulesets|transfer|actions/(secrets|variables|permissions|runners|oidc)|environments|pages|teams|dependabot|code-scanning|secret-scanning|vulnerability-alerts|automated-security-fixes|private-vulnerability-reporting|interaction-limits|autolinks|properties|traffic)(/.*)?)";
+        let settings = r"(?is)/(repos/[^/]+/[^/]+|repositories/[^/]+)(/(collaborators|invitations|keys|hooks|branches/.+/protection|rulesets|transfer|actions/(secrets|variables|permissions|runners|oidc)|environments|pages|teams|dependabot|code-scanning|secret-scanning|vulnerability-alerts|automated-security-fixes|private-vulnerability-reporting|interaction-limits|autolinks|properties|traffic)(/.*)?)";
         let talk = r"(?i)/repos/[^/]+/[^/]+/(forks|pulls|issues|(issues|pulls)/\d+(/(comments|reviews(/\d+/events)?|requested_reviewers|reactions|labels|assignees))?|(issues|pulls)/comments/\d+(/reactions)?)/?";
         let calls = CALLS
             .iter()

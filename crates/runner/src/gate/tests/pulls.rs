@@ -150,13 +150,16 @@ fn an_id_is_read_wherever_a_client_may_write_it() {
 /// Each names the project's pull request somewhere (`$i`'s id and `$ours` are its), and might have
 /// GitHub change another.
 #[rustfmt::skip]
-const COULD_BE_ANOTHER: [(&str, &str); 14] = [
+const COULD_BE_ANOTHER: [(&str, &str); 17] = [
     ("two changes", "mutation { mergePullRequest(input: $i) { clientMutationId } b: mergePullRequest(input: $j) { clientMutationId } }"),
     ("a change beside talk", "mutation { mergePullRequest(input: $i) { clientMutationId } addComment(input: $j) { clientMutationId } }"),
     ("a change beside another kind", "mutation { mergePullRequest(input: $i) { clientMutationId } createCommitOnBranch(input: $j) { clientMutationId } }"),
     ("changes in two mutations", "mutation A { mergePullRequest(input: $i) { clientMutationId } } mutation B { dequeuePullRequest(input: $j) { clientMutationId } }"),
     ("its name twice", "query A { mergePullRequest(input: $i) { x } } mutation B { mergePullRequest(input: $j) { clientMutationId } }"),
     ("the id twice", r#"mutation { mergePullRequest(input: {pullRequestId: "PR_project", pullRequestId: "PR_other"}) { clientMutationId } }"#),
+    ("the id twice, a comma after its name", r#"mutation { mergePullRequest(input: {pullRequestId,: "PR_other", pullRequestId: "PR_project"}) { clientMutationId } }"#),
+    ("an id with an escape", r#"mutation { mergePullRequest(input: {pullRequestId: "PR_project\n"}) { clientMutationId } }"#),
+    ("the id in an object GitHub takes for a comment", "mutation { mergePullRequest(input: { #\r pullRequestId: \"PR_project\", x: {\n pullRequestId: \"PR_other\" #\r }\n }) { clientMutationId } }"),
     ("the id in an object inside", r#"mutation { mergePullRequest(input: {x: {pullRequestId: "PR_project"}}) { clientMutationId } }"#),
     ("a second argument", r#"mutation { mergePullRequest(input: {pullRequestId: "PR_project"}, input: $j) { clientMutationId } }"#),
     ("another argument first", "mutation { mergePullRequest(x: $ours, input: $j) { clientMutationId } }"),

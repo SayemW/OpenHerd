@@ -77,9 +77,18 @@ pub(crate) fn check(
 
 /// The id `mutation` is given in its input's `field`: written out in the query, or in a variable
 /// that holds it or the whole input. None unless it's there exactly once and as a plain string,
-/// so GitHub can't read another than the gate did.
+/// made of what GitHub makes its ids of, so GitHub can't read another than the gate did.
 fn target(query: &str, variables: Option<&Json>, mutation: &str, field: &str) -> Option<String> {
-    let tokens = tokens(query)?;
+    let id = written(query, variables, mutation, field)?;
+    let plain = |c: char| c.is_ascii_alphanumeric() || "_-=+/".contains(c);
+    id.chars().all(plain).then_some(id)
+}
+
+/// The id as it's written there.
+fn written(query: &str, variables: Option<&Json>, mutation: &str, field: &str) -> Option<String> {
+    let mut tokens = tokens(query)?;
+    // A comma may stand anywhere, and means nothing.
+    tokens.retain(|t| *t != ",");
     let at = only((0..tokens.len()).filter(|i| tokens[*i] == mutation))?;
     let variable = |name: &str| variables.and_then(|all| all.get(name));
     let input = match tokens.get(at + 1..)? {

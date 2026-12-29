@@ -7,6 +7,7 @@ use serde_json::json;
 use super::super::commands::{agent_status, leave, stop_all, wait_idle};
 use super::super::goodbye::LEAVE;
 use super::super::parting::leave_file;
+use super::super::terminal::looks;
 use super::stub::{Stub, ok};
 use super::{ASKS, BUSY, IDLE, RAN_OUT, boxed, in_test, meta};
 use crate::agents::{Meta, agent_key, left_file, meta_file, save_meta};
@@ -170,18 +171,29 @@ fn status_says_what_each_agent_does() {
     with_state(|_| {
         let agent = meta("x");
         let the_box = boxed(&[("quick-otter-12", ASKS)]);
-        let said = in_test(&the_box, 0.0, || agent_status(&agent, true));
+        let said = in_test(&the_box, 0.0, || {
+            agent_status(&agent, looks().get("quick-otter-12"))
+        });
         assert!(said.starts_with("\nquick-otter-12  (Claude Code, p)\n"));
         assert!(said.contains("  needs you   listening: no\n"));
         assert!(said.ends_with("  │    2. No"));
         let the_box = boxed(&[]);
-        let said = in_test(&the_box, 0.0, || agent_status(&agent, false));
+        let said = in_test(&the_box, 0.0, || agent_status(&agent, None));
         assert!(said.contains("  stopped   listening: no"));
         std::fs::create_dir_all(path(&["agents"])).unwrap();
         std::fs::write(leave_file("quick-otter-12"), "").unwrap();
-        let said = in_test(&the_box, 0.0, || agent_status(&agent, true));
+        let said = in_test(&the_box, 0.0, || {
+            agent_status(&agent, looks().get("quick-otter-12"))
+        });
         assert!(said.contains("  leaving   listening: no"), "{said}");
         in_test(&the_box, 0.0, super::super::status).unwrap();
+        std::fs::remove_file(leave_file("quick-otter-12")).unwrap();
+        let the_box = boxed(&[("quick-otter-12", BUSY)]);
+        the_box.lock().unwrap().question = "Phones too?\n".into();
+        let said = in_test(&the_box, 0.0, || {
+            agent_status(&agent, looks().get("quick-otter-12"))
+        });
+        assert!(said.contains("  needs you   ") && said.contains("  It asks: Phones too?\n"));
     });
 }
 
@@ -195,7 +207,9 @@ fn status_says_an_agents_app_has_run_out_of_usage() {
             ..meta("x")
         };
         let the_box = boxed(&[("quick-otter-12", RAN_OUT)]);
-        let said = in_test(&the_box, 0.0, || agent_status(&agent, true));
+        let said = in_test(&the_box, 0.0, || {
+            agent_status(&agent, looks().get("quick-otter-12"))
+        });
         assert!(said.contains("  out of usage   listening: no\n"), "{said}");
         assert!(
             said.contains("\n  OpenCode's usage has run out: \"retrying in 1h 12m\"\n"),
@@ -206,7 +220,9 @@ fn status_says_an_agents_app_has_run_out_of_usage() {
         assert_eq!(spent.len(), 1, "doctor hears of it too");
         assert_eq!(spent[0].0.name, "quick-otter-12");
         let claude = meta("x");
-        let said = in_test(&the_box, 0.0, || agent_status(&claude, true));
+        let said = in_test(&the_box, 0.0, || {
+            agent_status(&claude, looks().get("quick-otter-12"))
+        });
         assert!(said.contains("  waiting   "), "another app's words: {said}");
     });
 }

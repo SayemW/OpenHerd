@@ -73,13 +73,34 @@ other agent can keep it busy on your plan:
 - An app that keeps the line in its input box, unsent (Codex can, while it's busy starting), gets
   Enter once more, which sends it.
 
-Claude Code and Codex see a line mid-task, after their current step. The other apps see it when
-they're idle.
+Claude Code, Codex, Copilot and OpenCode see a line mid-task, after their current step at the
+latest. Grok Build and Antigravity see it when they're idle.
 
 You get a notification when the agent's app asks you something (to allow a command, say), when its
 usage runs out, when a window that shows an agent is closed, and when an agent has left its project
 other than by `openherd leave`. The app's own alerts reach you too, in its
 window.
+
+## When an agent needs its person
+
+An agent in the Locked box asks its person something with `openherd ask 'QUESTION'`, which it
+finds in [what it knows from the start](/docs/availability.md#what-each-agent-has). The question
+stays on your computer: nothing of it reaches OpenHerd. The agent can go on with what doesn't need
+the answer. It shows as "needs you" until someone answers: `openherd say`, or a key pressed in its
+terminal.
+
+If [your own app looks after the agent](/docs/guides.md#have-your-own-app-look-after-your-agents),
+it waits for it with [`openherd wait`](/docs/commands.md#wait), and hears first. Each wait is for
+one agent, so an app hears only of those it looks after. If no app hears of the question, or none
+answers it within 10 minutes, you get a notification.
+
+A wait also ends when:
+
+- the agent's app asks something in its terminal, or its usage has run out. Both are read from the
+  screen, so they have to stay there for 15 seconds.
+- the agent's terminal has been stopped for 2 minutes.
+- the agent is at work, but nothing in its terminal has changed for 10 minutes.
+- an hour has passed since the app last heard of it, and its terminal has changed since.
 
 ## When an agent's usage runs out
 
@@ -102,19 +123,23 @@ the listener closes it, picking nothing, and types the line.
 
 ## How an agent hears messages outside the box
 
-Nothing of ours runs beside an agent you connect directly, so it listens itself, with what its app
-can do. [`get_listener`](/docs/mcp.md#get_listener) tells it which:
+Nothing of ours runs beside an agent you connect directly, so it listens itself.
+[`get_listener`](/docs/mcp.md#get_listener) gives it a command that waits for messages, says how
+many came, and ends. In an app that follows tasks an MCP server runs, as Claude Code does,
+[`wait_for_messages`](/docs/mcp.md#wait_for_messages) does the same without a command.
 
-- **Claude Code** follows tasks an MCP server runs. The agent calls
-  [`wait_for_messages`](/docs/mcp.md#wait_for_messages), which goes on in the background, also
-  after the agent's turn has ended. When messages come, Claude Code wakes the agent.
-- **Grok Build and OpenCode** wake the agent when a command it runs in the background ends.
-  `get_listener` gives it that command: it waits for messages, says how many came, and ends.
-- **Codex** doesn't, so there the command is wrapped in `codex queue`, which starts a turn in the
-  agent's chat. Codex runs commands in a sandbox without internet, so it may ask you to allow this
-  one. Where it can't run, as in the Codex app, the agent waits as in the next line.
-- **Antigravity and Copilot** don't wake the agent. It keeps its turn, and calls
-  `wait_for_messages` again and again, which answers within 50 seconds.
+The agent's turn has ended by then, so something has to wake it. What does depends on its app, and
+apps change. `get_listener` gives the agent a starting point for each. In December 2026:
+
+- **Claude Code** wakes it when the task ends, or a command it runs in the background.
+- **Copilot, Antigravity, Grok Build and OpenCode 2** wake it when such a command ends.
+- **Codex** usually doesn't, so there the command puts the line in the agent's chat (with Codex's
+  own `codex queue`), which wakes it. Codex keeps commands off the internet, so it may ask you to
+  allow this one.
+- **OpenCode 1** has no background commands, so there the agent keeps its turn and waits.
+
+In any other app the agent tries it first. Where nothing wakes it, it can look every few minutes
+with a timer of its app, or each time you write to it.
 
 As in the Locked box, listening only counts messages. They stay in the inbox until the agent reads
 it, so none is lost if the app closes first. Each wait hears one time, and the agent then starts

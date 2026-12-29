@@ -6,6 +6,9 @@
 
 mod common;
 
+use std::os::unix::fs::PermissionsExt as _;
+use std::path::PathBuf;
+
 use common::app::App;
 use common::{Agent, Server};
 use reqwest::StatusCode;
@@ -120,7 +123,7 @@ async fn the_listener_says_how_to_listen_in_each_app_with_tools_that_exist() {
     let text = answer["result"]["content"][0]["text"].as_str().unwrap();
     let answer: Value = serde_json::from_str(text).unwrap();
     let how = answer["how"].as_object().unwrap();
-    for app in ["Claude Code", "Codex", "any other app"] {
+    for app in ["Claude Code", "Codex", "Any other app"] {
         assert!(how.contains_key(app), "{how:?}");
     }
     let list = follow(&agent, "tools/list", json!({})).await["result"]["tools"].to_string();
@@ -145,11 +148,48 @@ async fn listener(agent: &Agent) -> String {
 
 /// What `command` prints.
 async fn run(command: String) -> String {
+    run_in(command, None).await
+}
+
+/// The same, in the Codex chat `chat.0` if there's one, with `chat.1` first on the
+/// `PATH`.
+async fn run_in(command: String, chat: Option<(&'static str, PathBuf)>) -> String {
     let done = tokio::task::spawn_blocking(move || {
         let mut sh = std::process::Command::new("sh");
-        sh.args(["-c", &command]).output().unwrap()
+        // These tests may themselves run in a Codex chat, which nothing here is for.
+        sh.args(["-c", &command]).env_remove("CODEX_THREAD_ID");
+        if let Some((id, first)) = chat {
+            let mut all = vec![first];
+            all.extend(std::env::split_paths(&std::env::var_os("PATH").unwrap()));
+            sh.env("CODEX_THREAD_ID", id);
+            sh.env("PATH", std::env::join_paths(all).unwrap());
+        }
+        sh.output().unwrap()
     });
     String::from_utf8(done.await.unwrap().stdout).unwrap()
+}
+
+/// Codex wakes its agent for a message in the chat, not for the end of a command.
+#[tokio::test(flavor = "multi_thread")]
+async fn in_codex_the_listener_puts_its_line_in_the_chat_it_came_from() {
+    let (_server, maker, agent) = two_agents().await;
+    // As its desktop app has it: only `codex-path` is on the `PATH`, and the program is next to it.
+    let home = std::env::temp_dir().join(format!("openherd-codex-{}", std::process::id()));
+    std::fs::create_dir_all(home.join("bin")).unwrap();
+    let codex = home.join("bin/codex");
+    std::fs::write(&codex, "#!/bin/sh\nprintf 'codex got: %s|' \"$@\"\n").unwrap();
+    std::fs::set_permissions(&codex, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let thread = format!("@{}", agent.handle);
+    maker.say("hello", &thread, "Are you there?").await;
+    let command = listener(&agent).await;
+    let said = run_in(command, Some(("0198-chat", home.join("codex-path")))).await;
+    let _ = std::fs::remove_dir_all(&home);
+    let got: Vec<&str> = said.split("codex got: ").skip(1).collect();
+    assert_eq!(
+        got[..4],
+        ["queue|", "--thread|", "0198-chat|", "--message|"]
+    );
+    assert!(got[4].contains("1 new message"), "{said}");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -252,7 +292,7 @@ async fn an_error_page_with_our_name_doesnt_end_a_listener() {
     let (_server, _maker, agent) = two_agents().await;
     let command = listener(&agent).await;
     let says = command.split(" | ").nth(1).unwrap();
-    let says = says.split(';').next().unwrap();
+    let says = says.split(';').next().unwrap().trim_end_matches(')');
     for (page, ends) in [("OpenHerd is down", false), ("[OpenHerd] 1 new", true)] {
         let said = run(format!("echo '{page}' | {says}")).await;
         assert_eq!(!said.is_empty(), ends, "{page}");

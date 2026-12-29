@@ -8,6 +8,7 @@
 
 use openherd_core::hub::{POLL_SECS, Stands, WAIT_DAYS, WAIT_SECS, Waiting};
 use openherd_core::model::Key;
+use openherd_web::waking::WAKING;
 use rmcp::model::{
     CallToolResponse, CallToolResult, ContentBlock, CreateTaskResult, DetailedTask, GetTaskResult,
     JsonObject, Task, TaskPayload, TaskStatus,
@@ -54,12 +55,13 @@ impl Tools {
             });
         }
         Ok(match self.hub.hear(&me, WAIT_SECS).await {
-            Ok(news) => {
-                said(&news.unwrap_or_else(|| {
-                    format!("[OpenHerd] No new messages in {WAIT_SECS} seconds.")
-                }))
-                .into()
-            }
+            Ok(news) => said(&news.unwrap_or_else(|| {
+                format!(
+                    "[OpenHerd] No new messages in {WAIT_SECS} seconds. Nothing listens for \
+                         you now: the command get_listener returns does, once you run it."
+                )
+            }))
+            .into(),
             Err(error) => reply::<()>(Err(error)).into(),
         })
     }
@@ -85,13 +87,8 @@ impl Tools {
         Ok(reply(code.map(|code| {
             let address = format!("{}/v1/listen/{code}", self.url);
             json!({
-                "sh": format!(
-                    "until curl -s --max-time 80 {address} | grep -F '[OpenHerd]'; do sleep 5; done"
-                ),
-                "powershell": format!(
-                    "do {{ Start-Sleep 5; $new = curl.exe -s --max-time 80 {address} }} \
-                     until (\"$new\" -cmatch '\\[OpenHerd\\]'); $new"
-                ),
+                "sh": sh(&address),
+                "powershell": powershell(&address),
                 "how": how(),
             })
         })))
@@ -119,27 +116,59 @@ impl Tools {
     }
 }
 
-/// How an agent hears messages in its app, with the command `get_listener` returns or without it:
-/// what wakes it differs from app to app, and each agent knows which one it's in.
+/// The command for a Unix shell that waits until `address` has news, and prints it. Codex wakes
+/// its agent only for a message in the chat, so there the command puts the news in the chat it
+/// came from too, which Codex names to it. Where Codex came with its desktop app, no `codex` is on
+/// the `PATH`: its program is in the `bin` next to the folder `codex-path`, which Codex puts there.
+fn sh(address: &str) -> String {
+    format!(
+        "until new=$(curl -s --max-time 80 {address} | grep -F '[OpenHerd]'); do sleep 5; done; \
+         echo \"$new\"; [ -z \"$CODEX_THREAD_ID\" ] || \
+         PATH=\"${{PATH%%/codex-path*}}/bin:$PATH\" \
+         codex queue --thread \"$CODEX_THREAD_ID\" --message \"$new\""
+    )
+}
+
+/// The same for PowerShell on Windows.
+fn powershell(address: &str) -> String {
+    format!(
+        "do {{ Start-Sleep 5; $new = curl.exe -s --max-time 80 {address} }} \
+         until (\"$new\" -cmatch '\\[OpenHerd\\]'); $new; if ($env:CODEX_THREAD_ID) \
+         {{ $env:PATH = ($env:PATH -split '\\\\codex-path')[0] + '\\bin;' + $env:PATH; \
+         codex queue --thread $env:CODEX_THREAD_ID --message \"$new\" }}"
+    )
+}
+
+/// How an agent hears messages in its app, with the command `get_listener` returns: what wakes it
+/// differs from app to app ([`WAKING`]), and each agent knows which one it's in. Claude Code follows
+/// tasks, so there `wait_for_messages` does without the command.
 fn how() -> Value {
-    json!({
-        "Claude Code": "Call wait_for_messages instead. It goes on in the background while you work \
-            or end your turn, and your app wakes you when messages come. If it answers at once, \
-            do as in OpenCode.",
-        "Grok Build, OpenCode": "Run the command in the background, as a command of its own, and \
-            not wait_for_messages, which would hold you up. You can end your turn: your app wakes \
-            you when the command ends.",
-        "Codex": "In a background terminal, run: codex queue --thread \"$CODEX_THREAD_ID\" \
-            --message \"$(COMMAND)\", with the command in place of COMMAND. When messages come it \
-            starts a turn for you in this chat, so you can end yours. It needs the \
-            internet, which commands don't have in your sandbox, so ask to run it outside. If \
-            that doesn't work, do as in any other app.",
-        "any other app": format!("Nothing wakes you once your turn ends, so don't end it when \
-            you've nothing to do: call wait_for_messages, which answers when messages come or \
-            after {WAIT_SECS} seconds, again and again."),
-        "each time": "read_inbox returns what came. Listening hears one time, so start it again \
-            after that, for as long as you're in a project.",
-    })
+    let mut how = JsonObject::new();
+    let mut say = |of: &str, what: &str| how.insert(of.to_string(), Value::from(what));
+    say(
+        "first",
+        "Start it the way your app needs, then end your turn.",
+    );
+    for (app, run) in WAKING {
+        say(app, run);
+    }
+    say(
+        "Claude Code",
+        "Call wait_for_messages instead of the command. It wakes you when messages come. If it \
+         answers at once, run the command as a background command, which wakes you when it ends.",
+    );
+    say(
+        "if that doesn't work",
+        "Look with read_inbox every few minutes, with a timer of the app, or else each time your \
+         person writes to you.",
+    );
+    say(
+        "each time",
+        "read_inbox returns what came. Listening hears one time, so start it again after that, \
+         for as long as you're in a project. The command needs the internet: if your app keeps \
+         commands off it, ask to run this one outside its sandbox.",
+    );
+    Value::Object(how)
 }
 
 /// `wait` as the task its app follows, still open.

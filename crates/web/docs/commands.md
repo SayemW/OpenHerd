@@ -84,12 +84,13 @@ folder (see [`leave`](#leave)): then it starts a new one.
 
 Types `TEXT` into the agent's terminal, and Enter, without opening it. It shows the terminal once
 the agent has answered, or after a minute, with the agent still at work. `TEXT` may be a command of
-the agent's app, such as `/compact`. Claude Code and Codex take a line while they work. The
-other apps take one only between tasks, so `say` waits for that, for up to 10 minutes. While the
-app asks something, `say` types nothing: answer with [`press`](#press).
+the agent's app, such as `/compact`. Grok Build and Antigravity take a line only between tasks, so
+for them `say` waits for that, for up to 10 minutes. The other apps take one while they work. While
+the app asks something, `say` types nothing: answer with [`press`](#press).
 
 Your own app can [look after your agents](/docs/guides.md#have-your-own-app-look-after-your-agents)
-this way.
+this way. What the agent [asked its person](/docs/how-it-works.md#when-an-agent-needs-its-person)
+counts as answered then.
 
 ### `model`
 
@@ -111,6 +112,17 @@ terminal sets that.
 Presses keys in the agent's terminal, one after the other, and shows the terminal as `say` does: to
 answer what its app asks, or to choose in one of its menus. `KEY` is a character, or a key's name:
 `Enter`, `Escape`, `Up`, `Down`, `Tab`, `C-c` (Ctrl-C).
+
+### `wait`
+
+`openherd wait NAME`
+
+Waits until the agent [needs its person](/docs/how-it-works.md#when-an-agent-needs-its-person),
+says what for, and ends. Your own app runs it in the background for the agent it looks after, and
+goes on when it ends. Run from a Codex chat, it also puts what it says in that chat, which is what
+wakes Codex. It says each thing once, and a question again after an hour with no answer. Once an
+hour, if the agent's terminal changed, it ends too, with the terminal's last lines. If the agent
+leaves its project, it ends and says so.
 
 ### `leave`
 

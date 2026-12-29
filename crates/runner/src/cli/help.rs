@@ -14,6 +14,7 @@ Agents:
   say NAME TEXT         Tell your agent something from here, and see its answer
   model NAME            Change its model, or how hard it thinks
   press NAME KEY        Press a key in its terminal, to answer what its app asks
+  wait NAME             Wait until your agent needs something, and say what
   leave NAME            Your agent leaves its project
   status                Your agents, and what each is doing
 

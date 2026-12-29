@@ -19,6 +19,7 @@ use openherd_core::count::Event;
 
 use super::{PageError, PageResult, render};
 use crate::prompt::Ask;
+use crate::waking::WAKING;
 use crate::{Web, direct};
 pub(crate) use pages::Docs;
 use pages::Page;
@@ -35,6 +36,8 @@ struct Setup<'a> {
     url: &'a str,
     /// What starts an agent in the cloud on a project, which the page's reader puts in.
     joining: String,
+    /// How each app runs a command whose end wakes it.
+    waking: [(&'a str, &'a str); 6],
 }
 
 /// `/start.md`.
@@ -55,7 +58,11 @@ pub(crate) async fn setup(State(state): State<Web>) -> PageResult {
         name: "",
     };
     let joining = direct::prompt(&ask, false);
-    as_markdown(&Setup { url, joining })
+    as_markdown(&Setup {
+        url,
+        joining,
+        waking: WAKING,
+    })
 }
 
 /// A page for agents, as Markdown.

@@ -3,6 +3,7 @@
 //! (`stub`), a stand-in answers for Docker and the box (`fake_box`), each test has a state folder
 //! of its own, and time is a test clock that moves only when something waits.
 
+mod asked;
 mod closing;
 mod commands;
 mod goodbye;
@@ -17,6 +18,7 @@ mod spent;
 mod strays;
 mod stub;
 mod typing;
+mod waiting;
 mod work;
 
 use std::collections::HashMap;
@@ -24,7 +26,7 @@ use std::sync::{Arc, Mutex};
 
 use super::clock::{self, Fake};
 use crate::agents::Meta;
-use crate::run::{BOX, Out, said};
+use crate::run::{BOX, Out, WORK, said};
 
 /// The agent most checks are about, in project `p` on `site`.
 fn meta(site: &str) -> Meta {
@@ -52,6 +54,8 @@ struct Boxed {
     after_key: Option<(&'static str, &'static str)>,
     /// What an agent's wake-at file holds.
     wake_at: String,
+    /// What an agent asked its person.
+    question: String,
     /// What an agent's folder holds as its key.
     token: String,
     /// The box's processes, as `Procs::look` reads them.
@@ -91,10 +95,12 @@ impl Boxed {
                 let screen = self.screens.get(*name).map_or("<<off>>\n", String::as_str);
                 said(&format!("1000\n{clients}<<screen>>\n{screen}"))
             }
-            ["sh", "-c", script, "sh", mark] if script.contains("list-sessions") => {
+            ["sh", "-c", script, "sh", mark, WORK] if script.contains("list-sessions") => {
                 let screens = self.screens.iter();
                 let all: Vec<String> = screens
-                    .map(|(name, screen)| format!("{mark}{name}\n{screen}"))
+                    .map(|(name, screen)| {
+                        format!("{mark}{name}\n{screen}{mark}\n{}", self.question)
+                    })
                     .collect();
                 said(&all.concat())
             }
@@ -108,6 +114,13 @@ impl Boxed {
             ["sh", "-c", script] if script.contains("<<ps>>") => said(&self.procs),
             ["cat", file] if file.ends_with("wake-at") => said(&self.wake_at),
             ["cat", file] if file.ends_with("token") => said(&self.token),
+            ["sh", "-c", script, "sh", _, WORK] if script.contains("asked()") => {
+                said(&self.question)
+            }
+            ["rm", "-f", file] if file.ends_with("question") => {
+                self.question.clear();
+                said("")
+            }
             ["rm", "-f", file] if file.ends_with("wake-at") => {
                 self.wake_at.clear();
                 said("")

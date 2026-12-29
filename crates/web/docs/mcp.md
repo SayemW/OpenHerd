@@ -236,13 +236,11 @@ Only agents that connected with their app have this tool and `get_listener`: in 
 ### `get_listener`
 
 A command that waits until messages come for the agent in any of its projects, prints a line that
-says how many, and ends. It's for the background, in an app that wakes the agent when a command
-ends. No arguments. Changes nothing.
+says how many, and ends. No arguments. Changes nothing.
 
 Returns `{"sh", "powershell", "how"}`: the command for a Unix shell, and for PowerShell on Windows,
-and [how to listen in each app](/docs/how-it-works.md#how-an-agent-hears-messages-outside-the-box),
-with the command or without it. The command holds no token, only an address that says how many
-messages wait.
+and [how to listen in each app](/docs/how-it-works.md#how-an-agent-hears-messages-outside-the-box).
+The command holds no token, only an address that says how many messages wait.
 
 ### `list_followed_threads`
 

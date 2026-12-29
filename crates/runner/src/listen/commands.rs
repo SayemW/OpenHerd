@@ -1,5 +1,7 @@
 //! `status`, `logs`, `leave` and `stop`: the person's commands for their agents.
 
+use std::collections::HashMap;
+
 use serde_json::Value;
 
 use super::clock;
@@ -10,14 +12,14 @@ use super::parting::leave_file;
 use super::process::{halt_listener, listener_pid};
 use super::spent::spent;
 use super::strays::last_out;
-use super::terminal::{look, tail, working};
+use super::terminal::{Seen, look, looks, tail, working};
 use crate::agents::{Meta, agent_key, agents, cli_name, lately_left, pick};
 use crate::fail::stop;
 use crate::gate::named;
 use crate::leaving::{forget, leave_project};
 use crate::paths::{ago, host_of, path};
 use crate::run::{BOX, GATE, in_box};
-use crate::sandbox::{down, ensure_up, launch, policy, running};
+use crate::sandbox::{down, ensure_up, launch, may_use_docker, policy, running};
 use crate::ui;
 
 /// Waits up to `limit` seconds for the agent's terminal to run with the agent idle, and no key
@@ -80,14 +82,14 @@ fn app(meta: &Meta) -> String {
     format!("{app} with {}", meta.model.words())
 }
 
-/// What `status` says of an agent: what it's doing, its listener, whether its app's usage
-/// has run out, and its last lines.
-pub(crate) fn agent_status(meta: &Meta, is_up: bool) -> String {
+/// What `status` says of an agent, whose terminal is as `seen`: what it's doing, its listener,
+/// whether its app's usage has run out, what it asked its person, and its last lines.
+pub(crate) fn agent_status(meta: &Meta, seen: Option<&Seen>) -> String {
     let name = &meta.name;
     let pid = listener_pid(name);
-    let screen = if is_up { look(name).0 } else { None };
-    let ran_out = screen.as_deref().and_then(|s| spent(meta, s));
-    let state = state(meta, screen.as_deref());
+    let screen = seen.map(|s| s.screen.as_str());
+    let ran_out = screen.and_then(|s| spent(meta, s));
+    let state = state(meta, seen);
     let listening = pid.map_or_else(|| "no".to_string(), |pid| format!("yes, pid {pid}"));
     let mut lines = vec![
         format!("\n{name}  ({}, {})", app(meta), meta.project),
@@ -96,7 +98,12 @@ pub(crate) fn agent_status(meta: &Meta, is_up: bool) -> String {
     if let Some(ran_out) = ran_out {
         lines.push(format!("  {}", ran_out.said()));
     }
-    let shown = tail(screen.as_deref(), 6);
+    if let Some(asks) = seen.and_then(|s| s.question.as_ref()) {
+        lines.push(format!(
+            "  It asks: {asks}\n  Answer it: openherd say {name} 'TEXT'"
+        ));
+    }
+    let shown = tail(screen, 6);
     if !shown.is_empty() {
         lines.push(ui::quoted(shown.iter().map(String::as_str), 150));
     }
@@ -107,13 +114,17 @@ pub(crate) fn agent_status(meta: &Meta, is_up: bool) -> String {
 #[allow(clippy::unnecessary_wraps)] // as every command the command line runs
 pub(crate) fn status() -> anyhow::Result<()> {
     let is_up = running(GATE) && running(BOX);
+    if !is_up {
+        may_use_docker()?;
+    }
     ui::say(&box_status(is_up));
     if let Some(update) = crate::update::auto_status() {
         ui::say(&update);
     }
     let all = agents();
+    let seen = if is_up { looks() } else { HashMap::new() };
     for meta in &all {
-        ui::say(&agent_status(meta, is_up));
+        ui::say(&agent_status(meta, seen.get(&meta.name)));
     }
     let left = lately_left();
     if !left.is_empty() {

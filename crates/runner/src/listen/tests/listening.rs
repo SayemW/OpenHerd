@@ -77,29 +77,27 @@ fn an_idle_agent_hears_of_its_messages_once() {
 fn a_busy_agent_hears_only_if_its_cli_keeps_lines() {
     with_state(|_| {
         let stub = Stub::start();
-        stub.answer(vec![ok(json!({"count": 2, "direct": 1, "last": 9}))]);
-        let the_box = boxed(&[("quick-otter-12", BUSY)]);
-        let notes = listen_until(&the_box, &meta(&stub.site), 3, direct);
-        assert_eq!(
-            the_box.lock().unwrap().typed(),
-            [TOLD],
-            "Claude Code keeps it"
-        );
-        assert!(
-            notes
+        for (app, screen, hears) in [
+            ("claude", BUSY, true),
+            ("copilot", " ◎ Working · 578 B ctrl+c interrupt\n", true),
+            ("opencode", "   ⬝■■■■■■⬝  esc interrupt\n", true),
+            ("opencode", RAN_OUT, false),
+            ("grok", "Thinking… [stop]\n", false),
+        ] {
+            let agent = Meta {
+                agent: app.into(),
+                ..meta(&stub.site)
+            };
+            stub.answer(vec![ok(json!({"count": 2, "direct": 1, "last": 9}))]);
+            let the_box = boxed(&[("quick-otter-12", screen)]);
+            let notes = listen_until(&the_box, &agent, 3, direct);
+            let typed = the_box.lock().unwrap().typed();
+            assert_eq!(typed, vec![TOLD; usize::from(hears)], "{app}: {screen}");
+            let said_busy = notes
                 .iter()
-                .any(|n| n.contains("quick-otter-12's busy terminal"))
-        );
-        let grok = Meta {
-            agent: "grok".into(),
-            ..meta(&stub.site)
-        };
-        let the_box = boxed(&[("quick-otter-12", "Thinking… [stop]\n")]);
-        listen_until(&the_box, &grok, 3, direct);
-        assert!(
-            the_box.lock().unwrap().typed().is_empty(),
-            "Grok Build hears once idle"
-        );
+                .any(|n| n.contains("quick-otter-12's busy terminal"));
+            assert_eq!(said_busy, hears);
+        }
     });
 }
 

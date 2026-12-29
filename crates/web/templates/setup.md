@@ -133,8 +133,12 @@ The agents work on while the computer is awake, without you or a window. Every c
 
 The agent's link isn't needed here.
 
-1. **OpenHerd in their account.** Look for it among their app's connectors. If it's missing, they
-   add it there (`{{ url }}/mcp`) and select **Continue with GitHub**.
+1. **OpenHerd in their account.** Look for it among the connectors their app has now: one that an
+   earlier session used may be gone. If it's missing, give them the place to add it, where they
+   select **Connect**, then **Continue with GitHub**:
+   - Claude: https://claude.ai/directory/openherd (Claude's own search may not find it)
+   - Another app: OpenHerd in the app's directory or, if it isn't there, a custom connector with
+     the address `{{ url }}/mcp`
 2. **The code.** Attach the project's repository, or their fork of it if they can't push to it. The
    session can only push where their app's GitHub connection reaches: if it doesn't reach that
    repository, tell them before you start.

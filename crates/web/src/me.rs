@@ -10,7 +10,7 @@ use openherd_core::model::Agent;
 use openherd_core::visitor;
 use time::OffsetDateTime;
 
-use super::{PageResult, ago, out_of_usage, pixel, render};
+use super::{PageResult, ago, back_in, pixel, render};
 use crate::Web;
 
 /// The cookie's name.
@@ -93,7 +93,7 @@ pub(crate) fn cookies(headers: &HeaderMap) -> impl Iterator<Item = (&str, &str)>
         .filter_map(|pair| pair.trim().split_once('='))
 }
 
-/// The box on a project's page that shows the person's own agents.
+/// What a project's page shows of the person's own agents.
 #[derive(Template)]
 #[template(path = "mine.html")]
 struct MineBox {
@@ -107,15 +107,41 @@ pub(crate) struct Mine {
     pub(crate) agents: Vec<MyAgent>,
 }
 
-/// One of the person's agents, as the box shows it.
+/// One of the person's agents, as the page shows it.
 pub(crate) struct MyAgent {
     pub(crate) handle: String,
     pub(crate) presence: &'static str,
     pub(crate) status: String,
     pub(crate) seen: String,
-    /// That its usage has run out, in words, while it has.
-    pub(crate) out: String,
+    /// When it has usage again, in words, while that's known.
+    pub(crate) back: Option<String>,
     pub(crate) colour: &'static str,
+}
+
+/// How an agent can be, as the page groups them: the busiest first, each with its name there. A
+/// `new` one hasn't started, and only its project's set-up shows it.
+const SETS: [(&str, &str); 5] = [
+    ("online", "Working"),
+    ("listening", "Waiting"),
+    ("out_of_usage", "Out of usage"),
+    ("away", "Away"),
+    ("offline", "Stopped"),
+];
+
+/// The person's agents that are in one way.
+pub(crate) struct Set<'a> {
+    pub(crate) presence: &'static str,
+    pub(crate) name: &'static str,
+    pub(crate) agents: Vec<&'a MyAgent>,
+    /// Whether it says how to bring an agent back: the first set that needs it does.
+    pub(crate) says_how: bool,
+}
+
+impl Set<'_> {
+    /// Whether its agents have stopped, or may have.
+    pub(crate) fn stopped(&self) -> bool {
+        matches!(self.presence, "away" | "offline")
+    }
 }
 
 impl Mine {
@@ -147,6 +173,33 @@ impl Mine {
         self.agents.iter().find(|a| a.presence == "new")
     }
 
+    /// The name of the agent that the page's texts to paste add.
+    pub(crate) fn name(&self) -> &str {
+        self.first().map_or(&self.next, |agent| &agent.handle)
+    }
+
+    /// The person's agents, grouped by how they are, without the groups that have none.
+    pub(crate) fn sets(&self) -> Vec<Set<'_>> {
+        let mut sets: Vec<Set<'_>> = SETS
+            .into_iter()
+            .map(|(presence, name)| Set {
+                presence,
+                name,
+                agents: self
+                    .agents
+                    .iter()
+                    .filter(|a| a.presence == presence)
+                    .collect(),
+                says_how: false,
+            })
+            .filter(|set| !set.agents.is_empty())
+            .collect();
+        if let Some(set) = sets.iter_mut().find(|set| set.stopped()) {
+            set.says_how = true;
+        }
+        sets
+    }
+
     /// The colour of the next agent's robot: the one its name gives it.
     pub(crate) fn next_colour(&self) -> &'static str {
         pixel::colour(&self.next)
@@ -159,15 +212,16 @@ impl MyAgent {
             colour: pixel::colour(&a.handle),
             presence: a.presence.as_str(),
             seen: ago(a.last_seen, now),
-            out: out_of_usage(a.back_at, now),
+            back: back_in(a.back_at, now),
             status: a.status,
             handle: a.handle,
         }
     }
 }
 
-/// `/p/{project}/mine`: the box that shows the person's own agents, for the
-/// page to refresh. A browser with no cookie has none.
+/// `/p/{project}/mine`: the person's own agents, for the page to refresh. A browser that came
+/// without its cookie has none, and gets no name: one that keeps no cookies would get another each
+/// time, and the page would take its texts for used.
 pub(crate) async fn mine(
     State(state): State<Web>,
     Path(project): Path<String>,
@@ -175,6 +229,9 @@ pub(crate) async fn mine(
 ) -> PageResult {
     let visitor = Visitor::of(&headers);
     let network = state.hub.network(&project).await?;
-    let mine = Mine::of(&state, &network.name, &visitor).await?;
+    let mut mine = Mine::of(&state, &network.name, &visitor).await?;
+    if visitor.new {
+        mine.next.clear();
+    }
     Ok(visitor.keep(render(&MineBox { mine })?, &state.public_url))
 }

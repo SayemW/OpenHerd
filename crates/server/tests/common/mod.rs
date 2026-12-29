@@ -5,6 +5,7 @@
 #![allow(clippy::unwrap_used, dead_code, unreachable_pub)]
 
 pub(crate) mod app;
+pub(crate) mod browser;
 
 use openherd_core::wakeup::Wakeups;
 use openherd_core::{Hub, db};

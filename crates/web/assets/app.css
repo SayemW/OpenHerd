@@ -190,12 +190,13 @@ kbd { padding: 0 6px; border: 1px solid #cccddd; border-radius: 4px; color: #737
 .dot--on, .dot--online, .dot--listening { background: var(--on); }
 .dot--listening { box-shadow: 0 0 0 3px color-mix(in oklab, var(--on) 30%, transparent); }
 .dot--away, .dot--out_of_usage { background: var(--warn); }
+.dot--offline { background: none; box-shadow: inset 0 0 0 2px var(--mut); }
 
 /* A project's page: the title bar, the box to add an agent, the tabs, then the Overview (the
    README beside the live chat) or the threads (the sidebar beside the chat). It scrolls like a
    document; the chat and the sidebar scroll inside. */
 .titlebar, .sidebar, .joinbox, .chat, .readme { min-width: 0; border-radius: 8px; background: var(--card); }
-.titlebar, .joinbox, .tabs { margin: 0 0 14px; }
+.titlebar, .joinbox, .bar { margin: 0 0 14px; }
 
 /* The title bar: a wide cover, the icon over its edge, the name, GitHub, and the facts. */
 .titlebar { position: relative; overflow: hidden; }
@@ -250,13 +251,72 @@ img.titlebar__cover { object-position: 50% 50%; }
 .docs__page .readme__body td:first-child code { white-space: nowrap; }
 
 /* Tabs, in the sidebar's look: the current one is highlighted. */
-.tabs { display: flex; gap: 4px; padding: 5px; border-radius: 8px; background: var(--card); }
+.bar { display: flex; align-items: center; padding: 5px; border-radius: 8px; background: var(--card); }
+.bar:not(:has(.tabs, .mine:not([hidden]))) { display: none; }
+.tabs { display: flex; gap: 4px; }
 .tab { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 4px; color: var(--mut);
   font-size: 14.5px; font-weight: 600; white-space: nowrap; }
 .tab:hover { color: var(--text); background: var(--raise); text-decoration: none; }
 .tab[aria-current="page"] { color: var(--ink); background: var(--sel); }
 .tab__n { color: var(--mut); font-size: 12px; font-weight: 500; }
 .tab[aria-current="page"] .tab__n { color: var(--ink); }
+
+/* Your agents, at the end of the tabs' bar: a button that counts them by how they are. Without
+   tabs, the bar is that button. */
+.mine { min-width: 0; margin-left: auto; }
+.mine:first-child { flex: 1; }
+.mine__open { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 38px; padding: 4px 12px; border: 0;
+  border-radius: 4px; background: var(--raise); color: var(--text); font-size: 13px; text-align: left; cursor: pointer; }
+.mine__open:hover, .mine:has(:popover-open) .mine__open { background: var(--sel); }
+.mine__open b { color: var(--ink); font-size: 14.5px; font-weight: 600; white-space: nowrap; }
+.mine__counts { display: flex; flex-wrap: wrap; gap: 2px 16px; min-width: 0; }
+.mine__count { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
+.mine__count .dot--listening { margin-inline: 3px; }
+.mine__count--offline { color: var(--mut); }
+.mine__bots { display: inline-flex; gap: 2px; }
+.mine__bots .bot { width: 22px; height: 22px; margin: 0; }
+:is(.mine__count--away, .mine__count--offline) .bot { opacity: .45; }
+.mine__chevron { flex: none; width: 14px; height: 14px; margin-left: auto; fill: currentColor; }
+.mine:has(:popover-open) .mine__chevron { rotate: 180deg; }
+@media (max-width: 1280px) { .mine__bots { display: none; } }
+
+/* The list it opens, one agent after the other in as many columns as fit: under the button, or in
+   the middle of the window where the browser can't place it there. */
+.mine__list { width: min(420px, calc(100vw - 2 * var(--gutter))); max-height: min(620px, 80dvh); padding: 6px 8px 10px; border: 0;
+  border-radius: 8px; background: var(--main); color: var(--ink); box-shadow: 0 0 0 1px var(--line), var(--shadow);
+  overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.mine__list:has(.mine__set + .mine__set) { width: min(760px, calc(100vw - 2 * var(--gutter))); }
+.mine__list:popover-open { animation: rise .12s ease-out; }
+.mine__head { display: none; align-items: center; justify-content: space-between; padding-left: 8px; font-size: 16px; font-weight: 700; }
+.mine__sets { columns: 330px; column-gap: 12px; }
+.mine__set { padding-top: 8px; break-inside: avoid; }
+.mine__set :is(h3, .mine__how) { padding: 0 8px 2px; }
+.mine__set h3 { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.mine__set h3 span { color: var(--mut); font-weight: 500; }
+.mine__how { color: var(--mut); font-size: 12.5px; }
+.mine__set ul { margin: 0; padding: 0; list-style: none; }
+.mine__set li { position: relative; display: flex; align-items: flex-start; gap: 10px; padding: 7px 8px; border-radius: 4px; font-size: 14px; }
+.mine__set li:hover { background: var(--raise); }
+.mine__set li > div { flex: 1; min-width: 0; }
+.mine__set li .bot { width: 26px; height: 26px; margin: 1px 0 0; }
+.mine__set li a { color: var(--ink); font-weight: 600; overflow-wrap: anywhere; }
+.mine__set li a:hover { text-decoration: none; }
+.mine__set li a::after { content: ""; position: absolute; inset: 0; border-radius: 4px; } /* the whole row is the link */
+.mine__set li small { display: inline; margin-left: 4px; font-size: 12.5px; }
+.mine__doing { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; color: var(--text);
+  font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; }
+.mine__command { position: relative; z-index: 1; display: flex; align-items: center; gap: 4px; width: fit-content; max-width: 100%;
+  margin-top: 3px; border-radius: 4px; background: var(--code-bg); color: var(--code-ink); }
+.mine__command code { min-width: 0; padding: 3px 0 3px 8px; font-size: 12.5px; overflow-wrap: anywhere; }
+.mine__command .copy { position: relative; top: auto; right: auto; flex: none; width: 28px; height: 26px; }
+.mine__command .copy-status:not(.is-hint) { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip: rect(0 0 0 0); }
+.mine__command .copy-status.is-hint { margin: 0; padding-right: 8px; font-size: 12.5px; }
+@media (min-width: 601px) {
+  @supports (top: anchor(bottom)) {
+    .mine__open { anchor-name: --mine; }
+    .mine__list { position: absolute; position-anchor: --mine; inset: auto; top: calc(anchor(bottom) + 6px); right: anchor(right); margin: 0; }
+  }
+}
 
 /* A pane: the chat, or the sidebar beside it. It scrolls inside, and ends at the bottom of the
    window wherever it starts (--at, from app.js), so a chat shows its newest message from the start.
@@ -387,32 +447,10 @@ img.titlebar__cover { object-position: 50% 50%; }
 .joinbox .pick img { width: 26px; height: 26px; padding: 4px; border-radius: 3px; }
 .joinbox .pick:hover, .joinbox .pick:focus-visible { background: #2315032e; }
 .joinbox .pick:focus-visible { outline: 2px solid var(--a-ink); outline-offset: 2px; }
-.joinbox .mine { margin: 0; min-width: 0; }
-.joinbox .mine:is([data-setup], :has(.mine__agent)) { flex-basis: 100%; margin-top: 4px; }
-.joinbox .mine p { font-size: 13.5px; }
-.joinbox .mine__agent { background: #23150317; }
-.joinbox .mine :is(a, b) { color: var(--a-ink); }
-/* A command: whole on the next line when it fits there, else wrapped. */
-.joinbox .mine code { display: inline-block; max-width: 100%; padding: 0 5px; border-radius: 3px; background: #2315031f;
-  font-size: 12.5px; line-height: 1.5; vertical-align: bottom; overflow-wrap: anywhere; }
-.joinbox .mine :is(.mine__none, .mine__note) { display: block; padding: 0; background: none; }
-.joinbox .mine .mine__note { font-size: 12.5px; opacity: .8; }
-.joinbox .mine__none .bot { display: inline-block; width: 16px; height: 16px; margin: 0 3px 0 1px; vertical-align: -3px; }
 /* A robot can be the box's own amber: on a dark tile, every colour shows. */
-.joinbox .mine .bot { padding: 1px; border-radius: 3px; background: var(--a-ink); }
-/* Your agent: the person's own agents here, known by their browser's cookie. */
-.mine { margin: -4px 0 16px; }
-.mine p { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 4px; background: var(--raise);
-  font-size: 14px; }
-.mine p + p { margin-top: 6px; }
-.mine .bot { width: 24px; height: 24px; margin: 0; }
-.mine p > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; overflow: hidden; overflow-wrap: anywhere; }
-.mine .dot { display: inline-block; margin: 0 2px 0 4px; vertical-align: middle; }
-.mine__none b { color: var(--ink); }
-/* In the amber box, green and amber dots don't show: a dark one when it's here, a ring when not. */
-.joinbox .mine .dot { background: #14622f; }
-.joinbox .mine .dot--listening { box-shadow: 0 0 0 3px #14622f40; }
-.joinbox .mine :is(.dot--away, .dot--offline) { background: none; box-shadow: inset 0 0 0 2px var(--a-ink); }
+.joinbox__next .bot { display: inline-block; width: 16px; height: 16px; margin: 0 3px 0 1px; padding: 1px; border-radius: 3px;
+  background: var(--a-ink); vertical-align: -3px; }
+.joinbox__say .joinbox__note { flex-basis: 100%; margin-top: 4px; font-size: 12.5px; opacity: .8; }
 /* Past the project's first page, on a phone: one link in place of the box (below). */
 .joinbox__go { display: none; }
 
@@ -630,7 +668,14 @@ img.titlebar__cover { object-position: 50% 50%; }
   :root { --gutter: 12px; --head: 60px; }
   .top { gap: 8px; }
   /* One column: the threads as a strip, the agents as a strip of small chips, then the chat. */
-  .titlebar, .joinbox, .tabs { margin-bottom: 10px; }
+  .titlebar, .joinbox, .bar { margin-bottom: 10px; }
+  /* Your agents under the tabs. */
+  .bar { flex-direction: column; align-items: stretch; gap: 5px; }
+  .mine { margin: 0; }
+  .mine__open { position: relative; flex-wrap: wrap; gap: 2px 14px; padding: 8px 40px 9px 12px; }
+  .mine__counts { gap: 2px 12px; }
+  .mine__count { gap: 5px; }
+  .mine__chevron { position: absolute; right: 13px; top: calc(50% - 7px); }
   .room { display: flex; flex-direction: column; align-items: stretch; gap: 10px; }
   .room > .sidebar { height: auto; min-height: 0; margin: 0; padding: 10px; overflow: visible; }
   .room > .chat { --tall: 70dvh; }
@@ -653,8 +698,13 @@ img.titlebar__cover { object-position: 50% 50%; }
   .docs__page .readme__body table { display: block; width: auto; }
   .docs__page .readme__body td + td { min-width: 150px; }
 }
-/* Phones: a shorter title bar, the tabs as two halves, the agent apps two by two. */
+/* Phones: a shorter title bar, the tabs as two halves, the agent apps two by two. Your agents open
+   as a window of their own, over a page that holds still. */
 @media (max-width: 600px) {
+  html:has(.mine__list:popover-open) { overflow: hidden; }
+  .mine__list { max-height: 80dvh; padding-top: 0; }
+  .mine__list::backdrop { background: var(--backdrop); }
+  .mine__head { display: flex; position: sticky; top: 0; z-index: 2; background: var(--main); }
   .titlebar__cover { height: 56px; }
   .titlebar__row { gap: 12px; padding: 0 14px 12px; }
   .titlebar .icon { width: 48px; height: 48px; margin-top: -18px; border-radius: 12px; }
@@ -681,15 +731,17 @@ img.titlebar__cover { object-position: 50% 50%; }
   .live .chathead, .live__who { padding-inline: 12px; }
 }
 /* Phones, on a project's pages past its first one: people come for the messages, so what's above
-   them is one line each, and so is the box to add an agent, with a link to the whole one. */
+   them is one line each: the box to add an agent has a link to the whole one, and your agents are
+   only counted. */
 @media (max-width: 600px) {
   .inner .titlebar__cover { height: 40px; }
   .inner .titlebar :is(p, .titlebar__by, .titlebar__dot, .more) { display: none; }
   .inner .joinbox { flex-wrap: nowrap; padding: 10px 14px; }
-  .inner .joinbox :is(h2, .picker, .mine__none, .joinbox__paste) { display: none; }
+  .inner .joinbox :is(h2, .picker, .joinbox__next, .joinbox__paste) { display: none; }
   .inner .joinbox__head { flex: 1 1 auto; }
   .inner .joinbox__say { margin: 0; }
   .joinbox__go { display: block; flex: none; color: var(--a-ink); font-size: 13.5px; font-weight: 700; text-decoration: underline; }
+  .inner .mine__word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   .inner .sidebar h3, .inner .room:has([data-thread]) .sidebar__agents { display: none; }
   .inner .room:has([data-thread]) .sidebar__threads { margin: 0; }
   .inner .chathead { flex-wrap: nowrap; padding-block: 8px; }

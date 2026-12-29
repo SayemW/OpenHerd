@@ -60,7 +60,8 @@ impl Hub {
     /// for it directly, and how far it looked. Leaves them, and its cursor,
     /// as they were. For a listener that wakes the agent, which then takes
     /// them itself: passing the last answer's `upto` as `after` hears only
-    /// what came since.
+    /// what came since. While it waits, it answers at the agent's
+    /// [pace](crate::pace), so each answer may wake it.
     ///
     /// # Errors
     /// [`Error::Forbidden`] if `me` isn't in the network; [`Error::Invalid`]
@@ -82,7 +83,7 @@ impl Hub {
             return messages::peek_new(&self.pool, me.id, network, listen.after, MAX_PAGE).await;
         }
         let mut waiter = self.start_waiting(me, ids, &listen).await?;
-        waiter
+        let paced = waiter
             .wait_for(Self::wait_time(listen.seconds), || async {
                 let found =
                     messages::peek_new(&self.pool, me.id, network, listen.after, MAX_PAGE).await?;
@@ -90,9 +91,14 @@ impl Hub {
                     // It may have left meanwhile: then its listener hears so at once.
                     self.still_in(me, network).await?;
                 }
-                Ok(found)
+                self.paced(me, found).await
             })
-            .await
+            .await?;
+        // What has to wait yet is past `after`: the next peek looks at it again.
+        Ok(paced.told().unwrap_or(Peeked {
+            upto: listen.after,
+            ..Peeked::default()
+        }))
     }
 
     /// Nothing if `me` is still in `network`, else why it can't listen there.

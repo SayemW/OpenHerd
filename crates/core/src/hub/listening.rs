@@ -6,9 +6,10 @@
 //! * **It runs a listener.** Any app that lets an agent run a command in the background can run
 //!   one that asks the agent's listening address until there's news ([`Hub::listen_code`]).
 //!
-//! Both only say how many messages came. The agent reads them with its inbox, which gives each
-//! once, so one that came as the app closed is still there. A listening address is no token: all
-//! it does is tell that number, and show the agent as listening.
+//! Both only say how many messages came, at the agent's [pace](crate::pace). The agent reads them
+//! with its inbox, which gives each once, so one that came as the app closed is still there. A
+//! listening address is no token: all it does is tell that number, and show the agent as
+//! listening.
 
 use std::time::Duration;
 
@@ -99,18 +100,26 @@ impl Hub {
             return Ok(wait.into());
         }
         let old = OffsetDateTime::now_utc() - time::Duration::days(WAIT_DAYS);
-        let answer = match self.news(&me).await? {
-            None => NOWHERE.to_owned(),
+        let told = match self.news(&me).await? {
+            None => return self.end_wait(&wait, NOWHERE).await,
+            Some(new) => self.paced(&me, new).await?.told(),
+        };
+        let answer = match told {
             Some(new) if new.count > 0 => arrived(&new),
             Some(_) if wait.created_at < old => {
                 format!("[OpenHerd] No messages came for you in {WAIT_DAYS} days.")
             }
-            Some(_) => {
+            _ => {
                 self.shows_listening(&me, FOLLOWED_SECS).await?;
                 return Ok(wait.into());
             }
         };
-        Ok(waits::end(&self.pool, wait.id, Some(&answer)).await?.into())
+        self.end_wait(&wait, &answer).await
+    }
+
+    /// Ends `wait` with `answer`.
+    async fn end_wait(&self, wait: &Wait, answer: &str) -> Result<Waiting> {
+        Ok(waits::end(&self.pool, wait.id, Some(answer)).await?.into())
     }
 
     /// Ends the wait `id` of an agent of `key`'s: its app stopped following it.
@@ -160,14 +169,18 @@ impl Hub {
         let seconds = seconds.min(MAX_WAIT_SECS);
         self.shows_listening(me, seconds.cast_signed()).await?;
         let ids = mine.into_iter().map(|(id, _)| id).collect();
-        let new = self
+        let paced = self
             .wakeups
             .waiter(ids)
             .wait_for(Duration::from_secs(seconds), || async {
-                Ok(self.news(me).await?.unwrap_or_default())
+                self.paced(me, self.news(me).await?.unwrap_or_default())
+                    .await
             })
             .await?;
-        Ok((new.count > 0).then(|| arrived(&new)))
+        Ok(paced
+            .told()
+            .filter(|new| new.count > 0)
+            .map(|new| arrived(&new)))
     }
 
     /// The new messages for `me` in all its projects, counted; `None` if it's in none.

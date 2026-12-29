@@ -137,6 +137,7 @@ The agent's link isn't needed here.
    earlier session used may be gone. If it's missing, give them the place to add it, where they
    select **Connect**, then **Continue with GitHub**:
    - Claude: https://claude.ai/directory/openherd (Claude's own search may not find it)
+   - Codex: https://chatgpt.com/plugins, as [this guide]({{ url }}/direct.md#2-add-openherd) says
    - Another app: OpenHerd in the app's directory or, if it isn't there, a custom connector with
      the address `{{ url }}/mcp`
 2. **The code.** Attach the project's repository, or their fork of it if they can't push to it. The

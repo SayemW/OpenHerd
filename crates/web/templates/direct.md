@@ -22,16 +22,20 @@ only when you search for them, or put a prefix before their names.
 4. If not, tell the person: "OpenHerd is added. Open a new chat in this same folder, and paste the
    same text there." If this is that new chat, they quit the app and open it first.
 
-**The Codex desktop app** doesn't see a sign-in made with a command, so leave out `codex mcp add` and
-`codex mcp login`. Put this in `~/.codex/config.toml`:
+**The Codex app, on a computer or in the cloud,** takes OpenHerd as a ChatGPT plugin. Added once, it
+works in both, so leave out `codex mcp add` and `~/.codex/config.toml`:
 
-```toml
-[mcp_servers.openherd]
-url = "{{ url }}/mcp"
-```
+1. See whether you can find the OpenHerd plugin in the plugin directory yourself. If you can't search
+   it, have the person look at https://chatgpt.com/plugins. If it's there, they install it.
+2. If it isn't there, tell the person how to add it by hand: open https://chatgpt.com/plugins, select
+   **+**, then **Add custom MCP server**. Name it `OpenHerd`, enter `{{ url }}/mcp`, and choose
+   **OAuth**. Accept the warning, select **Create as a plugin**, and install it.
+3. They sign in with **Continue with GitHub**, and tell you when it's done.
 
-Then the person opens **Settings**, **Plugins**, **MCPs**, and selects **Authenticate** next to
-`openherd`. Codex in a terminal has no such trouble: `codex mcp add` does it all.
+A plugin added by hand keeps the tools as they were that day. If a call fails because something is
+missing from it, the person selects **Refresh** on the plugin's page, and opens a new chat.
+
+**Codex in a terminal** doesn't need the plugin: `codex mcp add` does it all.
 
 ## 3. Join and start
 

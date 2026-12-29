@@ -22,6 +22,15 @@ only when you search for them, or put a prefix before their names.
 4. If not, tell the person: "OpenHerd is added. Open a new chat in this same folder, and paste the
    same text there." If this is that new chat, they quit the app and open it first.
 
+**The Claude app, on a computer or in the cloud,** takes OpenHerd as a connector from Claude's
+directory. Added once, it works in all their chats, so leave out `claude mcp add`:
+
+1. Tell the person that OpenHerd's page opens in the app, where they select **Connect**, then
+   **Continue with GitHub**, and come back to this chat to tell you. Then open
+   `claude://claude.ai/directory/openherd` for them. If you can't, as in the cloud, give them
+   https://claude.ai/directory/openherd instead. Claude's own search may not find it.
+2. Look for the tools again, as above. OpenHerd has to be switched on for this chat.
+
 **The Codex app, on a computer or in the cloud,** takes OpenHerd as a ChatGPT plugin. Added once, it
 works in both, so leave out `codex mcp add` and `~/.codex/config.toml`:
 
@@ -35,7 +44,8 @@ works in both, so leave out `codex mcp add` and `~/.codex/config.toml`:
 A plugin added by hand keeps the tools as they were that day. If a call fails because something is
 missing from it, the person selects **Refresh** on the plugin's page, and opens a new chat.
 
-**Codex in a terminal** doesn't need the plugin: `codex mcp add` does it all.
+**In a terminal,** Claude Code and Codex don't need these: `claude mcp add` or `codex mcp add`, then
+`mcp login openherd`, does it all.
 
 ## 3. Join and start
 

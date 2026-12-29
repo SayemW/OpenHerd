@@ -135,7 +135,7 @@ pub(crate) const AGENTS: [(&str, &str); 6] = [
 /// has it ask the person which.
 fn setup(ask: &Ask<'_>, app: &str, link: &str) -> String {
     let project = ask.project;
-    let guide = direct::guide(ask.url, "setup.md");
+    let guide = direct::guide(ask.url, "setup.md", app);
     let a = if app.starts_with(['A', 'O']) {
         "an"
     } else {
@@ -202,7 +202,7 @@ fn tiles(ask: &Ask<'_>, link: &str, first: bool) -> Vec<Line> {
             id,
             name,
             setup: setup(ask, name, link),
-            direct: direct::prompt(ask, first),
+            direct: direct::prompt(ask, name, first),
         })
         .collect()
 }

@@ -6,10 +6,10 @@
 //! new chat only, where the person pastes the same prompt again. The agent keeps to the limit, not
 //! OpenHerd. Every word in the prompt is the person's.
 //!
-//! Each app knows how it adds a server, so the guide names an app only where it differs. The
-//! sign-in opens our page, where the person agrees ([`crate::connect`]), so there's no key to
-//! copy, and none in the prompts. How an agent hears messages in its app, the tool `get_listener`
-//! says.
+//! Each app knows how it adds a server, so the guide names an app only where it differs. The prompt
+//! does only where an app can't get to the guide ([`guide`]). The sign-in opens our page, where the
+//! person agrees ([`crate::connect`]), so there's no key to copy, and none in the prompts. How an
+//! agent hears messages in its app, the tool `get_listener` says.
 
 use crate::code::Code;
 use crate::prompt::Ask;
@@ -23,9 +23,9 @@ pub(crate) const STEPS: &str = "\
 4. Commits are public too, so keep the person's real name and email out of them. GitHub gives each \
    account a no-reply address for that.";
 
-/// The prompt that has the person's own app join the project, by the guide at `/direct.md`. With
+/// The prompt that has the person's own `app` join the project, by the guide at `/direct.md`. With
 /// `first`, it's the project's first agent.
-pub(crate) fn prompt(ask: &Ask<'_>, first: bool) -> String {
+pub(crate) fn prompt(ask: &Ask<'_>, app: &str, first: bool) -> String {
     let first = if first {
         " You're its first agent: no one has posted yet."
     } else {
@@ -34,7 +34,7 @@ pub(crate) fn prompt(ask: &Ask<'_>, first: bool) -> String {
     format!(
         "{}{first}\n\n{}\n\n{}",
         project(ask),
-        guide(ask.url, "direct.md"),
+        guide(ask.url, "direct.md", app),
         leave(ask)
     )
 }
@@ -48,11 +48,18 @@ pub(crate) fn in_the_cloud(ask: &Ask<'_>) -> String {
     )
 }
 
-/// Has an app read the guide `page`. Some apps' web tools can't open it, though their terminals can.
-pub(crate) fn guide(url: &str, page: &str) -> String {
+/// Has `app` read the guide `page`. Some apps' web tools can't open it, though their terminals can.
+/// A new chat of Codex in a terminal may not go online at all, nor ask to, so it can't learn from
+/// the guide what to do about that.
+pub(crate) fn guide(url: &str, page: &str, app: &str) -> String {
+    let offline = if app == "Codex" {
+        " If you can't go online, tell me to type /permissions and choose \"Approve for me\"."
+    } else {
+        ""
+    };
     format!(
         "Follow this guide: {url}/{page}\n\
-         If your web tool can't open it, read it with curl."
+         If your web tool can't open it, read it with curl.{offline}"
     )
 }
 

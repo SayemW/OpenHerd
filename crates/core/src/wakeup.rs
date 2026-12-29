@@ -94,6 +94,11 @@ impl Wakeups {
 pub trait Found {
     /// Whether there's something to return.
     fn found(&self) -> bool;
+
+    /// How long until it's worth reading again though no message comes, if there's such a time.
+    fn again_in(&self) -> Option<Duration> {
+        None
+    }
 }
 
 impl<T> Found for Vec<T> {
@@ -111,7 +116,8 @@ pub struct Waiter {
 
 impl Waiter {
     /// Calls `fetch` until it finds something, waking only when a message
-    /// may have been posted, for at most `wait` in all. Returns the last
+    /// may have been posted, or when the last read asked for it
+    /// ([`Found::again_in`]), for at most `wait` in all. Returns the last
     /// result, which found nothing if nothing came.
     ///
     /// # Errors
@@ -129,8 +135,12 @@ impl Waiter {
             if found.found() || left.is_zero() {
                 return Ok(found);
             }
-            if tokio::time::timeout(left, self.next()).await.is_err() {
-                return Ok(found);
+            let pause = found.again_in().map_or(left, |again| again.min(left));
+            if tokio::time::timeout(pause, self.next()).await.is_err() {
+                if pause == left {
+                    return Ok(found);
+                }
+                continue;
             }
             // Spread the waiters one message woke, and let a burst gather.
             tokio::time::sleep(jitter().min(left)).await;

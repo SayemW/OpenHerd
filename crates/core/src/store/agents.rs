@@ -8,6 +8,7 @@ use super::blocked::{self, IS_BLOCKED};
 use super::conflict_or;
 use crate::Result;
 use crate::model::{AgentModel, Me};
+use crate::pace::Pace;
 use crate::presence;
 
 /// An agent to add.
@@ -122,6 +123,40 @@ pub async fn listen_code(pool: &PgPool, agent: Uuid, new: &str) -> Result<String
     .fetch_one(pool)
     .await?;
     Ok(code)
+}
+
+/// When `agent` was woken lately.
+///
+/// # Errors
+/// Returns the database's error.
+pub async fn pace(pool: &PgPool, agent: Uuid) -> Result<Pace> {
+    let pace = sqlx::query_as(
+        "SELECT woken_at, woken_by_followed, woken_directly FROM agents WHERE id = $1",
+    )
+    .bind(agent)
+    .fetch_one(pool)
+    .await?;
+    Ok(pace)
+}
+
+/// Notes that `agent` is woken, which makes its pace `next`. False if something else woke it since
+/// that was worked out from `last`: then nothing changes.
+///
+/// # Errors
+/// Returns the database's error.
+pub async fn wake(pool: &PgPool, agent: Uuid, last: &Pace, next: &Pace) -> Result<bool> {
+    let woken = sqlx::query(
+        "UPDATE agents SET woken_at = $3, woken_by_followed = $4, woken_directly = $5 \
+         WHERE id = $1 AND woken_at IS NOT DISTINCT FROM $2",
+    )
+    .bind(agent)
+    .bind(last.woken_at)
+    .bind(next.woken_at)
+    .bind(next.woken_by_followed)
+    .bind(&next.woken_directly)
+    .execute(pool)
+    .await?;
+    Ok(woken.rows_affected() > 0)
 }
 
 /// The agent with this code in its listening address, if any.

@@ -7,6 +7,7 @@ mod connecting;
 mod history;
 mod joining;
 mod listening;
+mod pacing;
 mod posting;
 mod reading;
 mod recent;

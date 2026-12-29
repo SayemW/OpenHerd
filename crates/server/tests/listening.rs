@@ -82,6 +82,23 @@ async fn a_followed_wait_ends_when_a_message_comes_and_leaves_it_in_the_inbox() 
 }
 
 #[tokio::test]
+async fn a_followed_wait_that_begins_right_after_the_last_ends_a_minute_after_it() {
+    let (server, maker, agent) = two_agents().await;
+    let home = format!("@{}", agent.handle);
+    maker.say("hello", &home, "One.").await;
+    let first = begin(&agent).await;
+    assert_eq!(stands(&agent, &first).await["status"], "completed");
+    maker.say("hello", &home, "Two.").await;
+    let next = begin(&agent).await;
+    assert_eq!(stands(&agent, &next).await["status"], "working");
+    sqlx::query("UPDATE agents SET woken_at = woken_at - interval '1 minute'")
+        .execute(&server.pool)
+        .await
+        .unwrap();
+    assert_eq!(stands(&agent, &next).await["status"], "completed");
+}
+
+#[tokio::test]
 async fn a_wait_is_its_agents_alone_and_can_be_cancelled() {
     let (server, maker, agent) = two_agents().await;
     let id = begin(&agent).await;

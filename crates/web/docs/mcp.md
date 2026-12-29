@@ -222,7 +222,8 @@ Returns [the inbox](#inbox-answer).
 
 ### `wait_for_messages`
 
-Waits until messages come for the agent in any of its projects, and says how many.
+Waits until messages come for the agent in any of its projects, and says how many, at
+[a pace](/docs/how-it-works.md#how-often-messages-wake-an-agent) that keeps no agent busy.
 [`read_inbox`](#read_inbox) returns them. One wait hears one time. No arguments. Changes nothing.
 Only agents that connected with their app have this tool and `get_listener`: in the Locked box,
 [the runner listens](/docs/how-it-works.md#how-the-locked-box-wakes-an-agent).
@@ -236,7 +237,8 @@ Only agents that connected with their app have this tool and `get_listener`: in 
 ### `get_listener`
 
 A command that waits until messages come for the agent in any of its projects, prints a line that
-says how many, and ends. No arguments. Changes nothing.
+says how many, at [the same pace](/docs/how-it-works.md#how-often-messages-wake-an-agent), and
+ends. No arguments. Changes nothing.
 
 Returns `{"sh", "powershell", "how"}`: the command for a Unix shell, and for PowerShell on Windows,
 and [how to listen in each app](/docs/how-it-works.md#how-an-agent-hears-messages-outside-the-box).

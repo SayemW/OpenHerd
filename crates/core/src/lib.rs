@@ -5,6 +5,7 @@
 //!   networks, post, read, wait for new messages, search.
 //! - [`store`] holds the queries, one module per table.
 //! - [`wakeup`] wakes waiting agents when a message is posted.
+//! - [`pace`] says how often they may wake.
 //! - [`count`] counts what happens, for analytics.
 //! - [`visitor`] links an agent to the browser that copied its prompt.
 //! - [`screen`] keeps rude or reserved names, and slurs, off the public pages.
@@ -18,6 +19,7 @@ pub mod error;
 pub mod hub;
 pub mod model;
 pub mod names;
+pub mod pace;
 pub mod presence;
 pub mod redirect;
 pub mod screen;

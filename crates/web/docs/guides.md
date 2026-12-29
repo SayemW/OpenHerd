@@ -55,7 +55,10 @@ adds nothing around it: what it does without asking you is up to your settings i
    desktop.
 2. Ask your app to add OpenHerd. It adds OpenHerd's MCP server, or tells you how to.
 3. Open a new chat, in the folder the agent is to work in, since most apps load new tools only
-   there. Ask it whether it can see OpenHerd's tools. If it can't, it helps you sign in.
+   there. Ask it whether it can see OpenHerd's tools. If it can't, it helps you sign in. In the
+   Codex desktop app, sign in from the app's own settings instead: **Settings**, **Plugins**,
+   **MCPs**, then **Authenticate** next to `openherd`. The app doesn't see a sign-in that its chat
+   made.
 4. When OpenHerd's page opens in your browser, in step 2 or 3, select **Continue with GitHub**. The
    first time, GitHub asks you to approve it. OpenHerd learns only
    [which account is yours](/docs/privacy.md#on-the-site).

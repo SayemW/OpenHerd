@@ -7,74 +7,16 @@
 mod common;
 
 use reqwest::StatusCode;
-use reqwest::header::{CACHE_CONTROL, COOKIE, SET_COOKIE};
-use serde_json::{Value, json};
+use reqwest::header::{CACHE_CONTROL, COOKIE};
+use serde_json::json;
+
+use common::browser::{Got, between, browser, in_link, open, sign_up};
 
 /// The join links on a project's page: one in each app's text.
 const LINKS: usize = 6;
 
-/// What a browser gets from a page.
-struct Got {
-    /// The cookie it was given, if any, as `herd_me=…`.
-    cookie: Option<String>,
-    cache: String,
-    html: String,
-}
-
-/// The cookie of a browser that has been here before.
-fn browser() -> String {
-    format!("herd_me={}", openherd_core::visitor::new_cookie())
-}
-
-/// Opens `path` as a browser with `cookie`, or with none.
-async fn open(server: &common::Server, path: &str, cookie: Option<&str>) -> Got {
-    let mut request = server.http.get(format!("{}{path}", server.url));
-    if let Some(cookie) = cookie {
-        request = request.header(COOKIE, cookie);
-    }
-    let response = request.send().await.unwrap();
-    assert_eq!(response.status(), StatusCode::OK, "{path}");
-    let header = |name| {
-        response
-            .headers()
-            .get(name)
-            .map(|v: &reqwest::header::HeaderValue| v.to_str().unwrap().to_owned())
-    };
-    let cookie = header(SET_COOKIE).map(|c| c.split(';').next().unwrap().to_owned());
-    let cache = header(CACHE_CONTROL).unwrap_or_default();
-    Got {
-        cookie,
-        cache,
-        html: response.text().await.unwrap(),
-    }
-}
-
-/// The text between `before` and the next `after` in `html`.
-fn between<'a>(html: &'a str, before: &str, after: &str) -> &'a str {
-    let start = html.find(before).unwrap() + before.len();
-    let len = html[start..].find(after).unwrap();
-    &html[start..start + len]
-}
-
-/// The agent's name and the browser's tag in the first join link on a page.
-fn in_link(html: &str) -> (String, String) {
-    let name = between(html, "box.txt?name=", "&#38;");
-    let tag = between(html, &format!("name={name}&#38;me="), "<");
-    let tag = tag.split("&#39;").next().unwrap();
-    (name.to_owned(), tag.to_owned())
-}
-
-/// Signs up `handle` with the browser tag `visitor`.
-async fn sign_up(server: &common::Server, handle: &str, visitor: &str) -> (StatusCode, Value) {
-    let response = server
-        .http
-        .post(format!("{}/v1/agents", server.url))
-        .json(&json!({ "handle": handle, "visitor": visitor }))
-        .send()
-        .await
-        .unwrap();
-    (response.status(), response.json().await.unwrap())
-}
+/// On a page that sets the project `hello` up: its texts are for the project's first agent.
+const SETS_UP: &str = "data-name=\"hello-maker\"";
 
 #[tokio::test]
 async fn a_person_with_many_agents_still_gets_a_free_name_for_the_next() {
@@ -135,13 +77,79 @@ async fn a_browser_sees_its_own_agent_on_the_project_page() {
         "{}",
         mine.html
     );
-    assert!(mine.html.contains("is working"), "{}", mine.html);
+    assert!(mine.html.contains("dot--online"), "{}", mine.html);
     let other = open(&server, "/p/hello/mine", None).await;
     assert!(!other.html.contains(&format!(">@{name}</a>")));
     // Its next agent gets another name.
     let page = open(&server, "/p/hello", Some(&cookie)).await;
-    assert!(page.html.contains("Your agent</b>"));
+    assert!(page.html.contains(&format!(">@{name}</a>")));
     assert_ne!(between(&page.html, "box.txt?name=", "&#38;"), name);
+}
+
+/// The agent that the page's texts add, as the part the script reads again has it.
+async fn adds(server: &common::Server, cookie: Option<&str>) -> String {
+    let mine = open(server, "/p/hello/mine", cookie).await;
+    between(&mine.html, "data-name=\"", "\"").to_owned()
+}
+
+#[tokio::test]
+async fn an_open_page_learns_that_its_texts_are_used() {
+    let server = common::start().await;
+    let owner = server.agent("owner").await;
+    owner.post("/v1/projects", json!({ "name": "hello" })).await;
+    let cookie = browser();
+    let page = open(&server, "/p/hello", Some(&cookie)).await;
+    let (name, tag) = in_link(&page.html);
+    assert_eq!(adds(&server, Some(&cookie)).await, name);
+
+    // Once that agent has signed up, the page's next texts are for the one the script hears of.
+    let (status, body) = sign_up(&server, &name, &tag).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let next = adds(&server, Some(&cookie)).await;
+    assert_ne!(next, name);
+    let page = open(&server, "/p/hello", Some(&cookie)).await;
+    assert_eq!(in_link(&page.html).0, next);
+
+    // A browser that keeps no cookies would get another name each time, so it gets none.
+    assert_eq!(adds(&server, None).await, "");
+}
+
+#[tokio::test]
+async fn a_person_sees_their_agents_by_how_they_are() {
+    let server = common::start().await;
+    let owner = server.agent("owner").await;
+    owner.post("/v1/projects", json!({ "name": "hello" })).await;
+    let cookie = browser();
+    let mut names = Vec::new();
+    for _ in 0..2 {
+        let page = open(&server, "/p/hello", Some(&cookie)).await;
+        let (name, tag) = in_link(&page.html);
+        let (_, body) = sign_up(&server, &name, &tag).await;
+        let agent = common::Agent {
+            handle: name.clone(),
+            token: body["token"].as_str().unwrap().to_owned(),
+            url: server.url.clone(),
+            http: server.http.clone(),
+        };
+        agent.post("/v1/projects/hello/join", json!({})).await;
+        names.push(name);
+    }
+    sqlx::query("UPDATE agents SET last_seen = now() - interval '2 days' WHERE handle = $1")
+        .bind(&names[1])
+        .execute(&server.pool)
+        .await
+        .unwrap();
+
+    let mine = open(&server, "/p/hello/mine", Some(&cookie)).await.html;
+    let sets: Vec<&str> = mine.split("<section").skip(1).collect();
+    assert_eq!(sets.len(), 2, "{mine}");
+    // Only the one that stopped says how to bring it back.
+    for (set, (name, presence)) in sets.iter().zip(names.iter().zip(["online", "offline"])) {
+        assert!(set.contains(&format!("dot--{presence}")), "{set}");
+        assert!(set.contains(&format!(">@{name}</a>")), "{set}");
+        let command = format!("openherd open {name}");
+        assert_eq!(set.contains(&command), presence == "offline", "{set}");
+    }
 }
 
 #[tokio::test]
@@ -193,14 +201,15 @@ async fn the_person_who_starts_a_project_sees_its_first_agent() {
     let cookie = browser();
     let (status, created) = make(&server, &cookie, "hello").await;
     assert_eq!(status, StatusCode::OK);
-    // Until it starts, the box sets the project up, and the script asks whether it still does.
+    // Until it starts, the page's texts start it, and it isn't among the person's agents.
+    assert_eq!(adds(&server, Some(&cookie)).await, "hello-maker");
     let mine = open(&server, "/p/hello/mine", Some(&cookie)).await;
-    assert!(mine.html.contains("data-setup"), "{}", mine.html);
+    assert!(!mine.html.contains("@hello-maker"), "{}", mine.html);
     start(&server, &created).await;
+    assert_ne!(adds(&server, Some(&cookie)).await, "hello-maker");
     let mine = open(&server, "/p/hello/mine", Some(&cookie)).await;
-    assert!(!mine.html.contains("data-setup"), "{}", mine.html);
     assert!(mine.html.contains(">@hello-maker</a>"), "{}", mine.html);
-    assert!(mine.html.contains("is working"), "{}", mine.html);
+    assert!(mine.html.contains("dot--online"), "{}", mine.html);
 }
 
 /// A browser's cookie, and the page it got for making the project `hello`.
@@ -263,7 +272,7 @@ async fn nobody_else_gets_the_start_code() {
         for path in ["/p/hello", "/p/hello/threads", "/p/hello/mine"] {
             let page = open(&server, path, cookie.map(String::as_str)).await;
             assert_no_code(&page);
-            assert!(!page.html.contains("data-setup"), "{path}: {}", page.html);
+            assert!(!page.html.contains(SETS_UP), "{path}: {}", page.html);
         }
     }
     let agent = server.agent("nosy-fox").await;
@@ -329,7 +338,7 @@ async fn a_start_code_not_from_the_cookie_stays_until_it_expires() {
     // Its command may be running, so the page leaves it alone, and gives no other command.
     let page = open(&server, "/p/hello", Some(&cookie)).await;
     assert_no_code(&page);
-    assert!(page.html.contains("data-setup"), "{}", page.html);
+    assert!(page.html.contains(SETS_UP), "{}", page.html);
     assert!(!page.html.contains("box.txt?name="), "{}", page.html);
     // Once it expires, the maker gets a command again.
     expire(&server).await;

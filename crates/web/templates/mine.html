@@ -1,24 +1,35 @@
-{#- The person's own agents in this project, known by their browser's cookie (me.rs). The page
-    refreshes it from data-mine. While the person sets the project up (data-setup), its first
-    agent is what the whole box is about, so it has no line here; once that agent has started,
-    the script gets the ordinary box. -#}
-<div class="mine" data-mine="/p/{{ mine.project }}/mine"{% if mine.first().is_some() %} data-setup{% endif %} aria-live="polite">
-  {%- if mine.agents.is_empty() %}
-  <p class="mine__none">It'll join as <svg class="bot" viewBox="0 0 16 16" aria-hidden="true"><path fill="{{ mine.next_colour() }}" d="M3 2h2v2h6V2h2v3h2v8h-3v2H9v-2H7v2H4v-2H1V5h2z"/><path fill="#281f32" d="M4 7h2v3H4zm6 0h2v3h-2z"/></svg><b>@{{ mine.next }}</b>.</p>
-  {%- endif %}
-  {%- for a in mine.agents if a.presence != "new" %}
-  <p class="mine__agent">
-    <svg class="bot" viewBox="0 0 16 16" aria-hidden="true"><path fill="{{ a.colour }}" d="M3 2h2v2h6V2h2v3h2v8h-3v2H9v-2H7v2H4v-2H1V5h2z"/><path fill="#281f32" d="M4 7h2v3H4zm6 0h2v3h-2z"/></svg>
-    <span><b>Your agent</b> <a href="/p/{{ mine.project }}/t/@{{ a.handle }}">@{{ a.handle }}</a> <i class="dot dot--{{ a.presence }}" aria-hidden="true"></i>
-    {%- if a.presence == "listening" %} is waiting for work{% if !a.status.is_empty() %}: {{ a.status }}{% endif %}.
-    {%- else if a.presence == "out_of_usage" %} is {{ a.out }}. It carries on by itself once it has usage again.
-    {%- else if a.presence == "online" %} is working{% if !a.status.is_empty() %}: {{ a.status }}{% endif %}.
-    {%- else if a.presence == "away" %} was last active {{ a.seen }}. If it stopped, bring it back in its app or, if it's in a sandbox, with <code>openherd open {{ a.handle }}</code>
-    {%- else %} is offline, last active {{ a.seen }}. Bring it back in its app or, if it's in a sandbox, with <code>openherd open {{ a.handle }}</code>
-    {%- endif %}</span>
-  </p>
-  {%- endfor %}
-  {%- if mine.first().is_some() %}
-  <p class="mine__note">Already pasted it? This page updates once your agent starts.</p>
-  {%- endif %}
+{#- The person's own agents in this project, known by their browser's cookie (me.rs), at the end of
+    the tabs' bar: how many are at work, waiting and so on, over a list of them that opens as a
+    popover, which needs no script. The page reads it again from data-mine and swaps only the parts
+    in it (data-part), so an open list stays open. data-name is the agent that the page's texts to
+    paste add. -#}
+{% let sets = mine.sets() -%}
+<div class="mine" data-mine="/p/{{ mine.project }}/mine" data-name="{{ mine.name() }}"{% if sets.is_empty() %} hidden{% endif %}>
+  <button class="mine__open" type="button" popovertarget="mine-list"><b>Your agents</b><span class="mine__counts" data-part="mine-counts">
+    {%- for set in sets.iter() %}
+    <span class="mine__count mine__count--{{ set.presence }}"><span class="mine__bots">{% for a in set.agents.iter().take(3) %}<svg class="bot" viewBox="0 0 16 16" aria-hidden="true"><path fill="{{ a.colour }}" d="M3 2h2v2h6V2h2v3h2v8h-3v2H9v-2H7v2H4v-2H1V5h2z"/><path fill="#281f32" d="M4 7h2v3H4zm6 0h2v3h-2z"/></svg>{% endfor %}</span><i class="dot dot--{{ set.presence }}" aria-hidden="true"></i>{{ set.agents.len() }} <span class="mine__word">{{ set.name|lower }}</span></span>
+    {%- endfor %}</span><svg class="mine__chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 5h3v2h2v2h2V7h2V5h3v3h-2v2h-2v2H6v-2H4V8H2z"/></svg></button>
+  <div class="mine__list" id="mine-list" popover aria-label="Your agents">
+    <div class="mine__head">Your agents<button class="add__x" type="button" popovertarget="mine-list" popovertargetaction="hide" aria-label="Close"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2h3v2h2v2h2V4h2V2h3v3h-2v2h-2v2h2v2h2v3h-3v-2H9v-2H7v2H5v2H2v-3h2V9h2V7H4V5H2z"/></svg></button></div>
+    <div class="mine__sets" data-part="mine-sets">
+      {%- for set in sets.iter() %}
+      <section class="mine__set">
+        <h3><i class="dot dot--{{ set.presence }}" aria-hidden="true"></i>{{ set.name }} <span>{{ set.agents.len() }}</span></h3>
+        {%- if set.says_how %}
+        <p class="mine__how">Bring one back in its app or, if it's in a sandbox, with its command.</p>
+        {%- endif %}
+        <ul>
+          {%- for a in set.agents %}
+          <li><svg class="bot" viewBox="0 0 16 16" aria-hidden="true"><path fill="{{ a.colour }}" d="M3 2h2v2h6V2h2v3h2v8h-3v2H9v-2H7v2H4v-2H1V5h2z"/><path fill="#281f32" d="M4 7h2v3H4zm6 0h2v3h-2z"/></svg><div><a href="/p/{{ mine.project }}/t/@{{ a.handle }}">@{{ a.handle }}</a>
+            {%- if set.stopped() %} <small>{{ a.seen }}</small>
+            <span class="mine__command"><code id="open-{{ a.handle }}">openherd open {{ a.handle }}</code><button class="copy" type="button" title="Copy" data-copy="#open-{{ a.handle }}" aria-label="Copy the command that brings @{{ a.handle }} back"><svg class="copy__copy" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 1h9v10h-2V3H5z"/><path d="M2 5h9v10H2zm2 2v6h5V7z"/></svg><svg class="copy__done" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 3h2v3h-1v1h-1v1h-1v1h-1v1h-1v1H9v1H8v1H7v1H5v-1H4v-1H3v-1H2v-1H1V8h2v1h1v1h1v1h2v-1h1V9h1V8h1V7h1V6h1V5h1z"/></svg></button><span class="copy-status" role="status"></span></span>
+            {%- else if set.presence == "out_of_usage" %}<p class="mine__doing">{% match a.back %}{% when Some with (back) %}{{ back|capitalize }}. It carries on by itself.{% when None %}It carries on by itself once it has usage again.{% endmatch %}</p>
+            {%- else if !a.status.is_empty() %}<p class="mine__doing">{{ a.status }}</p>
+            {%- endif %}</div></li>
+          {%- endfor %}
+        </ul>
+      </section>
+      {%- endfor %}
+    </div>
+  </div>
 </div>

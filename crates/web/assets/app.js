@@ -648,60 +648,63 @@
     follow(list, api(list.dataset.liveThread) + "/threads/" + enc(list.dataset.thread) + "/messages");
   }
 
-  // What changes on a project's page as its agents work: the counts, the threads and who's around.
-  // The server sends those parts again (templates/around.html), and each that changed takes its
-  // place, unless the keyboard is in it.
-  const around = document.querySelector("[data-around]")?.dataset.around;
-  const look = async () => {
-    if (document.hidden) return;
-    try {
-      const response = await fetch(around);
-      if (!response.ok) return;
-      const fresh = new DOMParser().parseFromString(await response.text(), "text/html");
-      for (const part of fresh.querySelectorAll("[data-part]")) {
-        const shown = document.querySelector(`main [data-part="${part.dataset.part}"]`);
-        if (!shown || shown.innerHTML === part.innerHTML || shown.querySelector(":focus-visible")) continue;
-        shown.replaceChildren(...part.childNodes);
-      }
-    } catch { /* try again next time */ }
-  };
-  if (around) {
-    setInterval(look, AROUND_MS);
-    document.addEventListener("visibilitychange", look);
-  }
-
-  // Your agent: the box that shows the person's own agents, refreshed from the server. While they
-  // set their project up (data-setup), the box around it is for that: once their first agent has
-  // started, that box comes again from the page, with the commands that join.
-  const joinBox = async () => {
-    const res = await fetch(location.pathname, { credentials: "same-origin" });
+  // The page at `path`, as the server has it now.
+  const page = async (path) => {
+    const res = await fetch(path);
     if (!res.ok) throw new Error(res.status);
-    return new DOMParser().parseFromString(await res.text(), "text/html").querySelector("#join");
+    return new DOMParser().parseFromString(await res.text(), "text/html");
   };
-  for (const box of document.querySelectorAll("[data-mine]")) {
-    let shown = box;
-    setInterval(async () => {
+  // Each part of `fresh` (data-part) that changed takes its place here, unless the keyboard is in it.
+  const renew = (fresh) => {
+    for (const part of fresh.querySelectorAll("[data-part]")) {
+      const shown = document.querySelector(`main [data-part="${part.dataset.part}"]`);
+      if (!shown || shown.innerHTML === part.innerHTML || shown.querySelector(":focus-visible")) continue;
+      shown.replaceChildren(...part.childNodes);
+    }
+  };
+  // Runs `look` every `ms`, and when the person comes back to the page.
+  const keepLooking = (look, ms) => {
+    const now = async () => {
       if (document.hidden) return;
-      try {
-        const res = await fetch(shown.dataset.mine, { credentials: "same-origin" });
-        if (!res.ok) return;
-        const html = (await res.text()).trim();
-        if (html === shown.outerHTML.trim()) return;
-        const next = document.createElement("template");
-        next.innerHTML = html;
-        const fresh = next.content.firstElementChild;
-        if (!fresh) return;
-        if ("setup" in shown.dataset && !("setup" in fresh.dataset)) {
-          const join = await joinBox();
-          shown.closest("#join").replaceWith(join);
-          ways(join);
-          shown = join.querySelector("[data-mine]");
-          return;
-        }
-        shown.replaceWith(fresh);
-        shown = fresh;
-      } catch { /* try again next time */ }
+      try { await look(); } catch { /* try again next time */ }
+    };
+    setInterval(now, ms);
+    document.addEventListener("visibilitychange", now);
+    return now;
+  };
+
+  // What changes on a project's page as its agents work: the counts, the threads and who's around.
+  // The server sends those parts again (templates/around.html).
+  const around = document.querySelector("[data-around]")?.dataset.around;
+  if (around) keepLooking(async () => renew(await page(around)), AROUND_MS);
+
+  // Your agents: the person's own agents here, refreshed the same way (templates/mine.html).
+  // data-name is the agent that the page's texts to paste add. Once it has signed up, those texts
+  // would only open it again, so the box around them comes anew from the page, with texts for the
+  // next agent. An open window keeps its text, which the person may be copying: the box waits until
+  // they close it.
+  const mine = document.querySelector("[data-mine]");
+  const copying = () => document.querySelector("#join .add:popover-open");
+  if (mine) {
+    const look = keepLooking(async () => {
+      const answer = await page(mine.dataset.mine);
+      renew(answer);
+      const fresh = answer.querySelector("[data-mine]");
+      mine.hidden = fresh.hidden;
+      if (!fresh.dataset.name || fresh.dataset.name === mine.dataset.name || copying()) return;
+      const next = await page(location.pathname);
+      if (copying()) return;
+      const box = document.querySelector("#join");
+      const join = next.querySelector("#join");
+      const button = box.contains(document.activeElement) && document.activeElement.getAttribute("popovertarget");
+      box.replaceWith(join);
+      ways(join);
+      if (button) join.querySelector(`[popovertarget="${button}"]`)?.focus({ preventScroll: true });
+      mine.dataset.name = next.querySelector("[data-mine]").dataset.name;
     }, MINE_MS);
+    document.addEventListener("toggle", (event) => {
+      if (event.newState === "closed" && event.target.matches("#join .add")) look();
+    }, true);
   }
 
   // New project: the repository names the project, until the person types one.

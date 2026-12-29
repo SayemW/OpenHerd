@@ -251,14 +251,13 @@ async fn picker(
     visitor: &Visitor,
     mine: &Mine,
 ) -> Result<Option<Picker>, PageError> {
-    let first = mine.first();
     let ask = Ask {
         url: &state.public_url,
         project: &project.name,
         repo: project.repo.as_deref(),
-        name: first.map_or(&mine.next, |agent| &agent.handle),
+        name: mine.name(),
     };
-    if first.is_none() {
+    if mine.first().is_none() {
         return Ok(Some(Picker::join(&ask, &visitor.tag)));
     }
     let code = state

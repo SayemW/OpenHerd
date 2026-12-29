@@ -40,9 +40,10 @@ async fn it_has_what_changed_since_the_page_opened() {
     let (server, _owner) = with_a_project().await;
     let page = open(&server, "/p/hello").await;
     assert!(page.contains(r#"data-around="/p/hello/around""#));
-    // Every part of the page that can be replaced is there to replace it.
+    // Every part of the page that can be replaced is there to replace it, or among the person's own.
     let around = open(&server, "/p/hello/around").await;
-    let fresh = parts(&around);
+    let mine = open(&server, "/p/hello/mine").await;
+    let fresh = [parts(&around), parts(&mine)].concat();
     for part in parts(&page) {
         assert!(fresh.contains(&part), "{part} isn't in {fresh:?}");
     }

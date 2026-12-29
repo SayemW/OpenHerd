@@ -7,8 +7,7 @@ use std::sync::Arc;
 use super::asked::asked;
 use super::clock::{self, Flag};
 use super::hearing::{
-    CALM, Heard, Note, QUIET, REMIND, TAKES_LINES, direct_allowed, look_gap, start_hearing,
-    wakes_at, what_to_say,
+    Heard, Note, QUIET, REMIND, TAKES_LINES, look_gap, start_hearing, what_to_say,
 };
 use super::kept::Kept;
 use super::process::{beat, hold};
@@ -76,18 +75,12 @@ pub(crate) struct Listener {
     pub(crate) ears: Ears,
     /// The time the agent asked to be woken at, and when to read it again.
     timer: (Option<f64>, f64),
-    /// Wakes in a row for messages only in threads it follows.
-    streak: usize,
     /// When it was last woken.
     pub(super) last_wake: f64,
-    /// Whether the log said when it will be told of messages that wait.
-    held: bool,
     /// The newest message it was told of.
     told_upto: Option<i64>,
     /// Whether it was reminded of those once.
     reminded: bool,
-    /// When each line about messages for it itself came, this last hour.
-    told_direct: Vec<f64>,
     /// The screen last looked at, and when it last changed.
     seen: (Option<String>, f64),
     /// The question its CLI asked its person, already told of.
@@ -108,12 +101,9 @@ impl Listener {
             token,
             ears,
             timer: (None, 0.0),
-            streak: 0,
             last_wake: 0.0,
-            held: false,
             told_upto: None,
             reminded: false,
-            told_direct: Vec::new(),
             seen: (None, clock::now()),
             asked: None,
             question: (None, false),
@@ -179,9 +169,6 @@ impl Listener {
     /// Types the line that's due, if any: about messages, or the time the agent asked for (`due`).
     fn type_due(&mut self, sight: &Sight, due: bool) {
         let now = clock::now();
-        if now - self.last_wake > CALM {
-            self.streak = 0;
-        }
         let mut line = self.messages_line(sight, now);
         if line.is_none() && due && !sight.busy && sight.quiet >= QUIET {
             line = Some(self.timer_line());
@@ -222,52 +209,31 @@ impl Listener {
         }
     }
 
-    /// The line about the messages that wait, if it's time for one and the terminal may be typed
-    /// into: no one types in it, its CLI asks its person nothing, and it's idle, or it's a CLI
-    /// that keeps a line typed while it works. One out of usage hears seldom (`try_again`), and never
-    /// while it retries: the lines would pile up.
+    /// The line about the messages that wait, if any do and the terminal may be typed into: no one
+    /// types in it, its CLI asks its person nothing, and it's idle, or it's a CLI that keeps a line
+    /// typed while it works. One out of usage hears seldom (`try_again`), and never while it
+    /// retries: the lines would pile up.
     fn messages_line(&mut self, sight: &Sight, now: f64) -> Option<String> {
         if sight.spent && !self.try_again(now) {
             return None;
         }
-        let heard = Arc::clone(&self.ears.heard);
         let takes = sight.screen.is_some()
             && !sight.spent
             && TAKES_LINES.contains(&self.meta.agent.as_str());
         let typable = sight.quiet >= QUIET && sight.question.is_none() && (!sight.busy || takes);
-        let direct = heard.direct.is_set() && direct_allowed(&self.told_direct, now);
-        let at = wakes_at(direct, self.streak, self.last_wake);
-        let ready = heard.new.is_set() && now >= at;
-        if heard.new.is_set() && !ready && !self.held {
-            self.held = true;
-            let (name, at) = (&self.meta.name, clock_time(at));
-            let what = if direct {
-                "for"
-            } else {
-                "only in threads followed by"
-            };
-            self.ears
-                .note(&format!("new messages {what} {name}; telling it at {at}"));
-        }
         let remind = self.told_upto.is_some()
             && !self.reminded
             && !sight.busy
             && now - self.last_wake >= REMIND;
-        if !((ready || remind) && typable) {
+        if !((self.ears.heard.new.is_set() || remind) && typable) {
             return None;
         }
-        heard.clear();
-        self.held = false;
+        self.ears.heard.new.clear();
         let since = if remind { None } else { self.told_upto };
         let (line, told_upto) = what_to_say(&self.meta, &self.token, since);
         self.told_upto = told_upto;
         if line.is_some() {
-            self.streak += usize::from(!direct);
             (self.last_wake, self.reminded) = (now, remind);
-            if direct {
-                self.told_direct.retain(|t| *t > now - 3600.0);
-                self.told_direct.push(now);
-            }
         } else if self.told_upto.is_none() {
             let name = &self.meta.name;
             self.ears.note(&format!(

@@ -6,7 +6,7 @@ use serde_json::json;
 
 use super::super::kept::usage_file;
 use super::super::spent::spent;
-use super::listening::{TOLD, direct, listen_until};
+use super::listening::{TOLD, listen_until, messages};
 use super::stub::{Stub, ok};
 use super::{ASKS, IDLE, boxed, meta};
 use crate::agents::Meta;
@@ -23,9 +23,9 @@ fn an_agent_out_of_usage_hears_seldom_and_its_person_once() {
         let out = "● You've hit your session limit\n\n❯ \n";
         let the_box = boxed(&[("quick-otter-12", out)]);
         let notes = listen_until(&the_box, &meta(&stub.site), 2500, |heard| {
-            direct(heard);
+            messages(heard);
             let more = Arc::clone(heard);
-            let again = Box::new(move || direct(&more));
+            let again = Box::new(move || messages(&more));
             the_box.lock().unwrap().raise.push((3, again));
         });
         let the_box = the_box.lock().unwrap();
@@ -125,7 +125,7 @@ fn it_is_not_asked_at_once_when_its_app_says_when() {
         let stub = Stub::start();
         stub.answer(vec![ok(json!({"count": 2, "direct": 1, "last": 9}))]);
         let the_box = boxed(&[("quick-otter-12", UNTIL)]);
-        listen_until(&the_box, &meta(&stub.site), 1200, direct);
+        listen_until(&the_box, &meta(&stub.site), 1200, messages);
         let the_box = the_box.lock().unwrap();
         let at = the_box.typed_at();
         assert!(!at.is_empty(), "it hears of the message in time");
@@ -145,7 +145,7 @@ fn a_listener_started_again_knows_it_is_out() {
         let the_box = boxed(&[("quick-otter-12", "\n")]);
         the_box.lock().unwrap().draws = Some((8, UNTIL));
         let notes = listen_until(&the_box, &agent, 40, |heard| {
-            direct(heard);
+            messages(heard);
             let heard = Arc::clone(heard);
             // Before the first look at its terminal.
             let told = Box::new(move || {

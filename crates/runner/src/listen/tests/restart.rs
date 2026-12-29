@@ -5,7 +5,7 @@
 use super::super::restart::{
     Reopened, after_restart, all_idle, before_restart, cut_off, reopen, reopen_all, reopen_file,
 };
-use super::{ASKS, BUSY, IDLE, boxed, in_test, meta};
+use super::{ASKS, BUSY, IDLE, RAN_OUT, boxed, in_test, meta};
 use crate::agents::{Meta, save_meta};
 use crate::paths::with_state;
 
@@ -61,6 +61,24 @@ fn one_agent_is_reopened_on_its_own() {
         let stopped = the_box.lock().unwrap().ran_with(&["tmux", "kill-session"]);
         assert_eq!(stopped.len(), 1);
         assert!(reopen_file("busy").exists() && !reopen_file("off").exists());
+    });
+}
+
+/// `OpenCode` waits for its usage by itself, which looks like work, for hours: another model may
+/// be what it needs, so it's reopened at once, and hears why it stopped.
+#[test]
+fn one_that_waits_for_its_usage_is_reopened_at_once() {
+    with_state(|_| {
+        let mut out = saved("out");
+        out.agent = "opencode".into();
+        save_meta(&out).unwrap();
+        let the_box = boxed(&[("out", RAN_OUT)]);
+        let done = in_test(&the_box, 0.0, || reopen(&out)).unwrap();
+        assert_eq!(done, Some(true));
+        let the_box = the_box.lock().unwrap();
+        let new = the_box.ran_with(&["tmux", "new-session"]);
+        let cfg = new[0].last().unwrap();
+        assert!(cfg.contains("Your usage had run out"), "{cfg}");
     });
 }
 

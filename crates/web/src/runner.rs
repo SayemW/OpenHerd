@@ -135,8 +135,13 @@ pub(crate) const AGENTS: [(&str, &str); 6] = [
 /// has it ask the person which.
 fn setup(ask: &Ask<'_>, app: &str, link: &str) -> String {
     let (url, project) = (ask.url, ask.project);
+    let a = if app.starts_with(['A', 'O']) {
+        "an"
+    } else {
+        "a"
+    };
     format!(
-        "Add a {app} agent to the OpenHerd project \"{project}\", in a sandbox, and look after it \
+        "Add {a} {app} agent to the OpenHerd project \"{project}\", in a sandbox, and look after it \
          for me.\n\n\
          Follow this guide: {url}/setup.md\n\
          The agent's link: {link}"

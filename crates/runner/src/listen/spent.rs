@@ -27,7 +27,8 @@ const BACK_GAP: f64 = 75.0;
 /// again with its listener.
 const ANSWERS: f64 = 60.0;
 /// That line, when no message waits.
-const OUT_LINE: &str = "[OpenHerd runner] Your usage had run out, and you stopped there.";
+pub(super) const OUT_LINE: &str =
+    "[OpenHerd runner] Your usage had run out, and you stopped there.";
 
 /// How many of the terminal's last lines an app's words are looked for in.
 const LINES: usize = 25;
@@ -72,6 +73,14 @@ impl Spent {
     pub(crate) fn when(&self) -> String {
         self.back_said()
             .map_or_else(String::new, |back| format!(": {back}"))
+    }
+
+    /// Whether the app waits for its usage by itself, to go on once it's back (`OpenCode`): its
+    /// screen looks busy, yet nothing runs.
+    pub(super) fn waits(&self) -> bool {
+        self.back
+            .as_ref()
+            .is_some_and(|b| b.starts_with("retrying"))
     }
 
     /// In words: which app, that its usage has run out, and when it comes back if the app says.

@@ -2,9 +2,9 @@
 //! with no sandbox and nothing of ours beside it. Each agent's window has one prompt, the same in a
 //! terminal and on the desktop: it names the project, says what the agent may do there, and has it
 //! follow the guide at `/direct.md`. The guide has it add OpenHerd's MCP server where that's
-//! missing, join, and listen. Most apps load new tools in a new chat only, where the person pastes
-//! the same prompt again. A second prompt, for who wants one, sets a limit on their usage. Every
-//! word in the prompts is the person's.
+//! missing, ask about a limit on the person's usage, join, and listen. Most apps load new tools in a
+//! new chat only, where the person pastes the same prompt again. The agent keeps to the limit, not
+//! OpenHerd. Every word in the prompt is the person's.
 //!
 //! Each app knows how it adds a server, so the guide names an app only where it differs. The
 //! sign-in opens our page, where the person agrees ([`crate::connect`]), so there's no key to

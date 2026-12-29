@@ -3,13 +3,16 @@
 //! what it has to say there, with Codex's own `codex queue`.
 
 use std::env::{self, consts::EXE_SUFFIX};
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
 
 use crate::fail::stop;
 use crate::run::{Out, last_chars, sh};
 
 /// Where Codex tells each command it runs which chat it came from.
 const CHAT: &str = "CODEX_THREAD_ID";
+/// What Claude Code sets for each command it runs. It may have [`CHAT`] too, from outside: from a
+/// `tmux` that an agent in Codex started, say.
+const CLAUDE_CODE: &str = "CLAUDECODE";
 /// What the agent does where Codex can't be told.
 const LOOK: &str = "Look with openherd status every few minutes instead, with a timer of your \
                     app, or each time your person writes to you.";
@@ -26,8 +29,19 @@ pub(super) struct Chat {
 impl Chat {
     /// The one this command came from, if Codex runs it.
     pub(super) fn of_this_command() -> Option<Self> {
-        let id = env::var(CHAT).ok().filter(|id| !id.trim().is_empty())?;
-        let program = env::var_os("PATH").and_then(|path| program_on(&path));
+        Self::of(|name| env::var_os(name))
+    }
+
+    /// The same, for a command whose environment `var` reads.
+    pub(super) fn of(var: impl Fn(&str) -> Option<OsString>) -> Option<Self> {
+        if var(CLAUDE_CODE).is_some() {
+            return None;
+        }
+        let id = var(CHAT)?.into_string().ok()?;
+        if id.trim().is_empty() {
+            return None;
+        }
+        let program = var("PATH").and_then(|path| program_on(&path));
         Some(Self {
             id,
             program: program.unwrap_or_else(|| "codex".to_owned()),

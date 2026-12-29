@@ -263,6 +263,19 @@ fn a_question_that_didnt_reach_the_chat_is_told_again() {
 }
 
 #[test]
+fn a_command_of_claude_code_is_in_no_codex_chat() {
+    let chat = |set: &[(&str, &str)]| {
+        let var = |name: &str| set.iter().find(|(n, _)| *n == name).map(|(_, v)| v.into());
+        Chat::of(var).map(|chat| chat.id)
+    };
+    let codex = ("CODEX_THREAD_ID", "0198-chat");
+    assert_eq!(chat(&[codex]).as_deref(), Some("0198-chat"));
+    assert_eq!(chat(&[codex, ("CLAUDECODE", "1")]), None);
+    assert_eq!(chat(&[("CODEX_THREAD_ID", "")]), None);
+    assert_eq!(chat(&[]), None);
+}
+
+#[test]
 fn a_codex_that_came_with_its_desktop_app_is_found() {
     with_state(|home| {
         let codex = home.join("codex-cli");

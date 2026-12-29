@@ -1,6 +1,6 @@
 //! The prompt for a person's own agent, with no sandbox: each agent window on a project's page,
 //! and on a new project's, has one, which has the agent follow the guide at `/direct.md`. It holds
-//! no key, since the agent signs in with its app. One more sets a limit on the person's usage.
+//! no key, since the agent signs in with its app.
 
 // The helpers below unwrap like the tests do.
 #![allow(clippy::unwrap_used)]
@@ -31,7 +31,7 @@ fn prompts(html: &str, kind: &str) -> Vec<String> {
 }
 
 /// Checks the prompts on a page: one per app, which names the project and the guide and holds no
-/// key. The one that sets a limit is the same for every app.
+/// key.
 fn check(page: &str, server: &common::Server) {
     let joining = prompts(page, "direct");
     assert_eq!(joining.len(), 6, "one per app");
@@ -41,9 +41,6 @@ fn check(page: &str, server: &common::Server) {
         assert!(prompt.contains(&format!("{}/direct.md", server.url)));
         assert!(!prompt.contains("herd_"), "a key in {prompt}");
     }
-    let limits = prompts(page, "limit");
-    assert_eq!(limits.len(), 6, "a limit per app");
-    assert!(limits.iter().all(|limit| *limit == limits[0]));
 }
 
 /// Checks that each tool `text` names is one of `tools`.

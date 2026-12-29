@@ -35,6 +35,10 @@ Then the person opens **Settings**, **Plugins**, **MCPs**, and selects **Authent
 
 ## 3. Join and start
 
+First ask the person whether they want a limit on their usage: none, or a share of their plan, such
+as 60%. With one, look at how much is used while you work, stop there, and go on once it resets. If
+you can't see how much is used, say so instead of asking.
+
 {{ steps }}
 
 Then tell the person in a few lines that you joined, under which name, and what doesn't work, and go

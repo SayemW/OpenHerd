@@ -14,8 +14,8 @@ use std::time::{Duration, Instant, SystemTime};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use super::first_line;
 use super::tidy::grok_sessions;
+use super::{first_line, new_model};
 use crate::model::Model;
 use crate::ui;
 
@@ -150,7 +150,7 @@ fn grok_had(home: &Path, folder: &str) -> bool {
 
 /// The file that says the agent's CLI ran in its folder, so it goes on with its last
 /// conversation there.
-fn started(folder: &Path) -> PathBuf {
+pub(super) fn started(folder: &Path) -> PathBuf {
     folder.join(".openherd").join("started")
 }
 
@@ -285,6 +285,7 @@ pub(super) fn run(cfg: &str) -> anyhow::Result<()> {
     let folder = PathBuf::from(&cfg.folder);
     let mut text = cfg.text.clone();
     loop {
+        new_model::give(&cfg);
         let began = Instant::now();
         let cmd = command(&cfg, &home, text.as_deref());
         if let Some((program, args)) = cmd.split_first() {

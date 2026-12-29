@@ -271,7 +271,7 @@ fn a_relaunch_stops_the_old_terminal_once_the_new_one_is_ready() {
         save_meta(&me).unwrap();
         std::fs::write(crate::listen::reopen_file(&me.name), "").unwrap();
         let (ran, fake) = recording(|_| said(""));
-        with_fake(fake, || relaunch(&me)).unwrap();
+        with_fake(fake, || relaunch(&me, None)).unwrap();
         let cmds = box_cmds(&ran);
         let at = |words: &[&str]| cmds.iter().position(|(_, c)| starts(c, words)).unwrap();
         let seed = at(&[BOX_BIN, "box", "seed"]);
@@ -303,7 +303,7 @@ fn a_relaunch_starts_the_new_terminal_once_the_old_ones_cli_has_quit() {
             }
             _ => said(""),
         });
-        with_fake(fake, || relaunch(&me)).unwrap();
+        with_fake(fake, || relaunch(&me, None)).unwrap();
         let cmds = box_cmds(&ran);
         let all = |words: &[&str]| -> Vec<usize> {
             (0..cmds.len())

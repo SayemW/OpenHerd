@@ -163,14 +163,15 @@ pub(crate) fn launch(meta: &Meta, text: Option<&str>) -> anyhow::Result<()> {
 }
 
 /// Starts the agent's terminal again, in place of the one that runs: readied as `launch` readies
-/// it, and then its CLI goes on with its conversation, with the box's settings as they are now.
+/// it, and then its CLI goes on with its conversation, with the box's settings as they are now,
+/// and hears `text`, if given.
 /// The old terminal stops only once the new one is ready to start, and the new one starts once
 /// the old one's CLI has quit (see [`stop_terminal`]).
-pub(crate) fn relaunch(meta: &Meta) -> anyhow::Result<()> {
+pub(crate) fn relaunch(meta: &Meta, text: Option<&str>) -> anyhow::Result<()> {
     let folder = format!("{WORK}/{}", meta.name);
     let url = ready_folder(meta, &folder);
     stop_terminal(&meta.name);
-    start(meta, &folder, url, None)
+    start(meta, &folder, url, text)
 }
 
 /// How long a stopped terminal's CLI gets to quit before the new one starts all the same.

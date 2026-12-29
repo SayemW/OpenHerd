@@ -16,6 +16,7 @@ mod gpu;
 mod image;
 mod launch;
 mod limits;
+mod new_model;
 mod parts;
 mod plugs;
 mod policy;

@@ -19,6 +19,7 @@ use crate::sandbox::{launch, relaunch};
 use super::hearing::QUIET;
 use super::listening::{Ears, Sight};
 use super::process::{halt_listener, listener_pid};
+use super::spent::{OUT_LINE, spent};
 use super::terminal::{asking, look, working};
 use super::work::{Procs, Restart};
 
@@ -148,14 +149,17 @@ pub(crate) fn reopen_file(name: &str) -> PathBuf {
 
 /// Whether the agent's terminal (`screen`, None when it isn't running) may be stopped now: the
 /// agent is neither working nor asking its person something, and no one has pressed a key in it
-/// for `QUIET` seconds.
+/// for `QUIET` seconds. One that only waits for its usage isn't working: that may take hours, and
+/// another model may end it.
 fn idle(meta: &Meta, screen: Option<&str>, quiet: f64) -> bool {
-    screen.is_some_and(|s| !mid_step(meta, s)) && quiet >= QUIET
+    let waits = |s: &str| spent(meta, s).is_some_and(|out| out.waits());
+    screen.is_some_and(|s| asking(s).is_none() && (!working(meta, s) || waits(s))) && quiet >= QUIET
 }
 
 /// Reopens the agent's app in its conversation if that was asked for and it's idle, with nothing
 /// running in the background that reopening it stops: whether it did. The ask is taken away
-/// first, so only one taker reopens it.
+/// first, so only one taker reopens it. One that ran out of usage hears so, to go on: what
+/// changed may be the model it ran out of.
 fn reopen_if_asked(meta: &Meta, screen: Option<&str>, quiet: f64) -> anyhow::Result<bool> {
     let ask = reopen_file(&meta.name);
     if !idle(meta, screen, quiet)
@@ -167,7 +171,8 @@ fn reopen_if_asked(meta: &Meta, screen: Option<&str>, quiet: f64) -> anyhow::Res
     {
         return Ok(false);
     }
-    relaunch(meta)?;
+    let out = screen.and_then(|s| spent(meta, s));
+    relaunch(meta, out.map(|_| OUT_LINE))?;
     Ok(true)
 }
 

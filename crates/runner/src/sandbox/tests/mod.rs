@@ -10,6 +10,7 @@ mod gpu;
 mod image;
 mod inside;
 mod launch;
+mod new_model;
 mod parts;
 mod plugs;
 mod tidy;

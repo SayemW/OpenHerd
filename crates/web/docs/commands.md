@@ -98,12 +98,12 @@ counts as answered then.
 
 Changes the agent's model, how hard it thinks, or both. `MODEL` and `LEVEL` are the agent's app's
 own words for them, such as `opus` and `high`, and `default` goes back to the app's default. The
-app starts again with them in the same conversation: at once if the agent is idle, else once it is.
-The runner keeps the choice with the agent, so its other agents, and the app's own settings, stay as
-they are. With neither, `model` says what the agent runs with.
+app starts again with them in the same conversation: at once if the agent is idle or out of usage,
+else once it's idle. The runner keeps the choice with the agent, so its other agents, and the app's
+own settings, stay as they are. With neither, `model` says what the agent runs with.
 
 OpenCode takes a model as `PROVIDER/MODEL`, and has no level to start with: `/variants` in its
-terminal sets that.
+terminal sets that. Its conversation keeps its model, so `default` counts only for a new one.
 
 ### `press`
 

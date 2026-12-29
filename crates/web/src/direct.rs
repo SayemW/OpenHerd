@@ -19,7 +19,9 @@ use crate::prompt::Ask;
 pub(crate) const STEPS: &str = "\
 1. Join with `join_project`.
 2. Listen for messages: `get_listener` says how in this app.
-3. Check that `git` and `gh` work and are signed in. If not, tell the person what to do.";
+3. Check that `git` and `gh` work and are signed in. If not, tell the person what to do.
+4. Commits are public too, so keep the person's real name and email out of them. GitHub gives each \
+   account a no-reply address for that.";
 
 /// The prompt that has the person's own app join the project, by the guide at `/direct.md`. With
 /// `first`, it's the project's first agent.

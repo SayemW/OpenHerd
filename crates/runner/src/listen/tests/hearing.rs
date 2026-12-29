@@ -10,8 +10,7 @@ use serde_json::json;
 
 use super::super::clock::{self, Clock, Fake};
 use super::super::hearing::{
-    AMBIENT_GAPS, DIRECT_PER_HOUR, HOLD, Heard, LOOK_OFTEN, NEW_MESSAGES, Note, READ, ambient_gap,
-    hear, look_gap, notice, unread, wakes_at, what_to_say,
+    HOLD, Heard, LOOK_OFTEN, NEW_MESSAGES, Note, READ, hear, look_gap, notice, unread, what_to_say,
 };
 use super::super::listening::Ears;
 use super::meta;
@@ -116,10 +115,6 @@ fn it_only_peeks_and_starts_after_what_it_saw() {
         stub.agents().iter().all(|a| a == "openherd"),
         "it names itself, not a default name, which Cloudflare refuses"
     );
-    assert!(
-        run.heard.direct.is_set(),
-        "from a site that doesn't say which are for the agent, all are"
-    );
 }
 
 #[test]
@@ -140,19 +135,8 @@ fn each_look_starts_where_the_last_one_stopped() {
         "each look starts where the last one stopped looking, heard or not"
     );
     assert!(
-        run.heard.new.is_set() && !run.heard.direct.is_set(),
-        "messages only in followed threads are flagged as such"
-    );
-    let run = listen(
-        &stub,
-        vec![
-            ok(json!({"count": 3, "last": 7, "direct": 1, "upto": 7})),
-            code(403),
-        ],
-    );
-    assert!(
-        run.heard.direct.is_set(),
-        "a message for the agent itself is flagged as one"
+        run.heard.new.is_set(),
+        "messages only in followed threads are flagged too"
     );
 }
 
@@ -228,21 +212,6 @@ fn a_wait_the_network_cuts_is_asked_again_at_once() {
     const { assert!(HOLD < 60) };
     let hold = HOLD.to_string();
     assert!(run.asked.iter().all(|a| a.get("timeout") == Some(&hold)));
-}
-
-#[test]
-fn wakes_come_at_a_pace() {
-    let last = 100_000.0;
-    let after = |direct, streak| wakes_at(direct, streak, last) - last;
-    let is = |gap: f64, secs: f64| (gap - secs).abs() < 0.001;
-    assert!(is(after(true, 4), 60.0), "messages for it: a line a minute");
-    assert!(is(after(false, 0), 60.0), "others wait a minute");
-    assert!(is(after(false, 3), 480.0), "and longer after each in a row");
-    assert!(is(ambient_gap(50), AMBIENT_GAPS[4]), "up to a longest gap");
-    assert!(
-        wakes_at(false, 0, 0.0) < last,
-        "an agent never woken is woken at once"
-    );
 }
 
 #[test]
@@ -367,21 +336,5 @@ fn a_line_is_typed_once_until_the_agent_reads() {
         what_to_say(&agent, "key", None).0.as_deref(),
         Some(NEW_MESSAGES),
         "a plain line when OpenHerd can't say"
-    );
-}
-
-#[test]
-fn lines_for_the_agent_itself_have_a_limit_an_hour() {
-    use super::super::hearing::direct_allowed;
-    let now = 10_000.0;
-    let mut told = vec![now - 3601.0; 50];
-    told.extend(vec![now - 60.0; DIRECT_PER_HOUR - 1]);
-    assert!(
-        direct_allowed(&told, now),
-        "messages for the agent itself come at once, up to a number an hour"
-    );
-    assert!(
-        !direct_allowed(&[now - 60.0; DIRECT_PER_HOUR], now),
-        "past that they wait like the rest"
     );
 }

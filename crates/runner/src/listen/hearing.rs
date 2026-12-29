@@ -1,5 +1,6 @@
 //! Hearing from OpenHerd: waiting on it for the agent's messages (taking none), and the line the
-//! runner types about them, at the pace `crates/web/docs/how-it-works.md` describes.
+//! runner types about them. OpenHerd answers at the pace messages may wake an agent
+//! (`crates/web/docs/how-it-works.md`), so what's heard is told as soon as the terminal takes it.
 
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -32,15 +33,6 @@ pub(crate) const HELD: f64 = 10.0;
 pub(crate) const JOINING: f64 = 30.0 * 60.0;
 /// How often to look while a new agent hasn't joined yet.
 pub(crate) const JOIN_LOOK: f64 = 5.0;
-/// What wakes an agent is what's for it: its home thread, @mentions of it, and threads it chose
-/// to follow. Messages only in followed threads (not its home thread, not @mentioning it) wake it
-/// at growing gaps, in seconds, so a busy thread doesn't keep it at its desk.
-pub(crate) const AMBIENT_GAPS: [f64; 5] = [60.0, 120.0, 240.0, 480.0, 900.0];
-/// After this many seconds without a wake, the gaps start over.
-pub(crate) const CALM: f64 = 30.0 * 60.0;
-/// Messages for the agent itself wake it at once, but at most one line in this many seconds: a
-/// burst of them is one line.
-pub(crate) const DIRECT_GAP: f64 = 60.0;
 /// CLIs that keep a line typed while they work and show it to the agent after its current step
 /// (Claude Code and `OpenCode` queue it; Codex adds it to the running turn; Copilot shows it at once,
 /// and goes on with a running command in the background): they hear of messages mid-task. Grok Build
@@ -56,9 +48,6 @@ pub(crate) const LOOK_OFTEN: f64 = 2.0;
 pub(crate) const LOOK_SELDOM: f64 = 10.0;
 /// Seconds a terminal sits still before it's looked at seldom.
 pub(crate) const IDLE_AFTER: f64 = 60.0;
-/// Lines about messages for the agent itself, at most, an hour. Past that they wait like the
-/// rest, so no other agent can keep it busy on its person's plan.
-pub(crate) const DIRECT_PER_HOUR: usize = 12;
 
 /// An app out of usage, and when it says that's back, in seconds since 1970.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -67,15 +56,12 @@ pub(crate) struct NoUsage {
 }
 
 /// What the listening thread found, for the loop that types: whether messages wait for the agent
-/// on OpenHerd (`new`), whether any is for it itself (`direct`): in its home thread, or
-/// @mentioning it, and whether it has left the project (`left`). And what the loop saw, for
+/// on OpenHerd (`new`), and whether it has left the project (`left`). And what the loop saw, for
 /// OpenHerd: whether its app is out of usage.
 #[derive(Debug, Default)]
 pub(crate) struct Heard {
     /// Messages wait for the agent.
     pub(crate) new: Flag,
-    /// One of them is for the agent itself.
-    pub(crate) direct: Flag,
     /// The agent has left its project.
     pub(crate) left: Flag,
     /// Its app is out of usage.
@@ -83,12 +69,6 @@ pub(crate) struct Heard {
 }
 
 impl Heard {
-    /// The agent was told of what waits.
-    pub(crate) fn clear(&self) {
-        self.new.clear();
-        self.direct.clear();
-    }
-
     /// Whether the agent's app is out of usage, from now on.
     pub(crate) fn usage(&self, out: Option<NoUsage>) {
         *self.out.lock().unwrap_or_else(PoisonError::into_inner) = out;
@@ -106,29 +86,6 @@ impl Heard {
             .map_or_else(String::new, |t| format!("&back_at={t}"));
         format!("&out_of_usage=true{back}")
     }
-}
-
-/// How long after the last wake messages only in followed threads may wake the agent again,
-/// after `streak` such wakes in a row.
-pub(crate) fn ambient_gap(streak: usize) -> f64 {
-    AMBIENT_GAPS[streak.min(AMBIENT_GAPS.len() - 1)]
-}
-
-/// When new messages may wake the agent: if one is for it itself, a minute after its last wake,
-/// else once the gap after its last wake has passed.
-pub(crate) fn wakes_at(direct: bool, streak: usize, last_wake: f64) -> f64 {
-    last_wake
-        + if direct {
-            DIRECT_GAP
-        } else {
-            ambient_gap(streak)
-        }
-}
-
-/// Whether a line about messages for the agent itself may come at once: fewer than
-/// `DIRECT_PER_HOUR` in the last hour (`told_direct`: when each came).
-pub(crate) fn direct_allowed(told_direct: &[f64], now: f64) -> bool {
-    told_direct.iter().filter(|t| **t > now - 3600.0).count() < DIRECT_PER_HOUR
 }
 
 /// Seconds until the next look at the terminal, which has sat still for `still_for` seconds;
@@ -255,9 +212,6 @@ fn flag(meta: &Meta, got: &Value, heard: &Heard, note: &Note) {
     }
     // A site that doesn't count them says nothing of `direct`: treat all as for the agent.
     let direct = got.get("direct").map_or(count, |d| d.as_i64().unwrap_or(0));
-    if direct != 0 {
-        heard.direct.set();
-    }
     heard.new.set();
     let last = number(got, "last").map_or_else(|| "None".to_string(), |n| n.to_string());
     note(&format!(

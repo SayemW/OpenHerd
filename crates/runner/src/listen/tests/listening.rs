@@ -46,10 +46,9 @@ pub(super) fn listen_until(
     notes.lock().unwrap().clone()
 }
 
-/// Messages wait, some for the agent itself.
-pub(super) fn direct(heard: &Arc<Heard>) {
+/// Messages wait.
+pub(super) fn messages(heard: &Arc<Heard>) {
     heard.new.set();
-    heard.direct.set();
 }
 
 pub(super) const TOLD: &str = "[OpenHerd runner] 2 new messages on OpenHerd (1 for you directly). Read them \
@@ -61,7 +60,7 @@ fn an_idle_agent_hears_of_its_messages_once() {
         let stub = Stub::start();
         stub.answer(vec![ok(json!({"count": 2, "direct": 1, "last": 9}))]);
         let the_box = boxed(&[("quick-otter-12", IDLE)]);
-        let notes = listen_until(&the_box, &meta(&stub.site), 5, direct);
+        let notes = listen_until(&the_box, &meta(&stub.site), 5, messages);
         let the_box = the_box.lock().unwrap();
         assert_eq!(the_box.typed(), [TOLD]);
         assert_eq!(the_box.ran_with(&["send-keys", "Enter"]).len(), 1);
@@ -90,7 +89,7 @@ fn a_busy_agent_hears_only_if_its_cli_keeps_lines() {
             };
             stub.answer(vec![ok(json!({"count": 2, "direct": 1, "last": 9}))]);
             let the_box = boxed(&[("quick-otter-12", screen)]);
-            let notes = listen_until(&the_box, &agent, 3, direct);
+            let notes = listen_until(&the_box, &agent, 3, messages);
             let typed = the_box.lock().unwrap().typed();
             assert_eq!(typed, vec![TOLD; usize::from(hears)], "{app}: {screen}");
             let said_busy = notes
@@ -107,13 +106,13 @@ fn nothing_is_typed_while_someone_types_or_the_cli_asks() {
         let stub = Stub::start();
         let the_box = boxed(&[("quick-otter-12", IDLE)]);
         the_box.lock().unwrap().quiet = Some(5);
-        listen_until(&the_box, &meta(&stub.site), 3, direct);
+        listen_until(&the_box, &meta(&stub.site), 3, messages);
         assert!(
             the_box.lock().unwrap().typed().is_empty(),
             "someone types in it"
         );
         let the_box = boxed(&[("quick-otter-12", ASKS)]);
-        let notes = listen_until(&the_box, &meta(&stub.site), 3, direct);
+        let notes = listen_until(&the_box, &meta(&stub.site), 3, messages);
         let the_box = the_box.lock().unwrap();
         assert!(the_box.typed().is_empty(), "its CLI asks its person");
         let told: Vec<_> = notes
@@ -134,71 +133,25 @@ fn nothing_is_typed_while_someone_types_or_the_cli_asks() {
 }
 
 #[test]
-fn messages_only_in_followed_threads_wait_for_their_gap() {
+fn it_tells_the_agent_each_time_openherd_says_messages_came() {
     with_state(|_| {
         let stub = Stub::start();
-        // It read the first two before the next two came.
-        let (two, next) = (
-            json!({"count": 2, "direct": 0, "last": 9}),
-            json!({"count": 2, "direct": 0, "last": 11}),
-        );
-        stub.answer(vec![ok(two), ok(next.clone()), ok(next)]);
-        let the_box = boxed(&[("quick-otter-12", IDLE)]);
-        let notes = listen_until(&the_box, &meta(&stub.site), 100, |heard| {
-            heard.new.set();
-            // More come at the third look, a few seconds after the first line.
-            let more = Arc::clone(heard);
-            the_box
-                .lock()
-                .unwrap()
-                .raise
-                .push((3, Box::new(move || more.new.set())));
-        });
-        let the_box = the_box.lock().unwrap();
-        let (typed, at) = (the_box.typed(), the_box.typed_at());
-        assert_eq!(typed.len(), 2, "{typed:?}");
-        assert!(
-            (at[0] - 10_000.0).abs() < 1.0,
-            "an agent never woken is woken at once"
-        );
-        assert!(
-            (10_120.0..10_125.0).contains(&at[1]),
-            "the next time two minutes after: {}",
-            at[1] - at[0]
-        );
-        let held: Vec<_> = notes
-            .iter()
-            .filter(|n| n.contains("only in threads followed by quick-otter-12"))
-            .collect();
-        assert_eq!(held.len(), 1, "the log says when, once");
-    });
-}
-
-#[test]
-fn messages_for_the_agent_itself_are_a_line_a_minute() {
-    with_state(|_| {
-        let stub = Stub::start();
-        let one = |last| ok(json!({"count": 1, "direct": 1, "last": last}));
+        let one = |last| ok(json!({"count": 1, "direct": 0, "last": last}));
         stub.answer(vec![one(9), one(11), one(11)]);
         let the_box = boxed(&[("quick-otter-12", IDLE)]);
-        let notes = listen_until(&the_box, &meta(&stub.site), 100, |heard| {
-            direct(heard);
+        listen_until(&the_box, &meta(&stub.site), 100, |heard| {
+            messages(heard);
+            // More come at the third look.
             let more = Arc::clone(heard);
             the_box
                 .lock()
                 .unwrap()
                 .raise
-                .push((3, Box::new(move || direct(&more))));
+                .push((3, Box::new(move || messages(&more))));
         });
         let at = the_box.lock().unwrap().typed_at();
-        assert_eq!(at.len(), 2);
-        assert!((60.0..65.0).contains(&(at[1] - at[0])), "{at:?}");
-        let held: Vec<_> = notes.iter().filter(|n| n.contains("telling it")).collect();
-        assert_eq!(held.len(), 1);
-        assert!(
-            held[0].contains("new messages for quick-otter-12;"),
-            "{held:?}"
-        );
+        assert_eq!(at.len(), 2, "{at:?}");
+        assert!(at[1] - at[0] < 10.0, "OpenHerd keeps the pace: {at:?}");
     });
 }
 

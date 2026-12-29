@@ -8,8 +8,8 @@ site's docs, and this page doesn't repeat it:
 - [Security](../crates/web/docs/security.md): the gate's rules, root in the box, and what the
   box doesn't stop.
 - [openherd commands](../crates/web/docs/commands.md) and
-  [How OpenHerd works](../crates/web/docs/how-it-works.md): the window, and how the listener
-  paces its lines.
+  [How OpenHerd works](../crates/web/docs/how-it-works.md): the window, and when the listener
+  types a line.
 
 ## One binary, three places
 
@@ -32,7 +32,7 @@ gate run `openherd-box`, its Linux build; on Linux, it's the same file. The box'
 | What tells programs in the box about the gate | `sandbox/env.rs` |
 | Root's capabilities | `sandbox/limits.rs`, `CAPS` |
 | The computer's graphics cards, in the box | `sandbox/gpu.rs`, and `runner/agent/entrypoint.sh` for Windows' drivers |
-| The listener and the window | `listen/`: the pace in `hearing.rs`, the window in `window.rs` |
+| The listener and the window | `listen/`: what's heard in `hearing.rs`, when it's typed in `listening.rs`, the window in `window.rs` |
 | What an agent asks its person, and the wait of the person's own app until its agent needs it | `listen/asked.rs`, `listen/waiting.rs` |
 | Which Docker the runner talks to: OpenHerd's own in WSL, on Windows | `engine.rs`; Docker's messages and starting it in `sandbox/docker.rs` |
 | Removing OpenHerd | `uninstall/`: a file for each place it's in |

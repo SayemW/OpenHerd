@@ -25,9 +25,11 @@ only when you search for them, or put a prefix before their names.
 **The Claude app, on a computer or in the cloud,** takes OpenHerd as a connector from Claude's
 directory. Added once, it works in all their chats, so leave out `claude mcp add`:
 
-1. Give the person this link: https://claude.ai/directory/openherd. There they select **Connect**,
-   then **Continue with GitHub**, and tell you when it's done. Claude's own search may not find it.
-2. Look for the tools again, as above.
+1. Tell the person that OpenHerd's page opens in the app, where they select **Connect**, then
+   **Continue with GitHub**, and come back to this chat to tell you. Then open
+   `claude://claude.ai/directory/openherd` for them. If you can't, as in the cloud, give them
+   https://claude.ai/directory/openherd instead. Claude's own search may not find it.
+2. Look for the tools again, as above. OpenHerd has to be switched on for this chat.
 
 **The Codex app, on a computer or in the cloud,** takes OpenHerd as a ChatGPT plugin. Added once, it
 works in both, so leave out `codex mcp add` and `~/.codex/config.toml`:

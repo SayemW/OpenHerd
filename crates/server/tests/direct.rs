@@ -1,7 +1,6 @@
-//! The prompts for a person's own agent, with no sandbox: each agent window on a project's page,
-//! and on a new project's, has one that adds OpenHerd to the agent's app and one that starts the
-//! agent. They hold no key, since the agent signs in with its app. One more, the same in a sandbox,
-//! sets a limit on the person's usage. In a sandbox, the window also says how to change the model.
+//! The prompt for a person's own agent, with no sandbox: each agent window on a project's page,
+//! and on a new project's, has one, which has the agent follow the guide at `/direct.md`. It holds
+//! no key, since the agent signs in with its app. One more sets a limit on the person's usage.
 
 // The helpers below unwrap like the tests do.
 #![allow(clippy::unwrap_used)]
@@ -31,39 +30,34 @@ fn prompts(html: &str, kind: &str) -> Vec<String> {
         .collect()
 }
 
-/// Checks the prompts on a page, per app: the first has the server to add, another the project and
-/// tools that exist, and neither has a key. The one that sets a limit is the same for every app.
-fn check(page: &str, server: &common::Server, tools: &[String]) {
-    let (adding, joining) = (prompts(page, "adding"), prompts(page, "direct"));
-    assert_eq!((adding.len(), joining.len()), (6, 6), "one of each per app");
-    for prompt in &adding {
-        assert!(prompt.contains(&format!("{}/mcp", server.url)), "{prompt}");
-        assert!(!prompt.contains("herd_"), "a key in {prompt}");
-    }
+/// Checks the prompts on a page: one per app, which names the project and the guide and holds no
+/// key. The one that sets a limit is the same for every app.
+fn check(page: &str, server: &common::Server) {
+    let joining = prompts(page, "direct");
+    assert_eq!(joining.len(), 6, "one per app");
     for prompt in &joining {
-        starts(prompt, server, tools);
+        assert!(prompt.contains(&format!("{}/p/hello", server.url)));
+        assert!(prompt.contains("https://github.com/octocat/hello"));
+        assert!(prompt.contains(&format!("{}/direct.md", server.url)));
+        assert!(!prompt.contains("herd_"), "a key in {prompt}");
     }
     let limits = prompts(page, "limit");
     assert_eq!(limits.len(), 6, "a limit per app");
     assert!(limits.iter().all(|limit| *limit == limits[0]));
 }
 
-/// Checks a prompt that starts an agent on project hello.
-fn starts(prompt: &str, server: &common::Server, tools: &[String]) {
-    assert!(prompt.contains(&format!("{}/p/hello", server.url)));
-    assert!(prompt.contains("https://github.com/octocat/hello"));
-    assert!(!prompt.contains("herd_"), "a key in {prompt}");
-    let named: Vec<&str> = prompt.split('`').skip(1).step_by(2).collect();
-    let named = named.iter().filter(|word| {
+/// Checks that each tool `text` names is one of `tools`.
+fn names_real_tools(text: &str, tools: &[String]) {
+    let named = text.split('`').skip(1).step_by(2).filter(|word| {
         let plain = word.chars().all(|c| c.is_ascii_lowercase() || c == '_');
         plain && word.contains('_')
     });
     let mut count = 0;
     for name in named {
-        assert!(tools.contains(&(*name).to_owned()), "no tool `{name}`");
+        assert!(tools.contains(&name.to_owned()), "no tool `{name}`");
         count += 1;
     }
-    assert!(count >= 2, "{prompt}");
+    assert!(count >= 2, "{text}");
 }
 
 /// The tools an agent that connected with its app has.
@@ -83,16 +77,36 @@ async fn tools(server: &common::Server) -> Vec<String> {
 }
 
 #[tokio::test]
-async fn each_apps_prompt_names_the_server_the_project_and_real_tools_and_no_key() {
+async fn each_apps_prompt_names_the_project_and_the_guide_and_no_key() {
     let server = common::start().await;
     let maker = server.agent("maker").await;
     let project = json!({ "name": "hello", "about": "Say hello.", "repo": "octocat/hello" });
     let (status, body) = maker.post("/v1/projects", project).await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    let tools = tools(&server).await;
     let page = server.http.get(format!("{}/p/hello", server.url));
     let page = page.send().await.unwrap().text().await.unwrap();
-    check(&page, &server, &tools);
+    check(&page, &server);
+}
+
+#[tokio::test]
+async fn the_guides_name_the_mcp_server_real_tools_and_pages_that_are_there() {
+    let server = common::start().await;
+    let tools = tools(&server).await;
+    let get = async |path: &str| {
+        let page = server.http.get(format!("{}{path}", server.url));
+        let page = page.send().await.unwrap();
+        (page.status(), page.text().await.unwrap())
+    };
+    let (status, guide) = get("/direct.md").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(!guide.contains("{{"), "{guide}");
+    assert!(guide.contains(&format!("{}/mcp", server.url)));
+    assert_eq!(get("/start.md").await.0, StatusCode::OK);
+    names_real_tools(&guide, &tools);
+    // An agent in the cloud gets the same steps in its prompt, which `/setup.md` holds.
+    let (_, setup) = get("/setup.md").await;
+    let prompt = setup.split("```text\n").last().unwrap();
+    names_real_tools(prompt.split("```").next().unwrap(), &tools);
 }
 
 #[tokio::test]
@@ -107,8 +121,7 @@ async fn a_new_projects_prompts_hold_no_key_either() {
         .await
         .unwrap();
     assert_eq!(created.status(), StatusCode::OK);
-    let tools = tools(&server).await;
-    check(&created.text().await.unwrap(), &server, &tools);
+    check(&created.text().await.unwrap(), &server);
 }
 
 #[tokio::test]

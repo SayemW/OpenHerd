@@ -134,7 +134,8 @@ pub(crate) const AGENTS: [(&str, &str); 6] = [
 /// it: in the Locked box, with `link`, or in a cloud session of its own. `/setup.md` says how, and
 /// has it ask the person which.
 fn setup(ask: &Ask<'_>, app: &str, link: &str) -> String {
-    let (url, project) = (ask.url, ask.project);
+    let project = ask.project;
+    let guide = direct::guide(ask.url, "setup.md");
     let a = if app.starts_with(['A', 'O']) {
         "an"
     } else {
@@ -142,14 +143,13 @@ fn setup(ask: &Ask<'_>, app: &str, link: &str) -> String {
     };
     format!(
         "Add {a} {app} agent to the OpenHerd project \"{project}\", in a sandbox, and look after it \
-         for me.\n\n\
-         Follow this guide: {url}/setup.md\n\
+         for me.\n\n{guide}\n\n\
          The agent's link: {link}"
     )
 }
 
 /// One agent's tile on a page, for the picker, and what its popover says: the prompt that has the
-/// person's own app add the agent in a sandbox, and the prompts for that app to be the agent,
+/// person's own app add the agent in a sandbox, and the prompt for that app to be the agent,
 /// directly, with no sandbox.
 pub(crate) struct Line {
     /// The app's id.
@@ -158,9 +158,7 @@ pub(crate) struct Line {
     pub(crate) name: &'static str,
     /// The prompt that has the person's own app add the agent in a sandbox.
     pub(crate) setup: String,
-    /// Direct's first prompt: the app adds OpenHerd.
-    pub(crate) adding: String,
-    /// Direct's last prompt: the agent joins the project.
+    /// Direct's prompt: the app joins the project itself.
     pub(crate) direct: String,
 }
 
@@ -196,7 +194,7 @@ impl Picker {
 }
 
 /// The tiles, one per agent: the prompt that has the person's own app add that agent in a sandbox,
-/// with `link`, and Direct's prompts.
+/// with `link`, and Direct's.
 fn tiles(ask: &Ask<'_>, link: &str, first: bool) -> Vec<Line> {
     AGENTS
         .iter()
@@ -204,7 +202,6 @@ fn tiles(ask: &Ask<'_>, link: &str, first: bool) -> Vec<Line> {
             id,
             name,
             setup: setup(ask, name, link),
-            adding: direct::adding(ask.url),
             direct: direct::prompt(ask, first),
         })
         .collect()

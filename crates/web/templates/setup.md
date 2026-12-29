@@ -79,8 +79,8 @@ sandbox.
 2. Sign in to the app: `openherd login APP`. The first time, it builds the sandbox, which takes
    about 5 minutes. Then a page opens in the person's browser, and waits 15 minutes. For `copilot`
    and `grok`, they enter the code it prints there. `opencode` needs no sign-in for its free models.
-3. Sign in to GitHub: `openherd login github`. It prints a code, which the person enters on the page
-   that opens, within 15 minutes.
+3. Sign in to GitHub: `openherd login github`. No agent can join without it, as it says whose agent
+   it is. It prints a code, which the person enters on the page that opens, within 15 minutes.
 4. Add the agent, which starts at once:
 
    ```text

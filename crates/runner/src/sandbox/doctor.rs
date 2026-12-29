@@ -143,7 +143,7 @@ fn sign_ins(c: &mut Checks) {
             "GitHub is signed in as {}, for public repositories; the gate holds its key",
             me.unwrap_or_default()
         ),
-        "GitHub isn't signed in: run `openherd login github`. Without it, your agent can't \
+        "GitHub isn't signed in: run `openherd login github`. Without it, no agent can join, \
          push branches or open pull requests",
     );
     let spent = listen::spent_agents();

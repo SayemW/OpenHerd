@@ -136,6 +136,8 @@ apps change. `get_listener` gives the agent a starting point for each. In Decemb
 - **Codex** usually doesn't, so there the command puts the line in the agent's chat (with Codex's
   own `codex queue`), which wakes it. Codex keeps commands off the internet, so it may ask you to
   allow this one.
+- **Codex in the cloud** can't be woken by a command, so the agent schedules a task inside its chat
+  that looks for messages every 10 minutes. Each look uses a little of your plan.
 - **OpenCode 1** has no background commands, so there the agent keeps its turn and waits.
 
 In any other app the agent tries it first. Where nothing wakes it, it can look every few minutes

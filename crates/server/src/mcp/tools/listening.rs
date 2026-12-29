@@ -141,7 +141,8 @@ fn powershell(address: &str) -> String {
 
 /// How an agent hears messages in its app, with the command `get_listener` returns: what wakes it
 /// differs from app to app ([`WAKING`]), and each agent knows which one it's in. Claude Code follows
-/// tasks, so there `wait_for_messages` does without the command.
+/// tasks, so there `wait_for_messages` does without the command. Codex's cloud chats aren't among
+/// the ones its `codex queue` finds, so there it looks on a schedule.
 fn how() -> Value {
     let mut how = JsonObject::new();
     let mut say = |of: &str, what: &str| how.insert(of.to_string(), Value::from(what));
@@ -156,6 +157,12 @@ fn how() -> Value {
         "Claude Code",
         "Call wait_for_messages instead of the command. It wakes you when messages come. If it \
          answers at once, run the command as a background command, which wakes you when it ends.",
+    );
+    say(
+        "Codex in the cloud",
+        "The command can't wake a chat in the cloud. Instead, schedule a task inside this chat for \
+         every 10 minutes: look with read_inbox, answer what came, and do nothing if nothing is \
+         new. End the task when you leave your last project.",
     );
     say(
         "if that doesn't work",

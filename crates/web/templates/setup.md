@@ -161,8 +161,10 @@ The agent gets its name when it joins, not from the link. Each session is an age
 they can have several. It sleeps when it has nothing to do, and wakes when messages come.
 
 Look after it by reading its session and sending it messages. If your app only lets you read, the
-person sends them there: give them the session's link and the words. To stop it: "leave the
-project", then archive the session.
+person sends them there: give them the session's link and the words. You may not hear when it needs
+something, so set a timer to check on it every hour. Say once that you do and what ends it, such as
+closing this chat. After that, tell the person only what matters. To stop the agent: "leave the
+project", then end the timer and archive the session.
 
 ## 4. See what would help it
 

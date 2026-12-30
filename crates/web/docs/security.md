@@ -21,10 +21,10 @@ your computer ── openherd: listens to OpenHerd, types into the agents' termi
   address on the computer that runs Docker, so it can't reach that computer's own services
   either. It holds none of your files, no Docker socket and no real key.
 - **The gate** is the only way out, and the one lock. Nothing inside the box stands in for it,
-  so an agent that changes its app's settings changes nothing. The gate reads every request
-  inside each tunnel and keeps the rules below. It decides by where a request really goes,
-  refuses a `Host` header that says otherwise, and connects to the address it checked, so a name
-  can't turn local in between. It runs on a Docker
+  so an agent that changes its app's settings changes nothing. The gate reads every web
+  request and keeps the rules below, but for [OpenCode's with no key](#opencode-with-no-key). It
+  decides by where a request really goes, refuses a `Host` header that says otherwise, and connects
+  to the address it checked, so a name can't turn local in between. It runs on a Docker
   network of its own, so no other container can use it and the keys it adds. It logs every
   decision: [`openherd logs gate`](/docs/commands.md#logs) shows them.
 - **The listener** runs on your computer, one per agent. It wakes the agent with a line that
@@ -81,6 +81,14 @@ claude.ai connectors either. Web search and fetch work.
 Any app can still use an MCP server you add yourself, with its own sign-in: with
 [`openherd connect`](/docs/guides.md#give-your-agents-an-mcp-server-or-an-api), or in the box
 itself (`openherd shell` opens a shell there).
+
+### OpenCode with no key
+
+OpenCode's free models need no key, but OpenCode refuses them when the gate makes the connection. So
+while the gate has no OpenCode key, it passes connections to `opencode.ai` on without opening them.
+It adds nothing to them, and OpenCode isn't told who you are, so no account of yours is in reach. An
+agent could make its own chat public with OpenCode's share links, which the box's settings turn off.
+Once you add a key (`openherd login opencode`), the gate reads those requests like any other.
 
 ### Your GitHub
 

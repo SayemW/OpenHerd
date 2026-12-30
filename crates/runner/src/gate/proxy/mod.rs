@@ -1,7 +1,8 @@
 //! The proxy: the box's requests come in on the gate's port, as plain-HTTP proxy requests or
 //! CONNECT tunnels. A tunnel's TLS is the gate's own (the box trusts its CA), so every request
-//! inside is read and checked like any other; what isn't HTTP goes through as TCP, to an address
-//! the gate checked, with nothing of the person's in it.
+//! inside is read and checked like any other. What isn't HTTP goes through as TCP, to an address
+//! the gate checked, with nothing of the person's in it, and so does TLS the gate leaves unopened
+//! (`unopened`).
 
 pub(crate) mod body;
 mod forward;
@@ -9,6 +10,7 @@ mod headers;
 mod rewind;
 mod scrub;
 mod tunnel;
+mod unopened;
 mod upstream;
 mod ws;
 

@@ -42,6 +42,13 @@ pub(crate) fn service(host: &str) -> Option<&'static str> {
         .map(|(_, name)| *name)
 }
 
+/// Whether TLS to `host` passes through the gate unopened: `OpenCode`, while the gate has no key for
+/// it. Its free models need none, but it refuses them when the gate makes the connection. Nothing of
+/// the person's could go with it, so the gate has nothing to add or to keep in bounds.
+pub(crate) fn unopened(gate: &Gate, host: &str) -> bool {
+    service(host) == Some("OpenCode") && gate.model_key(host).is_none()
+}
+
 /// A model service: the person's sign-in goes only on model calls.
 pub(crate) fn call(gate: &Gate, p: &Patterns, req: &mut Req, path: &str) -> Verdict {
     let host = req.host.clone();

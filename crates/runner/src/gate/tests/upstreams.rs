@@ -24,13 +24,14 @@ use tokio_tungstenite::tungstenite::handshake::derive_accept_key;
 use tokio_tungstenite::tungstenite::protocol::Role;
 
 /// The names the HTTPS service's certificate is for.
-pub(super) const NAMES: [&str; 6] = [
+pub(super) const NAMES: [&str; 7] = [
     "svc.example",
     "other.example",
     "openherd.example",
     "chatgpt.com",
     "api.anthropic.com",
     "api.github.com",
+    "opencode.ai",
 ];
 
 /// A request a service received: method, path, version, headers, body.

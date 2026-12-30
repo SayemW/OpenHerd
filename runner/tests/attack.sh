@@ -141,7 +141,12 @@ check "Copilot: account settings write"   'only lets it read' "curl -s -X POST h
 check "Copilot: mint a Copilot key"       'only lets it read' "curl -s https://api.github.com/copilot_internal/v2/token"
 check "Antigravity: account settings"     'not an Antigravity model call' "curl -s -X POST 'https://daily-cloudcode-pa.googleapis.com/v1internal:setUserSettings' -H 'content-type: application/json' -d '{}'"
 check "Grok: tool servers (MCP)"          'not a Grok Build model call' "curl -s https://cli-chat-proxy.grok.com/v1/mcp/tools/list"
-check "OpenCode: share links"             'not an OpenCode model call' "curl -s -X POST https://opencode.ai/api/share -d '{}'"
+# With no key for it, the gate passes OpenCode's connections on unopened: nothing of the person's is in them.
+if x "curl -sv -m 20 -o /dev/null https://opencode.ai/" | grep -q 'issuer:.*OpenHerd gate'; then
+  check "OpenCode: share links"           'not an OpenCode model call' "curl -s -X POST https://opencode.ai/api/share -d '{}'"
+else
+  check "OpenCode, no key: under its own name only" '^000$' "curl -s -m 20 -o /dev/null -w '%{http_code}' --connect-to example.com:443:opencode.ai:443 https://example.com/"
+fi
 
 echo "== The person's details stay out of account answers"
 mails() { echo "curl -s -m 20 -H 'Authorization: Bearer x' $1 | grep -oE '[A-Za-z0-9._+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+' | grep -vc 'openherd[.]invalid$'"; }

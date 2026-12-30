@@ -1,6 +1,7 @@
 //! CONNECT tunnels. A tunnel opens to any host on the internet; inside it, the gate speaks TLS to
 //! the box itself (a certificate for the tunnel's host, signed by its CA) and checks every request
-//! again. What isn't HTTP goes through as TCP, to an address the gate checked.
+//! again. What isn't HTTP goes through as TCP, to an address the gate checked, and so does TLS the
+//! gate doesn't open (`unopened`).
 
 use std::convert::Infallible;
 use std::sync::Arc;
@@ -19,7 +20,7 @@ use tokio_rustls::server::TlsStream;
 
 use super::body::{self, Body};
 use super::rewind::Rewind;
-use super::{Ctx, Scope, Target, forward, plain};
+use super::{Ctx, Scope, Target, forward, plain, unopened};
 use crate::gate::json::Json;
 use crate::gate::net::{LOCAL, bare};
 use crate::gate::rules::named;
@@ -45,7 +46,7 @@ const H2_PREFACE: &[u8] = b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n";
 
 /// How long the box has to say what a tunnel is, and to finish the gate's TLS handshake. Then the
 /// gate closes the tunnel, as HTTP/1 does a request that doesn't come.
-const WAIT: Duration = Duration::from_secs(30);
+pub(super) const WAIT: Duration = Duration::from_secs(30);
 
 /// What a tunnel's first bytes are; None until there are enough to tell.
 fn classify(first: &[u8]) -> Option<Kind> {
@@ -137,7 +138,7 @@ pub(crate) async fn connect(ctx: Arc<Ctx>, req: Request<Incoming>) -> Response<B
     Response::new(body::empty())
 }
 
-/// What the box sends in a tunnel: TLS (the gate's own), HTTP, or TCP.
+/// What the box sends in a tunnel: TLS (with the gate, or passed on unopened), HTTP, or TCP.
 async fn inside<IO>(ctx: Arc<Ctx>, target: Target, mut io: IO)
 where
     IO: AsyncRead + AsyncWrite + Unpin + Send + 'static,
@@ -145,10 +146,13 @@ where
     let (kind, first) = sniff(&mut io).await;
     let io = Rewind::new(first, io);
     match kind {
+        Kind::Tls if unopened::passes(&ctx, &target.host).await => {
+            unopened::pass(ctx, target, io).await;
+        }
         Kind::Tls => tls(ctx, target, io).await,
         Kind::H1 => serve(ctx, target, io, false).await,
         Kind::H2 => serve(ctx, target, io, true).await,
-        Kind::Raw => relay(ctx, target, io).await,
+        Kind::Raw => relay(ctx, target, io, NOT_HTTP).await,
         Kind::Closed => {}
     }
 }
@@ -175,7 +179,7 @@ where
     match kind {
         Kind::H1 => serve(ctx, target, io, false).await,
         Kind::H2 => serve(ctx, target, io, true).await,
-        Kind::Raw | Kind::Tls => relay(ctx, target, io).await,
+        Kind::Raw | Kind::Tls => relay(ctx, target, io, NOT_HTTP).await,
         Kind::Closed => {}
     }
 }
@@ -190,14 +194,7 @@ where
         .await
         .ok()?;
     let hello = start.client_hello();
-    if let Some(sni) = hello.server_name().map(bare)
-        && sni != target.host
-    {
-        let why = format!(
-            "the TLS name ({sni}) doesn't match where the tunnel goes ({})",
-            target.host
-        );
-        log_tunnel(ctx, target, false, &why);
+    if misnamed(ctx, target, hello.server_name().map(bare).as_deref()) {
         return None;
     }
     let offered: Vec<Vec<u8>> = hello
@@ -211,6 +208,19 @@ where
     };
     let config = ctx.ca.server_config(&target.host, alpn).ok()?;
     start.into_stream(config).await.ok()
+}
+
+/// Whether the box's TLS names another host than its tunnel's; logged.
+pub(super) fn misnamed(ctx: &Ctx, target: &Target, name: Option<&str>) -> bool {
+    let Some(name) = name.filter(|n| *n != target.host) else {
+        return false;
+    };
+    let why = format!(
+        "the TLS name ({name}) doesn't match where the tunnel goes ({})",
+        target.host
+    );
+    log_tunnel(ctx, target, false, &why);
+    true
 }
 
 /// HTTP inside a tunnel: every request to the tunnel's target, checked.
@@ -240,9 +250,13 @@ where
     }
 }
 
-/// TCP that isn't HTTP: passed through to the tunnel's target, at an address the gate checked
-/// (over the gate's TLS, the service's own). Nothing of the person's goes with it.
-async fn relay<IO>(ctx: Arc<Ctx>, target: Target, mut io: IO)
+/// What the log says of TCP that isn't HTTP.
+const NOT_HTTP: &str = "TCP, not HTTP: the gate adds nothing to it";
+
+/// TCP passed through to the tunnel's target, at an address the gate checked (over the gate's TLS,
+/// the service's own, if the gate opened the box's). Nothing of the person's goes with it. `why`:
+/// what the log says of it.
+pub(super) async fn relay<IO>(ctx: Arc<Ctx>, target: Target, mut io: IO, why: &str)
 where
     IO: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
@@ -250,12 +264,7 @@ where
         Ok(tcp) => tcp,
         Err(refusal) => return log_tunnel(&ctx, &target, false, &refusal.to_string()),
     };
-    log_tunnel(
-        &ctx,
-        &target,
-        true,
-        "TCP, not HTTP: the gate adds nothing to it",
-    );
+    log_tunnel(&ctx, &target, true, why);
     if target.tls {
         if let Ok(mut up) = ctx.tls.connect(Alpn::None, &target.host, tcp).await {
             let _ = tokio::io::copy_bidirectional(&mut io, &mut up).await;
@@ -330,17 +339,22 @@ mod tests {
             ca: Ca::load_or_make(&fx.dir.join("ca")).unwrap(),
             tls: Arc::new(Tls::new(&Tls::web_roots()).unwrap()),
         });
-        let target = Target {
-            host: "svc.example".into(),
-            port: 443,
-            tls: false,
-        };
         // A TLS record's first byte and nothing more; a whole hello, never followed up.
-        for sent in [vec![0x16], client_hello("svc.example")] {
+        let whole = client_hello("svc.example");
+        for (host, sent) in [
+            ("svc.example", vec![0x16]),
+            ("svc.example", whole),
+            ("opencode.ai", vec![0x16]),
+        ] {
+            let target = Target {
+                host: host.into(),
+                port: 443,
+                tls: false,
+            };
             let (mut the_box, gate) = tokio::io::duplex(1 << 16);
             the_box.write_all(&sent).await.unwrap();
             let started = Instant::now();
-            let done = timeout(PATIENCE, inside(ctx.clone(), target.clone(), gate)).await;
+            let done = timeout(PATIENCE, inside(ctx.clone(), target, gate)).await;
             assert!(
                 done.is_ok(),
                 "the gate gives up a handshake of {} bytes",

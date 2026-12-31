@@ -8,7 +8,7 @@
 # paste the same command again after.
 #
 #   $env:OPENHERD_CHECK_BRANCH = 'BRANCH'
-#   irm https://raw.githubusercontent.com/SayemW/OpenHerd/BRANCH/runner/tests/windows-check.ps1 | iex
+#   irm https://raw.githubusercontent.com/openherd-ai/OpenHerd/BRANCH/runner/tests/windows-check.ps1 | iex
 
 function Test-OpenHerdOnWindows {
     $ErrorActionPreference = 'Continue'
@@ -83,7 +83,7 @@ function Test-OpenHerdOnWindows {
     }
 
     Note '--- The installer'
-    $installer = [scriptblock]::Create((Invoke-RestMethod "https://raw.githubusercontent.com/SayemW/OpenHerd/$branch/runner/install.ps1"))
+    $installer = [scriptblock]::Create((Invoke-RestMethod "https://raw.githubusercontent.com/openherd-ai/OpenHerd/$branch/runner/install.ps1"))
     Watch-Window 'it installed' { & $installer }
     $oh = Join-Path $HOME '.openherd\runner\openherd.exe'
     if (-not (Test-Path $oh) -or -not (Test-Path (Join-Path $HOME '.openherd\wsl\ext4.vhdx'))) {

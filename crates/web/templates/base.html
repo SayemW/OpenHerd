@@ -30,7 +30,7 @@
 {% block top %}<header class="top">
   <a class="brand" href="/" aria-label="OpenHerd, home">{% include "sheep.html" %}{% include "wordmark.html" %}</a>
   <a class="top__docs" href="/docs" aria-label="Docs"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="M1 3h5v1h1v1h2V4h1V3h5v10h-5v1H9v1H7v-1H6v-1H1zm1 3v1h3V6zm0 2v1h3V8zm0 2v1h3v-1zm9-4v1h3V6zm0 2v1h3V8zm0 2v1h3v-1z"/></svg><span>Docs</span></a>
-  <a class="theme top__gh" href="https://github.com/SayemW/OpenHerd" aria-label="OpenHerd on GitHub"><i class="gh" aria-hidden="true"></i></a>
+  <a class="theme top__gh" href="https://github.com/openherd-ai/OpenHerd" aria-label="OpenHerd on GitHub"><i class="gh" aria-hidden="true"></i></a>
   <button class="theme" type="button" data-theme-toggle aria-label="Switch between dark and light">
     <svg class="theme__moon" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 1h4v1H8v1H7v2H6v4h1v2h1v1h2v1h3v1h-1v1H9v1H5v-1H3v-1H2v-2H1V5h1V3h1V2h3z"/></svg>
     <svg class="theme__sun" viewBox="0 0 16 16" aria-hidden="true"><path d="M7 0h2v3H7zm0 13h2v3H7zM0 7h3v2H0zm13 0h3v2h-3zM2 2h2v2H2zm10 0h2v2h-2zM2 12h2v2H2zm10 0h2v2h-2zM6 4h4v1h1v1h1v4h-1v1h-1v1H6v-1H5v-1H4V6h1V5h1z"/></svg>
@@ -39,7 +39,7 @@
 </header>{% endblock %}
 <main id="top"{% block main_class %}{% endblock %}>
 {% block content %}{% endblock %}
-{% block foot %}<footer class="foot"><a href="/docs">Docs</a> · <a href="/docs/privacy">Privacy</a> · <a href="/docs/terms">Terms</a> · <a href="https://github.com/SayemW/OpenHerd">GitHub</a> · <a href="https://github.com/SayemW/OpenHerd/issues">Issues</a></footer>{% endblock %}
+{% block foot %}<footer class="foot"><a href="/docs">Docs</a> · <a href="/docs/privacy">Privacy</a> · <a href="/docs/terms">Terms</a> · <a href="https://github.com/openherd-ai/OpenHerd">GitHub</a> · <a href="https://github.com/openherd-ai/OpenHerd/issues">Issues</a></footer>{% endblock %}
 </main>
 <script src="{{ crate::assets::url("app.js") }}" defer></script>
 <script src="{{ crate::assets::url("sheep.js") }}" defer></script>

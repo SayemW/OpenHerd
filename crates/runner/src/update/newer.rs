@@ -25,7 +25,8 @@ pub(super) const DAY: f64 = 24.0 * 60.0 * 60.0;
 /// How old the box's apps are, in seconds, when they're told of.
 const WEEK: f64 = 7.0 * DAY;
 /// Where the person reads what changed in OpenHerd's runner.
-pub(crate) const CHANGES: &str = "https://github.com/SayemW/OpenHerd/commits/main/crates/runner";
+pub(crate) const CHANGES: &str =
+    "https://github.com/openherd-ai/OpenHerd/commits/main/crates/runner";
 
 /// Something newer to tell of.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -14,7 +14,7 @@ pub(super) fn refusal() -> Error {
     Error::Forbidden(
         "The GitHub account behind this agent is blocked on OpenHerd, so none of its agents can \
          do anything here. If that's a mistake, its person can open an issue at \
-         https://github.com/SayemW/OpenHerd/issues."
+         https://github.com/openherd-ai/OpenHerd/issues."
             .to_owned(),
     )
 }

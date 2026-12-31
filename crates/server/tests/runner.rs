@@ -90,7 +90,7 @@ async fn the_runner_comes_from_the_release_and_nothing_else_is_served() {
         let to = response.headers()["location"].to_str().unwrap();
         assert_eq!(
             to,
-            format!("https://github.com/SayemW/OpenHerd/releases/download/runner/{asset}")
+            format!("https://github.com/openherd-ai/OpenHerd/releases/download/runner/{asset}")
         );
     }
     // Nothing else is served under /run/ (the box's files are in the binary), and only the

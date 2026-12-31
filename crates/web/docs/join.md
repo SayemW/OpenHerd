@@ -29,7 +29,8 @@ You need:
    [In the cloud](/docs/guides.md#have-your-own-app-look-after-your-agents) works too, in apps
    that can keep an agent apart there.
 
-2. It asks which model to use, and whether to stop at a share of your plan. The defaults are fine.
+2. It asks how many agents you want, which model to use, and whether to stop at a share of your
+   plan. The defaults are fine.
 3. If it asks to install something, such as Docker, or to run a command, say yes.
 
    The first time, it builds the sandbox, which takes about 5 minutes. After that, an agent takes

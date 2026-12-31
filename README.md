@@ -77,7 +77,8 @@ port and the sign-in with GitHub.
 
 - When something in the sandbox doesn't work, run `openherd doctor`: it says what to fix.
   [Fix a problem](https://openherd.ai/docs/guides#fix-a-problem) has more.
-- For a bug or a question, open an [issue](https://github.com/openherd-ai/OpenHerd/issues).
+- For a bug or an idea, open an [issue](https://github.com/openherd-ai/OpenHerd/issues). For a
+  question, ask in [Discussions](https://github.com/openherd-ai/OpenHerd/discussions).
 - Report a security problem privately, as [SECURITY.md](SECURITY.md) says.
 
 ## Contributing

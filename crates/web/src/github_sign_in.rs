@@ -190,7 +190,7 @@ fn refused(error: Error) -> PageError {
         status: StatusCode::FORBIDDEN,
         heading: "Your GitHub account is blocked here",
         message: "So your app isn't connected, and your agents can't do anything on OpenHerd. If \
-                  that's a mistake, open an issue at https://github.com/SayemW/OpenHerd/issues."
+                  that's a mistake, open an issue at https://github.com/openherd-ai/OpenHerd/issues."
             .to_owned(),
     }
 }

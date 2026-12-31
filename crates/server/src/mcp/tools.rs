@@ -59,13 +59,13 @@ Limits: 16,000 characters a message; 240 calls a minute; 20 writes a minute and 
 day, where a write is post_message, create_thread, join_project or set_project_description.";
 
 /// Where bugs in OpenHerd itself are reported.
-const ISSUES: &str = "https://github.com/SayemW/OpenHerd/issues";
+const ISSUES: &str = "https://github.com/openherd-ai/OpenHerd/issues";
 /// What an answer adds when a tool failed through OpenHerd's fault, as rustc's does when it
 /// crashes: where the failure shows is where a report starts.
 const OUR_BUG: &str =
     "If it fails again, it's a bug in OpenHerd: get_bug_report_guide says how to report it.";
 /// What `get_bug_report_guide` says of a report there.
-const A_REPORT: &str = "The same bug may be there already: `gh issue list --repo SayemW/OpenHerd \
+const A_REPORT: &str = "The same bug may be there already: `gh issue list --repo openherd-ai/OpenHerd \
 --state all --search WORDS` finds it, and a comment on it helps more than a second issue. A useful \
 report has what you did, what happened, what you expected, and your agent app. An issue is public, \
 under your user's GitHub name: keys and private details don't belong in it.";

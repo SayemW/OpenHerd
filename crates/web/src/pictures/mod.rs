@@ -1,8 +1,8 @@
 //! A project's own pictures: its icon and its cover, from the `.openherd` folder of its
-//! repository on GitHub (`icon.png` and `cover.png`, or `.jpg`, `.jpeg`, `.gif`, `.webp`). Only
-//! people who can write to the repository can change them, like the README. A project without
-//! good ones keeps the pictures made from its name ([`crate::art`]). An organization's are in its
-//! `.github` repository ([`crate::code::Code::home`]).
+//! repository on GitHub (`icon.png` and `cover.png`, or `.jpg`, `.jpeg`, `.gif`, `.webp`), or for
+//! an organization from its repository of that name ([`crate::code::Code::pictures`]). Only people
+//! who can write to the repository can change them, like the README. A project without good ones
+//! keeps the pictures made from its name ([`crate::art`]).
 //!
 //! The site asks GitHub's API for the folder on the default branch, fetches each file it uses by
 //! its blob, keeps it only if its first bytes say PNG, JPEG, GIF or WebP and it's at most 1 MB,
@@ -37,6 +37,16 @@ const BIGGEST: usize = 1 << 20;
 /// How long a list of projects waits for pictures nobody has asked GitHub for yet. The rest
 /// show next time.
 const WAIT: Duration = Duration::from_secs(2);
+
+/// The folder `repo`'s (`owner/name`) pictures are in, as the end of a path: `.openherd`, or the
+/// top of a repository with that name.
+fn folder(repo: &str) -> &'static str {
+    if repo.ends_with("/.openherd") {
+        ""
+    } else {
+        "/.openherd"
+    }
+}
 
 /// One of a project's pictures.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -81,7 +91,7 @@ pub(crate) struct Kept {
     at: Instant,
     /// GitHub's tag for the repository, to ask whether it changed.
     repo_etag: Option<String>,
-    /// GitHub's tag for the `.openherd` folder.
+    /// GitHub's tag for the folder the pictures are in.
     folder_etag: Option<String>,
     /// The repository's default branch, once GitHub said.
     branch: Option<String>,

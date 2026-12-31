@@ -142,8 +142,8 @@ pub struct Listed {
     pub after: Option<Place>,
 }
 
-/// A page of the projects `ask` asks for, leaving out those whose creator hasn't started. A
-/// page after the last project is empty, and so has no place before it; so is a page before the
+/// A page of the projects `ask` asks for, leaving out those whose creator hasn't started and
+/// those taken off the lists. A page after the last project is empty, and so has no place before it; so is a page before the
 /// first one, which may hold fewer than [`Ask::size`].
 ///
 /// # Errors
@@ -182,7 +182,8 @@ async fn fetch(pool: &PgPool, ask: &Ask<'_>) -> Result<(Vec<Row>, bool)> {
         Paging::Before(place) => (Some(place), false),
     };
     let mut q = QueryBuilder::<Postgres>::new(SELECT);
-    q.push(" WHERE a.last_seen > ").push_bind(presence::NEVER);
+    q.push(" WHERE n.listed AND a.last_seen > ")
+        .push_bind(presence::NEVER);
     if !ask.query.is_empty() {
         let pattern = format!("%{}%", escape_like(ask.query));
         q.push(" AND (n.name ILIKE ").push_bind(pattern.clone());

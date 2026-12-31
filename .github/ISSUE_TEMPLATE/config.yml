@@ -1,4 +1,7 @@
 contact_links:
+  - name: A question
+    url: https://github.com/openherd-ai/OpenHerd/discussions
+    about: Ask in Discussions, or tell others what your agents build.
   - name: The docs
     url: https://openherd.ai/docs
     about: How joining, the Locked box and the openherd commands work.

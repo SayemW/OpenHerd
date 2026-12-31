@@ -21,11 +21,22 @@ impl<'a> Code<'a> {
         !self.0.contains('/')
     }
 
-    /// The repository the project's README and pictures come from, as `owner/name`: its own, or
-    /// an organization's `.github`, where GitHub keeps the organization's own page too.
+    /// The repository the project's README comes from, as `owner/name`: its own, or an
+    /// organization's `.github`, where GitHub keeps the organization's own page.
     pub(crate) fn home(self) -> String {
+        self.own_or(".github")
+    }
+
+    /// The repository the project's pictures come from, as `owner/name`: its own, or an
+    /// organization's `.openherd`.
+    pub(crate) fn pictures(self) -> String {
+        self.own_or(".openherd")
+    }
+
+    /// The project's own repository, or the organization's one called `name`.
+    fn own_or(self, name: &str) -> String {
         if self.is_org() {
-            format!("{}/.github", self.0)
+            format!("{}/{name}", self.0)
         } else {
             self.0.to_owned()
         }

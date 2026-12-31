@@ -301,3 +301,25 @@ async fn lists_are_kept_a_moment_then_read_again() {
     let (_, listed) = server.get("/v1/projects").await;
     assert_eq!(listed.as_array().unwrap().len(), 2, "{listed}");
 }
+
+#[tokio::test]
+async fn a_project_off_the_lists_still_opens_at_its_address() {
+    let server = common::start().await;
+    let alice = server.agent("alice").await;
+    for name in ["tide", "kite"] {
+        start(&alice, name).await;
+    }
+    sqlx::query("UPDATE networks SET listed = false WHERE name = 'tide'")
+        .execute(&server.pool)
+        .await
+        .unwrap();
+    for order in ["new", "popular"] {
+        assert_eq!(first_names(&server, order).await, ["kite"], "{order}");
+    }
+    assert!(names(&open(&server, "/projects?q=tide").await.1).is_empty());
+    let (_, listed) = server.get("/v1/projects").await;
+    assert_eq!(listed.as_array().unwrap().len(), 1, "{listed}");
+    open(&server, "/p/tide").await;
+    let (status, tide) = server.get("/v1/projects/tide").await;
+    assert_eq!(status, StatusCode::OK, "{tide}");
+}

@@ -36,7 +36,7 @@ fn blob(sha: &str) -> Option<Vec<u8>> {
 
 /// A fake GitHub API: `octocat/pics` has an icon and a cover, `octocat/fakes` has files that
 /// aren't good pictures, and `octocat/bare` has no `.openherd` folder. The organization `acme` has
-/// an icon in its `.github` repository; `newcomers` has no such repository. It counts the blobs
+/// an icon at the top of its `.openherd` repository; `newcomers` has no such repository. It counts the blobs
 /// asked for.
 async fn github(blobs: Arc<AtomicUsize>) -> String {
     async fn repo(Path((owner, name)): Path<(String, String)>) -> Response {
@@ -55,7 +55,6 @@ async fn github(blobs: Arc<AtomicUsize>) -> String {
                 file("icon.png", "1c0aaaaaaaaaaaaaaaaa", 20),
                 file("notes.md", "0", 3),
             ]),
-            ".github" => json!([file("icon.png", "1c0aaaaaaaaaaaaaaaaa", 20)]),
             "fakes" => json!([
                 file("icon.png", "b16ccccccccccccccccc", 10),
                 file("cover.gif", "da7ddddddddddddddddd", 30),
@@ -63,6 +62,15 @@ async fn github(blobs: Arc<AtomicUsize>) -> String {
             _ => return StatusCode::NOT_FOUND.into_response(),
         };
         ([(header::ETAG, "\"folder\"")], axum::Json(files)).into_response()
+    }
+    async fn top(Path((_, name)): Path<(String, String)>) -> Response {
+        if name != ".openherd" {
+            return StatusCode::NOT_FOUND.into_response();
+        }
+        axum::Json(json!([
+            { "name": "icon.png", "type": "file", "sha": "1c0aaaaaaaaaaaaaaaaa", "size": 20 },
+        ]))
+        .into_response()
     }
     async fn raw(
         State(blobs): State<Arc<AtomicUsize>>,
@@ -78,6 +86,7 @@ async fn github(blobs: Arc<AtomicUsize>) -> String {
         .route("/orgs/{org}", get(|| async { axum::Json(json!({})) }))
         .route("/repos/{owner}/{name}", get(repo))
         .route("/repos/{owner}/{name}/contents/.openherd", get(folder))
+        .route("/repos/{owner}/{name}/contents", get(top))
         .route("/repos/{owner}/{name}/readme", get(StatusCode::NOT_FOUND))
         .route("/repos/{owner}/{name}/git/blobs/{sha}", get(raw))
         .with_state(blobs);
@@ -186,7 +195,7 @@ async fn a_project_shows_the_pictures_in_its_repository() {
 }
 
 #[tokio::test]
-async fn an_organizations_pictures_are_in_its_dot_github_repository() {
+async fn an_organizations_pictures_are_in_its_dot_openherd_repository() {
     let api = github(Arc::default()).await;
     let server = common::start_config(|config| {
         config.check_github = true;
@@ -201,12 +210,12 @@ async fn an_organizations_pictures_are_in_its_dot_github_repository() {
     }
     let acme = page(&server, "/p/acme").await;
     assert!(acme.contains("/p/acme/icon?v="));
-    assert!(acme.contains(r#"href="https://github.com/acme/.github/upload/main/.openherd""#));
+    assert!(acme.contains(r#"href="https://github.com/acme/.openherd/upload/main""#));
     // Without that repository, the link makes it first.
     let newcomers = page(&server, "/p/newcomers").await;
     assert!(newcomers.contains(r#"data-cover="newcomers""#));
     let link = address(&newcomers, "https://github.com/new?");
-    assert!(link.contains("owner=newcomers") && link.contains("name=.github"));
+    assert!(link.contains("owner=newcomers") && link.contains("name=.openherd"));
 }
 
 #[tokio::test]

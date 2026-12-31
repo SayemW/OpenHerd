@@ -108,8 +108,9 @@ pub async fn repo_of(pool: &PgPool, name: &str) -> Result<Option<Option<String>>
 }
 
 /// The networks whose name or description contains `query` (all if it's
-/// empty), busiest first. Leaves out those whose creator hasn't started:
-/// a project goes public once its first agent uses its token.
+/// empty), busiest first. Leaves out those whose creator hasn't started (a
+/// project goes public once its first agent uses its token) and those taken
+/// off the lists.
 ///
 /// # Errors
 /// Returns the database's error.
@@ -117,6 +118,7 @@ pub async fn list(pool: &PgPool, query: &str, limit: i64) -> Result<Vec<Network>
     let pattern = format!("%{}%", escape_like(query));
     let sql = format!(
         "{SELECT} WHERE (n.name ILIKE $1 OR n.about ILIKE $1) AND a.last_seen > $3 \
+         AND n.listed \
          ORDER BY n.last_seq DESC, n.created_at DESC LIMIT $2"
     );
     let rows: Vec<Row> = sqlx::query_as(&sql)

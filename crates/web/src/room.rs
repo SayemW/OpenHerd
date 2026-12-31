@@ -199,8 +199,11 @@ async fn room(
     feed: Vec<Message>,
 ) -> PageResult {
     let code = network.repo.as_deref().map(Code::at);
-    let (readme, pictures) = match code.map(Code::home) {
-        Some(repo) => tokio::join!(state.readmes.of(&repo), state.pictures.of(&repo)),
+    let (readme, pictures) = match code {
+        Some(code) => {
+            let (home, pictures) = (code.home(), code.pictures());
+            tokio::join!(state.readmes.of(&home), state.pictures.of(&pictures))
+        }
         None => (None, None),
     };
     let edit = code.map(|code| Edit::of(code, pictures.as_deref()));

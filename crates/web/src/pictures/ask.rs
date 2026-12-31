@@ -1,5 +1,5 @@
-//! Asking GitHub's API for a repository's default branch, its `.openherd` folder, and the
-//! pictures in it.
+//! Asking GitHub's API for a repository's default branch, the folder its pictures are in, and the
+//! pictures.
 
 use axum::body::Bytes;
 use reqwest::header::{ACCEPT, ETAG, IF_NONE_MATCH};
@@ -7,7 +7,7 @@ use reqwest::{RequestBuilder, Response, StatusCode};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
-use super::{BIGGEST, Picture, Pictures, Which, kind};
+use super::{BIGGEST, Picture, Pictures, Which, folder, kind};
 
 /// The file types people may use, in the order one is picked when there are several.
 const EXTENSIONS: [&str; 5] = ["png", "jpg", "jpeg", "gif", "webp"];
@@ -33,7 +33,7 @@ struct Repo {
     default_branch: String,
 }
 
-/// A file in the `.openherd` folder, as GitHub lists it.
+/// A file in a repository's folder, as GitHub lists it.
 #[derive(Debug, Deserialize)]
 pub(super) struct File {
     name: String,
@@ -56,10 +56,10 @@ impl Pictures {
         }
     }
 
-    /// The files in `repo`'s `.openherd` folder on its default branch, unless its tag is still
-    /// `etag`.
+    /// The files in the folder of `repo`'s pictures on its default branch, unless its tag is
+    /// still `etag`.
     pub(super) async fn folder(&self, repo: &str, etag: Option<&str>) -> Answer<Vec<File>> {
-        let path = format!("repos/{repo}/contents/.openherd");
+        let path = format!("repos/{repo}/contents{}", folder(repo));
         self.json::<Vec<File>>(&path, etag).await
     }
 

@@ -100,7 +100,7 @@ pub(crate) async fn projects(State(state): State<Web>, Query(f): Query<Find>) ->
 async fn pictured(state: &Web, found: Vec<Network>) -> Vec<ProjectView> {
     let repos = found
         .iter()
-        .map(|n| n.repo.as_deref().map(|r| Code::at(r).home()))
+        .map(|n| n.repo.as_deref().map(|r| Code::at(r).pictures()))
         .collect();
     let pictures = state.pictures.many(repos).await;
     found

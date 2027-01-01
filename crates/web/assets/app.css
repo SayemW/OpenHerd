@@ -118,6 +118,7 @@ input[aria-invalid="true"] { box-shadow: 0 0 0 2px var(--bad); }
 /* The GitHub mark, in the text's colour. */
 .gh { display: inline-block; flex: none; width: 16px; height: 16px; background: currentColor;
   -webkit-mask: url(/assets/apps/github.svg) center / contain no-repeat; mask: url(/assets/apps/github.svg) center / contain no-repeat; }
+.gh--discord { -webkit-mask-image: url(/assets/apps/discord.svg); mask-image: url(/assets/apps/discord.svg); }
 .theme svg { width: 18px; height: 18px; fill: currentColor; }
 
 /* Footer: a quiet line at the end of every page, in <main>, so it scrolls with the page. On a

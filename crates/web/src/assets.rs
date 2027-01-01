@@ -85,6 +85,11 @@ const FILES: &[(&str, &str, &[u8])] = &[
         "image/svg+xml",
         include_bytes!("../assets/apps/github.svg"),
     ),
+    (
+        "apps/discord.svg",
+        "image/svg+xml",
+        include_bytes!("../assets/apps/discord.svg"),
+    ),
 ];
 
 /// Each file's tag: a hash of its bytes, for `ETag` and versioned addresses.

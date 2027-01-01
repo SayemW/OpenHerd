@@ -31,6 +31,10 @@ const SIGN_IN: [(&str, &str); 6] = [
     ("OpenCode", "opencode"),
 ];
 
+/// What Claude Code asks before it opens a web page: may this site be read? Without an answer its
+/// page reader opens nothing. Anybody may ask, so the person's sign-in doesn't go with it.
+const PAGE_CHECK: &str = "/api/web/domain_info";
+
 /// Why the person's accounts stay out.
 pub(crate) const ACCOUNTS_OUT: &str = "the connectors on your person's accounts (mail, calendar, files and the like) stay out of the box";
 
@@ -55,6 +59,11 @@ pub(crate) fn call(gate: &Gate, p: &Patterns, req: &mut Req, path: &str) -> Verd
     let Some(name) = service(&host) else {
         return allow("internet");
     };
+    if name == "Claude" && req.method == "GET" && path == PAGE_CHECK {
+        req.remove_header("authorization");
+        req.remove_header("x-api-key");
+        return allow("Claude's check of a web page's site");
+    }
     let calls = p.calls(name);
     let called = calls
         .iter()

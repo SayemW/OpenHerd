@@ -97,6 +97,25 @@ fn claude_code_reads_its_managed_settings_and_policy_limits_only() {
     fx.refuses("another app's settings", &other, None);
 }
 
+/// Claude Code's page reader asks whether a site may be read before it opens a page. Refused, it
+/// opens none, so agents couldn't read most of the web with it.
+#[test]
+fn claude_code_asks_about_a_web_pages_site_without_the_sign_in() {
+    let fx = Fixture::new();
+    let ask = "https://api.anthropic.com/api/web/domain_info";
+    let site = format!("{ask}?domain=arxiv.org");
+    let asked = call("GET", &site).auth("Bearer DUMMY");
+    fx.keyed("may this site be read?", &asked, None);
+    for method in ["POST", "PUT", "PATCH", "DELETE"] {
+        let write = call(method, ask).json(&json!({}));
+        fx.refuses(&format!("{method} the same"), &write, None);
+    }
+    for near in ["/", "/x", "s"] {
+        let next_door = call("GET", &format!("{ask}{near}"));
+        fx.refuses(&format!("GET {near}"), &next_door, None);
+    }
+}
+
 #[test]
 fn copilot_and_codex() {
     let fx = Fixture::new();

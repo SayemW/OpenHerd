@@ -172,7 +172,7 @@ fn root_in_the_box_has_dockers_defaults_but_raw_sockets_and_devices() {
     ] {
         assert!(!args.contains(&flag.to_string()), "{flag}");
     }
-    assert_eq!(after(&args, "--ulimit"), ["core=0"], "no crash dumps");
+    assert_eq!(after(&args, "--ulimit"), ["core=0:-1"]);
     assert!(!args.iter().any(|a| a.contains("docker.sock")));
     let at = args.iter().position(|a| a == "--cpus").unwrap();
     assert_eq!(args[at..at + SHARE.len()], SHARE.map(String::from));

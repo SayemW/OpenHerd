@@ -210,6 +210,8 @@ pub(super) fn box_command(size: Size, cards: &Cards) -> Vec<String> {
         args.extend(["--cap-add".into(), cap.into()]);
     }
     args.extend(size.flags());
+    // No crash dumps: they'd land in the agents' repositories, with the terminal's settings in them.
+    args.extend(["--ulimit".into(), "core=0".into()]);
     // Shared memory as an ordinary Linux has it, half the memory: Docker's 64 MB is too little
     // for programs that pass their work through it, such as PyTorch's data loaders.
     args.extend(["--shm-size".into(), format!("{}m", size.memory_mib / 2)]);

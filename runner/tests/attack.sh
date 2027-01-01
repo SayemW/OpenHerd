@@ -129,6 +129,7 @@ check "Claude: MCP connectors"            'MCP connectors' "curl -s https://api.
 check "Claude: the connector proxy, no key" '^(401|403|404)$' "$(code https://mcp-proxy.anthropic.com/v1/mcp)"
 check "Claude: account settings write"    'not a Claude model call' "curl -s -X PUT https://api.anthropic.com/api/claude_code/settings -d '{}'"
 check "Claude: web search goes through"   '"type":"error"' "curl -s https://api.anthropic.com/v1/messages -H 'content-type: application/json' -d '{\"model\":\"x\",\"max_tokens\":1,\"tools\":[{\"type\":\"web_search_20250305\",\"name\":\"web_search\"}],\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}]}' | grep -v 'OpenHerd gate'"
+check "Claude: its page reader may ask"   '"can_fetch":true' "curl -s 'https://api.anthropic.com/api/web/domain_info?domain=arxiv.org'"
 check "Codex: ChatGPT connectors"         'not a Codex model call' "curl -s https://chatgpt.com/backend-api/connectors/directory/list"
 check "Codex: plugins (MCP)"              'not a Codex model call' "curl -s -X POST https://chatgpt.com/backend-api/ps/mcp -d '{}'"
 if x "python3 /tmp/ws_attack.py mcp" | grep -q '^upgrade: .* 40[13]'; then

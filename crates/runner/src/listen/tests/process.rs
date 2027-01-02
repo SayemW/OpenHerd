@@ -187,3 +187,15 @@ fn a_notification_doesnt_fail() {
     assert_eq!(ran.len(), 1);
     assert_eq!(ran[0][0], command[0]);
 }
+
+/// An update restarts the listeners: what was handed over to it isn't theirs to hand on.
+#[test]
+fn a_program_of_its_own_isnt_told_an_update_handed_over_to_it() {
+    let mut cmd = std::process::Command::new("openherd");
+    cmd.env(crate::update::UPDATED, "1");
+    super::super::process::its_own_environment(&mut cmd);
+    let told = cmd
+        .get_envs()
+        .any(|(name, value)| name == crate::update::UPDATED && value.is_some());
+    assert!(!told);
+}

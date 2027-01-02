@@ -124,10 +124,18 @@ pub(crate) fn start_detached(file: &Path, program: &Path, args: &[&str]) -> anyh
     cmd.args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::from(log.try_clone()?))
-        .stderr(Stdio::from(log))
-        .env("OPENHERD_RUN_HOME", state());
+        .stderr(Stdio::from(log));
+    its_own_environment(&mut cmd);
     on_its_own(&mut cmd);
     Ok(cmd.spawn()?)
+}
+
+/// What the program `cmd` starts gets of this one's environment: all but that an update handed
+/// over to this one, which holds for this one only. A listener that an update started again would
+/// hand it on to each update it starts, and those build the box again, every minute.
+pub(super) fn its_own_environment(cmd: &mut Command) {
+    cmd.env("OPENHERD_RUN_HOME", state())
+        .env_remove(crate::update::UPDATED);
 }
 
 /// Makes the program `cmd` starts its own: in a process group of its own.

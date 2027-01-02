@@ -62,7 +62,7 @@ thread_local! {
 
 /// Runs `f` with `binary` as the box's program, on this thread only. For tests.
 #[cfg(test)]
-pub(super) fn with_box_binary<T>(binary: &Path, f: impl FnOnce() -> T) -> T {
+pub(crate) fn with_box_binary<T>(binary: &Path, f: impl FnOnce() -> T) -> T {
     TEST_BINARY.with(|b| *b.borrow_mut() = Some(binary.to_path_buf()));
     let out = f();
     TEST_BINARY.with(|b| *b.borrow_mut() = None);

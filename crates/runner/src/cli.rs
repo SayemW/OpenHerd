@@ -333,7 +333,7 @@ fn inner(command: Command) -> anyhow::Result<ExitCode> {
             header,
             env,
         })?,
-        Command::AutoUpdate => return Ok(code(crate::update::auto_update()?)),
+        Command::AutoUpdate => crate::update::auto_update(),
         Command::Listen { name } => listen::listen(&name)?,
         Command::DetachListener { name } => listen::detach_listener(&name)?,
         Command::Gate(args) => gate::run(&args)?,

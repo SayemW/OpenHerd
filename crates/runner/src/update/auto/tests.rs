@@ -3,23 +3,26 @@
 use super::*;
 use crate::paths::with_state;
 use crate::run::{Out, said, with_fake};
+use crate::sandbox::with_box_binary;
 
-/// Facts with OpenHerd updating itself, nothing running, the last update two days ago and no new
-/// box waiting; nothing newer, and every agent busy.
+/// Facts with OpenHerd updating itself, nothing running, and the last update two days ago; the
+/// OpenHerd installed is the newest, and the box is as `old` says.
 fn facts<'a>(
     waiting: &'a dyn Fn() -> Option<f64>,
-    newer: &'a dyn Fn() -> bool,
+    old: &'a dyn Fn() -> bool,
     idle: &'a dyn Fn() -> bool,
 ) -> Facts<'a> {
     Facts {
         on: true,
         now: 10.0 * DAY,
+        fetched: 8.0 * DAY,
         tried: 8.0 * DAY,
         failed: 0.0,
         ready: 0.0,
         busy: false,
         waiting,
-        newer,
+        newer: &no,
+        old,
         idle,
     }
 }
@@ -42,12 +45,58 @@ fn never() -> bool {
 }
 
 #[test]
-fn something_newer_is_got_ready_once_a_day_whoever_is_busy() {
-    assert_eq!(due(&facts(&none, &yes, &never)), Due::Ready);
+fn an_old_box_is_built_anew_once_a_day_whoever_is_busy() {
+    assert_eq!(due(&facts(&none, &yes, &never)), Due::Build);
     assert_eq!(due(&facts(&none, &no, &never)), Due::Nothing);
     let mut today = facts(&none, &yes, &never);
     today.tried = today.now - DAY / 2.0;
     assert_eq!(due(&today), Due::Nothing, "one a day");
+}
+
+#[test]
+fn a_newer_openherd_is_fetched_first_and_builds_the_box_itself() {
+    let mut newer = facts(&none, &yes, &never);
+    newer.newer = &yes;
+    assert_eq!(due(&newer), Due::Fetch);
+    newer.fetched = newer.now - 60.0;
+    assert_eq!(
+        due(&newer),
+        Due::Build,
+        "a minute later, and no second fetch"
+    );
+    newer.tried = newer.now - 30.0;
+    assert_eq!(due(&newer), Due::Nothing, "nor a second build");
+}
+
+/// A listener that an update started again once told each update it started that one had handed
+/// over to it. Those built the box every minute: none noted it, or saw that one had.
+#[test]
+fn a_build_is_noted_so_it_isnt_started_again_that_day_whatever_it_built() {
+    // The box runs older files, and goes on so: what's built never shows up as new.
+    let builds = std::rc::Rc::new(std::cell::Cell::new(0));
+    let docker = || {
+        let builds = builds.clone();
+        Box::new(move |args: &[&str], _: Option<&str>| match args {
+            ["docker", "image", "inspect", "-f", form, ..] if form.contains("Created") => {
+                said("2026-12-18T21:27:06Z older")
+            }
+            ["docker", "inspect", ..] | ["docker", "image", "inspect", ..] => said("older"),
+            ["docker", "build", ..] => {
+                builds.set(builds.get() + 1);
+                said("")
+            }
+            _ => not_there(),
+        })
+    };
+    with_state(|state| {
+        let program = state.join("openherd-box");
+        std::fs::write(&program, b"new").unwrap();
+        let updates = || with_box_binary(&program, || with_fake(docker(), run));
+        updates();
+        assert_eq!(builds.get(), 1);
+        updates();
+        assert_eq!(builds.get(), 1, "the next look starts none");
+    });
 }
 
 #[test]

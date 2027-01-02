@@ -141,6 +141,7 @@ fn what_a_look_found_is_kept_whole() {
         image: "sha256:a".into(),
         image_since: 3.0,
         told_image: String::new(),
+        fetched: 0.0,
         tried: 0.0,
         failed: 0.0,
         ready: 0.0,

@@ -24,8 +24,9 @@ const SOURCE: &str = "https://openherd.ai/run";
 /// The file, beside the program, in which the installer wrote where it fetched it from.
 const SOURCE_FILE: &str = "source";
 /// Set for the new program this one hands over to, so it doesn't look for a newer one again: this
-/// one holds the lock for it, and waits for it.
-const UPDATED: &str = "OPENHERD_UPDATED";
+/// one holds the lock for it, and waits for it. For that one only: what it starts on its own
+/// doesn't get it (`listen::start_detached`).
+pub(crate) const UPDATED: &str = "OPENHERD_UPDATED";
 /// The most a program may weigh, as fetched.
 const MOST: u64 = 200 * 1024 * 1024;
 

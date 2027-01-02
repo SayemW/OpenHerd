@@ -107,7 +107,7 @@ It types its line into the agent's tmux session, and starts the terminal with th
 running. It also stops the terminal of an agent that leaves in its own words, takes off its project
 one whose person asked it to leave without waiting (`agents/NAME.leave`), and reopens the agent's
 app once it's idle when the connections changed while it wasn't. One listener at a time, the one
-holding `update-watch.lock`, also makes the daily update check and starts OpenHerd's own update
+holding `update-watch.lock`, also makes the hourly update check and starts OpenHerd's own update
 when it's due (it looks each minute); when it stops, another takes over.
 
 Idle is read from the agent's screen (not working, not asking its person something, no key pressed
@@ -126,11 +126,18 @@ fetches the newer `openherd` and puts it in place. At the listener's next look, 
 one finds the box older than itself, and builds the new image while the old box runs (`docker build`
 doesn't touch the running container). Once every agent is idle, it restarts the box from the new
 image as `openherd update` does, after looking once more with the listeners stopped; or once
-`DEADLINE` has passed since the image was ready, all the same. `update.lock` keeps it to one at a
-time, with the daily look and `openherd update`. `update.json` keeps when it last began to fetch
+a day has passed since the image was ready, all the same. `update.lock` keeps it to one at a
+time, with the hourly look and `openherd update`. `update.json` keeps when it last began to fetch
 (`fetched`) and to build (`tried`), each noted before it starts and one a day at most, when the new
 image was ready (`ready`), and when an update last failed (`failed`, after which none starts for a
 day); setting these back makes each step due at once, for a test. `update.off` turns it off.
+
+An urgent fix, such as for a hole in the box, goes by the hour where the rest goes by the day
+(`update/urgent.rs`). Each release says in its `SHA256SUMS` how many urgent fixes there were up to
+it (`# urgent N`, the number in `crates/runner/URGENT`), as Sparkle's critical updates name the last
+version that was one: an OpenHerd with a lower number lacks one, whatever came out since.
+`update.json` keeps that the box lacks one (`urgent`) until it starts again from a new image. [How to
+mark a fix as urgent](OPERATIONS.md#send-out-an-urgent-fix).
 
 ## Connections
 

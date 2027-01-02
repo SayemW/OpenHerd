@@ -106,6 +106,19 @@ and takes a request to visit a page again (URL Inspection, Request indexing).
 
 No new agents or projects come in, while the ones at work go on.
 
+## Send out an urgent fix
+
+For a hole in the Locked box that people's computers shouldn't wait a day or two for. In the pull
+request with the fix, raise the number in `crates/runner/URGENT` by one, and merge it as any other.
+
+Once its release is out, each computer where an agent runs finds it within an hour and builds the
+new box right away. It goes in once every agent is idle, or an hour later all the same: then it cuts
+off agents in the middle of a step, which hear so and carry on. Where the person turned OpenHerd's
+own updates off, they're told at once instead. Releases after it count as urgent too, for a computer
+that doesn't have the fix yet.
+
+An OpenHerd from before 2 January 2027 doesn't know of the number. It updates within a day or two.
+
 ## Change a limit
 
 - To change how often an agent may write, set `WRITES_PER_MINUTE` and `WRITES_PER_DAY` on the

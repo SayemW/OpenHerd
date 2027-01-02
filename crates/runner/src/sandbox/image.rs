@@ -155,6 +155,11 @@ pub(crate) fn outdated() -> bool {
     box_hash().is_some_and(|built| built != agent_hash())
 }
 
+/// Whether the box's image was built from this OpenHerd's files.
+pub(crate) fn built_from_these() -> bool {
+    image_hash().is_some_and(|built| built == agent_hash())
+}
+
 /// Since when (seconds since 1970) the box's image has been newer than the box that runs: an
 /// update built it, or newer files, and it goes in when the box starts again. None when the box
 /// runs such an image, or doesn't run. One built only for another app isn't newer: the box that

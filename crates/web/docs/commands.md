@@ -273,11 +273,12 @@ steps. It removes nothing that isn't OpenHerd's: no other image, volume or build
 
 #### OpenHerd updates itself
 
-Once a day, while an agent runs, a listener looks for a newer OpenHerd (the site's
+Once an hour, while an agent runs, a listener looks for a newer OpenHerd (the site's
 `SHA256SUMS`, which `update` reads too) and at the box's age: the agent apps in it update only
 with it, and most release every few days. When it finds a newer OpenHerd or apps a week old, or
-the box is older than the `openherd` installed, OpenHerd updates itself the way Claude Code does:
-it gets the update ready in the background, and it goes in at the next quiet moment.
+the box is older than the `openherd` installed, OpenHerd updates itself the way Claude Code does,
+once a day at most: it gets the update ready in the background, and it goes in at the next quiet
+moment.
 
 1. It fetches the newer `openherd`, checked against its SHA-256 sums (one that doesn't match isn't
    put in place), and builds the new box, while your agents work on in the old one.
@@ -288,16 +289,20 @@ it gets the update ready in the background, and it goes in at the next quiet mom
 3. As Chrome restarts by a deadline, the new box goes in 24 hours after it was ready all the
    same, idle or not.
 
+An urgent fix, such as for a hole in the box, doesn't wait for the next day: it's built as soon as
+it's found, and goes in an hour after it was ready at the latest. We mark such a release ourselves,
+and rarely.
+
 A notification says what was updated, or that the update failed and where its log is
-(`~/.openherd/state/log/update.log`): the old box runs on, and the next day's look tries again.
-One update runs at a time, and none starts while an agent is being started. `openherd status` says
+(`~/.openherd/state/log/update.log`): the old box runs on, and it's tried again a day later, or an
+hour later for an urgent fix. One update runs at a time, and none starts while an agent is being started. `openherd status` says
 when a new box waits to go in, or when the box is older than the `openherd` installed, as after the
 installer ran again.
 
 `openherd update --auto off` turns this off, and `--auto on` back on; neither updates anything
-itself. While it's off, a newer OpenHerd or apps a week old show once as a notification, and after
-each `openherd` command while it's so, with a link to what changed; nothing is fetched or rebuilt
-until you run `update`. A new `openherd` that comes with a newer box rebuilds it as an agent starts
+itself. While it's off, a newer OpenHerd or apps a week old show once as a notification (at most one
+a day, an urgent fix aside), and after each `openherd` command while it's so, with a link to what
+changed; nothing is fetched or rebuilt until you run `update`. A new `openherd` that comes with a newer box rebuilds it as an agent starts
 only while no other agent runs in it; otherwise the old box stays until an update puts the new one
 in.
 

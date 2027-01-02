@@ -4,44 +4,38 @@
 //! A listener starts `openherd auto-update` on its own for each step (not as its child: the update
 //! stops the listeners). It does that one step, if it's still due, and ends.
 //!
-//! * Fetch: once a day's look (`newer`) finds a newer OpenHerd, it's fetched, checked against its
-//!   SHA-256 sums, and put in place. The next step is the new one's: it finds the box older than
+//! * Fetch: once an hourly look (`newer`) finds a newer OpenHerd, it's fetched, checked against its
+//!   SHA-256 sums, and put in place, once a day at most. The next step is the new one's: it finds the box older than
 //!   itself, as after the installer ran again.
 //! * Build: the box runs older files than this OpenHerd's, or the agents' apps are a week old: the
 //!   new box is built, while the agents work on in the old one. One a day at most, noted before it
 //!   starts, as the fetch is: whatever goes wrong, it doesn't start again that day.
 //! * Swap: once every agent whose terminal runs is idle at the same moment (no step, no question,
 //!   no key pressed, no work in the background), a listener starts it again, and it restarts the
-//!   box from the new image under the agents, as `openherd update` does. Or [`DEADLINE`] after the
-//!   new box was ready, all the same: each agent it cut off hears what was.
-//! * One at a time: it holds `update.lock`, as the daily look and `openherd update` do. And none
+//!   box from the new image under the agents, as `openherd update` does. Or a day after the new box
+//!   was ready, all the same: each agent it cut off hears what was.
+//! * One with an urgent fix goes by the hour where others go by the day (`urgent`).
+//! * One at a time: it holds `update.lock`, as the hourly look and `openherd update` do. And none
 //!   starts while an agent is being started (`join`, `open`).
 //!
 //! It tells the person what it updated, or that it failed and where its log is
-//! (`log/update.log`), as a desktop notification. One that failed is tried again the next day.
+//! (`log/update.log`), as a desktop notification. One that failed is tried again a day later, or an
+//! hour with an urgent fix.
 //! `openherd update --auto off` turns it off.
 
 use std::path::PathBuf;
-use std::time::Duration;
 
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
-use super::newer::{DAY, News, Seen, box_rebuilt, held, hold, news, read, seen_file, write};
-use super::{installed_in, program_in, source};
+use super::newer::{DAY, News, Seen, box_rebuilt, hold, news, read, seen_file, write};
+use super::urgent::pace;
+use super::{installed_in, source};
 use crate::fail::said;
-use crate::paths::{base, now, path};
+use crate::paths::{now, path};
 use crate::{listen, sandbox, ui};
 
-/// How long a new box waits for every agent to be idle at once before it goes in all the same.
-/// An update OpenHerd's site marked as required would have a shorter one.
-pub(crate) const DEADLINE: f64 = 24.0 * 60.0 * 60.0;
-/// Said while the box that runs was built by an OpenHerd before this one, and no new one waits.
-const BOX_BEFORE: &str = "Updates: your agents still run in the box from the OpenHerd before this \
-     one. It's updated by itself within a day or so, once they're all idle. To do it now: openherd \
-     update";
-/// Seconds between a listener's looks at whether an update is due.
-const EVERY: u64 = 60;
+pub(crate) use watch::watch;
 
 /// What OpenHerd's own update has to do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -63,6 +57,8 @@ struct Facts<'a> {
     on: bool,
     /// Now, in seconds since 1970.
     now: f64,
+    /// Whether the box that runs lacks an urgent fix.
+    urgent: bool,
     /// When it last began to fetch a newer OpenHerd.
     fetched: f64,
     /// When it last began to build a new box.
@@ -73,10 +69,11 @@ struct Facts<'a> {
     busy: bool,
     /// When OpenHerd's own update got the new box ready, if it did.
     ready: f64,
-    /// Since when Docker built the new box that waits to go in, if one does.
+    /// Since when Docker built the new box that waits to go in, if one of the OpenHerd installed
+    /// does.
     waiting: &'a dyn Fn() -> Option<f64>,
-    /// Whether there's a newer OpenHerd than the one installed.
-    newer: &'a dyn Fn() -> bool,
+    /// The newer OpenHerd than the one installed, if there's one: with an urgent fix or not.
+    newer: &'a dyn Fn() -> Option<News>,
     /// Whether the box that runs is older than the OpenHerd installed, or its apps are old.
     old: &'a dyn Fn() -> bool,
     /// Whether every agent whose terminal runs is idle.
@@ -85,16 +82,23 @@ struct Facts<'a> {
 
 /// What's due, by `facts`.
 fn due(facts: &Facts<'_>) -> Due {
-    if !facts.on || facts.busy || facts.now - facts.failed < DAY {
+    let pace = pace(facts.urgent);
+    let since_last = |step: f64| facts.now - step;
+    if !facts.on || facts.busy || since_last(facts.failed) < pace {
         return Due::Nothing;
     }
+    // A box that waits lacks the urgent fix too: that's fetched first.
+    let fetch = since_last(facts.fetched) >= pace;
+    if fetch && facts.urgent && (facts.newer)() == Some(News::Urgent) {
+        return Due::Fetch;
+    }
     if let Some(built) = (facts.waiting)() {
-        let swap = facts.now - since(facts.ready, built) >= DEADLINE || (facts.idle)();
+        let swap = since_last(since(facts.ready, built)) >= pace || (facts.idle)();
         return if swap { Due::Swap } else { Due::Nothing };
     }
-    if facts.now - facts.fetched >= DAY && (facts.newer)() {
+    if since_last(facts.fetched) >= DAY && (facts.newer)().is_some() {
         Due::Fetch
-    } else if facts.now - facts.tried >= DAY && (facts.old)() {
+    } else if since_last(facts.tried) >= pace && (facts.old)() {
         Due::Build
     } else {
         Due::Nothing
@@ -107,9 +111,15 @@ fn since(ready: f64, built: f64) -> f64 {
     if ready > 0.0 { ready } else { built }
 }
 
-/// Whether the looks found a newer OpenHerd.
-fn newer_openherd() -> bool {
-    news() == Some(News::Newer)
+/// The newer OpenHerd the looks found, if they did.
+fn newer_openherd() -> Option<News> {
+    news().filter(|news| *news != News::OldApps)
+}
+
+/// Since when Docker built the new box that waits to go in, if one from this OpenHerd's files does:
+/// one from older files would be built again first.
+fn waiting() -> Option<f64> {
+    sandbox::waiting_since().filter(|_| sandbox::built_from_these())
 }
 
 /// Whether the box was built from older files than this OpenHerd's, or its apps are a week old.
@@ -122,12 +132,13 @@ fn facts(seen: &Seen, others: bool) -> Facts<'static> {
     Facts {
         on: on(),
         now: now(),
+        urgent: seen.urgent,
         fetched: seen.fetched,
         tried: seen.tried,
         failed: seen.failed,
         ready: seen.ready,
         busy: others || listen::any_marked(),
-        waiting: &sandbox::waiting_since,
+        waiting: &waiting,
         newer: &newer_openherd,
         old: &old_box,
         idle: &listen::all_idle,
@@ -170,92 +181,37 @@ pub(crate) fn status() -> Option<String> {
     if !on() {
         return Some("Updates: automatic updates are off (openherd update --auto on)".into());
     }
+    let seen = read(&seen_file());
     let Some(built) = sandbox::waiting_since() else {
-        return sandbox::outdated().then(|| BOX_BEFORE.to_string());
+        return sandbox::outdated().then(|| box_before(seen.urgent));
     };
-    let since = since(read(&seen_file()).ready, built);
+    let until = since(seen.ready, built) + pace(seen.urgent);
     // Whole hours are all that's shown.
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    let hours = ((since + DEADLINE - now()) / 3600.0).ceil().max(0.0) as u64;
+    let hours = ((until - now()) / 3600.0).ceil().max(0.0) as u64;
     Some(format!(
         "Updates: a new box is ready. It goes in once every agent is idle, within {hours} h at \
          the latest"
     ))
 }
 
+/// Said while the box that runs was built by an OpenHerd before this one, and no new one waits:
+/// whether it lacks an `urgent` fix says when one goes in.
+fn box_before(urgent: bool) -> String {
+    let when = if urgent {
+        "It lacks an urgent fix, and gets it by itself within a few hours."
+    } else {
+        "It's updated by itself within a day or so, once they're all idle."
+    };
+    format!(
+        "Updates: your agents still run in the box from the OpenHerd before this one. {when} To \
+         do it now: openherd update"
+    )
+}
+
 /// OpenHerd's own update's log.
 fn log() -> PathBuf {
     path(&["log", "update.log"])
-}
-
-/// The program an update runs: the one the installer put in place, which may be newer than this
-/// one (on Linux this one's file is then gone), or this one when it came from elsewhere.
-fn to_run() -> PathBuf {
-    let installed = program_in(&base().join("runner"));
-    match std::env::current_exe() {
-        Ok(me) if me.is_file() && installed_in().is_none() => me,
-        _ => installed,
-    }
-}
-
-/// The lock the listener that watches for updates holds: one at a time, so several don't start
-/// the same update. Taken once it's free, and held until the listener stops.
-fn watching() -> std::io::Result<std::fs::File> {
-    let file = std::fs::OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .write(true)
-        .open(path(&["update-watch.lock"]))?;
-    file.lock()?;
-    Ok(file)
-}
-
-/// A listener's thread: the daily look for something newer, and each minute OpenHerd's own update
-/// started when it's due, and the sign-ins the person's own apps refreshed copied for the gate.
-/// One listener watches at a time; when it stops, another takes over. What it starts goes in its
-/// log.
-pub(crate) fn watch() {
-    // On a file system without locks, each listener watches: `update.lock` still lets one update
-    // run at a time.
-    let _watching = watching();
-    loop {
-        super::newer::look_daily();
-        if let Some(did) = start_if_due() {
-            println!("{} {did}", listen::clock_time(now()));
-        }
-        if let Err(e) = crate::signin::copy_again() {
-            let at = listen::clock_time(now());
-            println!(
-                "{at} couldn't copy the sign-ins again: {}",
-                crate::fail::said(&e)
-            );
-        }
-        std::thread::sleep(Duration::from_secs(EVERY));
-    }
-}
-
-/// Starts `openherd auto-update` on its own when an update is due: what it did, if anything.
-fn start_if_due() -> Option<String> {
-    let due = due(&facts(&read(&seen_file()), held()));
-    let what = match due {
-        Due::Nothing => return None,
-        Due::Fetch => "fetch the newer one",
-        Due::Build => "build the new box",
-        Due::Swap => "put the new box in",
-    };
-    Some(
-        match listen::start_detached(&log(), &to_run(), &["auto-update"]) {
-            Ok(mut child) => {
-                // Waited for, so it leaves nothing behind once it ends.
-                std::thread::spawn(move || child.wait());
-                format!(
-                    "started OpenHerd's own update, to {what}; its log: {}",
-                    log().display()
-                )
-            }
-            Err(e) => format!("couldn't start OpenHerd's own update: {e}"),
-        },
-    )
 }
 
 /// This moment, in UTC, for the log.
@@ -292,13 +248,15 @@ pub(crate) fn run() {
             write(&file, &seen);
             build().err()
         }
-        Due::Swap => put_in(facts.ready, facts.now).err(),
+        Due::Swap => put_in(&facts).err(),
     };
     if let Some(e) = failure {
         let mut seen = read(&file);
+        // One with an urgent fix is tried each hour: the person hears of it once a day.
+        let tell = now() - seen.failed >= DAY;
         seen.failed = now();
         write(&file, &seen);
-        failed(due, &e);
+        failed(due, &e, tell);
     }
 }
 
@@ -310,6 +268,10 @@ fn fetch() -> anyhow::Result<()> {
         Some(_) => "The newer OpenHerd is in place. It builds the new box at the next look.",
         None => "Nothing is newer than what's installed.",
     });
+    let file = seen_file();
+    let mut seen = read(&file);
+    seen.in_place();
+    write(&file, &seen);
     Ok(())
 }
 
@@ -324,11 +286,11 @@ fn build() -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Puts the new box in, if every agent is idle or its deadline passed (by when it was `ready`, if
-/// OpenHerd's own update got it so), and tells the person what was updated.
-fn put_in(ready: f64, now: f64) -> anyhow::Result<()> {
-    let anyway =
-        sandbox::waiting_since().is_some_and(|built| now - since(ready, built) >= DEADLINE);
+/// Puts the new box in, if every agent is idle or it waited long enough, by `facts`, and tells the
+/// person what was updated.
+fn put_in(facts: &Facts<'_>) -> anyhow::Result<()> {
+    let waited = |built| facts.now - since(facts.ready, built) >= pace(facts.urgent);
+    let anyway = (facts.waiting)().is_some_and(waited);
     match swap(anyway)? {
         Some(openherd) => listen::notify("OpenHerd", &updated(openherd)),
         None => ui::say("An agent isn't idle now: the new box waits."),
@@ -370,9 +332,13 @@ fn updated(openherd: bool) -> String {
     format!("{what} Your agents carry on in their conversations.")
 }
 
-/// Tells the person, once, that the step `due` failed, and where its log is, which says why.
-fn failed(due: Due, e: &anyhow::Error) {
+/// Says that the step `due` failed, in the log, and to the person if they're to hear it (`tell`):
+/// where the log is, which says why.
+fn failed(due: Due, e: &anyhow::Error, tell: bool) {
     ui::say(&said(e));
+    if !tell {
+        return;
+    }
     let what = if due == Due::Swap {
         "Restarting the box with OpenHerd's update failed."
     } else {
@@ -381,11 +347,13 @@ fn failed(due: Due, e: &anyhow::Error) {
     listen::notify(
         "OpenHerd",
         &format!(
-            "{what} It's tried again tomorrow. Its log: {}",
+            "{what} It's tried again by itself. Its log: {}",
             log().display()
         ),
     );
 }
+
+mod watch;
 
 #[cfg(test)]
 mod tests;

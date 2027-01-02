@@ -35,6 +35,7 @@ When something's wrong:
   logs gate             What the gate let through
   update                Get the newest OpenHerd and agent apps
   stop                  Stop everything: every agent, the box and the gate
+  switch ENGINE         Run the sandbox on smolvm, or Docker again (Macs)
   uninstall             Remove OpenHerd from this computer, once you've said yes
 
 Options:

@@ -19,11 +19,15 @@ const NOT_ALLOWED: &str = "openherd isn't allowed to use Docker here";
 
 /// Whether Docker is on this computer: OpenHerd's own in WSL, or a `docker` command.
 pub(crate) fn installed() -> bool {
-    crate::engine::ours() || on_path("docker")
+    crate::smol::on() || crate::engine::ours() || on_path("docker")
 }
 
-/// What's wrong with Docker here, for the person, or None.
+/// What's wrong with Docker here (or smolvm, where the sandbox runs on it), for the person, or
+/// None.
 pub(crate) fn docker_problem() -> Option<String> {
+    if crate::smol::on() {
+        return crate::smol::problem();
+    }
     let info = sh(&["docker", "info"]);
     if info.ok() {
         return None;
@@ -75,7 +79,7 @@ pub(super) fn problem(installed: bool, info: &Out, host: Host) -> Option<String>
             Host::Linux => "run: curl -fsSL https://get.docker.com | sh, start it,",
             Host::Mac => {
                 "run OpenHerd's installer again, which sets it up: curl -fsSL \
-                 https://openherd.ai/run.sh | sh,"
+                 https://openherd.ai/run.sh | OPENHERD_DOCKER=colima sh,"
             }
             Host::Windows | Host::Wsl => {
                 "run OpenHerd's installer again, which sets it up: irm https://openherd.ai/run.ps1 \
@@ -175,6 +179,28 @@ fn our_docker() -> PathBuf {
     crate::paths::base().join("docker").join("bin")
 }
 
+/// Stops the Colima that OpenHerd's installer set up, once the sandbox no longer needs it, unless
+/// something else runs in it: it holds memory. Docker that's the person's own stays as it is.
+pub(crate) fn rest_docker() {
+    let colima = our_docker().join("colima");
+    // That Docker, and not the one the person may use otherwise.
+    let others = crate::run::sh(&["docker", "--context", "colima", "ps", "-q"]);
+    if !colima.is_file() || !others.ok() || !others.stdout.trim().is_empty() {
+        return;
+    }
+    let mut stop = Command::new(colima);
+    if let Some(dirs) = starter_path() {
+        stop.env("PATH", dirs);
+    }
+    let quiet = || Stdio::null();
+    let _ = stop
+        .arg("stop")
+        .stdin(quiet())
+        .stdout(quiet())
+        .stderr(quiet())
+        .status();
+}
+
 /// The PATH for what starts Docker: OpenHerd's own Colima's folder first, where its Lima is, when
 /// there is one.
 pub(crate) fn starter_path() -> Option<std::ffi::OsString> {
@@ -253,6 +279,9 @@ pub(super) fn mac_starter(mac: &Mac) -> Option<Vec<String>> {
 
 /// Whether the container runs.
 pub(crate) fn running(container: &str) -> bool {
+    if crate::smol::on() {
+        return crate::smol::running(container);
+    }
     sh(&["docker", "inspect", "-f", "{{.State.Running}}", container])
         .stdout
         .trim()

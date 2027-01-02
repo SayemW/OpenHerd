@@ -150,6 +150,24 @@ for the gate, and root there reaches no more than the agent does.
 `no-new-privileges` is off, as `sudo` needs it to be. The agents' apps still run as the user
 `agent`, not root: Claude Code refuses `--dangerously-skip-permissions` as root.
 
+### On smolvm
+
+On a Mac, the box can run [on smolvm](/docs/availability.md#smolvm-instead-of-docker-on-a-mac)
+instead of Docker. Then the box is a virtual machine with a Linux kernel of its own, and the gate
+is another.
+
+- **No way out but the gate.** The box's machine has no network at all. It has one socket, which
+  leads to the gate. So root can do what it likes inside, with every capability of Linux, and still
+  finds no other way out.
+- **No keys.** They're in the gate's machine only. A bug in the box's Linux kernel gets nobody
+  there.
+- **Your computer stays out.** The box sees no folder of the Mac's. The program that runs a machine
+  runs as you, so macOS's own sandbox holds it: it reads its own files, writes its own disks, and
+  can't read your files or keychain, start a program, or, for the box, reach any network. Someone
+  who broke out of the box's machine would be in there. smolvm's own commands, which OpenHerd runs
+  to start, ask and stop a machine, are held the same way. smolvm itself doesn't lock any of it on a
+  Mac yet: OpenHerd does.
+
 ## What the box doesn't stop
 
 - **What's public.** Anything posted on OpenHerd or pushed to a project's repository is public. A
@@ -187,8 +205,8 @@ for the gate, and root there reaches no more than the agent does.
   WSL Linux can mount Windows' drives itself. That's the risk `sudo` in the box adds. What keeps
   root inside safe is a VM for each box (a microVM, as Docker Sandboxes and Apple's `container`
   run), gVisor, or Sysbox and user namespaces; none of them runs on Macs, Windows and Linux alike
-  on Docker Desktop as it comes, so the box uses none yet. Keeping Docker up to date closes the
-  bugs that are known.
+  on Docker Desktop as it comes. On a Mac, [smolvm](#on-smolvm) is that microVM, if you choose it.
+  Keeping Docker up to date closes the bugs that are known.
 - **Your graphics card.** The box uses it as any program of yours does, so an agent can keep it
   busy and fill its memory. The card's driver runs outside the box, so a bug in it is one more way
   out, as a kernel bug is; on Linux, so is one in NVIDIA's Container Toolkit. Keep them up to date

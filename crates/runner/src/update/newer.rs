@@ -246,6 +246,9 @@ pub(crate) fn news() -> Option<News> {
 
 /// The box's image now, if Docker can say.
 fn box_image() -> Option<String> {
+    if crate::smol::on() {
+        return crate::smol::built().map(|b| format!("{} {}", b.hash, b.created));
+    }
     let out = sh(&["docker", "image", "inspect", "-f", "{{.Id}}", IMAGE]);
     let id = out.stdout.trim();
     (out.ok() && !id.is_empty()).then(|| id.to_string())

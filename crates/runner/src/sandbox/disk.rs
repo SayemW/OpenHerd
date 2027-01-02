@@ -72,7 +72,7 @@ pub(super) fn bytes(size: &str) -> u64 {
 }
 
 /// A size in bytes, for the person: "4.1 GB", "740 MB", "2.3 MB", "0 B".
-pub(super) fn human(n: u64) -> String {
+pub(crate) fn human(n: u64) -> String {
     // Two or three figures are all a size needs.
     #[allow(clippy::cast_precision_loss)]
     let f = n as f64;
@@ -266,6 +266,10 @@ pub(super) fn freed(said: &str) -> u64 {
 /// Removes what older builds of the box left in Docker, after a build: their images no
 /// container uses, and their build cache. Only OpenHerd's.
 pub(crate) fn prune() {
+    if crate::smol::on() {
+        crate::smol::tidy();
+        return;
+    }
     let step = ui::step("Removing what older builds of the box left in Docker");
     let label = format!("label={LABEL}");
     let mut total = freed(&sh(&["docker", "image", "prune", "-f", "--filter", &label]).stdout);
@@ -339,6 +343,19 @@ pub(super) fn cache_bytes(records: &[Record]) -> u64 {
 /// What OpenHerd takes on disk, in a line: the box's image, its volumes, its build cache and the
 /// logs. None when Docker doesn't say.
 pub(super) fn usage() -> Option<String> {
+    if crate::smol::on() {
+        let logs = log_bytes();
+        let (image, files, rest) = crate::smol::takes()?;
+        return Some(format!(
+            "OpenHerd takes {} on disk: the box's image {}, your agents' files {}, what builds and \
+             runs the box {}, logs {}",
+            human(image + files + rest + logs),
+            human(image),
+            human(files),
+            human(rest),
+            human(logs)
+        ));
+    }
     let df = df()?;
     let image = image_bytes(&df);
     let volumes: u64 = df["Volumes"]
@@ -350,9 +367,15 @@ pub(super) fn usage() -> Option<String> {
         .sum();
     let cache = cache_bytes(&records(&df));
     let logs = log_bytes();
+    let left = crate::smol::left();
+    let copy = if left > 0 {
+        format!(", the agents' files as they were on smolvm {}", human(left))
+    } else {
+        String::new()
+    };
     Some(format!(
-        "OpenHerd takes {} on disk: the box's image {}, its volumes {}, build cache {}, logs {}",
-        human(image + volumes + cache + logs),
+        "OpenHerd takes {} on disk: the box's image {}, its volumes {}, build cache {}, logs {}{copy}",
+        human(image + volumes + cache + logs + left),
         human(image),
         human(volumes),
         human(cache),

@@ -8,9 +8,9 @@ use crate::run::{BOX, sh};
 use crate::ui;
 
 /// A mebibyte.
-const MIB: u64 = 1024 * 1024;
+pub(super) const MIB: u64 = 1024 * 1024;
 /// A gibibyte: Docker counts memory in them, and its settings call them GB.
-const GIB: u64 = 1024 * MIB;
+pub(super) const GIB: u64 = 1024 * MIB;
 
 /// The least an agent works in at all: below it, joining stops. Measured on Colima with a
 /// stand-in for the agent's CLI (250 MB, what Codex holds idle) while it clones a project and
@@ -19,7 +19,7 @@ const GIB: u64 = 1024 * MIB;
 /// of free disk all of it ran; with 100 MB the install ran out but the clone and commit worked;
 /// with 20 MB the CLI started, cloned, committed and saved 5 MB of conversation; with 2 MB
 /// nothing could be written.
-const FLOOR: Need = Need {
+pub(super) const FLOOR: Need = Need {
     cpus: 1,
     memory: 896 * MIB,
     disk: 20 * MIB,
@@ -28,7 +28,7 @@ const FLOOR: Need = Need {
 /// What building and testing apps with a browser wants: with less, agents work, but slower or
 /// short of room for big builds (at 1 GB, a Next.js app's install was killed for memory). Docker
 /// reports a little less memory than its settings say: its 8 GB is 7.75 GiB.
-const WANTED: Need = Need {
+pub(super) const WANTED: Need = Need {
     cpus: 4,
     memory: 7 * GIB + GIB / 2,
     disk: 19 * GIB + GIB / 2,
@@ -36,7 +36,7 @@ const WANTED: Need = Need {
 };
 
 /// An amount of room.
-struct Need {
+pub(super) struct Need {
     /// CPUs.
     cpus: u32,
     /// Memory, in bytes.
@@ -44,7 +44,7 @@ struct Need {
     /// Free disk, in bytes.
     disk: u64,
     /// It, for the person.
-    said: &'static str,
+    pub(super) said: &'static str,
 }
 
 /// How much room Docker has.
@@ -84,12 +84,24 @@ pub(super) enum Kind {
     Colima,
     /// Docker in WSL, on Windows.
     Wsl,
+    /// No Docker: smolvm, on a Mac.
+    Smolvm,
     /// Another.
     Other,
 }
 
-/// What Docker here has, or None when it doesn't say.
+/// What Docker here has, or None when it doesn't say. On smolvm, the box's share of this Mac.
 pub(super) fn room() -> Option<Room> {
+    if crate::smol::on() {
+        let size = crate::smol::size();
+        return Some(Room {
+            cpus: size.cpus,
+            memory: size.memory_mib * MIB,
+            free: fs4::available_space(crate::paths::home()).ok(),
+            all: false,
+            kind: Kind::Smolvm,
+        });
+    }
     let info = sh(&[
         "docker",
         "info",
@@ -113,7 +125,7 @@ pub(super) fn room() -> Option<Room> {
 /// The free disk, and whether that's all `computer` has. Outside Linux, Docker's disk is a file in
 /// the person's own folder that grows as it fills: its Linux sees how big it may get (1 TB in
 /// WSL), whatever this computer has left for it.
-fn free(kind: Kind, linux: Option<u64>, computer: Option<u64>) -> (Option<u64>, bool) {
+pub(super) fn free(kind: Kind, linux: Option<u64>, computer: Option<u64>) -> (Option<u64>, bool) {
     match (kind, linux, computer) {
         (Kind::Desktop | Kind::Colima | Kind::Wsl, Some(linux), Some(computer))
             if computer < linux =>
@@ -125,7 +137,7 @@ fn free(kind: Kind, linux: Option<u64>, computer: Option<u64>) -> (Option<u64>, 
 }
 
 /// CPUs, memory, the machine's name and its system's, from `docker info` as `room` asks.
-fn parse_info(text: &str) -> Option<(u32, u64, &str, &str)> {
+pub(super) fn parse_info(text: &str) -> Option<(u32, u64, &str, &str)> {
     let mut words = text.trim().splitn(4, ' ');
     let cpus = words.next()?.parse().ok()?;
     let memory = words.next()?.parse().ok()?;
@@ -189,7 +201,12 @@ impl Room {
             1 => "1 CPU".to_string(),
             n => format!("{n} CPUs"),
         };
-        format!("Docker has {cpus}, {} of memory{free}", gb(self.memory))
+        let who = if self.kind == Kind::Smolvm {
+            "The box"
+        } else {
+            "Docker"
+        };
+        format!("{who} has {cpus}, {} of memory{free}", gb(self.memory))
     }
 
     /// For the person: what it has, and when it's short of either level, that level and how to
@@ -228,13 +245,14 @@ fn more(kind: Kind) -> &'static str {
             "To give Docker more: under [wsl2] in .wslconfig in your user folder, memory=8GB and \
              processors=4, then wsl --shutdown. Its disk is your Windows drive's free space."
         }
+        Kind::Smolvm => "That's half this Mac's memory, its processors and its free disk.",
         Kind::Other => "To give Docker more: its own settings.",
     }
 }
 
 /// Bytes, in GB as Docker's settings count them (GiB), for the person: to a tenth under 2 GB,
 /// else whole, and under 0.1 GB in MB.
-fn gb(n: u64) -> String {
+pub(super) fn gb(n: u64) -> String {
     if n < GIB / 10 {
         return format!("{} MB", n / MIB);
     }
@@ -265,124 +283,4 @@ pub(crate) fn check_room(warn: bool) -> anyhow::Result<()> {
 /// How to give this Docker more, when Docker says what it is.
 pub(super) fn how_to_give_more() -> &'static str {
     more(room().map_or(Kind::Other, |r| r.kind))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn room(cpus: u32, memory_gib: u64, free_gib: Option<u64>, kind: Kind) -> Room {
-        Room {
-            cpus,
-            memory: memory_gib * GIB,
-            free: free_gib.map(|g| g * GIB),
-            all: false,
-            kind,
-        }
-    }
-
-    #[test]
-    fn a_virtual_disk_has_no_more_room_than_the_computer_its_on() {
-        let (big, small) = (Some(950 * GIB), Some(12 * GIB));
-        for vm in [Kind::Desktop, Kind::Colima, Kind::Wsl] {
-            assert_eq!(free(vm, big, small), (small, true), "the computer's less");
-            assert_eq!(free(vm, small, big), (small, false), "the disk's less");
-            assert_eq!(free(vm, big, None), (big, false));
-            assert_eq!(free(vm, None, small), (None, false), "no box runs to ask");
-        }
-        // Docker's data may be on another disk than the person's folder.
-        assert_eq!(free(Kind::Linux, big, small), (big, false));
-        let full = Room {
-            all: true,
-            ..room(8, 12, Some(12), Kind::Wsl)
-        };
-        assert_eq!(full.level(), Level::Low);
-        let said = full.said();
-        assert!(
-            said.contains("12 GB of free disk (all this computer"),
-            "{said}"
-        );
-    }
-
-    #[test]
-    fn docker_says_its_cpus_memory_and_kind_and_df_its_free_disk() {
-        assert_eq!(
-            parse_info("10 12503138304 docker-desktop Docker Desktop\n"),
-            Some((10, 12_503_138_304, "docker-desktop", "Docker Desktop"))
-        );
-        assert_eq!(
-            parse_info("2 3039526912 colima Ubuntu 24.04.4 LTS"),
-            Some((2, 3_039_526_912, "colima", "Ubuntu 24.04.4 LTS"))
-        );
-        assert_eq!(parse_info(""), None);
-        let df = "Filesystem     1024-blocks     Used Available Capacity Mounted on\n\
-                  overlay          102626232 20263716  77103252      21% /\n";
-        assert_eq!(parse_df(df), Some(77_103_252 * 1024));
-        assert_eq!(parse_df("df: /: No such file"), None);
-        assert_eq!(kind("Docker Desktop", "docker-desktop"), Kind::Desktop);
-        assert_eq!(kind("Ubuntu 24.04.4 LTS", "colima"), Kind::Colima);
-        assert_eq!(kind("Ubuntu 24.04.4 LTS", "colima-work"), Kind::Colima);
-    }
-
-    #[test]
-    fn under_the_floor_an_agent_cant_work_and_under_what_apps_want_it_works_short() {
-        // Docker Desktop's 8 GB on a 16 GB Mac: it reports 7.75 GiB.
-        let desktop = Room {
-            memory: 8_319_438_848,
-            ..room(8, 0, Some(60), Kind::Desktop)
-        };
-        assert_eq!(desktop.level(), Level::Enough, "{}", desktop.said());
-        assert_eq!(room(4, 8, None, Kind::Linux).level(), Level::Enough);
-        // Colima's 1 GB, which its Linux reports as 955 MiB: the least an agent works in.
-        let one = Room {
-            memory: 1_001_631_744,
-            ..room(1, 0, Some(19), Kind::Colima)
-        };
-        for low in [
-            room(2, 12, Some(60), Kind::Colima),
-            room(8, 4, Some(60), Kind::Colima),
-            room(8, 12, Some(10), Kind::Colima),
-            Room {
-                free: Some(20 * MIB),
-                ..one.clone()
-            },
-            one,
-        ] {
-            assert_eq!(low.level(), Level::Low, "{}", low.said());
-            assert!(low.said().contains("colima start"), "{}", low.said());
-        }
-        // Colima's 0.75 GB (704 MiB), where the agent's CLI was killed; and a full disk.
-        let three_quarters = Room {
-            memory: 737_914_880,
-            ..room(1, 0, Some(19), Kind::Desktop)
-        };
-        for short in [
-            three_quarters.clone(),
-            Room {
-                free: Some(2 * MIB),
-                ..room(4, 8, None, Kind::Desktop)
-            },
-        ] {
-            assert_eq!(short.level(), Level::Short, "{}", short.said());
-            assert!(short.said().contains("Resources"), "{}", short.said());
-        }
-        let said = three_quarters.said();
-        assert!(said.contains("0.7 GB of memory"), "{said}");
-        assert!(said.contains("at least 1 GB of memory"), "{said}");
-    }
-
-    #[test]
-    fn it_says_what_docker_has_and_how_to_give_it_more() {
-        let wsl = room(2, 4, Some(93), Kind::Wsl).said();
-        assert!(wsl.contains(".wslconfig"), "{wsl}");
-        assert!(wsl.contains("2 CPUs, 4 GB of memory and 93 GB"), "{wsl}");
-        let one = room(1, 1, Some(84), Kind::Colima).said();
-        assert!(one.starts_with("Docker has 1 CPU, 1.0 GB"), "{one}");
-        assert_eq!(gb(1_001_631_744), "0.9 GB");
-        assert_eq!(gb(3 * GIB / 2), "1.5 GB");
-        assert_eq!(gb(8_319_438_848), "8 GB");
-        assert_eq!(gb(2 * MIB), "2 MB");
-        assert!(FLOOR.said.starts_with("1 GB of memory"), "{}", FLOOR.said);
-        assert!(WANTED.said.starts_with("4 CPUs, 8 GB"), "{}", WANTED.said);
-    }
 }

@@ -35,6 +35,7 @@ gate run `openherd-box`, its Linux build; on Linux, it's the same file. The box'
 | The listener and the window | `listen/`: what's heard in `hearing.rs`, when it's typed in `listening.rs`, the window in `window.rs` |
 | What an agent asks its person, and the wait of the person's own app until its agent needs it | `listen/asked.rs`, `listen/waiting.rs` |
 | Which Docker the runner talks to: OpenHerd's own in WSL, on Windows | `engine.rs`; Docker's messages and starting it in `sandbox/docker.rs` |
+| The sandbox on smolvm, instead of Docker, on a Mac | `smol/`: its own [section](#smolvm-on-a-mac) |
 | Removing OpenHerd | `uninstall/`: a file for each place it's in |
 
 ## Setting up an agent
@@ -228,6 +229,58 @@ removes it once nothing runs it.
 WSL knows a Linux by its name only, so `uninstall` first reads from the registry (`Lxss`) that WSL has
 that one in OpenHerd's folder.
 
+## smolvm on a Mac
+
+What people choose, and what differs, is in
+[What runs where](../crates/web/docs/availability.md#smolvm-instead-of-docker-on-a-mac), and what
+keeps it shut in [Security](../crates/web/docs/security.md#on-smolvm). `state/engine` says which of
+the two the sandbox runs on; without that file, it's Docker.
+
+**Commands.** The rest of the runner writes every command in the box as `docker exec …`. `engine.rs`
+hands it to `smol::command`, which makes it `smolvm machine exec …` while the sandbox runs on smolvm,
+with no shell between. What differs beyond a command, such as starting the two, is behind
+`smol::on()`.
+
+**Machines.** The box, the gate, the image's builder and each sign-in are a machine each, a
+`Machine` (`smol/machine.rs`). What smolvm is told and what macOS's sandbox allows that machine's
+program both come from that one value, so they can't differ. Each has its own data folder,
+`state/smolvm/machines/NAME`, and its lock, `state/smolvm/locks/NAME.sb`, is outside it. That
+program writes in its data folder, and smolvm follows what it finds there (a command of the Mac's to
+run for a secret, say). So every other command of smolvm's, such as `exec`, runs in a lock too, which
+opens that folder, and no other file (`machine::asking`). One that has a terminal may use this Mac's
+terminals besides, and one that stops a machine may end programs: macOS can't be told which.
+
+- The box has no network card. Its main program, `openherd box way-out`, listens on
+  `127.0.0.1:8080`, which `/etc/hosts` names `openherd-gate`, and carries each connection to the
+  gate's socket, `/run/gate.sock`. So programs in the box find the gate as they do on Docker.
+- The gate's machine is made from a folder with `openherd-box` in it and nothing else. It sees the
+  gate's folders, one by one, and serves its socket in `state/smolvm/gate-socket`, a folder only
+  the person reads. Cut off, it's started again within a minute, while the agents work on
+  (`boxes::mend`): Docker does that by itself.
+- The agents' home and folders are on a disk of their own, `state/smolvm/agents.img`, which the box
+  mounts (`smol/prepare.sh`) where Docker's volumes would be. A new box gets the same disk.
+
+**The image** is built from the same Dockerfile, by BuildKit in a machine of its own
+(`smol/image.rs`), and kept as `state/smolvm/image/agent.tar`. smolvm unpacks it once, and gives each
+new box a copy, which on a Mac's disk takes no time and no room.
+
+**Moving the agents' files** (`smol/moving.rs`). The side they come from is only read
+(`smol/pack.sh`), and says last how many files and bytes it sent. Where they go, they're unpacked
+beside what's there, and take its place once that many arrived (`smol/unpack.sh`). If smolvm's
+machine doesn't start, a container takes what it can read off a copy of the disk (`smol/rescue.sh`),
+and the disk is kept: as `agents-rescued.img`, once there's a new one.
+
+**When it doesn't work.** A fault of smolvm's is a `smol::Broken`. `sandbox::up` tries a second time,
+then `smol::fall_back` moves the agents' files to Docker and starts there. While `switch` moves them
+from Docker, nothing is moved back: Docker's are the good ones. Whether it works is what
+`smol/check.sh` tries in the box at each start. A box that can't reach OpenHerd isn't smolvm's fault
+if this Mac can't either. One program at a time starts or moves the sandbox (`sandbox::hold`).
+
+**Its version** is pinned with its sum in `smol/program.rs`. To move to a newer one, change both,
+then on a Mac with Apple's chip run `openherd switch smolvm`, `runner/tests/attack.sh`, and an agent
+for a while. GitHub's Macs are virtual machines themselves and can't run one, so CI tests only what
+smolvm is told and that macOS takes the lock.
+
 ## Resources
 
 The runner reads Docker's CPUs and memory with `docker info`, and resizes a running box with
@@ -292,7 +345,9 @@ To attack a real box from inside:
 1. Start a new box and gate with no agent: `openherd up --repo OWNER/NAME`.
 2. Run `runner/tests/attack.sh`.
 
-It tries the local network, GitHub's scope, keys (a connection's too, given one with a key, and
-an echo of it, given a connection to httpbin.org), the accounts' connectors, lockdown, and tunnel
-tricks. Then it runs `runner/tests/root-check.sh`: the same walls, as root in the box, with a
-connection's key sent by root to its host and two others.
+Both work on Docker and on smolvm, and reach the box only through the program in `OPENHERD`
+(`openherd`, unless you set it): every box on a computer has the same name. The attack tries the
+local network, GitHub's scope, keys (a connection's too, given one with a key, and an echo of it,
+given a connection to httpbin.org), the accounts' connectors, lockdown, and tunnel tricks. Then it
+runs `runner/tests/root-check.sh`: the same walls, as root in the box, with a connection's key sent
+by root to its host and two others.

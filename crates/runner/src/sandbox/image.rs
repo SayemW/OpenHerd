@@ -9,8 +9,8 @@ use sha2::{Digest, Sha256};
 
 use crate::fail::stop;
 use crate::paths::path;
-use crate::run::{BOX, IMAGE, last_chars, sh, sh_input, sh_lines};
-use crate::ui;
+use crate::run::{BOX, IMAGE, Out, last_chars, sh, sh_input, sh_lines};
+use crate::{smol, ui};
 
 use super::disk::OURS;
 use super::parts::Parts;
@@ -71,7 +71,7 @@ pub(crate) fn with_box_binary<T>(binary: &Path, f: impl FnOnce() -> T) -> T {
 
 /// This program for Linux, as the box runs it (the same CPU as Docker's): `OPENHERD_BOX_BINARY`,
 /// or `openherd-box` next to this program, or on Linux this program itself.
-pub(super) fn box_binary() -> anyhow::Result<PathBuf> {
+pub(crate) fn box_binary() -> anyhow::Result<PathBuf> {
     #[cfg(test)]
     if let Some(binary) = TEST_BINARY.with(|b| b.borrow().clone()) {
         return Ok(binary);
@@ -117,7 +117,7 @@ pub(crate) const INSTALL: &str = if cfg!(windows) {
 
 /// The hash of the box's files and its program (`binary`, if there is one): the first 16 hex
 /// characters of their SHA-256, with each file's lines ending in LF.
-pub(super) fn hash_of(binary: Option<&[u8]>) -> String {
+pub(crate) fn hash_of(binary: Option<&[u8]>) -> String {
     let mut h = Sha256::new();
     for (name, text) in FILES {
         h.update(name.as_bytes());
@@ -141,12 +141,18 @@ pub(crate) fn agent_hash() -> String {
 
 /// The hash of the files the box's image was built from, if it's built.
 pub(super) fn image_hash() -> Option<String> {
+    if smol::on() {
+        return smol::built().map(|b| b.hash);
+    }
     labelled(&["docker", "image", "inspect", "-f", HASH_LABEL, IMAGE])
 }
 
 /// The hash of the files the running box was built from, if it runs: it may be older than the
 /// image.
 pub(crate) fn box_hash() -> Option<String> {
+    if smol::on() {
+        return smol::made_from().map(|b| b.hash);
+    }
     labelled(&["docker", "inspect", "-f", HASH_LABEL, BOX])
 }
 
@@ -165,6 +171,11 @@ pub(crate) fn built_from_these() -> bool {
 /// runs such an image, or doesn't run. One built only for another app isn't newer: the box that
 /// runs got the app itself (`apps::put_in`).
 pub(crate) fn waiting_since() -> Option<f64> {
+    if smol::on() {
+        let (image, running) = (smol::built()?, smol::made_from()?);
+        let same = image.hash == running.hash && image.update == running.update;
+        return (!same).then_some(image.created);
+    }
     let from = format!("{HASH_LABEL} {UPDATE_LABEL}");
     let running = labelled(&["docker", "inspect", "-f", &from, BOX])?;
     let from = format!("{{{{.Created}}}} {from}");
@@ -206,12 +217,14 @@ pub(crate) fn build(app: Option<&str>, fresh: bool) -> anyhow::Result<bool> {
     ui::say(&building(built.is_some(), new));
     let dir = path(&["box"]);
     write_context(&dir, &bytes)?;
-    let mut args = build_args(&want, &wanted, fresh);
-    args.push(dir.to_string_lossy().into_owned());
-    let mut command = vec!["docker", "build"];
-    command.extend(args.iter().map(String::as_str));
+    let of = smol::Built {
+        hash: want,
+        apps: wanted,
+        update: update(fresh),
+        ..smol::Built::default()
+    };
     let mut parts = Parts::default();
-    let out = sh_lines(&command, |line| parts.heard(line));
+    let out = build_it(&dir, of, |line| parts.heard(line))?;
     if out.ok() {
         parts.done();
     }
@@ -222,7 +235,7 @@ pub(crate) fn build(app: Option<&str>, fresh: bool) -> anyhow::Result<bool> {
         // Out of disk is the one failure the person fixes in Docker's settings.
         let full = if out.stderr.contains("no space left on device") {
             format!(
-                "\nDocker is out of disk: building the box takes {BUILD_GB} GB. {}",
+                "\nIt's out of disk: building the box takes {BUILD_GB} GB. {}",
                 super::room::how_to_give_more()
             )
         } else {
@@ -230,10 +243,20 @@ pub(crate) fn build(app: Option<&str>, fresh: bool) -> anyhow::Result<bool> {
         };
         return Err(stop!(
             "Building the box failed:\n{}{full}",
-            last_chars(&out.stderr, 1500)
+            why_failed(&out.stderr)
         ));
     }
     Ok(true)
+}
+
+/// Why a build failed, from what it wrote: the last lines of the step that did, which stand
+/// between two rules under the step's own, long line. Without those, its last words.
+pub(super) fn why_failed(wrote: &str) -> String {
+    let step = wrote.rsplit("\n------\n").nth(1);
+    let lines = step
+        .filter(|s| s.starts_with(" > "))
+        .and_then(|s| s.split_once('\n'));
+    last_chars(lines.map_or(wrote, |(_, lines)| lines), 1500)
 }
 
 /// What the person is told as a build starts: that it's the first, if there's none (`built`), or
@@ -258,24 +281,48 @@ pub(super) fn building(built: bool, new: Option<&str>) -> String {
 
 /// What `docker build` is told: the apps the image gets (`wanted`), and the labels that say what
 /// it's built from (`hash`) and has.
-fn build_args(hash: &str, wanted: &str, fresh: bool) -> Vec<String> {
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs());
-    let update = if fresh {
-        now.to_string()
-    } else {
-        labelled(&["docker", "image", "inspect", "-f", UPDATE_LABEL, IMAGE]).unwrap_or_default()
-    };
+fn build_args(of: &smol::Built) -> Vec<String> {
     vec![
-        format!("--build-arg=FRESH={now}"),
-        format!("--build-arg=APPS={wanted}"),
-        format!("--label=openherd.hash={hash}"),
-        format!("--label=openherd.apps={wanted}"),
-        format!("--label=openherd.update={update}"),
+        format!("--build-arg=FRESH={}", seconds()),
+        format!("--build-arg=APPS={}", of.apps),
+        format!("--label=openherd.hash={}", of.hash),
+        format!("--label=openherd.apps={}", of.apps),
+        format!("--label=openherd.update={}", of.update),
         format!("--label={OURS}"),
         format!("--tag={IMAGE}"),
     ]
+}
+
+/// The time now, in whole seconds.
+fn seconds() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
+}
+
+/// The update an image built now is from: this one when it's `fresh`, else the image's before it.
+fn update(fresh: bool) -> String {
+    if fresh {
+        return seconds().to_string();
+    }
+    let before = if smol::on() {
+        smol::built().map(|b| b.update)
+    } else {
+        labelled(&["docker", "image", "inspect", "-f", UPDATE_LABEL, IMAGE])
+    };
+    before.unwrap_or_default()
+}
+
+/// Builds the image from the files in `dir`, `each` hearing every line the builder writes.
+fn build_it(dir: &Path, of: smol::Built, each: impl FnMut(&str)) -> anyhow::Result<Out> {
+    let mut args = build_args(&of);
+    if smol::on() {
+        return smol::build(dir, &args, of, each);
+    }
+    args.push(dir.to_string_lossy().into_owned());
+    let mut command = vec!["docker", "build"];
+    command.extend(args.iter().map(String::as_str));
+    Ok(sh_lines(&command, each))
 }
 
 /// Writes what Docker builds the box from to `dir`: the box's files, and its program as

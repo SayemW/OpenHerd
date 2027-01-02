@@ -90,7 +90,7 @@ flock "$state/update.lock" sleep 5 &
 sleep 1
 uninstall --yes
 check "it ends well" [ "$code" = 0 ]
-check "it waited for the update" said "OpenHerd's own update runs now"
+check "it waited for the update" said "This one starts once it's done"
 check "its folder is gone" [ ! -e ~/.openherd ]
 check "its link is gone" [ ! -L ~/.local/bin/openherd ]
 check "nothing in Docker has its label" [ -z "$(docker ps -aq --filter label=openherd.box

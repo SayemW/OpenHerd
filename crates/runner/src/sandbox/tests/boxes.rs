@@ -10,12 +10,11 @@ use super::{Ran, agent, box_cmds, recording, starts};
 use crate::agents::save_meta;
 use crate::paths::{path, with_state};
 use crate::run::{IMAGE, said, with_fake};
+use crate::sandbox::containers::{box_command, gate_command};
 use crate::sandbox::gpu::Cards;
 use crate::sandbox::image::{hash_of, with_box_binary};
 use crate::sandbox::limits::{CAPS, Size};
-use crate::sandbox::up::{
-    GATE_CA, box_command, down, ensure_up, gate_command, keeps_box, up, update,
-};
+use crate::sandbox::up::{GATE_CA, down, ensure_up, keeps_box, up, update};
 use crate::sandbox::{BOX_BIN, policy, tell_gate};
 
 /// The gate's certificate, as the gate writes it once it starts.

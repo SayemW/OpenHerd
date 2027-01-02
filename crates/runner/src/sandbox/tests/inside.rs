@@ -353,30 +353,6 @@ fn opencode_goes_on_once_it_ran_in_the_folder() {
     });
 }
 
-/// The folder is marked while the CLI still runs, so a terminal stopped under it (a reopen, a
-/// restart of the box) still goes on with its conversation; one that quits at once isn't.
-#[cfg(unix)]
-#[test]
-fn the_folder_is_marked_once_the_cli_has_run_a_while() {
-    use crate::sandbox::session::run_cli;
-    use std::time::Duration;
-    with_state(|dir| {
-        let (marker, seen) = (dir.join("started"), dir.join("seen"));
-        let mut cli = std::process::Command::new("sh");
-        cli.args(["-c", r#"sleep 1; test -e "$1" && touch "$2""#, "sh"])
-            .arg(&marker)
-            .arg(&seen);
-        run_cli(&mut cli, &marker, Duration::from_millis(100)).unwrap();
-        assert!(seen.exists(), "marked before it quit");
-        let quick = dir.join("quick");
-        let mut cli = std::process::Command::new("true");
-        run_cli(&mut cli, &quick, Duration::from_secs(10)).unwrap();
-        assert!(!quick.exists(), "it quit at once");
-        let mut none = std::process::Command::new("/no/such/cli");
-        assert!(run_cli(&mut none, &quick, Duration::from_secs(1)).is_err());
-    });
-}
-
 /// The box's helpers, as `openherd box …` reads them.
 #[derive(Debug, Parser)]
 struct Box_ {

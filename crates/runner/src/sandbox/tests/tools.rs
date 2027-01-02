@@ -4,10 +4,10 @@
 use std::collections::BTreeSet;
 
 use crate::paths::with_state;
+use crate::sandbox::containers::box_command;
 use crate::sandbox::env::{TRUST, box_env, way_out};
 use crate::sandbox::gpu::Cards;
 use crate::sandbox::limits::Size;
-use crate::sandbox::up::box_command;
 
 /// The box's image, whose `sudo` keeps some of the environment.
 const DOCKERFILE: &str = include_str!("../../../../../runner/agent/Dockerfile");

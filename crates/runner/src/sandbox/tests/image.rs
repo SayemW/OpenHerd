@@ -11,7 +11,8 @@ use crate::run::{IMAGE, said, with_fake};
 use crate::sandbox::BOX_BIN;
 use crate::sandbox::disk::LABEL;
 use crate::sandbox::image::{
-    FILES, agent_hash, build, building, hash_of, put_session, waiting_since, with_box_binary,
+    FILES, agent_hash, build, building, hash_of, put_session, waiting_since, why_failed,
+    with_box_binary,
 };
 
 /// One of the box's files.
@@ -248,4 +249,16 @@ fn a_build_says_which_app_it_is_for() {
     assert!(building(true, Some("codex")).contains("Codex"));
     assert_ne!(building(true, None), building(false, None));
     assert_eq!(building(false, Some("codex")), building(false, None));
+}
+
+#[test]
+fn a_build_that_failed_says_why_and_not_only_what_it_ran() {
+    let wrote = "#5 ERROR: process \"/bin/sh -c apt-get\" failed\n------\n > [ 2/19] RUN apt-get \
+                 install:\n0.1 start\n0.2 E: no such package\n------\nDockerfile:12\n---\n  12 | >>> \
+                 RUN apt-get install\n---\nERROR: failed to solve: process \"/bin/sh -c apt-get\"";
+    assert_eq!(why_failed(wrote), "0.1 start\n0.2 E: no such package");
+    // Docker that isn't there says so itself.
+    for other in ["Cannot connect to the Docker daemon", "one\n------\ntwo"] {
+        assert_eq!(why_failed(other), other);
+    }
 }

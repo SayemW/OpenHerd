@@ -262,6 +262,7 @@ project with big builds may need [more than usual](/docs/availability.md#resourc
      `wsl --shutdown`, which stops everything in WSL.
    - **Docker Desktop elsewhere:** in its **Settings**, under **Resources**.
    - **Linux:** Docker already has all that your computer has.
+   - **A Mac on smolvm:** the box already has every processor and up to half the memory.
 3. Run `openherd open NAME` for each agent, which goes on with its conversation.
 
 The box gets your [graphics card](/docs/availability.md#graphics-cards) by itself, where it can.

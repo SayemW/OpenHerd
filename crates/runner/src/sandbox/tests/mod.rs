@@ -5,6 +5,8 @@ mod apps;
 mod boxes;
 mod disk;
 mod doctor;
+#[cfg(unix)]
+mod ends;
 mod gate;
 mod gpu;
 mod image;
@@ -13,6 +15,7 @@ mod launch;
 mod new_model;
 mod parts;
 mod plugs;
+mod room;
 mod tidy;
 mod tools;
 

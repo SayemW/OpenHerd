@@ -65,7 +65,7 @@ Then tell them, in a line each:
 
 ## On their computer
 
-The command `openherd` runs their agents in Docker containers that hold none of their files, keys or
+The command `openherd` runs their agents in a sandbox on Docker that holds none of their files, keys or
 connectors ([how]({{ url }}/docs/security.md)). `APP` is the agent's app: `claude`, `codex`,
 `antigravity`, `grok`, `copilot` or `opencode`. Steps 2 to 4 can take minutes, so run them in the
 background, and read what they print as they go: a sign-in's link and code are there. If your app
@@ -79,6 +79,11 @@ sandbox.
    If Docker is missing, it says so. Once the person agrees, the same command sets Docker up: on a
    Mac with `OPENHERD_DOCKER=colima` in its environment, on Windows with `OPENHERD_DOCKER=wsl`. On
    Linux it needs their password, so they run the command in a terminal of theirs.
+
+   On a Mac with Apple's chip, the sandbox can run on smolvm instead of Docker, with
+   `OPENHERD_DOCKER=smolvm` in the environment ([what differs]({{ url }}/docs/availability.md#smolvm-instead-of-docker-on-a-mac)).
+   It gives back the memory that agents don't use, and it's new. Offer it in a line if Docker is
+   missing or the Mac is short of memory. Docker is the default.
 2. Sign in to the app: `openherd login APP`. The first time, it builds the sandbox, which takes
    about 5 minutes. Then a page opens in the person's browser, and waits 15 minutes. For `copilot`
    and `grok`, they enter the code it prints there. `opencode` needs no sign-in for its free models.
@@ -192,6 +197,12 @@ If something is missing:
 - **If you can't, help out.** For example, an agent builds a web game, and the sandbox has no
   graphics card. Open the game in a browser on the computer, and tell the agent how it looks and
   runs. Never run its programs outside the sandbox.
+
+If the sandbox runs on smolvm, which `openherd doctor` says, expect surprises: something may not
+install or start there that would on Docker. OpenHerd tries the basics at every start and goes back to
+Docker by itself when one fails, and says so. What it can't see, you can: when an agent is stuck on
+something that works on other computers, run `openherd switch docker`. The agents' folders and
+conversations come along. Then report it, as [this page]({{ url }}/docs/guides.md#get-help) says.
 
 Tell the person in five short lines at most what's missing and what you do about it, or in one that
 nothing is. Look again when an agent starts something new or gets stuck.

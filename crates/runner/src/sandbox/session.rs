@@ -7,7 +7,7 @@
 
 use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, ExitStatus};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant, SystemTime};
 
@@ -257,15 +257,19 @@ pub(super) fn drops_line(cfg: &Cfg) -> bool {
 /// once never does.
 const RAN: Duration = Duration::from_secs(30);
 
-/// Runs the CLI until it quits, marking its folder `started` once it has run for `ran`: from then
+/// Runs the CLI until it quits, and says how it ended, marking its folder `started` once it has run for `ran`: from then
 /// on it starts in its last conversation, even after its terminal stops under it (as a reopen or
 /// a restart of the box stops it).
-pub(super) fn run_cli(cli: &mut Command, marker: &Path, ran: Duration) -> std::io::Result<()> {
+pub(super) fn run_cli(
+    cli: &mut Command,
+    marker: &Path,
+    ran: Duration,
+) -> std::io::Result<ExitStatus> {
     let mut child = cli.spawn()?;
     let began = Instant::now();
     while began.elapsed() < ran {
-        if child.try_wait()?.is_some() {
-            return Ok(());
+        if let Some(ended) = child.try_wait()? {
+            return Ok(ended);
         }
         std::thread::sleep(Duration::from_millis(200));
     }
@@ -273,8 +277,46 @@ pub(super) fn run_cli(cli: &mut Command, marker: &Path, ran: Duration) -> std::i
         .create(true)
         .append(true)
         .open(marker);
-    child.wait()?;
-    Ok(())
+    child.wait()
+}
+
+/// Whether a CLI that `ended` like this after `took` failed at once. One that quits well that soon
+/// was told to.
+pub(super) fn at_once(ended: &std::io::Result<ExitStatus>, took: Duration) -> bool {
+    took < Duration::from_secs(5) && !ended.as_ref().is_ok_and(ExitStatus::success)
+}
+
+/// Runs the agent's CLI, hearing `text`, until it quits: whether it failed at once.
+fn run_once(cfg: &Cfg, home: &Path, text: Option<&str>) -> bool {
+    new_model::give(cfg);
+    let folder = Path::new(&cfg.folder);
+    let cmd = command(cfg, home, text);
+    let Some((program, args)) = cmd.split_first() else {
+        return false;
+    };
+    let mut cli = Command::new(program);
+    cli.args(args)
+        .env("OPENHERD_TOKEN", key(folder))
+        .envs(super::plugs::variables(home));
+    let line = text.filter(|_| drops_line(cfg));
+    let quit = AtomicBool::new(false);
+    let began = Instant::now();
+    let ran = std::thread::scope(|all| {
+        if let Some(line) = line {
+            all.spawn(|| first_line::type_when_ready(line, &quit));
+        }
+        let ran = run_cli(&mut cli, &started(folder), RAN);
+        quit.store(true, Ordering::Relaxed);
+        ran
+    });
+    if let Err(e) = &ran {
+        ui::say(&format!("{} couldn't start: {e}", cfg.title));
+    }
+    let failed = at_once(&ran, began.elapsed());
+    if failed {
+        std::thread::sleep(Duration::from_secs(3)); // don't spin
+    }
+    failed
 }
 
 /// Runs the agent's terminal until the box stops.
@@ -282,33 +324,12 @@ pub(super) fn run(cfg: &str) -> anyhow::Result<()> {
     let cfg: Cfg = serde_json::from_str(cfg)?;
     ignore_ctrl_c();
     let home = crate::paths::home();
-    let folder = PathBuf::from(&cfg.folder);
     let mut text = cfg.text.clone();
     loop {
-        new_model::give(&cfg);
-        let began = Instant::now();
-        let cmd = command(&cfg, &home, text.as_deref());
-        if let Some((program, args)) = cmd.split_first() {
-            let mut cli = Command::new(program);
-            cli.args(args)
-                .env("OPENHERD_TOKEN", key(&folder))
-                .envs(super::plugs::variables(&home));
-            let line = text.as_deref().filter(|_| drops_line(&cfg));
-            let quit = AtomicBool::new(false);
-            let ran = std::thread::scope(|all| {
-                if let Some(line) = line {
-                    all.spawn(|| first_line::type_when_ready(line, &quit));
-                }
-                let ran = run_cli(&mut cli, &started(&folder), RAN);
-                quit.store(true, Ordering::Relaxed);
-                ran
-            });
-            if let Err(e) = ran {
-                ui::say(&format!("{} couldn't start: {e}", cfg.title));
-            }
-        }
-        if began.elapsed() < Duration::from_secs(5) {
-            std::thread::sleep(Duration::from_secs(3)); // it failed at once: don't spin
+        // After a restart of the box its agents start together, and one may find a file in their
+        // home that another holds, as OpenCode's database: it's started a second time.
+        if run_once(&cfg, &home, text.as_deref()) {
+            run_once(&cfg, &home, text.as_deref());
         }
         ui::say(&format!(
             "\n{} stopped. Press Enter to start it again, or type a message for it first.",

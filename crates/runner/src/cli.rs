@@ -1,6 +1,7 @@
 //! The command line: `openherd` and its commands.
 
 mod help;
+mod to;
 mod typed;
 
 use std::process::ExitCode;
@@ -10,12 +11,8 @@ use clap::{Parser, Subcommand};
 pub(crate) use help::VERSION;
 use help::{ABOUT, COMMANDS, MORE};
 
-use crate::agents::pick;
-use crate::fail::stop;
-use crate::model::Model;
 use crate::paths::path;
-use crate::run::{BOX, GATE, WORK, hand_over, sh};
-use crate::{connect, flow, gate, listen, sandbox, signin, ui};
+use crate::{flow, gate, sandbox, signin, ui};
 
 #[derive(Debug, Parser)]
 #[command(name = "openherd", version = VERSION, about = ABOUT)]
@@ -170,6 +167,17 @@ enum Command {
         #[arg(long, value_name = "on|off", value_parser = ["on", "off"])]
         auto: Option<String>,
     },
+    /// Have the sandbox run on smolvm instead of Docker, or on Docker again.
+    ///
+    /// smolvm is an option on Macs with Apple's chip: small virtual machines with no Docker, which
+    /// give back the memory they don't use. Your agents' folders and conversations come along, and
+    /// agents that run start again in them. If smolvm doesn't work here, the sandbox goes back to
+    /// Docker by itself.
+    Switch {
+        /// What the sandbox runs on from now on.
+        #[arg(value_name = "smolvm|docker")]
+        to: crate::smol::Engine,
+    },
     /// Remove OpenHerd from this computer.
     ///
     /// Shows what goes and what stays, and asks first. Every agent leaves its project; then the
@@ -187,9 +195,14 @@ enum Command {
         #[arg(short = 'n', default_value_t = 30)]
         n: usize,
     },
-    /// A shell in the box, as the agent.
+    /// A shell in the box, as the agent; or a command there, with its output as it is (for the
+    /// tests against a real box).
     #[command(hide = true)]
-    Shell,
+    Shell {
+        /// The command.
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        words: Vec<String>,
+    },
     #[command(hide = true)]
     RestartGate,
     /// The box and the gate, with no agent (for the attack tests).
@@ -263,7 +276,7 @@ pub(crate) fn run() -> anyhow::Result<ExitCode> {
         std::fs::create_dir_all(path(&["agents"]))?;
     }
     let persons = command.persons();
-    let done = dispatch(command);
+    let done = to::dispatch(command);
     if persons
         && crate::paths::tty()
         && let Some(news) = crate::update::news()
@@ -294,99 +307,6 @@ impl Command {
                 | Self::SigninHelper(_)
         )
     }
-}
-
-fn dispatch(command: Command) -> anyhow::Result<ExitCode> {
-    match command {
-        Command::Join { link, wanted } => flow::start(link.as_deref(), &wanted)?,
-        Command::Open { name, named } => flow::open_agent(named.or(name).as_deref())?,
-        Command::Status => listen::status()?,
-        Command::Leave { name, named } => listen::leave(named.or(name).as_deref())?,
-        Command::Port { port, local } => crate::port::port(port, local)?,
-        Command::Stop => listen::stop_all()?,
-        Command::Doctor => return Ok(code(sandbox::doctor())),
-        Command::Login { which } => signin::login(&which)?,
-        Command::Connections => connect::list(),
-        Command::Disconnect { name } => connect::disconnect(&name)?,
-        Command::Update { auto: Some(auto) } => crate::update::set_auto(auto == "on")?,
-        Command::Update { auto: None } => return Ok(code(crate::update::update()?)),
-        Command::Uninstall(how) => crate::uninstall::uninstall(how)?,
-        other => return inner(other),
-    }
-    Ok(ExitCode::SUCCESS)
-}
-
-/// The commands this program runs itself, out of sight: the listener, the gate, the box's and
-/// sign-ins' helpers.
-fn inner(command: Command) -> anyhow::Result<ExitCode> {
-    match command {
-        Command::Connect {
-            name,
-            url,
-            key,
-            header,
-            env,
-        } => connect::connect(&connect::Wanted {
-            name,
-            url,
-            key,
-            header,
-            env,
-        })?,
-        Command::AutoUpdate => crate::update::auto_update(),
-        Command::Listen { name } => listen::listen(&name)?,
-        Command::DetachListener { name } => listen::detach_listener(&name)?,
-        Command::Gate(args) => gate::run(&args)?,
-        Command::Box(cmd) => sandbox::in_box(&cmd)?,
-        Command::SigninHelper(cmd) => signin::helper(&cmd)?,
-        other => return small(other),
-    }
-    Ok(ExitCode::SUCCESS)
-}
-
-/// The commands that are a line or two each.
-fn small(command: Command) -> anyhow::Result<ExitCode> {
-    match command {
-        Command::Model {
-            name,
-            model,
-            effort,
-        } => crate::model::change(pick(Some(&name))?, &Model { model, effort })?,
-        Command::Say { name, text } => listen::say(&pick(Some(&name))?, &text.join(" "))?,
-        Command::Press { name, keys } => listen::press(&pick(Some(&name))?, &keys)?,
-        Command::Wait { name } => listen::wait(&pick(Some(&name))?)?,
-        Command::Ask { question } => {
-            listen::ask(&std::env::current_dir()?, &question.join(" "))?;
-        }
-        Command::Logs { name, n } => listen::logs(name.as_deref(), n)?,
-        Command::Shell => {
-            let args = [
-                "docker", "exec", "-it", "-u", "agent", "-w", WORK, BOX, "bash",
-            ];
-            return Ok(code(hand_over(&args, &[])?));
-        }
-        Command::RestartGate => {
-            sh(&["docker", "restart", GATE]);
-            println!("The gate restarted with its rules read again.");
-        }
-        Command::Up { repo, agent, site } => {
-            let meta = crate::agents::Meta {
-                agent,
-                site,
-                repo,
-                ..crate::agents::Meta::default()
-            };
-            sandbox::need_docker()?;
-            sandbox::up(Some(&meta), false)?;
-            println!("The box and the gate are up.");
-        }
-        _ => return Err(stop!("Run openherd --help to see what it does.")),
-    }
-    Ok(ExitCode::SUCCESS)
-}
-
-fn code(n: i32) -> ExitCode {
-    u8::try_from(n).map_or(ExitCode::FAILURE, ExitCode::from)
 }
 
 #[cfg(test)]

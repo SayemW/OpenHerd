@@ -23,9 +23,9 @@ use hyper::body::Incoming;
 use hyper::server::conn::http1;
 use hyper::service::service_fn;
 use hyper_util::rt::{TokioIo, TokioTimer};
-use tokio::net::{TcpListener, TcpStream};
 
 use super::ca::Ca;
+use super::door::{Conn, Door};
 use super::rules::blocked_json;
 use super::state::Gate;
 use super::tls::Tls;
@@ -97,17 +97,17 @@ impl Scope {
 
 /// Serves the box until the gate stops. When it can't take a connection (out of files, say), its
 /// output says why, and it waits longer each time, up to a second, until it can again.
-pub(crate) async fn serve(ctx: Arc<Ctx>, listener: TcpListener) {
+pub(crate) async fn serve(ctx: Arc<Ctx>, door: impl Into<Door>) {
+    let door = door.into();
     let mut wait = Duration::ZERO;
     loop {
-        match listener.accept().await {
-            Ok((tcp, _)) => {
+        match door.accept().await {
+            Ok(conn) => {
                 if !wait.is_zero() {
                     eprintln!("the gate takes connections again");
                     wait = Duration::ZERO;
                 }
-                let _ = tcp.set_nodelay(true);
-                tokio::spawn(outer(ctx.clone(), tcp));
+                tokio::spawn(outer(ctx.clone(), conn));
             }
             Err(e) => {
                 if wait.is_zero() {
@@ -121,7 +121,7 @@ pub(crate) async fn serve(ctx: Arc<Ctx>, listener: TcpListener) {
 }
 
 /// A connection to the gate's port: HTTP/1.1 proxy requests and CONNECT.
-async fn outer(ctx: Arc<Ctx>, tcp: TcpStream) {
+async fn outer(ctx: Arc<Ctx>, conn: Box<dyn Conn>) {
     let scope = Arc::new(Scope::proxy());
     let service = service_fn(move |req: hyper::Request<Incoming>| {
         let (ctx, scope) = (ctx.clone(), scope.clone());
@@ -136,7 +136,7 @@ async fn outer(ctx: Arc<Ctx>, tcp: TcpStream) {
     let _ = http1::Builder::new()
         .timer(TokioTimer::new())
         .preserve_header_case(true)
-        .serve_connection(TokioIo::new(tcp), service)
+        .serve_connection(TokioIo::new(conn), service)
         .with_upgrades()
         .await;
 }

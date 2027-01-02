@@ -361,3 +361,29 @@ pub(super) fn others(docker: &[&str]) -> Vec<String> {
         .map(str::to_string)
         .collect()
 }
+
+/// What's said when Docker doesn't answer: nothing is removed until it does. Where the sandbox
+/// runs on smolvm (`machines`), Docker has only what's left from before.
+pub(super) fn no_answer(problem: &str, machines: bool) -> anyhow::Error {
+    let problem = if crate::sandbox::installed() {
+        problem
+    } else {
+        "Docker isn't on this computer any more, or its command isn't on your PATH."
+    };
+    let (there, rest) = if machines {
+        (
+            "a box and a copy of your agents' folders may be in Docker, from before the sandbox \
+             ran on smolvm. Docker",
+            "the rest without it, with your agents' folders as they are now",
+        )
+    } else {
+        (
+            "the box and your agents' folders are in Docker, which",
+            "the rest without it",
+        )
+    };
+    stop!(
+        "Nothing was removed: {there} has to run for them to go.\n{problem}\n`openherd uninstall \
+         --force` removes {rest}, and leaves those in Docker."
+    )
+}

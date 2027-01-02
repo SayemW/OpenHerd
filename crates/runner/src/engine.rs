@@ -25,8 +25,12 @@ pub(crate) fn ours() -> bool {
 }
 
 /// The command that runs `args` here: a `docker …` command with OpenHerd's Docker in WSL when
-/// that's the one used, any other as it is.
+/// that's the one used, one for the sandbox on smolvm with that ([`crate::smol`]), any other as
+/// it is.
 pub(crate) fn command(args: &[&str]) -> Vec<String> {
+    if let Some(all) = crate::smol::command(args) {
+        return all;
+    }
     if args.first() == Some(&"docker") && ours() {
         in_wsl(args, &crate::paths::state())
     } else {

@@ -134,17 +134,19 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
+      - uses: actions/checkout@v5
       - uses: actions/download-artifact@v4
         with:
           pattern: openherd-*
           path: dist
           merge-multiple: true
+      # Its last line says how many urgent fixes this one has (crates/runner/src/update/urgent.rs).
       - name: SHA256SUMS
-        working-directory: dist
         run: |
-          sha256sum openherd-* > SHA256SUMS
-          cat SHA256SUMS
-          test "$(wc -l < SHA256SUMS)" -eq 6
+          (cd dist && sha256sum openherd-*) > dist/SHA256SUMS
+          test "$(wc -l < dist/SHA256SUMS)" -eq 6
+          echo "# urgent $(cat crates/runner/URGENT)" >> dist/SHA256SUMS
+          cat dist/SHA256SUMS
       # The tag `runner` stays where the release was first made. GitHub refuses (HTTP 403) to
       # let this job's token move a tag onto a commit no branch points at any more when workflow
       # files changed in between, which is common once main has moved on while a run waited. The

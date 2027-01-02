@@ -1,14 +1,16 @@
 //! Telling the person when there's something newer, as other command-line tools do (GitHub's
-//! `gh`, Codex): a listener (one runs while any agent does) looks at most once a day, and keeps
-//! what it found in `update.json`.
+//! `gh`, Codex): a listener (one runs while any agent does) looks once an hour, and keeps what it
+//! found in `update.json`.
 //!
-//! * A newer OpenHerd: the newest `SHA256SUMS` names other files than this one's.
+//! * A newer OpenHerd: the newest `SHA256SUMS` names other files than this one's. It may have an
+//!   urgent fix that this one lacks (`urgent`).
 //! * The agents' apps a week old: the box's apps update only with the box (their own updaters
 //!   are off in it), and most release every few days.
 //!
 //! While OpenHerd updates itself (`auto`), it fetches and rebuilds what's newer on its own, and its
-//! own notification says what it updated. Else each is told once as a desktop notification. Either
-//! way, after each of the person's `openherd` commands while it's so.
+//! own notification says what it updated. Else each is told once as a desktop notification, a newer
+//! OpenHerd without an urgent fix once a day at most. Either way, after each of the person's
+//! `openherd` commands while it's so.
 
 use std::fs::{File, TryLockError};
 use std::path::{Path, PathBuf};
@@ -16,11 +18,12 @@ use std::time::{Duration, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
+use super::urgent::{self, HOUR};
 use super::{assets, differ, installed_in, newest_sums, program_in, source, sum_for};
 use crate::paths::path;
 use crate::run::{IMAGE, sh};
 
-/// Seconds between looks, and between the updates OpenHerd begins on its own.
+/// Seconds between the updates OpenHerd begins on its own.
 pub(super) const DAY: f64 = 24.0 * 60.0 * 60.0;
 /// How old the box's apps are, in seconds, when they're told of.
 const WEEK: f64 = 7.0 * DAY;
@@ -33,6 +36,8 @@ pub(crate) const CHANGES: &str =
 pub(crate) enum News {
     /// A newer OpenHerd is out.
     Newer,
+    /// A newer OpenHerd is out, with an urgent fix this one lacks.
+    Urgent,
     /// The box's agent apps are a week old or more.
     OldApps,
 }
@@ -49,6 +54,14 @@ impl News {
             (Self::Newer, true) => {
                 "A newer OpenHerd is out. It goes in once your agents are idle, or now with: \
                  openherd update (your agents carry on where they were)"
+            }
+            (Self::Urgent, false) => {
+                "An urgent fix for OpenHerd is out. Run now: openherd update (your agents carry on \
+                 where they were)"
+            }
+            (Self::Urgent, true) => {
+                "An urgent fix for OpenHerd is out. It goes in by itself within a few hours, or now \
+                 with: openherd update (your agents carry on where they were)"
             }
             (Self::OldApps, false) => {
                 "Your agents' apps are a week old or more. Run: openherd update for the newest \
@@ -77,6 +90,9 @@ pub(super) struct Seen {
     /// The newest OpenHerd a notification told of: its sums for this computer and the box.
     #[serde(default)]
     told: String,
+    /// When, in seconds since 1970.
+    #[serde(default)]
+    told_at: f64,
     /// The box's image, and since when the looks have seen it.
     #[serde(default)]
     image: String,
@@ -99,6 +115,28 @@ pub(super) struct Seen {
     /// from then.
     #[serde(default)]
     pub(super) ready: f64,
+    /// Whether the box that runs lacks an urgent fix, from the look that found it until the box
+    /// starts again from a new one.
+    #[serde(default)]
+    pub(super) urgent: bool,
+    /// How many urgent fixes the OpenHerd has that OpenHerd's own update put in place: a listener
+    /// that runs on is still the one before, and knows only how many that one had.
+    #[serde(default)]
+    fixes: u32,
+}
+
+impl Seen {
+    /// Whether the newest OpenHerd has an urgent fix that the one in place lacks.
+    fn lacks_fix(&self) -> bool {
+        urgent::newest(&self.sums) > self.fixes.max(urgent::here())
+    }
+
+    /// Notes that the newest OpenHerd is in place now, its urgent fixes with it: the box lacks
+    /// them still.
+    pub(super) fn in_place(&mut self) {
+        self.urgent |= self.lacks_fix();
+        self.fixes = urgent::newest(&self.sums);
+    }
 }
 
 /// The file the looks keep what they found in.
@@ -188,7 +226,11 @@ fn newer_than(dir: &Path, seen: &Seen) -> bool {
 /// didn't come from OpenHerd's installer: it's updated the way it came).
 fn news_in(seen: &Seen, dir: Option<&Path>, now: f64) -> Option<News> {
     if dir.is_some_and(|dir| newer_than(dir, seen)) {
-        return Some(News::Newer);
+        return Some(if seen.lacks_fix() {
+            News::Urgent
+        } else {
+            News::Newer
+        });
     }
     (!seen.image.is_empty() && now - seen.image_since >= WEEK).then_some(News::OldApps)
 }
@@ -234,12 +276,16 @@ fn update_seen(
         seen.sums_at = now;
     }
     see_image(seen, image, now);
-    match news_in(seen, dir, now)? {
-        News::Newer => {
+    let news = news_in(seen, dir, now)?;
+    seen.urgent |= news == News::Urgent;
+    match news {
+        News::Newer | News::Urgent => {
             let newest = newest(&seen.sums);
-            (seen.told != newest).then(|| {
+            let due = news == News::Urgent || now - seen.told_at >= DAY;
+            (due && seen.told != newest).then(|| {
                 seen.told = newest;
-                News::Newer
+                seen.told_at = now;
+                news
             })
         }
         News::OldApps => (seen.told_image != seen.image).then(|| {
@@ -249,19 +295,21 @@ fn update_seen(
     }
 }
 
-/// Looks for something newer, if a day has passed since the last look, and tells the person
+/// Looks for something newer, if an hour has passed since the last look, and tells the person
 /// once of each, unless OpenHerd updates itself. One listener looks at a time, and none while
 /// OpenHerd updates.
-pub(crate) fn look_daily() {
+pub(crate) fn look_hourly() {
     let Some(_lock) = hold() else {
         return;
     };
     let file = seen_file();
     let mut seen = read(&file);
     let now = crate::paths::now();
-    if now - seen.checked < DAY {
+    if now - seen.checked < HOUR {
         return;
     }
+    // A box that starts again for another reason has the fix too.
+    seen.urgent &= seen.lacks_fix() || crate::sandbox::outdated();
     let dir = installed_in();
     let sums = dir
         .as_deref()
@@ -290,6 +338,7 @@ pub(crate) fn box_rebuilt() {
     let mut seen = read(&file);
     see_image(&mut seen, box_image(), crate::paths::now());
     seen.ready = 0.0;
+    seen.urgent = false;
     write(&file, &seen);
 }
 

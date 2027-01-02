@@ -1,9 +1,12 @@
 //! When OpenHerd updates itself: the decision, and its switch.
 
+use super::watch::watching;
 use super::*;
 use crate::paths::with_state;
 use crate::run::{Out, said, with_fake};
 use crate::sandbox::with_box_binary;
+use crate::update::newer::held;
+use crate::update::urgent::HOUR;
 
 /// Facts with OpenHerd updating itself, nothing running, and the last update two days ago; the
 /// OpenHerd installed is the newest, and the box is as `old` says.
@@ -15,19 +18,25 @@ fn facts<'a>(
     Facts {
         on: true,
         now: 10.0 * DAY,
+        urgent: false,
         fetched: 8.0 * DAY,
         tried: 8.0 * DAY,
         failed: 0.0,
         ready: 0.0,
         busy: false,
         waiting,
-        newer: &no,
+        newer: &nothing,
         old,
         idle,
     }
 }
 
 fn none() -> Option<f64> {
+    None
+}
+
+/// No newer OpenHerd.
+fn nothing() -> Option<News> {
     None
 }
 
@@ -55,17 +64,44 @@ fn an_old_box_is_built_anew_once_a_day_whoever_is_busy() {
 
 #[test]
 fn a_newer_openherd_is_fetched_first_and_builds_the_box_itself() {
-    let mut newer = facts(&none, &yes, &never);
-    newer.newer = &yes;
-    assert_eq!(due(&newer), Due::Fetch);
-    newer.fetched = newer.now - 60.0;
+    let newer = || Some(News::Newer);
+    let mut facts = facts(&none, &yes, &never);
+    facts.newer = &newer;
+    assert_eq!(due(&facts), Due::Fetch);
+    facts.fetched = facts.now - 60.0;
+    assert_eq!(due(&facts), Due::Build, "a minute later, no second fetch");
+    facts.tried = facts.now - 30.0;
+    assert_eq!(due(&facts), Due::Nothing, "nor a second build");
+}
+
+#[test]
+fn an_urgent_fix_goes_by_the_hour() {
+    let now = 10.0 * DAY;
+    let (newer, urgent) = (|| Some(News::Newer), || Some(News::Urgent));
+    // A box without it got ready two hours ago, and someone is busy.
+    let waits = move || Some(now - 2.0 * HOUR);
+    let mut facts = facts(&waits, &yes, &no);
+    facts.fetched = now - 2.0 * HOUR;
+    facts.tried = now - 2.0 * HOUR;
+    assert_eq!(due(&facts), Due::Nothing, "another update waits a day");
+    facts.urgent = true;
+    facts.newer = &urgent;
     assert_eq!(
-        due(&newer),
-        Due::Build,
-        "a minute later, and no second fetch"
+        due(&facts),
+        Due::Fetch,
+        "before the box that lacks it goes in"
     );
-    newer.tried = newer.now - 30.0;
-    assert_eq!(due(&newer), Due::Nothing, "nor a second build");
+    facts.fetched = now - 60.0;
+    facts.newer = &newer;
+    facts.waiting = &none;
+    assert_eq!(due(&facts), Due::Build, "one a day isn't the limit");
+    facts.tried = now - 30.0;
+    assert_eq!(due(&facts), Due::Nothing, "one an hour is");
+    let ready = move || Some(now - HOUR);
+    facts.waiting = &ready;
+    assert_eq!(due(&facts), Due::Swap, "busy or not, after an hour");
+    facts.failed = now - HOUR / 2.0;
+    assert_eq!(due(&facts), Due::Nothing, "a failure waits an hour too");
 }
 
 /// A listener that an update started again once told each update it started that one had handed
@@ -102,7 +138,7 @@ fn a_build_is_noted_so_it_isnt_started_again_that_day_whatever_it_built() {
 #[test]
 fn after_a_failure_nothing_starts_for_a_day() {
     let now = 10.0 * DAY;
-    let late = move || Some(now - DEADLINE);
+    let late = move || Some(now - DAY);
     let mut failed = facts(&late, &yes, &yes);
     failed.failed = now - DAY / 2.0;
     assert_eq!(
@@ -124,7 +160,7 @@ fn a_ready_box_goes_in_once_every_agent_is_idle_or_at_its_deadline() {
         Due::Nothing,
         "someone busy"
     );
-    let late = move || Some(now - DEADLINE);
+    let late = move || Some(now - DAY);
     assert_eq!(
         due(&facts(&late, &never, &never)),
         Due::Swap,
@@ -138,7 +174,7 @@ fn a_ready_box_goes_in_once_every_agent_is_idle_or_at_its_deadline() {
         "the deadline counts from when the update got it ready, not from Docker's build"
     );
     let mut set_back = facts(&ready, &never, &no);
-    set_back.ready = now - DEADLINE;
+    set_back.ready = now - DAY;
     assert_eq!(due(&set_back), Due::Swap);
 }
 
@@ -192,7 +228,7 @@ fn status_says_when_the_box_is_older_than_the_openherd_installed() {
     };
     with_state(|_| {
         let told = with_fake(runs("older".into()), status);
-        assert_eq!(told.as_deref(), Some(BOX_BEFORE));
+        assert_eq!(told, Some(box_before(false)));
         assert_eq!(
             with_fake(Box::new(|_, _| not_there()), status),
             None,

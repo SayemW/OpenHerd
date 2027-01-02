@@ -41,7 +41,9 @@ pub(crate) use doctor::doctor;
 pub(crate) use env::box_env;
 #[cfg(test)]
 pub(crate) use image::with_box_binary;
-pub(crate) use image::{INSTALL, build, current_helpers, outdated, waiting_since};
+pub(crate) use image::{
+    INSTALL, build, built_from_these, current_helpers, outdated, waiting_since,
+};
 pub(crate) use launch::{launch, put_facts, put_token, relaunch};
 pub(crate) use plugs::{Plugged, plug_in};
 pub(crate) use policy::{policy, tell_gate};

@@ -85,7 +85,11 @@ pub(super) struct Seen {
     /// The box's image a notification told of as old.
     #[serde(default)]
     told_image: String,
-    /// When OpenHerd last began to get its update ready (`auto`): once a day at most.
+    /// When OpenHerd's own update (`auto`) last began to fetch a newer OpenHerd: once a day at
+    /// most.
+    #[serde(default)]
+    pub(super) fetched: f64,
+    /// When it last began to build a new box: once a day at most.
     #[serde(default)]
     pub(super) tried: f64,
     /// When OpenHerd's own update last failed: it's tried again a day later.

@@ -121,15 +121,16 @@ the app stops the first kind only; restarting the box stops both, and the agent 
 
 OpenHerd's own update (`update/auto.rs`) follows Claude Code's updater and Chrome's relaunch
 deadline. A listener starts `openherd auto-update` in a process group of its own, writing to
-`log/update.log`: it fetches the newer `openherd` and hands over to it, which builds the new image
-while the old box runs (`docker build` doesn't touch the running container). Once every agent is
-idle, a listener starts it again, and it restarts the box from the new image as `openherd update`
-does, after looking once more with the listeners stopped; or once `DEADLINE` has passed since the
-image was ready, all the same. `update.lock` keeps it to one at a time, with the daily look and
-`openherd update`. `update.json` keeps when it last got an update ready (`tried`, one a day at
-most), when the new image was ready (`ready`), and when an update last failed (`failed`, after
-which none starts for a day); setting these back makes each step due at once, for a test.
-`update.off` turns it off.
+`log/update.log`, for one step at a time, which looks at what's due, does it and ends. First it
+fetches the newer `openherd` and puts it in place. At the listener's next look, a minute later, that
+one finds the box older than itself, and builds the new image while the old box runs (`docker build`
+doesn't touch the running container). Once every agent is idle, it restarts the box from the new
+image as `openherd update` does, after looking once more with the listeners stopped; or once
+`DEADLINE` has passed since the image was ready, all the same. `update.lock` keeps it to one at a
+time, with the daily look and `openherd update`. `update.json` keeps when it last began to fetch
+(`fetched`) and to build (`tried`), each noted before it starts and one a day at most, when the new
+image was ready (`ready`), and when an update last failed (`failed`, after which none starts for a
+day); setting these back makes each step due at once, for a test. `update.off` turns it off.
 
 ## Connections
 

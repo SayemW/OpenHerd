@@ -7,6 +7,7 @@
 //! [`InBox`] lists).
 
 mod apps;
+mod containers;
 mod disk;
 mod docker;
 mod doctor;
@@ -33,23 +34,27 @@ mod up;
 mod tests;
 
 // What the rest of the runner calls.
-pub(crate) use disk::{LABEL, prune};
+pub(crate) use containers::make_volumes;
+pub(crate) use disk::{LABEL, human, prune};
 pub(crate) use docker::{
-    docker_problem, installed, may_use_docker, need_docker, running, starter_path,
+    docker_problem, installed, may_use_docker, need_docker, rest_docker, running, starter_path,
 };
 pub(crate) use doctor::doctor;
 pub(crate) use env::box_env;
+#[cfg(all(test, target_os = "macos", target_arch = "aarch64"))]
+pub(crate) use image::hash_of; // for smolvm's tests
 #[cfg(test)]
 pub(crate) use image::with_box_binary;
 pub(crate) use image::{
-    INSTALL, build, built_from_these, current_helpers, outdated, waiting_since,
+    INSTALL, box_binary, build, built_from_these, current_helpers, outdated, waiting_since,
 };
 pub(crate) use launch::{launch, put_facts, put_token, relaunch};
+pub(crate) use limits::Size;
 pub(crate) use plugs::{Plugged, plug_in};
 pub(crate) use policy::{policy, tell_gate};
 pub(crate) use room::check_room;
 pub(crate) use tidy::Gone;
-pub(crate) use up::{down, ensure_up, restart, up, update};
+pub(crate) use up::{GATE_CA, down, ensure_up, hold, restart, up, up_here, update};
 
 /// Where this program is in the box, for Linux.
 pub(crate) const BOX_BIN: &str = "/usr/local/bin/openherd";
@@ -96,6 +101,9 @@ pub(crate) enum InBox {
         /// Its rows.
         rows: u16,
     },
+    /// The box's way to the gate, where it has no network to reach it by (on smolvm): its main
+    /// program there.
+    WayOut,
     /// Removes the folders and conversations of agents that left a while ago.
     Tidy {
         /// The agents, as JSON: each one's folder and conversation's id.
@@ -114,6 +122,7 @@ pub(crate) fn in_box(cmd: &InBox) -> anyhow::Result<()> {
         InBox::Screen { name, cols, rows } => screen::show(name, *cols, *rows),
         #[cfg(not(unix))]
         InBox::Screen { .. } => Err(crate::fail::stop!("It runs in the box, which is Linux.")),
+        InBox::WayOut => crate::smol::way_out(),
         InBox::Tidy { list } => tidy::tidy(
             &crate::paths::home(),
             std::path::Path::new(crate::run::WORK),

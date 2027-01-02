@@ -8,8 +8,8 @@ use super::{Report, again, and, base, home, shown};
 use crate::fail::stop;
 
 /// What OpenHerd keeps in its folder: its state, the Docker its installer set up (on a Mac, and in
-/// WSL), and the programs.
-const PARTS: [&str; 4] = ["state", "docker", "wsl", "runner"];
+/// WSL), smolvm, and the programs.
+const PARTS: [&str; 5] = ["state", "docker", "wsl", "smolvm", "runner"];
 /// OpenHerd's program, as the installer names it.
 const PROGRAM: &str = if cfg!(windows) {
     "openherd.exe"

@@ -12,6 +12,7 @@ use super::{AGY_LOGIN, GROK_LOGIN, tell};
 use crate::fail::stop;
 use crate::paths::{path, tty, write_private};
 use crate::run::{IMAGE, sh};
+use crate::smol;
 
 /// What `login` signs in to.
 pub(super) const WHICH: [&str; 7] = [
@@ -240,9 +241,9 @@ pub(super) fn signin_box(app: &str, cmd: &[&str], out: Option<&Path>) -> anyhow:
         .unwrap_or_else(|| "xterm-256color".into());
     let term = format!("TERM={term}");
     let name = container_name();
-    let args = container(&name, &["-it", "-e", &term], out, cmd);
+    let args = begin(&name, &["-it", "-e", &term], out, cmd)?;
     let code = interactive(&args.iter().map(String::as_str).collect::<Vec<_>>());
-    sh(&["docker", "rm", "-f", &name]);
+    take_away(&name);
     code
 }
 
@@ -261,6 +262,36 @@ pub(crate) const SIGN_IN: &str = "openherd-signin-";
 /// A sign-in container's name, its own: two sign-ins at once don't collide.
 pub(super) fn container_name() -> String {
     format!("{SIGN_IN}{}", std::process::id())
+}
+
+/// The command that runs `cmd` for a sign-in, with `flags` as Docker's and `out` as its `~/out`: in
+/// a container of its own, or on smolvm in a machine of its own, which is started here.
+pub(super) fn begin(
+    name: &str,
+    flags: &[&str],
+    out: Option<&Path>,
+    cmd: &[&str],
+) -> anyhow::Result<Vec<String>> {
+    if !smol::on() {
+        return Ok(container(name, flags, out, cmd));
+    }
+    smol::start_sign_in(name, out)?;
+    let exec = [
+        &["docker", "exec"],
+        flags,
+        &["-u", "agent", "-w", "/home/agent", name],
+    ];
+    let all = exec.concat().into_iter().chain(cmd.iter().copied());
+    Ok(all.map(String::from).collect())
+}
+
+/// Takes a sign-in's container (or machine) away.
+pub(super) fn take_away(name: &str) {
+    if smol::on() {
+        smol::remove_sign_in(name);
+    } else {
+        sh(&["docker", "rm", "-f", name]);
+    }
 }
 
 /// The command that runs `cmd` in a throwaway container, with Docker's `flags` for it, and `out`

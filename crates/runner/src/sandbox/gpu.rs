@@ -55,6 +55,9 @@ impl Cards {
     /// The cards here. The box's image looks, in a container that sees the names of Docker's
     /// Linux's devices, and can open none of them.
     pub(super) fn here() -> Self {
+        if crate::smol::on() {
+            return Self::default();
+        }
         let look = [
             "docker",
             "run",

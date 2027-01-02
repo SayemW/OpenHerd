@@ -24,7 +24,7 @@ use super::terminal::{asking, look, working};
 use super::work::{Procs, Restart};
 
 /// What the first line an agent the restart cut off starts with.
-const RESTARTED: &str = "[OpenHerd runner] OpenHerd was updated, which restarted this terminal";
+const RESTARTED: &str = "[OpenHerd runner] OpenHerd restarted this terminal";
 
 /// An agent whose terminal runs, as it is now.
 #[derive(Debug)]

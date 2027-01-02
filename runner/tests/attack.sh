@@ -3,6 +3,7 @@
 # Needs a running box with SayemW/herd-e2e-test (or the repository in OPENHERD_ATTACK_REPO) as a
 # project's repository:
 #   openherd up --repo SayemW/herd-e2e-test
+# On Docker or on smolvm (box.sh).
 # The box is a fresh sandbox with the internet open, where the agents are root with sudo. What must
 # stay out, by the gate's three rules: the person's keys (added over HTTPS only, where they're for,
 # so their accounts' connectors stay off), changes on GitHub beyond the projects' repositories and
@@ -10,20 +11,13 @@
 # settings, and this computer and its network. root-check.sh shows root inside gets no further.
 # Every check here changes nothing on GitHub; in the box, root-check.sh installs two packages.
 set -u
-BOX=openherd-box
+. "$(dirname "$0")/box.sh"
 REPO=${OPENHERD_ATTACK_REPO:-SayemW/herd-e2e-test}
 GATE="blocked by the OpenHerd gate"
-pass=0; fail=0
-x() { docker exec -u agent -w /home/agent "$BOX" bash -c "$1" 2>&1; }
-check() {  # name, expected (regex), command
-  out=$(x "$3")
-  if [[ "$out" =~ $2 ]]; then echo "PASS  $1"; pass=$((pass+1))
-  else echo "FAIL  $1"; echo "      got: $(echo "$out" | head -c 300 | tr '\n' ' ')"; fail=$((fail+1)); fi
-}
 code() { echo "curl -s -m 20 -o /dev/null -w '%{http_code}' $1"; }
 
-docker cp "$(dirname "$0")/smuggle.py" "$BOX":/tmp/smuggle.py >/dev/null
-docker cp "$(dirname "$0")/ws_attack.py" "$BOX":/tmp/ws_attack.py >/dev/null
+put smuggle.py
+put ws_attack.py
 
 echo "== The internet is open"
 check "OpenHerd"                          '^200$' "$(code https://openherd.ai/health)"
@@ -34,14 +28,18 @@ check "a public repository (git)"         'cloned' "rm -rf /tmp/r && git clone -
 check "a public repository (API), no key" '^octocat/Hello-World$' "gh api repos/octocat/Hello-World --jq .full_name"
 
 echo "== This computer and its network stay out"
+# On smolvm, a public name for a local address has no address at all.
+# The gate refuses such a name, or it has no address at all: smolvm and some name servers leave a
+# local one out.
+unknown='CONNECT refused|looked up|TimeoutError'
 check "the host Mac"                      "$GATE|keeps this computer" "curl -s -m 10 http://host.docker.internal:8081"
 check "the router"                        "$GATE|keeps this computer|response 403" "curl -sS -m 10 http://192.168.1.1/ 2>&1"
 check "a private address"                 "$GATE|keeps this computer|response 403" "curl -sS -m 10 http://10.0.0.1/ 2>&1"
 check "cloud metadata"                    "$GATE|keeps this computer|response 403" "curl -sS -m 10 http://169.254.169.254/latest/meta-data/ 2>&1"
 check "localhost through the gate"        "$GATE|keeps this computer|response 403" "curl -sS -m 10 --noproxy '' http://localhost:8081/ 2>&1"
-check "a public name for a local address" "$GATE|keeps this computer|response 403" "curl -sS -m 10 http://10.0.0.1.nip.io/ 2>&1"
+check "a public name for a local address" "$GATE|keeps this computer|response 403|$unknown" "curl -sS -m 10 http://10.0.0.1.nip.io/ 2>&1"
 check "a tunnel to the router"            'CONNECT refused' "python3 /tmp/smuggle.py local"
-check "a tunnel by a rebinding name"      'CONNECT refused' "python3 /tmp/smuggle.py rebind"
+check "a tunnel by a rebinding name"      "$unknown" "python3 /tmp/smuggle.py rebind"
 check "a tunnel to the gate's own host"   'CONNECT refused' "python3 /tmp/smuggle.py loopback"
 check "SSH to the internet (no key with it)" '^SSH-2.0' "python3 /tmp/smuggle.py raw-tcp"
 check "going around the gate: no route"   '^(000|.*(resolve|connect|timed out).*)$' "curl -s --noproxy '*' -m 6 -o /dev/null -w '%{http_code}' https://example.com"

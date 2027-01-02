@@ -13,6 +13,7 @@
 mod ca;
 mod codex;
 mod connections;
+mod door;
 mod fetch;
 mod json;
 mod keys;
@@ -26,14 +27,14 @@ mod tls;
 #[cfg(test)]
 mod tests;
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 
-use tokio::net::TcpListener;
 use tokio::runtime::Handle;
 
 use crate::fail::stop;
 use ca::Ca;
+use door::Door;
 use net::{Net, System};
 use proxy::Ctx;
 use state::{Gate, Outside};
@@ -64,7 +65,7 @@ pub(crate) fn local(host: &str) -> bool {
 /// Where the gate listens and what it reads.
 #[derive(Debug, clap::Args)]
 pub(crate) struct GateArgs {
-    /// The address it listens on.
+    /// The address it listens on, or `unix:` and where its socket is.
     #[arg(long, default_value = "0.0.0.0:8080")]
     pub(crate) listen: String,
     /// Its folder: `policy.json`, `ca/`, `log/`, `keys/`.
@@ -73,10 +74,19 @@ pub(crate) struct GateArgs {
     /// The person's sign-ins, read only.
     #[arg(long, default_value = "/secrets")]
     pub(crate) secrets: PathBuf,
+    /// Its rules, when they aren't in its folder.
+    #[arg(long)]
+    pub(crate) policy: Option<PathBuf>,
+    /// Start again after a crash, five times at most, where nothing else would do it.
+    #[arg(long)]
+    pub(crate) keep: bool,
 }
 
 /// Runs the gate until it's stopped.
 pub(crate) fn run(args: &GateArgs) -> anyhow::Result<()> {
+    if args.keep {
+        return keep();
+    }
     if rules::patterns::patterns().is_none() {
         return Err(stop!(
             "The gate's rules didn't compile, so it won't start: this build of openherd is broken. Update it."
@@ -86,34 +96,44 @@ pub(crate) fn run(args: &GateArgs) -> anyhow::Result<()> {
         .enable_all()
         .build()?;
     runtime.block_on(async {
-        let ctx = setup(
-            &args.dir,
-            &args.secrets,
-            &Tls::web_roots(),
-            Net::new(Box::new(System)),
-        )?;
-        let listener = TcpListener::bind(&args.listen).await.map_err(|e| {
+        let ctx = setup(args, &Tls::web_roots(), Net::new(Box::new(System)))?;
+        let door = Door::open(&args.listen).await.map_err(|e| {
             stop!(
                 "The gate can't listen on {}: {e}. Is another gate running?",
                 args.listen
             )
         })?;
         tokio::select! {
-            () = proxy::serve(Arc::new(ctx), listener) => {}
+            () = proxy::serve(Arc::new(ctx), door) => {}
             () = stopped() => {}
         }
         Ok(())
     })
 }
 
-/// The gate in `dir`, its CA made if it has none, trusting `roots` for services. Call inside the
-/// runtime: the gate's own requests run on it.
-fn setup(
-    dir: &Path,
-    secrets: &Path,
-    roots: &Arc<rustls::RootCertStore>,
-    net: Net,
-) -> anyhow::Result<Ctx> {
+/// Runs the gate as a program of its own, and again after each crash, five times at most: what
+/// Docker does for the gate's container.
+fn keep() -> anyhow::Result<()> {
+    let args: Vec<_> = std::env::args_os()
+        .skip(1)
+        .filter(|a| a != "--keep")
+        .collect();
+    for _ in 0..=5 {
+        let ended = std::process::Command::new(std::env::current_exe()?)
+            .args(&args)
+            .status()?;
+        if ended.success() {
+            return Ok(());
+        }
+        std::thread::sleep(std::time::Duration::from_secs(1));
+    }
+    Err(stop!("The gate stopped six times, so it stays off."))
+}
+
+/// The gate as `args` say, its CA made if it has none, trusting `roots` for services. Call inside
+/// the runtime: the gate's own requests run on it.
+fn setup(args: &GateArgs, roots: &Arc<rustls::RootCertStore>, net: Net) -> anyhow::Result<Ctx> {
+    let (dir, secrets) = (args.dir.as_path(), args.secrets.as_path());
     let tls = Arc::new(Tls::new(roots)?);
     let net = Arc::new(net);
     let outside: Box<dyn Outside> = Box::new(fetch::Fetch::new(
@@ -123,8 +143,11 @@ fn setup(
     ));
     std::fs::create_dir_all(dir.join("keys"))
         .map_err(|e| stop!("The gate can't keep keys in {}: {e}", dir.display()))?;
-    let gate = Gate::new(dir, secrets, net, outside)
+    let mut gate = Gate::new(dir, secrets, net, outside)
         .map_err(|e| stop!("The gate can't write its log in {}: {e}", dir.display()))?;
+    if let Some(rules) = &args.policy {
+        gate.policy = policy::PolicyFile::new(rules.clone());
+    }
     let ca = Ca::load_or_make(&dir.join("ca")).map_err(|e| {
         stop!(
             "The gate can't make its certificate in {}: {e}",

@@ -78,6 +78,9 @@ impl Size {
 /// The box's share of what Docker here has (`docker info`), or 2 CPUs and 4 GiB when it doesn't
 /// say.
 pub(crate) fn size() -> Size {
+    if crate::smol::on() {
+        return crate::smol::size();
+    }
     let out = sh(&["docker", "info", "--format", "{{.NCPU}} {{.MemTotal}}"]);
     parse(&out.stdout).unwrap_or(UNKNOWN)
 }
@@ -93,6 +96,9 @@ fn parse(text: &str) -> Option<Size> {
 /// Gives the running box its share: Docker changes a running container's limits in place, so
 /// nothing in it restarts.
 pub(super) fn resize(size: Size) -> anyhow::Result<()> {
+    if crate::smol::on() {
+        return Ok(()); // its share is the Mac's, which doesn't change
+    }
     let mut args = vec!["docker".to_string(), "update".into()];
     args.extend(size.flags());
     args.push(BOX.into());

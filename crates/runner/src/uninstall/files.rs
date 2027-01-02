@@ -112,6 +112,7 @@ impl Files {
     /// Removes them, the programs last: until then, `openherd uninstall` can be run again.
     pub(super) fn remove(&mut self, keeps_colima: bool, report: &mut Report) -> anyhow::Result<()> {
         if let Some(folder) = &self.folder {
+            folder.remove("smolvm")?;
             if keeps_colima {
                 folder.empty("state")?;
             } else {

@@ -9,7 +9,7 @@ use crate::fail::said;
 use crate::paths::now;
 use crate::run::{BOX, GATE, NET, OUT, in_box, sh};
 use crate::signin::CodexFrom;
-use crate::{listen, signin, ui};
+use crate::{listen, signin, smol, ui};
 
 use super::gpu::{self, Cards};
 use super::image::{box_binary, hash_of, image_hash};
@@ -55,13 +55,20 @@ pub(crate) fn doctor() -> i32 {
         std::env::consts::ARCH
     ));
     let problem = docker_problem();
-    c.check(
-        problem.is_none(),
-        "Docker is running",
-        problem.as_deref().unwrap_or(""),
-    );
+    let runs = if smol::on() {
+        "The sandbox runs on smolvm, which is here"
+    } else {
+        "Docker is running"
+    };
+    c.check(problem.is_none(), runs, problem.as_deref().unwrap_or(""));
     if problem.is_some() {
         return 1;
+    }
+    if let Some(why) = smol::why_not().filter(|_| !smol::on()) {
+        Checks::note(
+            false,
+            &format!("The sandbox went back to Docker by itself, since smolvm failed: {why}"),
+        );
     }
     image(&mut c);
     sign_ins(&mut c);
@@ -249,9 +256,29 @@ fn networks(container: &str) -> BTreeSet<String> {
         .unwrap_or_default()
 }
 
-/// The running box: its only way out is the gate, no real key is in it, and the gate lets it
-/// reach OpenHerd but not this computer.
-pub(super) fn box_checks(c: &mut Checks) {
+/// The box's ways out on smolvm: none but the gate. A machine with a network may show no card, so
+/// this tries one: an address on the internet, past the gate.
+fn machine_networks(c: &mut Checks) {
+    let straight = [
+        "curl",
+        "-s",
+        "--noproxy",
+        "*",
+        "-m",
+        "3",
+        "-o",
+        "/dev/null",
+        "http://1.1.1.1",
+    ];
+    c.check(
+        !in_box(&straight, None).ok(),
+        "The box has no network: its only way out is the gate",
+        "The box has a network: run `openherd stop`, then start again",
+    );
+}
+
+/// The box's and the gate's networks in Docker.
+fn container_networks(c: &mut Checks) {
     let shut = r#"{{.Internal}} {{index .Options "com.docker.network.bridge.inhibit_ipv4"}}"#;
     let internal = sh(&["docker", "network", "inspect", "-f", shut, NET])
         .stdout
@@ -268,7 +295,18 @@ pub(super) fn box_checks(c: &mut Checks) {
         "The gate shares a network with other containers: run `openherd stop`, then start \
          again",
     );
-    let env = sh(&["docker", "inspect", "-f", "{{json .Config.Env}}", BOX]).stdout;
+}
+
+/// The running box: its only way out is the gate, no real key is in it, and the gate lets it
+/// reach OpenHerd but not this computer.
+pub(super) fn box_checks(c: &mut Checks) {
+    let env = if smol::on() {
+        machine_networks(c);
+        in_box(&["env"], None).stdout
+    } else {
+        container_networks(c);
+        sh(&["docker", "inspect", "-f", "{{json .Config.Env}}", BOX]).stdout
+    };
     let home = in_box(
         &[
             "sh",
@@ -317,7 +355,8 @@ fn reach(c: &mut Checks) {
         code(&format!("https://{site}/health")) == "200",
         &format!("The box reaches {site} through the gate"),
         &format!(
-            "The box can't reach {site}: check your internet, then `docker logs openherd-gate`"
+            "The box can't reach {site}: check your internet, then {}",
+            super::up::gate_says()
         ),
     );
     c.check(

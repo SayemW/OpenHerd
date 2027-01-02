@@ -23,6 +23,7 @@ mod port;
 mod run;
 mod sandbox;
 mod signin;
+mod smol;
 #[cfg(windows)]
 mod stdio;
 mod ui;

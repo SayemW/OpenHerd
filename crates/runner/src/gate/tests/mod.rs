@@ -15,6 +15,7 @@ mod models;
 mod proxy;
 mod pulls;
 mod refreshes;
+mod setup;
 mod unopened;
 mod upstreams;
 
@@ -385,16 +386,4 @@ pub(super) fn push(branch: &str) -> Vec<u8> {
     let zero = "0".repeat(40);
     let one = "1".repeat(40);
     format!("0076{zero} {one} refs/heads/{branch}\0 report-status\n0000").into_bytes()
-}
-
-#[tokio::test]
-async fn the_gate_sets_itself_up_in_its_folder() {
-    let dir = std::env::temp_dir().join(format!("openherd-gate-setup-{}", uuid::Uuid::new_v4()));
-    let roots = super::tls::Tls::web_roots();
-    let net = Net::new(Box::new(Names::default()));
-    let ctx = super::setup(&dir, &dir.join("secrets"), &roots, net).unwrap();
-    assert!(dir.join("ca").join("gate-ca.pem").is_file() && dir.join("keys").is_dir());
-    assert!(dir.join("log").join("requests.jsonl").is_file());
-    assert!(ctx.ca.certified("example.com").is_ok());
-    let _ = std::fs::remove_dir_all(&dir);
 }

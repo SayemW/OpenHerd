@@ -1,9 +1,6 @@
-//! Starting and stopping the gate and the box. The box's network has no route out but the gate.
-//! The gate reaches the internet on a network of its own, not Docker's default one, so no other
-//! container can use it (and the keys it adds). The gate runs from the box's image, as this
-//! program (`openherd gate`).
+//! Starting and stopping the gate and the box, which are Docker's containers
+//! ([`super::containers`]) or machines of smolvm's ([`crate::smol`]).
 
-use std::path::Path;
 use std::time::Duration;
 
 use serde_json::Value;
@@ -11,47 +8,75 @@ use serde_json::Value;
 use crate::agents::{Meta, agents};
 use crate::fail::stop;
 use crate::paths::{host_of, path};
-use crate::run::{
-    BOX, GATE, HOME_VOLUME, IMAGE, NET, OUT, WORK, WORK_VOLUME, in_box, put, sh, sh_checked,
-};
-use crate::{signin, ui};
+use crate::run::{BOX, GATE, in_box, put};
+use crate::{signin, smol, ui};
 
-use super::disk::OURS;
-use super::env::box_env;
-use super::gpu::Cards;
 use super::image::{agent_hash, box_hash, build, put_session};
-use super::limits::{CAPS, GATE_MEMORY, Size, resize, size};
+use super::limits::{resize, size};
 use super::policy::tell_gate;
-use super::{BOX_BIN, apps, prune, running};
+use super::{apps, containers, prune, running};
 
-/// The box's network's option that gives its bridge no address on the computer that runs Docker:
-/// with one, the box could reach that computer's own services there.
-pub(super) const NO_HOST_ADDRESS: &str = "com.docker.network.bridge.inhibit_ipv4=true";
 /// Where the gate puts its certificate, which the box trusts, in its folder `ca/`.
-pub(super) const GATE_CA: &str = "gate-ca.pem";
+pub(crate) const GATE_CA: &str = "gate-ca.pem";
 
-/// Starts the gate and the box from scratch, for every project here (and `new`).
+/// Holds the sandbox, for as long as it's kept: one program at a time starts it, moves it or
+/// starts it again. Another that wants to meanwhile waits, and finds it as this one left it.
+/// Whoever holds off updates too does that first.
+pub(crate) fn hold() -> std::io::Result<std::fs::File> {
+    crate::lock::wait("up.lock", || {
+        ui::say("Another window is getting the sandbox ready. This one goes on once it is.");
+    })
+}
+
+/// Starts the gate and the box from scratch, for every project here (and `new`), for a caller
+/// that holds the sandbox ([`hold`]). When smolvm doesn't work here, it goes back to Docker.
 pub(crate) fn up(new: Option<&Meta>, fresh: bool) -> anyhow::Result<()> {
+    match up_here(new, fresh) {
+        Err(why) if smol::broken(&why) => {
+            smol::fall_back(&why)?;
+            start(new, false)
+        }
+        done => done,
+    }
+}
+
+/// Starts them as [`up`] does, and only on what the sandbox runs on now. A machine of smolvm's
+/// that was cut off may start the second time.
+pub(crate) fn up_here(new: Option<&Meta>, fresh: bool) -> anyhow::Result<()> {
+    match start(new, fresh) {
+        Err(why) if smol::broken(&why) => {
+            start(new, false).map_err(|again| if smol::broken(&again) { why } else { again })
+        }
+        done => done,
+    }
+}
+
+/// Starts both, on what the sandbox runs on here.
+fn start(new: Option<&Meta>, fresh: bool) -> anyhow::Result<()> {
     for dir in ["ca", "log", "agents"] {
         std::fs::create_dir_all(path(&[dir]))?;
     }
     private_dirs()?;
+    if smol::on() {
+        smol::fetch()?;
+    }
     let pol = tell_gate(new)?;
     let built = build(new.map(|m| m.agent.as_str()), fresh)?;
     let step = ui::step("Starting the gate and the box");
     down(true);
-    start_gate()?;
-    start_box()?;
-    put(
-        ".gitconfig",
-        "[user]\n\tname = OpenHerd agent\n\temail = agent@openherd.invalid\n",
-    )?;
-    put_sign_ins()?;
     let site = pol["sites"]
         .get(0)
         .and_then(Value::as_str)
         .unwrap_or("openherd.ai");
-    wait_for_gate(site)?;
+    if smol::on() {
+        let started = smol::start()
+            .and_then(|()| fill(site))
+            .and_then(|()| smol::tried());
+        started.map_err(|why| smol::blame(why, &health(site)))?;
+    } else {
+        containers::start()?;
+        fill(site)?;
+    }
     step.done_as("The gate and the box are running");
     super::setup::rerun(); // what agents installed beyond their folders, in this new box
     if built {
@@ -59,6 +84,21 @@ pub(crate) fn up(new: Option<&Meta>, fresh: bool) -> anyhow::Result<()> {
     }
     crate::leaving::tidy(new.map(|m| m.name.as_str()));
     Ok(())
+}
+
+/// Puts in the box that just started what it gets from here, and waits until it reaches `site`.
+fn fill(site: &str) -> anyhow::Result<()> {
+    put(
+        ".gitconfig",
+        "[user]\n\tname = OpenHerd agent\n\temail = agent@openherd.invalid\n",
+    )?;
+    put_sign_ins()?;
+    wait_for_gate(site)
+}
+
+/// The page of `site` that says it's up.
+fn health(site: &str) -> String {
+    format!("https://{}/health", host_of(site))
 }
 
 /// The folders only the gate reads (the person's sign-ins, the agents' keys): this user's only.
@@ -75,191 +115,10 @@ fn private_dirs() -> anyhow::Result<()> {
     Ok(())
 }
 
-/// A folder or file here, as a mount at `inside` in a container.
-fn mount(host: &Path, inside: &str) -> String {
-    format!("{}:{inside}", host.display())
-}
-
-/// How Docker runs the gate: as the owner of the state folder (on Linux and macOS), with its
-/// folder, its rules and the person's sign-ins. Its memory is capped; a gate that runs out is
-/// killed and starts again (five times at most), while `docker stop` stops it for good.
-// Only Linux and macOS ask who owns the state folder, which may fail.
-#[cfg_attr(not(unix), allow(clippy::unnecessary_wraps))]
-pub(super) fn gate_command() -> anyhow::Result<Vec<String>> {
-    let mut args: Vec<String> = [
-        "docker",
-        "run",
-        "-d",
-        "--name",
-        GATE,
-        "--network",
-        OUT,
-        "--entrypoint",
-        BOX_BIN,
-        "--memory",
-        GATE_MEMORY,
-        "--restart",
-        "on-failure:5",
-    ]
-    .map(String::from)
-    .to_vec();
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::MetadataExt;
-        let owner = std::fs::metadata(crate::paths::state())?;
-        args.extend(["--user".into(), format!("{}:{}", owner.uid(), owner.gid())]);
-    }
-    let mounts = [
-        mount(&path(&["ca"]), "/gate/ca"),
-        mount(&path(&["policy.json"]), "/gate/policy.json:ro"),
-        mount(&path(&["log"]), "/gate/log"),
-        mount(&path(&["secrets"]), "/secrets:ro"),
-        mount(&path(&["keys"]), "/gate/keys"),
-    ];
-    for m in mounts {
-        args.extend(["-v".into(), m]);
-    }
-    let gate = [
-        IMAGE,
-        "gate",
-        "--listen",
-        "0.0.0.0:8080",
-        "--dir",
-        "/gate",
-        "--secrets",
-        "/secrets",
-    ];
-    args.extend(gate.map(String::from));
-    Ok(args)
-}
-
-/// Starts the gate, and gives the box its certificate (`state/gate.pem`) once the gate made it.
-fn start_gate() -> anyhow::Result<()> {
-    sh_checked(&[
-        "docker",
-        "network",
-        "create",
-        "--label",
-        OURS,
-        "--internal",
-        "-o",
-        NO_HOST_ADDRESS,
-        NET,
-    ])?;
-    sh_checked(&["docker", "network", "create", "--label", OURS, OUT])?;
-    let args = gate_command()?;
-    sh_checked(&args.iter().map(String::as_str).collect::<Vec<_>>())?;
-    sh_checked(&["docker", "network", "connect", NET, GATE]).map_err(why_not_started)?;
-    let ca = path(&["ca", GATE_CA]);
-    for _ in 0..120 {
-        let made = std::fs::read_to_string(&ca).unwrap_or_default();
-        if made.contains("END CERTIFICATE") {
-            std::fs::copy(&ca, path(&["gate.pem"]))?;
-            return Ok(());
-        }
-        std::thread::sleep(Duration::from_millis(500));
-    }
-    Err(why_not_started(stop!(
-        "The gate didn't start: `docker logs openherd-gate` says why."
-    )))
-}
-
-/// Why the gate didn't start: its own last words if it stopped, as Docker's `error` then says
-/// only that it's gone; `error` if it still runs.
-pub(super) fn why_not_started(error: anyhow::Error) -> anyhow::Error {
-    let state = "{{.State.Status}} {{.RestartCount}}";
-    let now = sh(&["docker", "inspect", "-f", state, GATE]);
-    let logs = sh(&["docker", "logs", "--tail", "1", GATE]);
-    let words = logs.stderr.trim();
-    if now.stdout.trim() == "running 0" || words.is_empty() {
-        return error;
-    }
-    // Docker makes a folder it can't see here in its own machine, where only root may write.
-    if words.contains("Permission denied") {
-        let folder = crate::paths::state();
-        return stop!(
-            "The gate didn't start: {words}\nDocker may not see {}. Share that folder in your \
-             Docker app's settings, then run this again.",
-            folder.display()
-        );
-    }
-    stop!("The gate didn't start: {words}")
-}
-
-/// How Docker runs the box: the agents run as `agent`, and `sudo` makes them root inside, with
-/// only [`CAPS`]; its share of the computer (`size`), and its graphics cards; and the volumes that
-/// keep the agents' home and folders.
-pub(super) fn box_command(size: Size, cards: &Cards) -> Vec<String> {
-    let mut args: Vec<String> = [
-        "docker",
-        "run",
-        "-d",
-        "--init",
-        "--name",
-        BOX,
-        "--network",
-        NET,
-        "--hostname",
-        "openherd-box",
-        "--cap-drop",
-        "ALL",
-    ]
-    .map(String::from)
-    .to_vec();
-    for cap in CAPS {
-        args.extend(["--cap-add".into(), cap.into()]);
-    }
-    args.extend(size.flags());
-    // No crash dumps unless an agent asks (`ulimit -c unlimited`): they'd land in its repository,
-    // with the terminal's settings in them.
-    args.extend(["--ulimit".into(), "core=0:-1".into()]);
-    // Shared memory as an ordinary Linux has it, half the memory: Docker's 64 MB is too little
-    // for programs that pass their work through it, such as PyTorch's data loaders.
-    args.extend(["--shm-size".into(), format!("{}m", size.memory_mib / 2)]);
-    args.extend(cards.flags());
-    let mounts = [
-        mount(&path(&["gate.pem"]), "/gate-ca/gate.pem:ro"),
-        format!("{HOME_VOLUME}:/home/agent"),
-        format!("{WORK_VOLUME}:{WORK}"),
-    ];
-    for m in mounts {
-        args.extend(["-v".into(), m]);
-    }
-    for (k, v) in box_env() {
-        args.extend(["-e".into(), format!("{k}={v}")]);
-    }
-    args.push(IMAGE.into());
-    args
-}
-
-fn start_box() -> anyhow::Result<()> {
-    // Made here, for their label; a volume that's there already stays as it is.
-    for volume in [HOME_VOLUME, WORK_VOLUME] {
-        sh_checked(&["docker", "volume", "create", "--label", OURS, volume])?;
-    }
-    let start = |cards: &Cards| {
-        let args = box_command(size(), cards);
-        sh_checked(&args.iter().map(String::as_str).collect::<Vec<_>>())
-    };
-    let cards = Cards::here();
-    let started = start(&cards);
-    // A card is a help, never a reason for the box not to start.
-    if let Err(why) = &started
-        && !cards.none()
-    {
-        sh(&["docker", "rm", "-f", BOX]); // made, though it didn't start
-        ui::say(&cards.unshared(&why.to_string()));
-        start(&Cards::default())?;
-        return Ok(());
-    }
-    started.map(drop)
-}
-
 /// Waits for the box to reach `site` through the gate, which takes a moment to open its port
 /// after it writes its certificate.
 fn wait_for_gate(site: &str) -> anyhow::Result<()> {
-    let host = host_of(site);
-    let health = format!("https://{host}/health");
+    let health = health(site);
     for _ in 0..60 {
         let code = in_box(
             &[
@@ -281,9 +140,18 @@ fn wait_for_gate(site: &str) -> anyhow::Result<()> {
         std::thread::sleep(Duration::from_secs(1));
     }
     Err(stop!(
-        "The box can't reach {host} through the gate: check your internet, then `docker logs \
-         openherd-gate`."
+        "The box can't reach {} through the gate: check your internet, then {}.",
+        host_of(site),
+        gate_says()
     ))
+}
+
+/// Where the person finds what the gate says.
+pub(super) fn gate_says() -> String {
+    if smol::on() {
+        return format!("what the gate said last: {}", smol::said(GATE));
+    }
+    "`docker logs openherd-gate`".into()
 }
 
 /// The CLIs' sign-ins as the box holds them: shaped like the real ones, with placeholders in
@@ -306,11 +174,11 @@ pub(super) fn keeps_box(up: bool, outdated: bool, others: impl FnOnce() -> bool)
 /// share of the computer as it is now (`docker update`), with nothing in it restarting. A box
 /// built from older files is rebuilt only while no other agent runs in it: rebuilding stops every
 /// terminal, so while others run, it stays, and `openherd update` rebuilds it when the person
-/// chooses. One program at a time: another that starts an agent meanwhile finds the box running.
+/// chooses. One program at a time ([`hold`]): another that starts an agent meanwhile finds the box
+/// running.
 pub(crate) fn ensure_up(meta: &Meta) -> anyhow::Result<()> {
-    let _one = crate::lock::wait("up.lock", || {
-        ui::say("Another window is getting the sandbox ready. This one goes on once it is.");
-    })?;
+    let _one = hold()?;
+    let _ = smol::mend(); // if it can't, both start again below
     let outdated = box_hash() != Some(agent_hash());
     let up_now = running(GATE) && running(BOX);
     if keeps_box(up_now, outdated, || others_running(meta)) {
@@ -353,10 +221,11 @@ fn others_running(meta: &Meta) -> bool {
 
 /// Stops the box and the gate. Agents' folders and conversations are kept.
 pub(crate) fn down(quiet: bool) {
-    for container in [BOX, GATE] {
-        sh(&["docker", "rm", "-f", container]);
+    if smol::on() {
+        smol::down();
+    } else {
+        containers::down();
     }
-    sh(&["docker", "network", "rm", NET, OUT]);
     if !quiet {
         ui::say(
             "The box and the gate are stopped. Your agents' folders and conversations are kept: \
@@ -369,9 +238,13 @@ pub(crate) fn down(quiet: bool) {
 /// come back as they were ([`restart`]).
 pub(crate) fn update() -> anyhow::Result<()> {
     let was_up = running(BOX);
+    if smol::on() && !was_up {
+        smol::fetch()?; // the one this OpenHerd comes with: one that runs still needs its own
+    }
     build(None, true)?;
     let mut versions = String::new();
     if was_up {
+        let _one = hold()?;
         restart(&crate::listen::before_restart())?;
         versions = apps::versions();
     }
@@ -390,7 +263,7 @@ pub(crate) fn update() -> anyhow::Result<()> {
 /// Starts the box again, from its image, under its agents as `before` found them: each terminal
 /// that ran, in its conversation, and each listener that ran, as this program; one the restart cut
 /// off hears so, and carries on. Each comes back even when the box didn't start: the first
-/// failure.
+/// failure. The caller holds the sandbox ([`hold`]), from before it looked at the agents.
 pub(crate) fn restart(before: &crate::listen::Before) -> anyhow::Result<()> {
     let started = up(None, false);
     let back = crate::listen::after_restart(before);

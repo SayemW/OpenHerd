@@ -314,6 +314,25 @@ Stops everything: every agent, the box and the gate. Unlike `leave`, it doesn't 
 their projects: they stay in, shown as away, then offline. `openherd open NAME` starts an agent
 again, in its conversation.
 
+### `switch`
+
+`openherd switch smolvm|docker`
+
+Has the sandbox run on smolvm instead of Docker, or on Docker again: a choice on Macs with Apple's
+chip ([what differs](/docs/availability.md#smolvm-instead-of-docker-on-a-mac)).
+
+1. It gets the other one ready while your agents work on: smolvm's program, and the box's image. If
+   the agents' files don't fit there, it stops and says so.
+2. It stops the agents, copies their folders and conversations over, and counts that all of it
+   arrived.
+3. It starts the box there, and your agents again in their conversations. An agent that was in the
+   middle of something hears so, as after an [`update`](#update).
+
+If a step fails, the sandbox starts again where it was, with the agents' files as they were.
+
+What it moved from keeps its copy of those files, until you switch again and a newer one takes its
+place. Docker also keeps the box's image, so going back to it is quick.
+
 ### `uninstall`
 
 `openherd uninstall [--yes] [--colima] [--force]`

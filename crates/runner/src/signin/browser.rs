@@ -9,11 +9,11 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 use super::claude::CODES;
-use super::login::{container, container_name, ready};
+use super::login::{begin, container_name, ready, take_away};
 use super::{tell, webbrowser_open};
 use crate::fail::stop;
 use crate::port::Carried;
-use crate::run::{Out, last_chars, sh, sh_lines};
+use crate::run::{Out, last_chars, sh_lines};
 
 /// A link in what a CLI writes.
 static LINK: LazyLock<Option<Regex>> = LazyLock::new(|| Regex::new(r"https://\S+").ok());
@@ -47,12 +47,12 @@ pub(super) fn elsewhere() -> bool {
 
 /// Runs `script` in the sign-in container called `name` (with `sh -c`), with `out` as its `~/out`,
 /// and gives `each` every line it writes.
-fn run(name: &str, script: &str, out: &Path, each: impl FnMut(&str)) -> Out {
-    let args = container(name, &[], Some(out), &["sh", "-c", script]);
+fn run(name: &str, script: &str, out: &Path, each: impl FnMut(&str)) -> anyhow::Result<Out> {
+    let args = begin(name, &[], Some(out), &["sh", "-c", script])?;
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let ran = sh_lines(&args, each);
-    sh(&["docker", "rm", "-f", name]);
-    ran
+    take_away(name);
+    Ok(ran)
 }
 
 /// Says that the sign-in to the service of `which` didn't finish, and why.
@@ -78,10 +78,10 @@ pub(super) fn by_page(which: &str, title: &str, script: &str, out: &Path) -> any
             ));
             webbrowser_open(&link);
         } else {
-            sh(&["docker", "rm", "-f", &name]); // it would wait for a browser that can't come back
+            take_away(&name); // it would wait for a browser that can't come back
         }
         carried = Some(way_back);
-    });
+    })?;
     match carried.transpose() {
         Ok(_) if ran.ok() => Ok(()),
         Ok(_) => Err(unfinished(which, &last_chars(&ran.stderr, 300))),
@@ -106,7 +106,7 @@ pub(super) fn by_code(which: &str, title: &str, script: &str, out: &Path) -> any
             webbrowser_open(page);
             told = true;
         }
-    });
+    })?;
     if ran.ok() {
         return Ok(());
     }

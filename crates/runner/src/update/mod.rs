@@ -67,7 +67,7 @@ pub(crate) fn sum_for(sums: &str, asset: &str) -> Option<String> {
 }
 
 /// A file's SHA-256 sum, in hex: empty when it can't be read.
-fn sum_of(file: &Path) -> String {
+pub(crate) fn sum_of(file: &Path) -> String {
     std::fs::read(file).map_or_else(|_| String::new(), |b| hex(&Sha256::digest(b)))
 }
 
@@ -213,7 +213,8 @@ fn lock_for_update() -> anyhow::Result<std::fs::File> {
         return Ok(lock);
     }
     ui::say(&format!(
-        "OpenHerd's own update runs now (its log: {}). This one starts once it's done…",
+        "An `openherd update` or `switch` runs now, or OpenHerd's own update (its log: {}). This \
+         one starts once it's done…",
         crate::paths::path(&["log", "update.log"]).display()
     ));
     newer::wait_for_lock()

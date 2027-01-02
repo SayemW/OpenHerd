@@ -22,7 +22,11 @@ pub(super) fn has(app: &Cli) -> [String; 3] {
 
 /// The apps the box's image has.
 pub(super) fn built() -> Vec<&'static Cli> {
-    let label = labelled(&["docker", "image", "inspect", "-f", APPS_LABEL, IMAGE]);
+    let label = if crate::smol::on() {
+        crate::smol::built().map(|b| b.apps)
+    } else {
+        labelled(&["docker", "image", "inspect", "-f", APPS_LABEL, IMAGE])
+    };
     let label = label.unwrap_or_default();
     CLIS.iter()
         .filter(|c| label.split(' ').any(|id| id == c.id))

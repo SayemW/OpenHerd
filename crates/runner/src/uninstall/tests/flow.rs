@@ -117,6 +117,30 @@ fn it_removes_nothing_without_a_yes() {
 }
 
 #[test]
+fn the_sandbox_on_smolvm_goes_and_what_docker_still_has_of_it() {
+    installed(|home| {
+        let docker = Docker::new(openherds());
+        write(&path(&["engine"]), "smolvm");
+        write(&path(&["smolvm", "agents.img"]), "work");
+        write(&path(&["smolvm", "machines", "openherd-box", "db"]), "its");
+        let program = home.join(".openherd").join("smolvm").join("1.0.0");
+        write(&program.join("smolvm-bin"), "program");
+        agent("wren", &site());
+        uninstall(&docker, YES, &[]).unwrap();
+        assert_eq!(names_in(home).unwrap(), ["thesis.txt"]);
+        let docker = docker.borrow();
+        let gone = ["smolvm", "openherd-box", "delete"].map(String::from);
+        assert!(
+            docker.ran.iter().any(|a| a.starts_with(&gone)),
+            "{:?}",
+            docker.ran
+        );
+        // Only a computer with Docker may have had it there.
+        assert!(docker.has().is_empty() || !crate::sandbox::installed());
+    });
+}
+
+#[test]
 fn everything_goes_once_the_person_says_yes_and_nothing_else() {
     installed(|home| {
         let mut things = openherds();

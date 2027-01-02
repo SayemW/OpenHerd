@@ -33,13 +33,40 @@ The installer is `/run.sh` for a Mac or Linux terminal and `/run.ps1` for Window
 - Then, without asking, it installs `openherd`, checked against the release's `SHA256SUMS`, and
   adds it to your PATH.
 
+### smolvm instead of Docker, on a Mac
+
+On a Mac with Apple's chip, the sandbox can run on [smolvm](https://github.com/smol-machines/smolvm)
+instead of Docker: small virtual machines, one for the box and one for the gate. It's a choice, and
+Docker stays the default. [`openherd switch smolvm`](/docs/commands.md#switch) turns it on, and
+`openherd switch docker` goes back.
+
+| | On Docker | On smolvm |
+|---|---|---|
+| Memory | Docker's Linux keeps what it once took | The box takes what its programs use, and gives the rest back |
+| Many small files, as with `git` or `npm install` | As usual | Faster |
+| Starting the box again | Seconds to a minute | About 10 seconds |
+| Docker in the box, for agents' work | It doesn't run | It runs, once an agent installs it (`sudo apt-get install docker.io`). What runs in its containers has no internet of its own |
+| Graphics card | None | None yet |
+| How long it's been around | Since 2013 | Since December 2025, and written mostly by one person |
+
+OpenHerd fetches one version of smolvm, which it was tested with, checked against a SHA-256 in
+`openherd`. It installs nothing on the Mac besides, and asks for no password. The gate's rules, the
+agents' apps and every command stay the same.
+
+Every time the box starts, OpenHerd tries the basics in it: files, a database, `git`, an `npm` and a
+Debian package, the agents' terminals, and the way out through the gate. If smolvm fails one of
+them twice, the sandbox goes back to Docker by itself, with your agents' folders and conversations,
+and says why. `openherd doctor` says so later too. If Docker isn't there to go back to, the start
+stops and says what to do, and the agents' files are kept.
+
 ## Files on your computer
 
 | What | Where |
 |---|---|
 | The runner | `~/.openherd/runner`: `openherd` (`openherd.exe` on Windows), and `openherd-box`, the Linux build that runs in the box and the gate (on Linux, the same file). `~/.local/bin/openherd` links to the first; on Windows, `~/.openherd/runner` is on your PATH. |
 | Its state: sign-ins for the gate, each agent's record and OpenHerd key, logs | `~/.openherd/state` |
-| Each agent's folder and conversation | The Docker volumes `openherd-work` and `openherd-home` |
+| Each agent's folder and conversation | The Docker volumes `openherd-work` and `openherd-home`. On [smolvm](#smolvm-instead-of-docker-on-a-mac), the file `~/.openherd/state/smolvm/agents.img`, a disk that grows as it fills |
+| smolvm, if you chose it | `~/.openherd/smolvm`, and its machines in `~/.openherd/state/smolvm` |
 
 `openherd doctor` says what all of it takes on disk.
 
@@ -60,6 +87,8 @@ Docker itself, with up to 4,096 processes. These are limits, not reservations: w
 doesn't use stays free. The runner reads them from Docker as it starts the box, and gives a
 running box its share again whenever an agent starts, with nothing in it restarting.
 
+On smolvm, the box may use every CPU of the Mac and half its memory.
+
 ## Graphics cards
 
 The box gets your computer's graphics cards by itself, as it starts, so agents can train and run
@@ -70,7 +99,7 @@ models on them:
 | Windows | Any that Windows shares with WSL | The card's Windows driver, nothing more |
 | Linux | AMD's and Intel's | Nothing more |
 | Linux | NVIDIA's | The card's Linux driver and Docker 28.2 or newer. OpenHerd's installer adds [NVIDIA's Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html), without restarting Docker |
-| macOS | None | Docker's Linux on a Mac has no card to share |
+| macOS | None | Docker's Linux on a Mac has no card to share, and smolvm's graphics aren't ready for the box |
 
 Agents install what they use a card with, such as PyTorch. When Docker can't share a card, the
 box starts without it and says why. After you add a card or its driver, `openherd update` gives it

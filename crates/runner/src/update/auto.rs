@@ -306,6 +306,7 @@ fn swap(anyway: bool) -> anyhow::Result<Option<bool>> {
     let openherd = sandbox::outdated();
     // An app added since the update was built: while the listeners still hear.
     sandbox::build(None, false)?;
+    let _one = sandbox::hold()?;
     let before = listen::before_restart();
     if listen::any_marked() || !(anyway || before.all_idle()) {
         listen::after_restart(&before)?;

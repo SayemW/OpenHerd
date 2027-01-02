@@ -28,7 +28,7 @@ use crate::listen::{any_marked, take_off};
 use crate::paths::{host_of, path, tilde};
 use crate::sandbox::{INSTALL, installed};
 use crate::signin::GITHUB_LOGIN;
-use crate::ui;
+use crate::{smol, ui};
 use colima::Colima;
 use files::Files;
 use wsl::Linux;
@@ -114,6 +114,8 @@ fn run(how: How, ask: Ask) -> anyhow::Result<()> {
 /// What there is of OpenHerd's on this computer.
 struct Here {
     agents: Vec<Meta>,
+    /// Whether the sandbox runs on smolvm.
+    machines: bool,
     /// What's in Docker, or why Docker doesn't answer.
     docker: anyhow::Result<docker::Found>,
     linux: Linux,
@@ -132,14 +134,22 @@ impl Here {
                  project. Run `openherd uninstall` again once it's done."
             ));
         }
-        let docker = docker::find();
+        // On smolvm, Docker may still have the sandbox from before.
+        let machines = smol::on();
+        let docker = smol::as_if(false, || {
+            if machines && !installed() {
+                return Ok(docker::Found::default());
+            }
+            docker::find()
+        });
         if let Err(why) = &docker
             && !how.force
         {
-            return Err(no_docker(&said(why)));
+            return Err(docker::no_answer(&said(why), machines));
         }
         Ok(Self {
             agents: agents(),
+            machines,
             docker,
             linux: wsl::find()?,
             colima: colima::find(files.folder.as_ref()),
@@ -176,6 +186,7 @@ impl Here {
             Err(_) => report.stays(docker::unreached()),
         }
         self.linux.tell(&mut report);
+        self.tell_machines(&mut report);
         if keeps_colima {
             self.colima.tell(&mut report);
         } else if how.colima {
@@ -190,8 +201,23 @@ impl Here {
         report
     }
 
-    /// The Docker that stays, in words; None where it's Colima's, which is told of on its own.
+    /// smolvm's machines, if the sandbox runs on them.
+    fn tell_machines(&self, report: &mut Report) {
+        if self.machines {
+            report.goes(
+                "the sandbox on smolvm: every agent's folder and conversations, with any work that \
+                 isn't pushed"
+                    .into(),
+            );
+        }
+    }
+
+    /// The Docker that stays, in words; None where it's Colima's, which is told of on its own, and
+    /// where there's none.
     fn docker_stays(&self) -> Option<&'static str> {
+        if self.machines && !smol::as_if(false, installed) {
+            return None;
+        }
         if self.linux.there() {
             Some("WSL, and any other Linux in it")
         } else if self.colima.question().is_some() {
@@ -207,9 +233,12 @@ impl Here {
         let lock = crate::update::hold_off()?;
         let github = path(&["secrets", GITHUB_LOGIN]).exists();
         leave_projects(&self.agents, force, &mut report)?;
+        smol::remove_all(); // whose files go with OpenHerd's folder
+        self.tell_machines(&mut report);
         match &self.docker {
             Ok(found) if with_colima => found.tell_ours(&mut report), // it goes with Colima
-            _ => docker::remove(force, &mut report)?,
+            Ok(found) if self.machines && found.ours.is_empty() => {}
+            _ => smol::as_if(false, || docker::remove(force, &mut report))?,
         }
         self.linux.remove(&mut report)?;
         if let Some(folder) = self.files.folder.as_ref().filter(|_| with_colima) {
@@ -307,20 +336,6 @@ fn leave_projects(agents: &[Meta], force: bool, report: &mut Report) -> anyhow::
         ));
     }
     Ok(())
-}
-
-/// What's said when Docker doesn't answer: nothing is removed until it does.
-fn no_docker(problem: &str) -> anyhow::Error {
-    let problem = if installed() {
-        problem
-    } else {
-        "Docker isn't on this computer any more, or its command isn't on your PATH."
-    };
-    stop!(
-        "Nothing was removed: the box and your agents' folders are in Docker, which has to run for \
-         them to go.\n{problem}\n`openherd uninstall --force` removes the rest without it, and \
-         leaves those in Docker."
-    )
 }
 
 /// What's said where something couldn't be removed.

@@ -1,7 +1,8 @@
 #!/bin/sh
 # Installs openherd: your AI agent works on an OpenHerd project from a locked box on this
 # computer. Sets up what it needs (Docker), asking you first, and has Docker share an NVIDIA
-# graphics card, if there is one.
+# graphics card, if there is one. On a Mac with Apple's chip, OPENHERD_DOCKER=smolvm sets up smolvm
+# instead of Docker.
 #
 #   curl -fsSL https://openherd.ai/run.sh | sh                 install or update
 #   curl -fsSL https://openherd.ai/run.sh | sh -s -- join LINK  and add your agent
@@ -458,12 +459,27 @@ add_to_path() {
     say "Added $BIN to your PATH in $rc: new terminals run openherd by name."
 }
 
+# Whether the sandbox runs on smolvm instead of Docker: chosen with this run, or before.
+on_smolvm() {
+    case "${OPENHERD_DOCKER:-}" in
+        smolvm) return 0 ;;
+        "") grep -qs '^smolvm' "$BASE/state/engine" ;;
+        *) return 1 ;;
+    esac
+}
+
 need_basics
 pick_targets
-need_docker
-share_nvidia
+if on_smolvm; then
+    [ "$TARGET" = aarch64-apple-darwin ] \
+        || fail "smolvm is an option on Macs with Apple's chip. Here, the sandbox runs on Docker: run this again without OPENHERD_DOCKER."
+else
+    need_docker
+    share_nvidia
+fi
 download
 add_to_path
+[ "${OPENHERD_DOCKER:-}" != smolvm ] || "$DEST/openherd" switch smolvm </dev/null
 
 if [ "$#" -gt 0 ]; then
     run="$DEST/openherd"

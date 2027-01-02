@@ -37,7 +37,8 @@ pub(super) fn watching() -> std::io::Result<std::fs::File> {
 }
 
 /// A listener's thread: the hourly look for something newer, and each minute OpenHerd's own update
-/// started when it's due, and the sign-ins the person's own apps refreshed copied for the gate.
+/// started when it's due, the sign-ins the person's own apps refreshed copied for the gate, and on
+/// smolvm the gate started again if it was cut off.
 /// One listener watches at a time; when it stops, another takes over. What it starts goes in its
 /// log.
 pub(crate) fn watch() {
@@ -53,8 +54,24 @@ pub(crate) fn watch() {
             let at = listen::clock_time(now());
             println!("{at} couldn't copy the sign-ins again: {}", said(&e));
         }
+        if let Some(did) = mend() {
+            println!("{} {did}", listen::clock_time(now()));
+        }
         std::thread::sleep(Duration::from_secs(EVERY));
     }
+}
+
+/// Starts the gate again if it was cut off: what it did, if anything. Not while another program
+/// has the sandbox, which starts both.
+fn mend() -> Option<String> {
+    if !crate::smol::on() {
+        return None;
+    }
+    let _one = crate::lock::now("up.lock").ok()??;
+    Some(match crate::smol::mend()? {
+        Ok(()) => "started the gate again, which had stopped".into(),
+        Err(e) => format!("couldn't start the gate again: {}", said(&e)),
+    })
 }
 
 /// Starts `openherd auto-update` on its own when an update is due: what it did, if anything.
